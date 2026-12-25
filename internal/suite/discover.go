@@ -25,6 +25,7 @@ type Pong struct {
 	TS      int64    `json:"ts"`
 	PID     int      `json:"pid,omitempty"`
 	Busy    []string `json:"busy"`
+	Open    bool     `json:"open"` // the hub: other devices may use it, so an app can point them to it
 }
 
 // Client talks to other apps. It never uses a proxy or follows a redirect.

@@ -105,6 +105,12 @@ func TestWhoMayUseIt(t *testing.T) {
 	if _, text := ask(locked, phone, "GET", "/api/ping", ""); strings.Contains(text, `"pid"`) {
 		t.Error("the ping gives its pid to others while a PIN is on")
 	}
+	if _, text := ask(pi, phone, "GET", "/api/ping", ""); !strings.Contains(text, `"open":true`) {
+		t.Error("an app can't tell that phones may be sent here")
+	}
+	if _, text := ask(pc, here, "GET", "/api/ping", ""); !strings.Contains(text, `"open":false`) {
+		t.Error("an app would send phones to a hub that refuses them")
+	}
 	if _, text := ask(pi, phone, "GET", "/api/state", ""); strings.Contains(text, `"settings"`) {
 		t.Error("another device can see the folders")
 	}
