@@ -82,6 +82,10 @@ func (h *Hub) mayEnter(r *http.Request) error {
 		}
 	}
 	if !required {
+		// No PIN is for the people in the room. From further away there has to be one.
+		if !h.nearby(r) {
+			return problem(http.StatusForbidden, "With no PIN, this machine only answers devices on its own network. To use it from further away, turn on the PIN in Settings, on the machine itself.")
+		}
 		return nil
 	}
 	token := ""

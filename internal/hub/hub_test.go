@@ -388,3 +388,97 @@ func TestLinkingToAMachineWithAPIN(t *testing.T) {
 		t.Errorf("got %s", other())
 	}
 }
+
+func TestWithNoPINOnlyItsOwnNetworkGetsIn(t *testing.T) {
+	pi, _ := newHub(t, suite.Pi)
+	pi.networks = func() []net.Addr {
+		_, home, _ := net.ParseCIDR("2001:db8:5::/64") // a home's own addresses on the newer kind of network
+		return []net.Addr{home}
+	}
+	locked, _ := newHub(t, suite.Pi)
+	if code, text := ask(locked, here, "POST", "/api/pin", `{"pin":"0427","on":true}`); code != 200 {
+		t.Fatalf("got %d %s", code, text)
+	}
+	for _, c := range []struct {
+		name string
+		h    *Hub
+		from string
+		head []string
+		want int
+	}{
+		{"the machine itself", pi, here, nil, 200},
+		{"a phone on the Wi-Fi", pi, phone, nil, 200},
+		{"a 10. address", pi, "10.0.0.7:5000", nil, 200},
+		{"a link-local address", pi, "169.254.3.4:5000", nil, 200},
+		{"the person's own private network", pi, "100.101.102.103:5000", nil, 200},
+		{"the same home, newer kind of address", pi, "[2001:db8:5::9]:5000", nil, 200},
+		{"a home address of the newer kind", pi, "[fd12:3456::9]:5000", nil, 200},
+		{"somewhere on the internet", pi, "203.0.113.9:5000", nil, 403},
+		{"another network of the newer kind", pi, "[2001:db8:6::9]:5000", nil, 403},
+		{"passed on by a tunnel on this machine", pi, here, []string{"X-Forwarded-For", "203.0.113.9"}, 403},
+		{"passed on, from a home address", pi, phone, []string{"X-Forwarded-For", "192.168.1.9"}, 403},
+		{"far away with the PIN on: asked for it", locked, "203.0.113.9:5000", nil, 401},
+		{"passed on with the PIN on: asked for it", locked, here, []string{"Tailscale-Funnel-Request", "?1"}, 401},
+	} {
+		if got, text := ask(c.h, c.from, "GET", "/api/state", "", c.head...); got != c.want {
+			t.Errorf("%s: got %d, want %d: %s", c.name, got, c.want, text)
+		}
+	}
+	if code, text := ask(pi, "203.0.113.9:5000", "GET", "/api/state", ""); code != 403 || !strings.Contains(text, "turn on the PIN") {
+		t.Errorf("it doesn't say what to do: %d %s", code, text)
+	}
+	if _, text := ask(pi, "203.0.113.9:5000", "GET", "/api/ping", ""); strings.Contains(text, `"pid"`) {
+		t.Error("the ping gives its pid to somewhere far away")
+	}
+	if _, text := ask(pi, here, "POST", "/api/settings", `{"theme":"blue"}`, "X-Forwarded-For", "203.0.113.9"); !strings.Contains(text, "error") {
+		t.Errorf("a passed-on request counted as the machine itself: %s", text)
+	}
+}
+
+func TestPluginsAreKeptFromTheMachineOrWithThePIN(t *testing.T) {
+	h, _ := newHub(t, suite.Pi)
+	page := `<!doctype html><html><head><script type="application/json" id="suite-app">{"suite":1,"id":"mine.x","name":"X","kind":"plugin","type":"page","version":"1","for":["multicam"]}</script></head></html>`
+	send, _ := json.Marshal(map[string]string{"app": "multicam", "answer": page})
+	check := func(from string, head ...string) string {
+		_, text := ask(h, from, "POST", "/api/build/check", string(send), head...)
+		var t struct{ Try string }
+		json.Unmarshal([]byte(text), &t)
+		return t.Try
+	}
+	// With no PIN, a phone may look and try, and not add or remove
+	if code, text := ask(h, phone, "POST", "/api/build/add", `{"try":"`+check(phone)+`"}`); code != 403 || !strings.Contains(text, "turn on the PIN") || len(h.store().List()) != 0 {
+		t.Fatalf("a phone added a plug-in with no PIN: %d %s", code, text)
+	}
+	if code, text := ask(h, here, "POST", "/api/build/add", `{"try":"`+check(here)+`"}`); code != 200 || len(h.store().List()) != 1 {
+		t.Fatalf("got %d %s", code, text)
+	}
+	if code, _ := ask(h, phone, "POST", "/api/plugins/mine.x/remove", `{}`); code != 403 || len(h.store().List()) != 1 {
+		t.Fatalf("a phone removed a plug-in with no PIN: %d", code)
+	}
+	if code, text := ask(h, phone, "POST", "/api/plugins/mine.x/switch", `{"on":true}`); code != 200 {
+		t.Errorf("a phone couldn't switch one that is there: %d %s", code, text)
+	}
+	if code, _ := ask(h, phone, "GET", "/api/plugins", ""); code != 200 {
+		t.Errorf("a phone couldn't see them: %d", code)
+	}
+	// With the PIN, a phone that has signed in may do both
+	if code, text := ask(h, here, "POST", "/api/pin", `{"pin":"0427","on":true}`); code != 200 {
+		t.Fatalf("got %d %s", code, text)
+	}
+	r := httptest.NewRequest("POST", "http://192.168.1.5:8070/api/login", strings.NewReader(`{"pin":"0427"}`))
+	r.RemoteAddr = phone
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.server.Handler.ServeHTTP(w, r)
+	c := w.Result().Cookies()
+	if w.Code != 200 || len(c) != 1 {
+		t.Fatalf("no sign-in: %d", w.Code)
+	}
+	cookie := c[0].Name + "=" + c[0].Value
+	if code, text := ask(h, phone, "POST", "/api/plugins/mine.x/remove", `{}`, "Cookie", cookie); code != 200 || len(h.store().List()) != 0 {
+		t.Errorf("a signed-in phone couldn't remove one: %d %s", code, text)
+	}
+	if code, text := ask(h, phone, "POST", "/api/build/add", `{"try":"`+check(phone, "Cookie", cookie)+`"}`, "Cookie", cookie); code != 200 || len(h.store().List()) != 1 {
+		t.Errorf("a signed-in phone couldn't add one: %d %s", code, text)
+	}
+}

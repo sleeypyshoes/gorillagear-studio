@@ -10,7 +10,7 @@ import (
 
 const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
-// guard decides who may talk to the hub. With no PIN the network is trusted,
+// guard decides who may talk to the hub. With no PIN the network it is on is trusted,
 // but other websites open in someone's browser never are.
 func (h *Hub) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

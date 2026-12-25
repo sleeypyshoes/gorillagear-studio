@@ -62,7 +62,7 @@ The hub, and each app it opens, has one window of its own, in Chrome, Edge or Ch
 
 ## Who can use it
 
-A Pi is open to its own network. A computer isn't until you turn on "Use from other devices". You can add a PIN in Settings: each device enters it once, and you can sign any of them out. Commands from other websites are refused.
+A Pi is open to its own network. A computer isn't until you turn on "Use from other devices". You can add a PIN in Settings: each device enters it once, and you can sign any of them out. With no PIN, only devices on the machine's own network get in, and plug-ins are added and removed on the machine itself. Commands from other websites are refused.
 
 A plug-in page can't open files, footage or the hub, and can't load or send anything the normal way. A dishonest one could still leak small amounts of what the app tells it, by hiding it in the address of a connection it asks for. We haven't found a way to stop that in a browser.
 
