@@ -1,0 +1,13 @@
+# Notice
+
+The code is under the MIT licence. The GORILLAGEAR name and logo are not: a changed version needs its own name and logo.
+
+The page includes two fonts under the SIL Open Font License 1.1. Their licences are in `internal/hub/web/fonts`.
+
+- Inter, Copyright 2020 The Inter Project Authors
+- Jost, Copyright 2020 The Jost Project Authors
+
+The one installer for Windows or Mac also holds the apps, unchanged from their own releases: [PiPrompter](https://github.com/sleeypyshoes/PiPrompter) (built on autocue by Ed Nutting), [Multicam](https://github.com/sleeypyshoes/multicam) and [AnySync](https://github.com/sleeypyshoes/AnySync), all under the MIT licence. Each comes with the notices of what is inside it. That includes FFmpeg as separate programs or libraries:
+
+- In PiPrompter and Multicam it is under the LGPL. Its source is beside the installers on the release page.
+- In AnySync it is under the GPL, in the builds of [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) and ffprobe-static. Its source is at [ffmpeg.org](https://ffmpeg.org/download.html).

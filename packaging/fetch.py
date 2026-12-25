@@ -1,0 +1,82 @@
+#!/usr/bin/env python3
+"""Fetch the apps' own installers, which the one installer is made from. packaging/apps.json says which, each with its checksum.
+
+    python packaging/fetch.py windows          into dist/apps (or mac-apple, mac-intel, source)
+    python packaging/fetch.py --newest         write each app's newest release into apps.json
+"""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+import re
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LIST = ROOT / "packaging/apps.json"
+# "source" is the source of the FFmpeg inside, which goes out beside the installers. AnySync's own release says where its is.
+APPS = {
+    "piprompter": ("PiPrompter", {"windows": r"PiPrompter-Setup-.+\.exe", "mac-apple": r"PiPrompter-.+-mac-apple\.dmg",
+                                  "mac-intel": r"PiPrompter-.+-mac-intel\.dmg", "source": r"ffmpeg-source\.tar\.gz"}),
+    "multicam": ("multicam", {"windows": r"MulticamViewer-Setup-.+\.exe", "mac-apple": r"Multicam-.+-mac-apple\.dmg",
+                              "mac-intel": r"Multicam-.+-mac-intel\.dmg", "source": r"multicam-ffmpeg-source\.zip"}),
+    "anysync": ("AnySync", {"windows": r"AnySync-Setup-.+\.exe", "mac-apple": r"AnySync-.+-mac\.dmg"}),
+}
+
+
+def newest() -> None:
+    found = {}
+    for app, (repo, kinds) in APPS.items():
+        ask = urllib.request.Request(f"https://api.github.com/repos/sleeypyshoes/{repo}/releases/latest")
+        if token := os.environ.get("GH_TOKEN"):
+            ask.add_header("Authorization", f"Bearer {token}")
+        with urllib.request.urlopen(ask, timeout=60) as r:
+            release = json.load(r)
+        files = {}
+        for kind, name in kinds.items():
+            asset, = [a for a in release["assets"] if re.fullmatch(name, a["name"])]
+            files[kind] = {"url": asset["browser_download_url"], "sha256": asset["digest"].removeprefix("sha256:")}
+        found[app] = {"version": release["tag_name"].removeprefix("v"), "files": files}
+        print(app, found[app]["version"])
+    LIST.write_text(json.dumps(found, indent=2) + "\n", encoding="utf-8")
+
+
+def fetch(kind: str, into: Path) -> list[Path]:
+    into.mkdir(parents=True, exist_ok=True)
+    got = []
+    for app in json.loads(LIST.read_text(encoding="utf-8")).values():
+        if not (file := app["files"].get(kind)):
+            continue
+        # PiPrompter's source has a name that doesn't say whose it is
+        name = file["url"].rsplit("/", 1)[1]
+        path = into / (f"piprompter-{name}" if name.startswith("ffmpeg-source") else name)
+        with urllib.request.urlopen(file["url"], timeout=120) as r, path.open("wb") as f:
+            digest = hashlib.sha256()
+            while part := r.read(1 << 20):
+                digest.update(part)
+                f.write(part)
+        if digest.hexdigest() != file["sha256"]:
+            path.unlink()
+            raise SystemExit(f"{name} isn't the file that was expected: its checksum is {digest.hexdigest()}")
+        print(path, f"{path.stat().st_size:,} bytes")
+        got.append(path)
+    return got
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description="Fetch the apps' own installers")
+    ap.add_argument("kind", nargs="?", choices=("windows", "mac-apple", "mac-intel", "source"))
+    ap.add_argument("--newest", action="store_true")
+    ap.add_argument("--into", type=Path, default=ROOT / "dist/apps")
+    args = ap.parse_args()
+    if args.newest:
+        newest()
+    if args.kind:
+        fetch(args.kind, args.into)
+
+
+if __name__ == "__main__":
+    main()

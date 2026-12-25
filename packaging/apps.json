@@ -1,0 +1,57 @@
+{
+  "piprompter": {
+    "version": "0.19.1",
+    "files": {
+      "windows": {
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.19.1/PiPrompter-Setup-0.19.1.exe",
+        "sha256": "73c5c2d7d3a0992c228cc69d7d7412773925e151839b40b61f21735615d2d443"
+      },
+      "mac-apple": {
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.19.1/PiPrompter-0.19.1-mac-apple.dmg",
+        "sha256": "4f57fa271f17bcd90d01a243d8c127011bfd65727c548a3a3d8f4d63a8e94d87"
+      },
+      "mac-intel": {
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.19.1/PiPrompter-0.19.1-mac-intel.dmg",
+        "sha256": "514eca7dc9b8e99e142f8372d2fb79d9e4c83e34119e99b5f14eb372f28e43f3"
+      },
+      "source": {
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.19.1/ffmpeg-source.tar.gz",
+        "sha256": "173ba614d8636491106cba08d79db469b5dee4b479388bc4fbcead8ca1fb79b1"
+      }
+    }
+  },
+  "multicam": {
+    "version": "0.21.1",
+    "files": {
+      "windows": {
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.21.1/MulticamViewer-Setup-0.21.1.exe",
+        "sha256": "4f4499d93fce6e2ea9c0c377533236a2d3dcdc74e51a5c70a7148cd22aee2442"
+      },
+      "mac-apple": {
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.21.1/Multicam-0.21.1-mac-apple.dmg",
+        "sha256": "89f6ae4430049a23397d7560e11477940bb6db22cb5c40969ee8565ad6f53ec7"
+      },
+      "mac-intel": {
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.21.1/Multicam-0.21.1-mac-intel.dmg",
+        "sha256": "95c3a4d8fc733a5c1823d8b6902f5245c4de9f23c4651b7c7cc1ad01a1a862bc"
+      },
+      "source": {
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.21.1/multicam-ffmpeg-source.zip",
+        "sha256": "00f07219aef06aad8e8279b6c62d777a8d3cb8f89ff69dbe3c82991aca8e9c7e"
+      }
+    }
+  },
+  "anysync": {
+    "version": "0.14.1",
+    "files": {
+      "windows": {
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.14.1/AnySync-Setup-0.14.1.exe",
+        "sha256": "be84541a86b32f7a253535f5d2b62f2c237ddd2a805301bcfda5e4fca57db54f"
+      },
+      "mac-apple": {
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.14.1/AnySync-0.14.1-mac.dmg",
+        "sha256": "ca50b28b0c760d75b4529dd604d44024d50619d3f08f391a926be4a32ab4756c"
+      }
+    }
+  }
+}

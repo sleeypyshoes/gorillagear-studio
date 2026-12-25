@@ -1,0 +1,242 @@
+// Package hub is GORILLAGEAR Studio's light service: a web page and the small
+// API behind it. It does nothing until a page asks.
+package hub
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sleeypyshoes/gorillagear-studio/internal/desktop"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/plugins"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
+)
+
+const (
+	Version     = "0.6.1"
+	DefaultPort = 8070
+)
+
+// Settings are the hub's own, kept in hub.json in the shared folder.
+type Settings struct {
+	Open *bool  `json:"open_to_network,omitempty"` // nil: a Pi is open, a computer isn't
+	Link string `json:"link,omitempty"`            // the other machine's hub
+	// What signs this hub in to the other one, if that has a PIN.
+	LinkToken string `json:"link_token,omitempty"`
+}
+
+type Hub struct {
+	Dir     string // the shared Studio folder
+	Kind    string // what sort of machine this is
+	Machine string
+
+	mu       sync.Mutex
+	settings Settings
+	listener net.Listener
+	port     int
+	server   *http.Server
+
+	lister shoots.Lister
+	appsMu sync.Mutex
+	apps   []suite.App
+	appsAt time.Time
+
+	guesses guesses
+	draftMu sync.Mutex
+	draft   *plugins.Draft // the one being tried
+	draftID string
+	making  sync.Mutex // held while an AI writes a plug-in
+
+	// Replaced in tests.
+	start     func(name string, args ...string) error
+	openPage  func(url string, fullscreen *bool) error // nil: as last time
+	openFile  func(path string) error
+	hasScreen func() bool
+}
+
+func New(dir, kind, machine string) *Hub {
+	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
+		guesses: guesses{now: time.Now},
+		start:   desktop.Start, openFile: desktop.File, hasScreen: desktop.HasScreen}
+	h.openPage = (&desktop.Pages{Dir: filepath.Join(dir, "windows")}).Open
+	if f, err := os.Open(h.settingsPath()); err == nil {
+		var s Settings
+		if err := suite.ReadJSON(f, &s); err != nil {
+			log.Printf("hub.json %v, so the usual settings are used", err)
+		} else {
+			h.settings = s
+		}
+		f.Close()
+	}
+	h.server = &http.Server{Handler: h.routes(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
+	return h
+}
+
+func (h *Hub) settingsPath() string { return filepath.Join(h.Dir, "hub.json") }
+
+func (h *Hub) snapshot() Settings {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.settings
+}
+
+// Show opens the hub's own window, or brings it back as asked if it is open.
+func (h *Hub) Show(full *bool) error {
+	return h.openPage(suite.LocalURL(h.Port())+"/", full)
+}
+
+// openToNetwork says whether other devices may use this hub.
+func (h *Hub) openToNetwork(s Settings) bool {
+	if s.Open != nil {
+		return *s.Open
+	}
+	return h.Kind == suite.Pi
+}
+
+// Manifest describes the hub itself.
+func (h *Hub) Manifest() suite.Manifest {
+	return suite.Manifest{Suite: 1, ID: "hub", Name: "GORILLAGEAR Studio", Kind: "hub", By: "GORILLAGEAR", Version: Version, API: 1,
+		Repo:   "https://github.com/sleeypyshoes/gorillagear-studio",
+		RunsOn: []string{}, // nothing is released yet
+		Window: &suite.Window{Desktop: true, Fullscreen: true},
+		Serves: &suite.Serves{Port: h.Port(), Page: "/"}}
+}
+
+func (h *Hub) Port() int {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.port
+}
+
+// Listen takes the first free port, starting at the one given.
+func (h *Hub) Listen(port int) error {
+	host := h.host(h.snapshot())
+	var err error
+	for p := port; p < port+10; p++ {
+		var l net.Listener
+		if l, err = net.Listen("tcp", net.JoinHostPort(host, strconv.Itoa(p))); err == nil {
+			h.mu.Lock()
+			h.listener, h.port = l, l.Addr().(*net.TCPAddr).Port
+			h.mu.Unlock()
+			go h.serve(l)
+			return nil
+		}
+		if port == 0 {
+			break
+		}
+	}
+	return err
+}
+
+func (h *Hub) host(s Settings) string {
+	if h.openToNetwork(s) {
+		return ""
+	}
+	return "127.0.0.1"
+}
+
+func (h *Hub) serve(l net.Listener) {
+	if err := h.server.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
+		log.Print(err)
+	}
+}
+
+// relisten moves to the network or back to this machine only, on the same
+// port. Requests already being answered carry on.
+func (h *Hub) relisten(s Settings) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.listener == nil {
+		return nil
+	}
+	h.listener.Close()
+	addr := func(host string) string { return net.JoinHostPort(host, strconv.Itoa(h.port)) }
+	l, err := net.Listen("tcp", addr(h.host(s)))
+	if err != nil {
+		if back, berr := net.Listen("tcp", addr("127.0.0.1")); berr == nil {
+			h.listener = back
+			go h.serve(back)
+		}
+		return err
+	}
+	h.listener = l
+	go h.serve(l)
+	return nil
+}
+
+func (h *Hub) Close() {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	h.server.Shutdown(ctx)
+}
+
+// Apps looks at most once a second, however many pages are open.
+func (h *Hub) Apps(ctx context.Context) []suite.App {
+	h.appsMu.Lock()
+	defer h.appsMu.Unlock()
+	if time.Since(h.appsAt) > time.Second {
+		h.apps, h.appsAt = suite.Discover(context.WithoutCancel(ctx), h.Dir, h.Kind), time.Now()
+	}
+	return h.apps
+}
+
+func (h *Hub) forgetApps() {
+	h.appsMu.Lock()
+	h.appsAt = time.Time{}
+	h.appsMu.Unlock()
+}
+
+// Problem is an error the person can read.
+type Problem struct {
+	Status int
+	Text   string
+}
+
+func (p Problem) Error() string { return p.Text }
+
+func problem(status int, format string, args ...any) error {
+	return Problem{status, fmt.Sprintf(format, args...)}
+}
+
+func answer(w http.ResponseWriter, v any, err error) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	if _, ok := err.(needsPIN); ok {
+		w.WriteHeader(http.StatusUnauthorized)
+		v = map[string]any{"error": err.Error(), "needs_pin": true}
+	} else if err != nil {
+		var p Problem
+		if !errors.As(err, &p) {
+			log.Print(err)
+			p = Problem{http.StatusInternalServerError, "Something went wrong. Try again."}
+		}
+		w.WriteHeader(p.Status)
+		v = map[string]string{"error": p.Text}
+	}
+	json.NewEncoder(w).Encode(v)
+}
+
+func isLocal(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	ip := net.ParseIP(host)
+	return err == nil && ip != nil && ip.IsLoopback()
+}
+
+// hostOnly is the name the browser used to reach this hub, without the port.
+func hostOnly(r *http.Request) string {
+	if host, _, err := net.SplitHostPort(r.Host); err == nil {
+		return host
+	}
+	return strings.Trim(r.Host, "[]")
+}

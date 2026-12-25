@@ -1,0 +1,49 @@
+/* From the approved mock-up. */
+body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
+.hub{container-type:inline-size;min-height:100vh;box-sizing:border-box;display:flex;flex-direction:column;position:relative;background:var(--bg);color:var(--text);font:400 15px/1.45 Inter,"Segoe UI",system-ui,sans-serif}
+.hub *{box-sizing:border-box} .hub h1,.hub h2,.hub h3,.hub p{margin:0}
+.j{font-family:Jost,Futura,"Century Gothic",sans-serif;font-style:italic;font-weight:800;letter-spacing:-.01em;line-height:1.08}
+.b{font:600 15px/1.2 Inter,"Segoe UI",system-ui,sans-serif;min-height:48px;padding:0 18px;border:0;border-radius:12px;background:var(--raised);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:9px;white-space:nowrap}
+.b:hover{background:var(--raised-2)} .b:focus-visible,.hub input:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.b[aria-pressed="true"],.b[aria-current="page"],.b.p{background:var(--accent);color:var(--on-accent)} .b.p:hover{background:var(--accent-hover)}
+.b.q{background:transparent} .b.q:hover{background:var(--raised)} .b.q[aria-current="page"]{background:var(--accent)} .b:disabled{color:var(--muted);cursor:default;background:var(--raised)}
+.m{color:var(--muted)} .panel{background:var(--panel);border-radius:16px}
+.top{display:flex;align-items:center;gap:24px;padding:14px 28px} .nav{display:flex;gap:4px}
+.main{flex:1;width:100%;max-width:1320px;margin:0 auto;padding:14px 28px 32px;display:flex;flex-direction:column;gap:20px}
+.home{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:20px} .job{padding:32px;display:flex;flex-direction:column;gap:26px}
+.h{font-size:60px} .lane{height:52px} .steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px} .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto}
+.quick{padding:22px;display:flex;flex-direction:column;gap:10px} .qrow{display:flex;align-items:center;gap:8px} .row{display:flex;align-items:center;gap:20px;padding:22px 26px}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:20px;align-items:start} .set{display:flex;align-items:center;gap:20px;padding:15px 24px} .opts{display:flex;flex-wrap:wrap;gap:6px}
+.note{position:absolute;right:28px;bottom:28px;max-width:340px;padding:15px 20px;border-radius:12px;background:var(--raised-2);border:1px solid var(--line);font-weight:600;box-shadow:0 12px 40px rgba(0,0,0,.5)}
+.seg{position:relative;display:inline-flex;flex-wrap:wrap;background:var(--raised);border-radius:28px;padding:4px} .seg .b,.seg .b.q{background:transparent;border-radius:24px} .seg .b:hover{background:var(--raised-2)} .seg .b[aria-pressed="true"],.seg .b[aria-current="page"]{background:var(--accent);color:var(--on-accent)}
+.two-up{display:grid;grid-template-columns:1fr 1fr} .two-up button{position:relative;border:0;background:transparent;color:var(--muted);font:600 15px/1.2 Inter,"Segoe UI",system-ui,sans-serif;min-height:48px;padding:0 20px;display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;border-radius:24px;white-space:nowrap} .two-up button:hover{color:var(--text)} .two-up button[aria-pressed="true"]{color:var(--on-accent)}
+.thumb{position:absolute;left:4px;top:4px;bottom:4px;width:calc(50% - 4px);border-radius:24px;background:var(--accent);transition:transform .22s ease} .big button{flex-direction:column;padding:16px 4px 14px;gap:9px}
+.sw{border:0;background:transparent;color:var(--text);font:600 15px/1 Inter,"Segoe UI",system-ui,sans-serif;min-height:48px;padding:0 4px 0 8px;display:inline-flex;align-items:center;gap:10px;cursor:pointer;flex:none} .track{width:54px;height:30px;border-radius:15px;background:var(--raised-2);position:relative;flex:none} .track::after{content:"";position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:var(--muted);transition:transform .18s ease} .sw[aria-pressed="true"] .track{background:var(--accent)} .sw[aria-pressed="true"] .track::after{transform:translateX(24px);background:var(--on-accent)} .swt{width:26px;text-align:left}
+.qrow{background:var(--raised);border-radius:26px;overflow:hidden;gap:0} .qrow button{border:0;background:transparent;color:var(--text);min-height:52px;cursor:pointer;display:flex;align-items:center} .qrow button:hover{background:var(--raised-2)} .qrow .n{flex:1;min-width:0;gap:13px;padding:0 18px} .qrow .full{width:54px;justify-content:center;border-left:1px solid var(--line);color:var(--muted)} .ai{display:flex;color:var(--accent-text)}
+.hub button:focus-visible{outline:3px solid var(--focus);outline-offset:-3px} .cards{height:190px;color:var(--text)}
+@keyframes sweep{from{transform:translateX(-15px)}to{transform:translateX(15px)}} @keyframes slot{0%,25%{transform:none}75%,100%{transform:translateX(-10px)}} .sweep{animation:sweep 2.6s ease-in-out infinite alternate} .card{animation:slot 1.6s ease-in-out infinite alternate}
+@media (prefers-reduced-motion:reduce){.sweep,.card{animation:none}.thumb,.track::after{transition:none}}
+.pick{flex:1;min-width:0;min-height:76px;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;white-space:normal;padding:10px 20px;background:var(--panel);border:1px solid transparent} .b.pick[aria-pressed="true"]{background:var(--raised);color:var(--text);border-color:var(--line)}
+.half{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
+@container (max-width:980px){.half{grid-template-columns:minmax(0,1fr)}.top{padding:8px 16px;gap:12px}.main{padding:6px 16px 16px;gap:12px}.home{display:flex;flex-direction:column;gap:10px}.tl-none{display:none!important}.job{flex:1;padding:14px 20px;gap:11px}.h{font-size:32px}.lane{height:16px}.quick{padding:0;background:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.quick .w{display:none!important}.qrow{background:var(--panel)}.qrow .full{width:48px}.cards{height:104px}.two{grid-template-columns:minmax(0,1fr)}.link{display:none}}
+@container (max-width:600px){.top{padding:14px 18px 6px}.nav{order:9;position:sticky;bottom:0;background:var(--side);padding:8px 10px;justify-content:space-around}.nav .b{flex:1;flex-direction:column;gap:4px;font-size:13px;min-height:58px;padding:0}.main{padding:10px 14px 18px}.job{padding:22px 20px;gap:22px}.h{font-size:38px}.lane{height:22px}.steps{grid-template-columns:minmax(0,1fr);gap:11px}.acts .b{flex:1 1 100%}.seg .b{padding:0 14px;flex:1 1 auto}.row,.set{flex-direction:column;align-items:stretch;gap:12px;padding:18px}.note{left:14px;right:14px;bottom:88px;max-width:none}.qrow .full,.fs{display:none!important}.qrow .n{padding:0 6px;justify-content:center}.qrow .j{font-size:17px!important}.ai{display:none}.sw{justify-content:space-between}}
+
+/* Added for the working hub. */
+/* The wordmark is cropped to its letters and is as tall as a capital in Jost
+   (0.7 of the font size), so both halves of the name are one size. */
+.brand{display:flex;align-items:baseline;gap:.34em;flex:none;font-size:21px} .brand .j{line-height:1} .wordmark{display:block;height:.7em;overflow:visible}
+.hub button{font-family:inherit} .hub a.b{text-decoration:none}
+.clip{position:absolute;top:0;bottom:0;border:1px solid var(--line);border-radius:5px;transition:left .8s ease,background-color .8s ease,border-color .8s ease}
+.clip.in{background:var(--accent);border-color:transparent} .clip.base{background:var(--raised-2);border-color:transparent}
+.one{display:flex;flex-direction:column;align-items:center;gap:9px;padding:16px 4px 14px;font-weight:600;background:var(--raised);border-radius:28px}
+.field{height:48px;width:100%;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--text);padding:0 14px;font:inherit}
+.ask{display:flex;gap:8px;flex:1 1 340px;max-width:560px} .pickshoot{font:inherit;color:inherit;background:transparent;border:0;min-height:32px;max-width:60%;cursor:pointer;text-overflow:ellipsis} .pickshoot option{background:var(--panel);color:var(--text)}
+.dotrow{display:flex;gap:12px;align-items:flex-start} .set{flex-wrap:wrap}
+@media (prefers-reduced-motion:reduce){.clip{transition:none}}
+/* On a phone the menu sits at the bottom, where a thumb reaches. */
+.nav.low{display:none}
+@container (max-width:980px){.brand{font-size:18px}.top .nav .b{padding:0 12px}.one{display:none}}
+@container (max-width:600px){.nav.wide{display:none}.nav.low{display:flex;z-index:1}.ask{flex:none;max-width:none}.pickshoot{max-width:100%}}
+.pick-one{width:auto;max-width:240px;height:44px;cursor:pointer;text-overflow:ellipsis} .pick-one option{background:var(--panel);color:var(--text)}
+@container (max-width:600px){.set>div:first-child{flex:none!important}.set .pick-one{flex:1;max-width:none;min-width:0}.set label{flex:1 1 100%}}
+.b[hidden]{display:none}
