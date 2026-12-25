@@ -9,7 +9,7 @@ export const AIS = {
   local: ['Local AI', [['desktop', 'LM Studio'], ['other', 'Another program']]],
   other: ['Another AI', [['other', 'Another AI']]],
 };
-const CAN = [['do', 'Look and do things'], ['look', 'Only look']];
+const CAN = [['do', 'Look and do things'], ['record', 'Record without asking'], ['look', 'Only look']];
 
 const row = (title, text, control) => `<div class="set"><div style="flex:1 1 260px;min-width:0"><p style="font-weight:600;overflow-wrap:anywhere">${title}</p><p class="m" style="font-size:14px">${text}</p></div>${control}</div>`;
 const box = (inside) => `<div class="panel" style="padding:7px 0">${inside}</div>`;
@@ -24,7 +24,7 @@ export function connectPage(c, ui) {
   if (!c) return '';
   if (c.error) return `<p>${esc(c.error)}</p>`;
   const some = c.ais.length > 0;
-  return `<div style="display:flex;flex-direction:column;gap:4px"><h2 style="font-size:21px">Use the AI you already have</h2><p class="m" style="max-width:720px">Connect Claude, ChatGPT, Gemini or an AI on your own computer. Then ask it, in its own app, to check a shoot, add a script or start a sync. There’s no API key to buy. Before it records or uploads anything, it asks you here. It can’t delete anything.</p></div>${c.can_change ? '' : `<p>${esc(c.why)}</p>`}`
+  return `<div style="display:flex;flex-direction:column;gap:4px"><h2 style="font-size:21px">Use the AI you already have</h2><p class="m" style="max-width:720px">Connect Claude, ChatGPT, Gemini or an AI on your own computer. Then ask it, in its own app, to check a shoot, add a script or start a sync. There’s no API key to buy. Before it records or uploads anything, it asks you here. It can’t delete anything.</p><p class="m" style="max-width:720px">To run a shoot by voice, with no hands, pick “Record without asking”. It still asks before it uploads.</p></div>${c.can_change ? '' : `<p>${esc(c.why)}</p>`}`
     + (some ? box(c.ais.map((a) => row(esc(a.name), a.seen ? `Last used ${when(a.seen)}` : 'Not used yet', `<div class="opts" style="align-items:center">${pick(`can-${esc(a.id)}`, a.can, `data-can="${esc(a.id)}"`, !c.can_change)}${c.can_change ? `<button class="b q" data-do="unconnect" data-id="${esc(a.id)}">Remove</button>` : ''}</div>`)).join('')
       + (c.can_change ? row('Connected AIs', c.on ? 'They can use the suite.' : 'Switched off. None of them can see or do anything.', sw('connector', c.on, 'Connected AIs')) : '')) : '')
     + (ui.newKey ? ready(c, ui) : c.can_change ? (some && !ui.connecting ? '<div><button class="b" data-do="connecting">Connect another</button></div>' : form(some, ui)) : '')
@@ -57,7 +57,8 @@ function stepsFor(c, ui, key, elsewhere) {
       code: () => `<p>Run this once:</p>${line(`claude mcp add --transport http --scope user studio ${c.address} --header "Authorization: ${bearer}"`)}${elsewhere}`,
       web: () => internet('Claude on the web and on your phone', [
         `On claude.ai, open Customize, then Connectors, and add a custom connector. ${address}`,
-        'If it asks how to sign in, choose Sign in now, then Register automatically. Then press Connect.']),
+        'If it asks how to sign in, choose Sign in now, then Register automatically. Then press Connect.',
+        'To use it by voice, set each of its tools to Always allow in that connector’s settings. You can’t say yes to those questions by voice.'], ' We haven’t tried Claude’s voice mode with it yet, and some people report that it misses connectors like this one on a phone.'),
     },
     chatgpt: {
       desktop: () => steps([

@@ -79,10 +79,10 @@ The connector lets an AI the person already uses see and run the suite, from its
 | It can | Tools |
 |---|---|
 | Look | `studio_status`, `get_shoot`, `list_sessions`, `list_scripts`, `read_script`, `camera_status`, `list_takes` |
-| Do, straight away | `open_app`, `add_script`, `show_script`, `sync_shoot`, `work_on_session` for the edit and the sync |
-| Do, after a yes in Studio | `record_cameras`, and `work_on_session` when it ends in an upload |
+| Do, straight away | `open_app`, `add_script`, `show_script`, `add_project`, `control_prompter` to pause, carry on or go back a line, `sync_shoot`, `work_on_session` for the edit and the sync |
+| Do, after a yes in Studio | `record_cameras`, `control_prompter` to start, stop, take a fresh take or freestyle, and `work_on_session` when it ends in an upload |
 
-Nothing deletes. An AI set to "Only look" gets the first row. The yes is asked for by the hub, in the hub's own words, on every page of Studio. It stands for ten minutes and works once. The AI can't answer it with its key. Scripts need a PiPrompter that has `scripts` in its `suite-app.json`.
+Nothing deletes. An AI set to "Only look" gets the first row. The yes is asked for by the hub, in the hub's own words, on every page of Studio. It stands for ten minutes and works once. The AI can't answer it with its key. An AI set to "Record without asking" starts and stops recording straight away, so a shoot can be run by voice; uploads still wait. `control_prompter` and `add_project` need a PiPrompter with `POST /control` (0.20.0 or newer). Scripts need a PiPrompter that has `scripts` in its `suite-app.json`.
 
 - **On the same network, with a key:** Claude's desktop app (Studio makes an extension to install) and Claude Code, ChatGPT's desktop app and Codex, Google's Antigravity and Gemini CLI, and local AIs such as LM Studio. Settings, AI has the steps for each.
 - **From the internet, with a sign-in:** Claude, ChatGPT and Gemini on the web. They come in by a door of their own, port 8090 on the machine itself, off until it is switched on, for a tunnel such as Tailscale Funnel to point at. Only `/studio` and the two pages that describe the sign-in are behind it.
