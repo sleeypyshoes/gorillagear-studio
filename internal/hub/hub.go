@@ -56,6 +56,7 @@ type Hub struct {
 	asked    requests     // what the connected AIs want a yes for
 	away     *http.Server // the door for the internet, while it is open
 	awayPort int
+	signIns  signIns // of AIs that come in by it
 	syncMu   sync.Mutex
 	synced   map[string]time.Time // when AnySync was last asked to do a shoot
 	draftMu  sync.Mutex
@@ -77,6 +78,7 @@ func New(dir, kind, machine string) *Hub {
 		start:   desktop.Start, openFile: desktop.File, hasScreen: desktop.HasScreen,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
+	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return h.connections().Still(ai) }
 	h.openPage = (&desktop.Pages{Dir: filepath.Join(dir, "windows")}).Open
 	if f, err := os.Open(h.settingsPath()); err == nil {

@@ -210,17 +210,17 @@ func TestTheDoorForTheInternet(t *testing.T) {
 		got  int
 		want int
 	}{
-		{"with the key", try("POST", "/mcp", key), 200}, {"where a tunnel took the path off", try("POST", "/", key), 200},
-		{"without it", try("POST", "/mcp", "nope"), 401}, {"the hub itself", try("GET", "/api/state", key), 404},
-		{"the page", try("GET", "/", key), 405}, {"a yes", try("POST", "/api/requests/x", key), 404},
-		{"a website", try("POST", "/mcp", key, "Origin", "https://example.com"), 403},
+		{"with the key", try("POST", "/studio", key), 200}, {"where a tunnel added a slash", try("POST", "/studio/", key), 200},
+		{"without it", try("POST", "/studio", "nope"), 401}, {"the hub itself", try("GET", "/api/state", key), 404},
+		{"the page", try("GET", "/", key), 404}, {"the other door's address", try("POST", "/mcp", key), 404},
+		{"a yes", try("POST", "/api/requests/x", key), 404}, {"a website", try("POST", "/studio", key, "Origin", "https://example.com"), 403},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s: %d, not %d", c.name, c.got, c.want)
 		}
 	}
 	ask(h, here, "POST", "/api/connector/switch", `{"on":false}`)
-	if got := try("POST", "/mcp", key); got != 0 {
+	if got := try("POST", "/studio", key); got != 0 {
 		t.Error("switched off, but the door is open", got)
 	}
 }

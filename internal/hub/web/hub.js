@@ -1,6 +1,6 @@
 import { aiPage } from './ai.js';
 import { icon, logo } from './art.js';
-import { asking, connectPage } from './connect.js';
+import { AIS, asking, connectPage } from './connect.js';
 import { openApps } from './open-apps.js';
 import { draw, esc } from './page.js';
 import { copy, play, pluginsPage } from './plugins.js';
@@ -12,7 +12,7 @@ const el = document.getElementById('hub');
 const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
   tab: 'added', plug: null, step: 0, want: '', forApp: 'multicam', copied: false, answer: '', problem: null, tried: null, plays: 0, setPin: false,
   set: 'machine', kind: 'claude', addAI: false, adding: false, firstAI: null, models: {}, making: null, said: '',
-  newKey: null, how: 'desktop', connecting: false, keys: false };
+  newKey: null, which: 'claude', how: 'desktop', connecting: false, keys: false };
 let plugins = null;
 let ai = null; // the AIs, without their keys
 let connector = null; // the AIs that may use the suite, without their keys
@@ -272,6 +272,7 @@ const does = {
   toai: () => { ui.page = 'settings'; ui.set = 'ai'; ui.keys = true; show(); refresh(); scrollTo(0, 0); },
   keys: () => { ui.keys = !ui.keys; show(); },
   connecting: () => { ui.connecting = !ui.connecting; show(); },
+  which: (d) => { ui.which = d.to; show(); },
   how: (d) => { ui.how = d.to; show(); },
   keydone: () => { ui.newKey = null; show(); },
   copytext: async (d) => say(await copy(d.text) ? 'Copied' : 'This browser won’t copy. Select it and copy it yourself'),
@@ -390,6 +391,7 @@ async function connect(form) {
   try {
     ui.newKey = await call('/api/connector/ais', { name: form.elements.connect.value.trim(), can: form.elements.cando.value });
     ui.connecting = false;
+    ui.how = AIS[ui.which][1][0][0];
     await refresh();
   } catch (e) { say(e.message); }
 }

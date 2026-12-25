@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en-GB" data-gg-theme="{{.Theme}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GORILLAGEAR Studio</title>
+<style>{{.Style}}</style>
+<style>
+*{box-sizing:border-box} body{margin:0;min-height:100vh;display:grid;place-items:center;padding:20px;background:var(--bg);color:var(--text);font:16px/1.5 Inter,system-ui,sans-serif}
+main{width:100%;max-width:520px;background:var(--panel);border-radius:20px;padding:30px;display:flex;flex-direction:column;gap:18px}
+p,h1{margin:0} h1{font-size:24px;line-height:1.25} .m{color:var(--muted)} .wrong{color:var(--error-text)} b{overflow-wrap:anywhere}
+form{display:flex;flex-direction:column;gap:18px} label{display:flex;flex-direction:column;gap:7px;font-weight:600}
+input{width:100%;font:16px ui-monospace,Consolas,monospace;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:13px}
+.b{display:flex;gap:10px;flex-wrap:wrap} button{font:600 16px/1 inherit;font-family:inherit;border:0;border-radius:10px;padding:15px 20px;background:var(--raised-2);color:var(--text);cursor:pointer}
+button.p{background:var(--accent);color:var(--on-accent)} :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+</style>
+</head>
+<body><main>
+<p class="m">GORILLAGEAR Studio</p>
+{{if .Problem}}<h1>That didn’t work</h1><p>{{.Problem}}</p>
+{{else}}<h1>Let {{.Name}} use your Studio?</h1>
+<p>It gets what you picked for this connection in Studio. You can change that or remove it there at any time.</p>
+<form method="post" action="/studio/authorize" autocomplete="off">
+{{range $k, $v := .Fields}}<input type="hidden" name="{{$k}}" value="{{$v}}">
+{{end}}<label>The key Studio showed you<input name="key" id="key" autofocus autocapitalize="off" spellcheck="false" placeholder="ggs_"{{if .Wrong}} aria-describedby="wrong" aria-invalid="true"{{end}}></label>
+{{if .Wrong}}<p class="wrong" id="wrong" role="alert">{{.Wrong}}</p>
+{{end}}<div class="b"><button class="p">Allow</button><button name="no" value="1">Don’t allow</button></div>
+</form>
+<p class="m">Only do this if you just started it yourself. You’ll go back to <b>{{.Host}}</b>.</p>
+{{end}}</main></body></html>
