@@ -73,7 +73,7 @@ func (h *Hub) routes() http.Handler {
 func (h *Hub) pong(r *http.Request) suite.Pong {
 	p := suite.Pong{App: "gorillagear-studio", ID: "hub", Suite: 1, Version: Version, API: 1, Machine: h.Machine, Kind: h.Kind,
 		TS: time.Now().UnixMilli(), PID: os.Getpid(), Busy: []string{}}
-	if required, _ := suite.PINRequired(h.Dir); required && !isLocal(r) {
+	if required, _ := suite.PINRequired(h.Dir); (required || !h.nearby(r)) && !isLocal(r) {
 		p.PID = 0
 	}
 	return p

@@ -30,6 +30,16 @@ type tried struct {
 
 func (h *Hub) store() plugins.Store { return plugins.Store{Dir: h.Dir} }
 
+// mayKeepPlugins says whether this device may add or remove a plug-in. Another
+// device only may once it has signed in with the PIN: with no PIN, anyone on
+// the Wi-Fi would do.
+func (h *Hub) mayKeepPlugins(r *http.Request) error {
+	if required, _ := suite.PINRequired(h.Dir); !required && !isLocal(r) {
+		return problem(http.StatusForbidden, "To add or remove plug-ins from another device, turn on the PIN in Settings, on the machine itself.")
+	}
+	return nil
+}
+
 func (h *Hub) pluginRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/plugins", func(w http.ResponseWriter, r *http.Request) {
 		if err := h.store().Settle(); err != nil {
@@ -56,7 +66,11 @@ func (h *Hub) pluginRoutes(mux *http.ServeMux) {
 		answer(w, struct{}{}, err)
 	})
 	mux.HandleFunc("POST /api/plugins/{id}/remove", func(w http.ResponseWriter, r *http.Request) {
-		answer(w, struct{}{}, saved(h.store().Remove(r.PathValue("id"))))
+		err := h.mayKeepPlugins(r)
+		if err == nil {
+			err = saved(h.store().Remove(r.PathValue("id")))
+		}
+		answer(w, struct{}{}, err)
 	})
 	mux.HandleFunc("POST /api/features/{app}/{id}/switch", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct{ On bool }
@@ -131,6 +145,9 @@ func (h *Hub) pluginRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/build/add", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct{ Try string }
 		err := body(r, &ask)
+		if err == nil {
+			err = h.mayKeepPlugins(r)
+		}
 		if err == nil {
 			if d := h.drafted(ask.Try); d == nil {
 				err = problem(http.StatusConflict, "Another plug-in was being tried, so check this one again.")

@@ -60,6 +60,7 @@ type Hub struct {
 
 	// Replaced in tests.
 	start     func(name string, args ...string) error
+	networks  func() []net.Addr                        // the networks this machine is on
 	openPage  func(url string, fullscreen *bool) error // nil: as last time
 	openFile  func(path string) error
 	hasScreen func() bool
@@ -68,7 +69,8 @@ type Hub struct {
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
 		guesses: guesses{now: time.Now},
-		start:   desktop.Start, openFile: desktop.File, hasScreen: desktop.HasScreen}
+		start:   desktop.Start, openFile: desktop.File, hasScreen: desktop.HasScreen,
+		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.openPage = (&desktop.Pages{Dir: filepath.Join(dir, "windows")}).Open
 	if f, err := os.Open(h.settingsPath()); err == nil {
 		var s Settings
@@ -227,10 +229,52 @@ func answer(w http.ResponseWriter, v any, err error) {
 	json.NewEncoder(w).Encode(v)
 }
 
+// isLocal says whether the request is from this machine's own screen. One that
+// another program on this machine passed on for someone else is not.
 func isLocal(r *http.Request) bool {
+	ip := from(r)
+	return ip != nil && ip.IsLoopback() && !passedOn(r)
+}
+
+func from(r *http.Request) net.IP {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	ip := net.ParseIP(host)
-	return err == nil && ip != nil && ip.IsLoopback()
+	if err != nil {
+		return nil
+	}
+	return net.ParseIP(host)
+}
+
+// passedOn spots a request that a proxy or a tunnel on this machine is handing
+// over: who really sent it can't be known here.
+func passedOn(r *http.Request) bool {
+	for _, name := range []string{"X-Forwarded-For", "Forwarded", "X-Real-Ip", "Tailscale-Funnel-Request"} {
+		if r.Header.Get(name) != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// shared is 100.64.0.0/10: the addresses a person's own devices have to each
+// other on a private network such as Tailscale.
+var shared = &net.IPNet{IP: net.IPv4(100, 64, 0, 0), Mask: net.CIDRMask(10, 32)}
+
+// nearby says whether the request is from this machine's own network: a home
+// or studio address, or one inside a network this machine is on itself.
+func (h *Hub) nearby(r *http.Request) bool {
+	ip := from(r)
+	if ip == nil || passedOn(r) {
+		return false
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || shared.Contains(ip) {
+		return true
+	}
+	for _, a := range h.networks() {
+		if n, ok := a.(*net.IPNet); ok && n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }
 
 // hostOnly is the name the browser used to reach this hub, without the port.

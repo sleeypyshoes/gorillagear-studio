@@ -131,8 +131,8 @@ func Installed(dir string) []Entry {
 			continue
 		}
 		if len(e.Launch) > 0 {
-			if !filepath.IsAbs(e.Launch[0]) {
-				continue
+			if !filepath.IsAbs(e.Launch[0]) || !ownFile(p) || !ownFile(filepath.Dir(p)) {
+				continue // the hub starts what the note says, so the note has to be the person's own
 			}
 			if info, err := os.Stat(e.Launch[0]); err != nil || info.IsDir() {
 				continue
