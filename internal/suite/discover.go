@@ -64,7 +64,7 @@ type known struct {
 var catalogue = []known{
 	{"piprompter", "PiPrompter", "A teleprompter that follows your voice", "https://github.com/sleeypyshoes/PiPrompter", []string{Pi, Windows, Mac}, 8000, ""},
 	{"multicam", "Multicam", "See, record and switch all your cameras", "https://github.com/sleeypyshoes/multicam", []string{Pi, Windows, Mac}, 8080, "multicam-viewer"},
-	{"anysync", "AnySync", "Lines up your footage and sound", "https://github.com/sleeypyshoes/anysync", []string{Windows, Mac}, 0, ""},
+	{"anysync", "AnySync", "Lines up your footage and sound", "https://github.com/sleeypyshoes/anysync", []string{Pi, Windows, Mac}, 0, ""},
 }
 
 // App is one app as the hub sees it right now.
