@@ -54,6 +54,7 @@ export async function answer(path, send) {
   if (path === '/api/state') return state();
   if (path === '/api/plugins') return { features: made.features.map((f) => ({ ...f })), plugins: made.plugins.map((p) => ({ ...p })) };
   if (path === '/api/ai') return { error: 'This is where you’d add your own AI. Leave the practice first.' };
+  if (path === '/api/connector') return { error: 'This is where you’d connect the AI you already use. Leave the practice first.' };
   if (path === '/api/settings') return settings(send);
   if (what === 'apps' && act === 'open') { made.opened = id; return {}; }
   if (what === 'shoots' && act === 'open') { made.looked = send.what; return {}; }

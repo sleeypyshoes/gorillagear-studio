@@ -36,7 +36,13 @@ func (h *Hub) guard(next http.Handler) http.Handler {
 				answer(w, nil, problem(http.StatusForbidden, "This machine isn't open to other devices. Turn that on in its Settings."))
 				return
 			}
-			if !beforePIN(r) {
+			if r.URL.Path == "/mcp" {
+				// An AI has its own key in place of the PIN, and comes from the internet by its own door.
+				if !h.nearby(r) {
+					answer(w, nil, problem(http.StatusForbidden, "This address is for this machine's own network."))
+					return
+				}
+			} else if !beforePIN(r) {
 				if err := h.mayEnter(r); err != nil {
 					answer(w, nil, err)
 					return

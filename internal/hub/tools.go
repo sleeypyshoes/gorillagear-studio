@@ -1,0 +1,620 @@
+package hub
+
+import (
+	"bytes"
+	"cmp"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
+)
+
+type object = map[string]any
+
+const (
+	longestScript = 200_000
+	syncAgain     = 10 * time.Minute // how long AnySync is given before a shoot may be asked for again
+)
+
+func text(what string) object { return object{"type": "string", "description": what} }
+
+func pick(what string, from ...string) object {
+	return object{"type": "string", "enum": from, "description": what}
+}
+
+// tools is what one AI is shown. One that may only look isn't told of the rest.
+func (h *Hub) tools(who connect.AI) []mcp.Tool {
+	list := []mcp.Tool{
+		{Name: "studio_status", Title: "See the suite", Reads: true,
+			Description: "The machine Studio is on and the one linked to it, their apps (installed, open, busy recording or prompting) and their latest shoots with how each is getting on. Start here.",
+			Do:          plainTool(h.toolStatus)},
+		{Name: "get_shoot", Title: "Look at a shoot", Reads: true, Required: []string{"shoot"},
+			Description: "One shoot on this machine: each step, what went wrong, its cameras and takes, and the full paths of its folder, its edit and its timelines.",
+			Input:       object{"shoot": text("The shoot's key, from studio_status")}, Do: withArgs(h.toolShoot)},
+		{Name: "list_sessions", Title: "List recordings", Reads: true,
+			Description: "PiPrompter's sessions on this machine, newest first: name, script, takes, whether each is backed up, and how far its copying, edit, sync and upload are.",
+			Do:          plainTool(h.toolSessions)},
+		{Name: "list_scripts", Title: "List scripts", Reads: true,
+			Description: "PiPrompter's projects and scripts, and which script is on the prompter.",
+			Do:          plainTool(h.toolScripts)},
+		{Name: "read_script", Title: "Read a script", Reads: true, Required: []string{"filename", "source"},
+			Description: "The words of one script, in Markdown.",
+			Input:       object{"filename": text("From list_scripts"), "source": pick("From list_scripts", "saved", "extras", "samples")}, Do: withArgs(h.toolRead)},
+		{Name: "camera_status", Title: "See the cameras", Reads: true,
+			Description: "Multicam's cameras: connected, recording, battery, space left and settings, which one is live, and the take being recorded.",
+			Do:          plainTool(h.toolCameras)},
+		{Name: "list_takes", Title: "List takes", Reads: true,
+			Description: "Multicam's takes, newest first: when each began and ended, and how many camera switches and marks it has.",
+			Do:          plainTool(h.toolTakes)},
+	}
+	if who.Can != connect.Do {
+		return list
+	}
+	ask := asker{h, who}
+	return append(list,
+		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
+			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
+			Input:       object{"app": text("The app's id, from studio_status, such as piprompter")}, Do: withArgs(ask.openApp)},
+		mcp.Tool{Name: "add_script", Title: "Add a script", Required: []string{"name", "text"},
+			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud.",
+			Input:       object{"name": text("What to call it"), "text": text("The whole script"), "project": text("A project's id from list_scripts. Leave it out for none")}, Do: withArgs(ask.addScript)},
+		mcp.Tool{Name: "show_script", Title: "Put a script on the prompter", Required: []string{"filename", "source"},
+			Description: "Put a script on the prompter, ready to read. Refused while somebody is reading.",
+			Input:       object{"filename": text("From list_scripts"), "source": pick("From list_scripts", "saved", "extras", "samples")}, Do: withArgs(ask.showScript)},
+		mcp.Tool{Name: "sync_shoot", Title: "Sync a shoot", Required: []string{"shoot"},
+			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot.",
+			Input:       object{"shoot": text("The shoot's key, from studio_status")}, Do: withArgs(ask.sync)},
+		mcp.Tool{Name: "work_on_session", Title: "Work on a recording", Required: []string{"session", "what"}, Risky: true,
+			Description: "Have PiPrompter do the work on a session that comes after filming: copy the clips and make the edit, or that and the sync, or all of it and the upload. Anything that ends in an upload waits for the person's yes.",
+			Input:       object{"session": text("The session's id, from list_sessions"), "what": pick("How far to go", "edit", "sync", "upload")}, Do: withArgs(ask.work)},
+		mcp.Tool{Name: "record_cameras", Title: "Start or stop recording", Required: []string{"recording"}, Risky: true,
+			Description: "Start or stop recording on every camera in Multicam. Waits for the person's yes.",
+			Input:       object{"recording": object{"type": "boolean", "description": "true starts, false stops"}}, Do: withArgs(ask.record)},
+		mcp.Tool{Name: "check_request", Title: "Check for a yes", Required: []string{"request"}, Reads: true,
+			Description: "How something that waits for the person's yes is getting on. It holds on for up to 20 seconds.",
+			Input:       object{"request": text("The id you were given")}, Do: withArgs(ask.check)},
+	)
+}
+
+func plainTool(do func(context.Context) (any, error)) func(context.Context, json.RawMessage) (any, error) {
+	return withArgs(func(ctx context.Context, _ struct{}) (any, error) { return do(ctx) })
+}
+
+func withArgs[A any](do func(context.Context, A) (any, error)) func(context.Context, json.RawMessage) (any, error) {
+	return func(ctx context.Context, raw json.RawMessage) (any, error) {
+		var a A
+		if err := mcp.Args(raw, &a); err != nil {
+			return nil, err
+		}
+		return do(ctx, a)
+	}
+}
+
+// ---- Asking the apps
+
+var slow = func() *http.Client { c := *suite.Client; c.Timeout = 45 * time.Second; return &c }()
+
+const appAnswer = 8 << 20
+
+// app asks one of the apps on this machine. The hub asks as a program on the
+// machine itself, so what an AI may have is decided here, not there.
+func (h *Hub) app(ctx context.Context, id, method, path string, send, get any) error {
+	a, ok := find(h.Apps(ctx), id)
+	if !ok || !a.Installed {
+		return mcp.Refusal(cmp.Or(a.Name, id) + " isn't on this machine.")
+	}
+	if !a.Running || a.Port == 0 {
+		return mcp.Refusal(a.Name + " isn't open. It has to be, for this.")
+	}
+	var data io.Reader
+	if send != nil {
+		b, err := json.Marshal(send)
+		if err != nil {
+			return err
+		}
+		data = bytes.NewReader(b)
+	}
+	req, err := http.NewRequestWithContext(ctx, method, suite.LocalURL(a.Port)+path, data)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := slow.Do(req)
+	if err != nil {
+		return mcp.Refusal(a.Name + " didn't answer.")
+	}
+	defer res.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(res.Body, appAnswer+1))
+	if err != nil || len(body) > appAnswer {
+		return mcp.Refusal(a.Name + "'s answer couldn't be read.")
+	}
+	if res.StatusCode != http.StatusOK {
+		var p struct {
+			Error string `json:"error"`
+		}
+		json.Unmarshal(body, &p)
+		switch {
+		case p.Error != "":
+			return mcp.Refusal(a.Name + " said: " + clean(p.Error))
+		case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusMethodNotAllowed:
+			return mcp.Refusal(a.Name + " " + a.Version + " can't do that. It may need updating.")
+		}
+		return mcp.Refusal(a.Name + " refused that.")
+	}
+	if s, ok := get.(*string); ok {
+		*s = string(body)
+		return nil
+	}
+	if get != nil && json.Unmarshal(body, get) != nil {
+		return mcp.Refusal(a.Name + "'s answer wasn't understood.")
+	}
+	return nil
+}
+
+var addresses = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://\S+`)
+
+// clean takes addresses out of an error: a camera's can hold its password.
+func clean(s string) string { return short(addresses.ReplaceAllString(s, "(an address)"), 300) }
+
+// quiet refuses while anything is recording or prompting.
+func (h *Hub) quiet(ctx context.Context) error {
+	h.forgetApps()
+	for _, a := range h.Apps(ctx) {
+		if len(a.Busy) > 0 {
+			return mcp.Refusal(a.Name + " is " + a.Busy[0] + ". Wait until that's over.")
+		}
+	}
+	return nil
+}
+
+// ---- Looking
+
+func (h *Hub) toolStatus(ctx context.Context) (any, error) {
+	view := func(m Machine, apps []suite.App, list []shoots.Shoot, version string) object {
+		as, ss := []object{}, []object{}
+		for _, a := range apps {
+			as = append(as, object{"id": a.ID, "name": a.Name, "version": a.Version, "installed": a.Installed, "open": a.Running, "busy": a.Busy})
+		}
+		for _, s := range list[:min(len(list), 15)] {
+			ss = append(ss, object{"shoot": s.Key, "name": s.Name, "started": s.Started, "status": told(s.Status), "worked_on_by": s.Machine, "has_edit": s.HasEdit, "notes": len(s.Notes)})
+		}
+		return object{"machine": m.Name, "kind": m.Kind, "studio": version, "apps": as, "shoots": ss}
+	}
+	out := object{"this_machine": view(Machine{h.Machine, h.Kind}, h.Apps(ctx), h.lister.List(suite.ShootFolders(h.Dir)), Version)}
+	if h.snapshot().Link != "" {
+		if st, err := h.otherState(ctx); err != nil {
+			out["linked_machine"] = object{"problem": err.Error()}
+		} else {
+			v := view(st.Machine, st.Apps, st.Shoots, st.Version)
+			v["note"] = "You can only look at this one from here. To do things there, that machine needs its own connection."
+			out["linked_machine"] = v
+		}
+	}
+	return out, nil
+}
+
+func told(status string) string {
+	return cmp.Or(map[string]string{
+		shoots.Filmed: "filmed, nothing done yet", shoots.Queued: "waiting its turn", shoots.Start: "waiting for the person to start it",
+		shoots.Upload: "edit ready, waiting for the person to upload it", shoots.Working: "being worked on", shoots.Ready: "ready",
+		shoots.Check: "ready, with things to check", shoots.Stopped: "stopped, something failed", shoots.CutOff: "cut off part way, it will carry on",
+		shoots.Newer: "made by a newer version", shoots.Damaged: "its progress can't be read",
+	}[status], status)
+}
+
+func (h *Hub) shoot(key string) (shoots.Shoot, error) {
+	for _, s := range h.lister.List(suite.ShootFolders(h.Dir)) {
+		if s.Key == key {
+			return s, nil
+		}
+	}
+	return shoots.Shoot{}, mcp.Refusal("There's no shoot with that key on this machine.")
+}
+
+type shootArgs struct {
+	Shoot string `json:"shoot"`
+}
+
+func (h *Hub) toolShoot(_ context.Context, a shootArgs) (any, error) {
+	s, err := h.shoot(a.Shoot)
+	if err != nil {
+		return nil, err
+	}
+	takes := []object{}
+	for _, t := range s.Takes {
+		takes = append(takes, object{"id": t.ID, "start": t.Start, "end": t.End, "cameras": t.Cameras, "switches": len(t.Cuts)})
+	}
+	out := object{"machine": h.Machine, "shoot": s.Key, "name": s.Name, "started": s.Started, "status": told(s.Status), "worked_on_by": s.Machine,
+		"steps": s.Steps, "notes": s.Notes, "devices": s.Devices, "takes": takes, "folder": s.Dir, "timelines": shoots.Timelines(s.Dir)}
+	if s.Edit != "" {
+		out["edit"] = s.Edit
+	}
+	return out, nil
+}
+
+type session struct {
+	Stamp    string  `json:"stamp"`
+	Name     string  `json:"name"`
+	Updated  float64 `json:"updated"`
+	Lines    int     `json:"lines"`
+	Takes    int     `json:"takes"`
+	Mode     string  `json:"mode"`
+	Cleared  bool    `json:"cleared"`
+	Project  string  `json:"project"`
+	Drive    bool    `json:"drive"`
+	Computer string  `json:"computer"`
+}
+
+func (h *Hub) sessions(ctx context.Context) ([]session, error) {
+	var got struct {
+		Recordings []session `json:"recordings"`
+	}
+	err := h.app(ctx, "piprompter", "GET", "/recordings", nil, &got)
+	return got.Recordings, err
+}
+
+func (h *Hub) toolSessions(ctx context.Context) (any, error) {
+	list, err := h.sessions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var work struct {
+		Jobs []struct {
+			Stamp  string   `json:"stamp"`
+			Told   []string `json:"told"`
+			Stages map[string]struct {
+				State    string   `json:"state"`
+				Asked    bool     `json:"asked"`
+				Progress *float64 `json:"progress"`
+			} `json:"stages"`
+		} `json:"jobs"`
+	}
+	if err := h.app(ctx, "piprompter", "GET", "/jobs", nil, &work); err != nil {
+		return nil, err
+	}
+	names := map[string]string{"clean": "clean sound", "enhance": "better sound", "ingest": "copy clips", "conform": "edit", "sync": "sync", "deliver": "upload"}
+	out := []object{}
+	for _, s := range list[:min(len(list), 40)] {
+		v := object{"session": s.Stamp, "name": s.Name, "updated": int64(s.Updated * 1000), "lines": s.Lines, "takes": s.Takes, "kind": s.Mode, "project": s.Project,
+			"on_drive": s.Drive, "on_computer": s.Computer, "only_on_drive": s.Cleared}
+		for _, j := range work.Jobs {
+			if j.Stamp != s.Stamp {
+				continue
+			}
+			steps := object{}
+			for id, st := range j.Stages {
+				state := st.State
+				if state == "waiting" && !st.Asked {
+					state = "not asked for"
+				}
+				if state == "running" && st.Progress != nil {
+					state = fmt.Sprintf("running, %.0f%%", *st.Progress*100)
+				}
+				steps[cmp.Or(names[id], id)] = state
+			}
+			v["work"], v["notes"] = steps, j.Told
+		}
+		out = append(out, v)
+	}
+	return object{"sessions": out, "all": len(list)}, nil
+}
+
+func (h *Hub) toolScripts(ctx context.Context) (any, error) {
+	var got struct {
+		Projects []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"projects"`
+		Scripts []struct {
+			Title    string   `json:"title"`
+			Filename string   `json:"filename"`
+			Source   string   `json:"source"`
+			Path     []string `json:"path"`
+			Project  string   `json:"project"`
+			Edited   int64    `json:"edited"`
+		} `json:"scripts"`
+		Loaded    any  `json:"loaded"`
+		Prompting bool `json:"prompting"`
+	}
+	if err := h.app(ctx, "piprompter", "GET", "/scripts", nil, &got); err != nil {
+		return nil, err
+	}
+	all := len(got.Scripts)
+	got.Scripts = got.Scripts[:min(all, 300)]
+	for i := range got.Scripts {
+		got.Scripts[i].Edited *= 1000
+	}
+	return object{"projects": got.Projects, "scripts": got.Scripts, "all": all, "on_prompter": got.Loaded, "being_read": got.Prompting}, nil
+}
+
+type scriptArgs struct {
+	Filename string `json:"filename"`
+	Source   string `json:"source"`
+}
+
+func (h *Hub) toolRead(ctx context.Context, a scriptArgs) (any, error) {
+	if a.Filename == "" {
+		return nil, mcp.Refusal("Say which script.") // with no name, PiPrompter gives the one on screen
+	}
+	var words string
+	path := "/scripts/download?" + url.Values{"filename": {a.Filename}, "source": {a.Source}}.Encode()
+	if err := h.app(ctx, "piprompter", "GET", path, nil, &words); err != nil {
+		return nil, mcp.Refusal("PiPrompter has no script like that, or isn't open.")
+	}
+	if len(words) > 2*longestScript {
+		return nil, mcp.Refusal("That script is too long to pass on.")
+	}
+	return object{"filename": a.Filename, "script": words}, nil
+}
+
+func (h *Hub) toolCameras(ctx context.Context) (any, error) {
+	// Only these: a camera's own options can hold its address and password.
+	var got struct {
+		Take     any `json:"take"`
+		Switcher struct {
+			On   bool   `json:"on"`
+			Live string `json:"camera_name"`
+		} `json:"switcher"`
+		Cameras []struct {
+			ID      string `json:"id"`
+			Name    string `json:"name"`
+			Enabled bool   `json:"enabled"`
+			Held    bool   `json:"held"`
+			State   struct {
+				Connected      bool           `json:"connected"`
+				Error          string         `json:"error"`
+				Model          string         `json:"model"`
+				Lens           string         `json:"lens"`
+				Recording      bool           `json:"recording"`
+				Unsure         bool           `json:"recording_unsure"`
+				RecordingFor   *float64       `json:"recording_for"`
+				RecordingLimit *float64       `json:"recording_limit"`
+				Battery        any            `json:"battery"`
+				Charging       any            `json:"charging"`
+				Storage        any            `json:"storage"`
+				Settings       map[string]any `json:"settings"`
+			} `json:"state"`
+		} `json:"cameras"`
+	}
+	if err := h.app(ctx, "multicam", "GET", "/api/state", nil, &got); err != nil {
+		return nil, err
+	}
+	cams := []object{}
+	for _, c := range got.Cameras {
+		v := object{"id": c.ID, "name": c.Name, "on": c.Enabled, "on_hold": c.Held, "connected": c.State.Connected, "model": c.State.Model, "lens": c.State.Lens,
+			"recording": c.State.Recording, "battery": c.State.Battery, "charging": c.State.Charging, "storage": c.State.Storage, "settings": c.State.Settings}
+		if c.State.Unsure {
+			v["recording"] = "not sure: look at the camera"
+		}
+		if c.State.RecordingFor != nil {
+			v["recording_for_seconds"], v["stops_by_itself_after_seconds"] = c.State.RecordingFor, c.State.RecordingLimit
+		}
+		if c.State.Error != "" {
+			v["problem"] = clean(c.State.Error)
+		}
+		cams = append(cams, v)
+	}
+	return object{"cameras": cams, "live_switching": got.Switcher.On, "live_camera": got.Switcher.Live, "take": got.Take}, nil
+}
+
+func (h *Hub) toolTakes(ctx context.Context) (any, error) {
+	var got struct {
+		Takes []object `json:"takes"`
+	}
+	if err := h.app(ctx, "multicam", "GET", "/api/takes", nil, &got); err != nil {
+		return nil, err
+	}
+	return object{"takes": append([]object{}, got.Takes[:min(len(got.Takes), 50)]...), "all": len(got.Takes)}, nil
+}
+
+// ---- Doing
+
+type asker struct {
+	*Hub
+	who connect.AI
+}
+
+// did notes what was done for the person to see, and passes the result on.
+func (a asker) did(what string, result any, err error) (any, error) {
+	how := "Done"
+	if err != nil {
+		how = "It didn’t work"
+	}
+	a.asked.noted(a.who.Name, what, how)
+	return result, err
+}
+
+func (a asker) wait(key, what, note string, do func(context.Context) (any, error)) (any, error) {
+	r, err := a.asked.ask(a.who, key, what, note, do)
+	if err != nil {
+		return nil, err
+	}
+	where := "in GORILLAGEAR Studio on " + a.Machine
+	if a.openToNetwork(a.snapshot()) {
+		where += fmt.Sprintf(", or from another device at http://%s.local:%d", a.Machine, a.Port())
+	}
+	return object{"state": waiting, "request": r.ID, "what": r.What, "where": where,
+		"next": "Nothing has happened yet. Tell the person what is waiting and where, then call check_request with this id."}, nil
+}
+
+func (a asker) check(ctx context.Context, args struct {
+	Request string `json:"request"`
+}) (any, error) {
+	return a.asked.check(ctx, a.who, args.Request, waitFor)
+}
+
+func (a asker) openApp(ctx context.Context, args struct {
+	App string `json:"app"`
+}) (any, error) {
+	if !a.hasScreen() {
+		return nil, mcp.Refusal("This machine has no screen to open it on.")
+	}
+	if err := a.quiet(ctx); err != nil {
+		return nil, err
+	}
+	app, ok := find(a.Apps(ctx), args.App)
+	if !ok || !app.Installed {
+		return nil, mcp.Refusal("That app isn't on this machine.")
+	}
+	var err error
+	window := false
+	switch {
+	case len(app.Launch) > 0:
+		defer a.forgetApps()
+		err = a.start(app.Launch[0], append(slices.Clone(app.Launch[1:]), "--window")...)
+	case app.Running && app.HasPage:
+		err = a.openPage(suite.LocalURL(app.Port)+app.Page, &window)
+	default:
+		return nil, mcp.Refusal(app.Name + " isn't answering. Restarting the machine usually fixes that.")
+	}
+	if err != nil {
+		err = mcp.Refusal(app.Name + " couldn't be opened.")
+	}
+	return a.did("Open "+app.Name, object{"opened": app.Name}, err)
+}
+
+func (a asker) addScript(ctx context.Context, args struct {
+	Name    string `json:"name"`
+	Text    string `json:"text"`
+	Project string `json:"project"`
+}) (any, error) {
+	if len(args.Text) > longestScript {
+		return nil, mcp.Refusal("That script is too long.")
+	}
+	var made struct {
+		Filename string `json:"filename"`
+		Source   string `json:"source"`
+		Title    string `json:"title"`
+	}
+	err := a.app(ctx, "piprompter", "POST", "/scripts", args, &made)
+	return a.did("Add the script “"+short(cmp.Or(made.Title, args.Name), 60)+"”", made, err)
+}
+
+func (a asker) showScript(ctx context.Context, args scriptArgs) (any, error) {
+	if err := a.quiet(ctx); err != nil {
+		return nil, err
+	}
+	err := a.app(ctx, "piprompter", "POST", "/scripts/open", args, nil)
+	name := strings.TrimSuffix(filepath.Base(args.Filename), ".md")
+	return a.did("Put “"+short(name, 60)+"” on the prompter", object{"on_prompter": args.Filename}, err)
+}
+
+func (a asker) sync(ctx context.Context, args shootArgs) (any, error) {
+	s, err := a.shoot(args.Shoot)
+	if err != nil {
+		return nil, err
+	}
+	switch s.Status {
+	case shoots.Working, shoots.Queued, shoots.CutOff:
+		return nil, mcp.Refusal("That shoot is being worked on already.")
+	case shoots.Newer, shoots.Damaged:
+		return nil, mcp.Refusal("That shoot can't be synced from here: " + told(s.Status) + ".")
+	}
+	app, ok := find(a.Apps(ctx), "anysync")
+	if !ok || !app.Installed || len(app.Launch) == 0 {
+		return nil, mcp.Refusal("AnySync isn't on this machine.")
+	}
+	a.syncMu.Lock()
+	defer a.syncMu.Unlock()
+	if time.Since(a.synced[s.Dir]) < syncAgain {
+		return nil, mcp.Refusal("AnySync was asked to do that one a few minutes ago. Look at the shoot to see how it went.")
+	}
+	if err = a.start(app.Launch[0], append(slices.Clone(app.Launch[1:]), "--sync", s.Dir)...); err != nil {
+		err = mcp.Refusal("AnySync couldn't be started.")
+	} else {
+		if a.synced == nil {
+			a.synced = map[string]time.Time{}
+		}
+		a.synced[s.Dir] = time.Now()
+	}
+	return a.did("Sync “"+short(s.Name, 60)+"”", object{"started": true, "next": "It works in the background and waits while anything records. Its timelines show in get_shoot when it's finished."}, err)
+}
+
+func (a asker) work(ctx context.Context, args struct {
+	Session string `json:"session"`
+	What    string `json:"what"`
+}) (any, error) {
+	stage := map[string]string{"edit": "conform", "sync": "sync", "upload": "deliver"}[args.What]
+	if stage == "" {
+		return nil, mcp.Refusal("Pick edit, sync or upload.")
+	}
+	list, err := a.sessions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(list, func(s session) bool { return s.Stamp == args.Session })
+	if i < 0 {
+		return nil, mcp.Refusal("There's no session with that id.")
+	}
+	name := "“" + short(list[i].Name, 60) + "”"
+	do := func(ctx context.Context) (any, error) {
+		err := a.app(ctx, "piprompter", "POST", "/jobs", object{"stamp": args.Session, "stage": stage}, nil)
+		return object{"started": err == nil, "next": "Look at list_sessions to see how it's getting on."}, err
+	}
+	// An upload can follow by itself. If that can't be told, it is taken to.
+	var send struct {
+		Auto        *bool    `json:"auto"`
+		Destination string   `json:"destination"`
+		Emails      []string `json:"emails"`
+	}
+	err = a.app(ctx, "piprompter", "GET", "/delivery", nil, &send)
+	uploads := stage == "deliver" || err != nil || send.Auto == nil || *send.Auto && send.Destination != "none"
+	if !uploads {
+		said, err := do(ctx)
+		return a.did(map[string]string{"conform": "Make the edit of ", "sync": "Edit and sync "}[stage]+name, said, err)
+	}
+	note := "It copies the clips, makes the edit and uploads it."
+	switch n := len(send.Emails); {
+	case err != nil:
+		note += " PiPrompter couldn’t say who it’s shared with."
+	case n == 1:
+		note += " Then it’s shared with 1 person, set in PiPrompter."
+	case n > 1:
+		note += fmt.Sprintf(" Then it’s shared with %d people, set in PiPrompter.", n)
+	}
+	return a.wait("work "+args.Session+" "+stage, "finish and upload "+name, note, do)
+}
+
+func (a asker) record(_ context.Context, args struct {
+	Recording *bool `json:"recording"`
+}) (any, error) {
+	if args.Recording == nil {
+		return nil, mcp.Refusal("Say whether to start or stop.")
+	}
+	on := *args.Recording
+	what := "stop recording on every camera"
+	if on {
+		what = "start recording on every camera"
+	}
+	return a.wait(what, what, "", func(ctx context.Context) (any, error) {
+		var got struct {
+			OK     bool               `json:"ok"`
+			Errors map[string]*string `json:"errors"`
+		}
+		if err := a.app(ctx, "multicam", "POST", "/api/record_all", object{"on": on, "source": "assistant"}, &got); err != nil {
+			return nil, err
+		}
+		if len(got.Errors) == 0 {
+			return nil, mcp.Refusal("There are no cameras to do that with.")
+		}
+		problems := object{}
+		for id, e := range got.Errors {
+			if e != nil {
+				problems[id] = clean(*e)
+			}
+		}
+		return object{"every_camera_did": got.OK, "problems": problems}, nil
+	})
+}

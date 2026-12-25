@@ -377,3 +377,33 @@ func findEdit(root *os.Root, dir string) string {
 	}
 	return ""
 }
+
+// Timelines lists the files in a shoot that an editing program opens, by their
+// full paths.
+func Timelines(dir string) []string {
+	const most = 40
+	found := []string{}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return found
+	}
+	defer root.Close()
+	for _, folder := range []string{"Premiere", "DaVinci Resolve", "Final Cut Pro", "XML"} {
+		f, err := root.Open(folder)
+		if err != nil {
+			continue
+		}
+		files, _ := f.ReadDir(-1)
+		f.Close()
+		for _, file := range files {
+			switch strings.ToLower(filepath.Ext(file.Name())) {
+			case ".prproj", ".drp", ".fcpxml", ".fcpxmld", ".xml":
+				if file.Type()&fs.ModeSymlink == 0 && !strings.HasPrefix(file.Name(), ".") {
+					found = append(found, filepath.Join(dir, folder, file.Name()))
+				}
+			}
+		}
+	}
+	slices.Sort(found)
+	return found[:min(len(found), most)]
+}

@@ -46,6 +46,8 @@ The hub, and each app it opens, has one window of its own, in Chrome, Edge or Ch
 
     go build -o /tmp/hub . && node internal/hub/show-me.test.mjs /tmp/hub
 
+The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub`.
+
 ## Where things are
 
 | Folder | What's in it |
@@ -53,6 +55,8 @@ The hub, and each app it opens, has one window of its own, in Chrome, Edge or Ch
 | `internal/suite` | The suite contract: manifests, the shared folder, the ping, the PIN switch |
 | `internal/shoots` | Reads `shoot.json`, `jobs.json` and take logs. Never writes to a shoot |
 | `internal/ai` | The person's AIs, their keys, and asking one of them |
+| `internal/connect` | Which AIs may use the connector. Keeps `connector.json`, with sums of the keys and never a key |
+| `internal/mcp` | The protocol the connector speaks (MCP), old and new versions |
 | `internal/plugins` | Plug-ins, the on and off switches, and the brief for making one with AI |
 | `internal/desktop` | Opens windows, pages and files on each system |
 | `internal/hub` | The service, its API and who may use it |
@@ -66,6 +70,27 @@ A Pi is open to its own network. A computer isn't until you turn on "Use from ot
 
 A plug-in page can't open files, footage or the hub, and can't load or send anything the normal way. A dishonest one could still leak small amounts of what the app tells it, by hiding it in the address of a connection it asks for. We haven't found a way to stop that in a browser.
 
-AI is optional. Settings, AI is where a person adds their own: Claude, Gemini, OpenAI, a local model or any service with an OpenAI-style address. Keys are typed on the machine itself, kept in a private file (`ai-keys.json`) and sent only to the service they belong to. To build a plug-in, only the description and the brief are sent. Try it without a key by adding `-ai 127.0.0.1:11499` to the stand-ins and choosing Local model.
+AI is optional, and everything works by hand without it. Most people only need the connector, below. For jobs that run with no chat open, Settings, AI is also where a person adds a key of their own: Claude, Gemini, OpenAI, a local model or any service with an OpenAI-style address. Keys are typed on the machine itself, kept in a private file (`ai-keys.json`) and sent only to the service they belong to. To build a plug-in, only the description and the brief are sent. Try it without a key by adding `-ai 127.0.0.1:11499` to the stand-ins and choosing Local model.
+
+## Connect Claude, or another AI
+
+The connector lets an AI the person already uses see and run the suite, from its own app, with no API key. It is an MCP server at `/mcp`, and it is off until someone connects an AI in Settings, AI. That gives the AI a key of its own, shown once. The key opens the connector and nothing else in the hub.
+
+| It can | Tools |
+|---|---|
+| Look | `studio_status`, `get_shoot`, `list_sessions`, `list_scripts`, `read_script`, `camera_status`, `list_takes` |
+| Do, straight away | `open_app`, `add_script`, `show_script`, `sync_shoot`, `work_on_session` for the edit and the sync |
+| Do, after a yes in Studio | `record_cameras`, and `work_on_session` when it ends in an upload |
+
+Nothing deletes. An AI set to "Only look" gets the first row. The yes is asked for by the hub, in the hub's own words, on every page of Studio. It stands for ten minutes and works once. The AI can't answer it with its key. Scripts need a PiPrompter that has `scripts` in its `suite-app.json`.
+
+- **Claude on a computer:** Studio makes an extension to install. **Claude Code** and other AIs that take a key: Studio shows the line to paste.
+- **Claude on the web or a phone** comes from the internet. That has a door of its own, port 8090 on the machine itself, off until it is switched on, for a tunnel such as Tailscale Funnel to point at. Only the connector is behind it.
+- **ChatGPT's site and app** can't connect yet. They need an OAuth sign-in, which isn't built.
+- A linked machine's shoots and apps can be seen. To do things there, connect the AI to that machine too.
+
+What to know: anyone who may use the hub may answer yes, so without a PIN that is anyone on the same Wi-Fi. A coding agent that can run commands on the machine itself could go round Studio altogether, as any program there could. On your own network the key travels unencrypted, like the PIN.
+
+Another part of the suite can add tools: see `tools` in `internal/hub/tools.go`. Anything that can't be undone returns `wait` instead of doing it.
 
 Made by GORILLAGEAR, built with Claude. MIT licence, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).

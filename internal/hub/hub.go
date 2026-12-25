@@ -52,11 +52,16 @@ type Hub struct {
 	apps   []suite.App
 	appsAt time.Time
 
-	guesses guesses
-	draftMu sync.Mutex
-	draft   *plugins.Draft // the one being tried
-	draftID string
-	making  sync.Mutex // held while an AI writes a plug-in
+	guesses  guesses
+	asked    requests     // what the connected AIs want a yes for
+	away     *http.Server // the door for the internet, while it is open
+	awayPort int
+	syncMu   sync.Mutex
+	synced   map[string]time.Time // when AnySync was last asked to do a shoot
+	draftMu  sync.Mutex
+	draft    *plugins.Draft // the one being tried
+	draftID  string
+	making   sync.Mutex // held while an AI writes a plug-in
 
 	// Replaced in tests.
 	start     func(name string, args ...string) error
@@ -71,6 +76,8 @@ func New(dir, kind, machine string) *Hub {
 		guesses: guesses{now: time.Now},
 		start:   desktop.Start, openFile: desktop.File, hasScreen: desktop.HasScreen,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
+	h.awayPort = AwayPort
+	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return h.connections().Still(ai) }
 	h.openPage = (&desktop.Pages{Dir: filepath.Join(dir, "windows")}).Open
 	if f, err := os.Open(h.settingsPath()); err == nil {
 		var s Settings
@@ -132,6 +139,9 @@ func (h *Hub) Listen(port int) error {
 			h.listener, h.port = l, l.Addr().(*net.TCPAddr).Port
 			h.mu.Unlock()
 			go h.serve(l)
+			if err := h.settleAway(); err != nil {
+				log.Print(err)
+			}
 			return nil
 		}
 		if port == 0 {
@@ -180,6 +190,12 @@ func (h *Hub) relisten(s Settings) error {
 func (h *Hub) Close() {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
+	h.mu.Lock()
+	if h.away != nil {
+		h.away.Close()
+		h.away = nil
+	}
+	h.mu.Unlock()
 	h.server.Shutdown(ctx)
 }
 
