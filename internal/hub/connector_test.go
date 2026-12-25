@@ -378,7 +378,7 @@ func TestScriptsForAnAI(t *testing.T) {
 		t.Error(said)
 	}
 	old := pretendApp(t, h, "piprompter", nil)
-	if said, ok := use(t, h, key, "list_scripts", `{}`); ok || !strings.Contains(said, "need updating") {
+	if said, ok := use(t, h, key, "list_scripts", `{}`); ok || !strings.Contains(said, "too old") {
 		t.Error(said, *old)
 	}
 	asked := pretendApp(t, h, "piprompter", map[string]string{"/scripts": `{"filename":"Intro.md","source":"saved","title":"Intro"}`,
@@ -532,5 +532,5 @@ func TestAPrompterThatIsTooOldToBeRun(t *testing.T) {
 	if ok {
 		t.Error(said)
 	}
-	contains(t, "an old one", said, "may need updating")
+	contains(t, "an old one", said, "1.0 on "+h.Machine+" is too old for that: it needs 0.20.0 or newer")
 }

@@ -118,6 +118,9 @@ var slow = func() *http.Client { c := *suite.Client; c.Timeout = 45 * time.Secon
 
 const appAnswer = 8 << 20
 
+// since is the first version of an app that answers there.
+var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0"}
+
 // app asks one of the apps on this machine. The hub asks as a program on the
 // machine itself, so what an AI may have is decided here, not there.
 func (h *Hub) app(ctx context.Context, id, method, path string, send, get any) error {
@@ -159,7 +162,11 @@ func (h *Hub) app(ctx context.Context, id, method, path string, send, get any) e
 		case p.Error != "":
 			return mcp.Refusal(a.Name + " said: " + clean(p.Error))
 		case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusMethodNotAllowed:
-			return mcp.Refusal(a.Name + " " + a.Version + " can't do that. It may need updating.")
+			needs := "a newer version"
+			if v := since[id+" "+path]; v != "" {
+				needs = v + " or newer"
+			}
+			return mcp.Refusal(fmt.Sprintf("%s %s on %s is too old for that: it needs %s. Nothing is wrong with the connection. Tell the person to update %s there.", a.Name, a.Version, h.Machine, needs, a.Name))
 		}
 		return mcp.Refusal(a.Name + " refused that.")
 	}
