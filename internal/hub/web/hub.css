@@ -63,6 +63,7 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 @container (min-width:1560px){.st-name{display:inline}}
 @container (min-width:1100px){.cell~.st-name{display:inline}}
 @container (max-width:1799px){.st-more{display:none}}
+@container (min-width:1800px){.status{font-size:17px;gap:24px}}
 @container (max-width:1559px){.link-name{display:none}}
 @container (max-width:1400px){.status{gap:16px}}
 @container (max-width:980px){.top{gap:8px}.status{gap:11px;font-size:13px}.tools{gap:0}.top .nav{gap:0}.top .nav .b{padding:0 10px}.top .nav .b svg{display:none}.st.room:not(.low),.bars~span{display:none}.quick:has(.views){grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr)}.qrow.views{flex-direction:row}.quick:has(.views) .ai{display:none}.views .n{flex:none;padding:0 14px 0 16px}.ways{border-top:0;flex:1;border-left:1px solid var(--line)}.ways .full{flex:0 0 40px}}
