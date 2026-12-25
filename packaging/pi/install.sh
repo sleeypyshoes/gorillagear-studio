@@ -16,6 +16,16 @@ if [ "$1" = remove ]; then
 fi
 
 if [ "$(uname -m)" != aarch64 ]; then echo "This needs 64-bit Raspberry Pi OS."; exit 1; fi
+# Studio may be here already as this person's own service, put on another way. Two would fight over the same address.
+if [ ! -e "$unit" ]; then
+  other=$(grep -ls gorillagear-studio "$HOME"/.config/systemd/user/*.service | head -n 1 || true)
+  if [ -n "$other" ]; then
+    echo "GORILLAGEAR Studio is on this Pi already, as your own service: $other"
+    echo "Nothing was changed. To use this one instead, turn that off first, then run this again:"
+    echo "  systemctl --user disable --now $(basename "$other") && rm $other"
+    exit 1
+  fi
+fi
 sudo systemctl stop gorillagear-studio 2>/dev/null || true
 sudo mkdir -p "$to"
 sudo cp gorillagear-studio LICENSE NOTICE.md "$to/"

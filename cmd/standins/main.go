@@ -126,6 +126,15 @@ func pretend(studio, root, id, machine string, busy bool) func() {
 		}
 		json.NewEncoder(w).Encode(p)
 	})
+	if id == "piprompter" { // it watches the hardware for everyone
+		for path, says := range map[string]m{
+			"/battery": {"available": true, "percent": 82, "level": "", "minutes_left": 390},
+			"/ups":     {"available": true, "battery": 100, "plugged": true, "low": false},
+			"/net":     {"available": true, "connected": true, "hotspot": false, "band": "5", "signal": 88, "bars": 4, "level": ""},
+		} {
+			mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(says) })
+		}
+	}
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<!doctype html><title>%s</title><body style='font:40px sans-serif;background:#0C0B14;color:#fff'><p>This is a stand-in for %s.", e.Name, e.Name)
 	})

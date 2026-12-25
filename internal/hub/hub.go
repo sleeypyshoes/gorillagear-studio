@@ -24,7 +24,7 @@ import (
 )
 
 const (
-	Version     = "0.6.2"
+	Version     = "0.7.0"
 	DefaultPort = 8070
 )
 
@@ -51,6 +51,8 @@ type Hub struct {
 	appsMu sync.Mutex
 	apps   []suite.App
 	appsAt time.Time
+
+	stood statusNote // how the machine was doing, a moment ago
 
 	guesses  guesses
 	asked    requests     // what the connected AIs want a yes for

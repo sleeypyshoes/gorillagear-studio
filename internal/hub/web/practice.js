@@ -35,9 +35,12 @@ function shoot() {
     takes: [take('1', 0, 7, ['wide', 'close', 'top', 'wide']), take('2', 9, 12, ['close', 'wide']), take('3', 15, 21, ['wide', 'top', 'close'])] };
 }
 
+// One battery and a full signal, so the top of the page looks as it does on a Pi.
+const status = { batteries: [{ name: 'V-lock', percent: 82, charging: false, minutes_left: 390 }], wifi: { connected: true, band: '5', signal: 88, bars: 4 }, space: { free: 412e9, total: 1000e9 } };
+
 const state = () => ({ machine: { name: 'your-computer', kind: 'computer' }, here: true, linked: false, looking: true, version: 'practice',
-  apps: [app('piprompter', 'PiPrompter', 'A teleprompter that follows your voice'), app('multicam', 'Multicam', 'See, record and switch all your cameras'), app('anysync', 'AnySync', 'Lines up your footage and sound')],
-  shoots: [shoot()], theme: made.theme, premiere: made.premiere, open_to_network: made.open, settings: { link: '', folders: made.folders, pin: made.pin } });
+  apps: [{ ...app('piprompter', 'PiPrompter', 'A teleprompter that follows your voice'), remote: '/remote' }, app('multicam', 'Multicam', 'See, record and switch all your cameras'), app('anysync', 'AnySync', 'Lines up your footage and sound')],
+  shoots: [shoot()], status, theme: made.theme, premiere: made.premiere, open_to_network: made.open, settings: { link: '', folders: made.folders, pin: made.pin } });
 
 function settings(change) {
   if ('theme' in change) made.theme = change.theme;

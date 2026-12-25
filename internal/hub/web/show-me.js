@@ -13,8 +13,8 @@ const STEPS = [
   { title: 'Follow your latest shoot', done: () => made.looked === 'edit',
     want: () => (finished() === 1 ? '[data-what=edit]' : ''),
     say: () => (finished() === 1 ? 'It’s ready, and each camera’s cuts are filled in. Press Open the edit.' : 'After filming, your clips are lined up and made into an edit. You can watch it here, or leave it to get on.') },
-  { title: 'Open an app', done: () => !!made.opened, want: (ui) => (ui.page === 'home' ? '[data-app=piprompter][data-mode=window]' : menu('home')),
-    say: (ui) => `${made.looked ? 'In real use, your editing app would open now. ' : ''}Your apps open from here too. ${onPage(ui, 'home', 'Home') || 'Press PiPrompter.'}` },
+  { title: 'Open an app', done: () => !!made.opened, want: (ui) => (ui.page === 'home' ? '[data-app=piprompter][data-view=prompter]' : menu('home')),
+    say: (ui) => `${made.looked ? 'In real use, your editing app would open now. ' : ''}Your apps open from here too. ${onPage(ui, 'home', 'Home') || 'PiPrompter has two: the prompter’s own screen, and a remote for running it. Press Prompter.'}` },
   { title: 'Add a plug-in', done: () => made.plugins.some((p) => p.on), want: (ui) => (ui.page === 'plugins' ? '[data-do=switch]' : menu('plugins')),
     say: (ui) => (ui.page === 'plugins' ? 'Switch on Take clock. You can also describe one of your own, and have an AI make it.' : `${made.opened ? 'It would open now. ' : ''}Plug-ins add things your apps don’t do yet. Press Plug-ins.`) },
   { title: 'Use it from your phone', done: () => made.open, want: (ui) => (ui.page !== 'settings' ? menu('settings') : ui.set === 'machine' ? '[data-do=net]' : '[data-do=settab][data-to=machine]'),
@@ -25,7 +25,7 @@ const button = (does, name, main) => `<button class="b${main ? ' p' : ''}" data-
 const cards = {
   welcome: () => `<h2 class="j">Welcome to Studio</h2><p>It opens your apps and shows how your latest shoot is getting on. Try it with a made-up shoot first. It takes about a minute, and nothing of yours is touched.</p><p class="m">You can come back to it any time: Show me how<span class="sm-short"> (the question mark)</span>, at the top.</p>
 <div class="sm-buttons">${button('showme', 'Show me how', true)}${button('smfolder', 'Choose my shoots folder')}${button('smclose', 'Skip')}</div>`,
-  end: () => `<h2 class="j">That’s all there is to it</h2><dl><dt>Home</dt><dd>Your latest shoot, and your apps</dd><dt>Apps</dt><dd>What each one is for</dd><dt>Plug-ins</dt><dd>Add things, or make your own</dd><dt>Settings</dt><dd>Folders, colours, your phone and the PIN</dd></dl><p class="m">Each app has its own Show me how too.</p>
+  end: () => `<h2 class="j">That’s all there is to it</h2><dl><dt>Home</dt><dd>Your latest shoot, and your apps</dd><dt>Plug-ins</dt><dd>Add things, or make your own</dd><dt>Settings</dt><dd>What’s installed, folders, colours, your phone and the PIN</dd></dl><p class="m">Each app has its own Show me how too.</p>
 <div class="sm-buttons">${button('smleave', 'Leave practice', true)}${button('smagain', 'Go through it again')}${button('smclose', 'Look around')}</div>`,
 };
 

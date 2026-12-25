@@ -7,6 +7,7 @@ import { copy, play, pluginsPage } from './plugins.js';
 import { answer, practising } from './practice.js';
 import { emptyPanel, shootPanel } from './shoot.js';
 import { showMe } from './show-me.js';
+import { statusBar } from './status.js';
 
 const el = document.getElementById('hub');
 const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
@@ -83,8 +84,8 @@ function say(text) {
 const group = (kind) => (kind === 'pi' ? 'pi' : 'computer');
 
 function machines() {
-  const list = [{ ...here.machine, apps: here.apps, shoots: here.shoots, here: here.here, own: true, canFull: here.here }];
-  if (other?.machine) list.push({ ...other.machine, apps: other.apps, shoots: other.shoots, linked: true, canFull: here.here });
+  const list = [{ ...here.machine, apps: here.apps, shoots: here.shoots, here: here.here, own: true, status: here.status, canFull: here.here }];
+  if (other?.machine) list.push({ ...other.machine, apps: other.apps, shoots: other.shoots, linked: true, status: other.status, canFull: here.here });
   const alike = list.length > 1 && group(list[0].kind) === group(list[1].kind);
   for (const m of list) m.label = alike ? m.name : m.kind === 'pi' ? 'Raspberry Pi' : 'Computer';
   return list.sort((a, b) => (b.kind === 'pi') - (a.kind === 'pi'));
@@ -143,17 +144,16 @@ const heading = (title, text, side = '') => `<div style="display:flex;flex-wrap:
 
 const web = (url) => (/^https:\/\//.test(url || '') ? url : '');
 
+// What is on each machine. Opening them is on Home, and only there.
 function apps(list) {
   const m = list[ui.picked];
   const place = m.kind === 'pi' ? 'the Pi' : 'this computer';
-  return heading('Apps', 'Pick the ones you want. Each works on its own, and they link up when they’re together.', switcher(list)) + `<div style="display:flex;flex-direction:column;gap:12px">${m.apps.map((a) => {
-    const meta = a.installed ? [a.version, a.busy.includes('recording') ? 'Recording' : a.busy.includes('prompting') ? 'Prompting' : a.running ? 'Open' : '', m.here || a.has_page ? '' : 'Only opens on that machine'].filter(Boolean).join(' · ')
-      : a.available ? `Not on ${m.here || m.kind === 'pi' ? place : 'that computer'} yet.` : `Not out for ${m.kind === 'pi' ? 'the Pi' : m.kind === 'mac' ? 'Mac' : m.kind === 'windows' ? 'Windows' : 'this system'} yet.`;
-    const buttons = a.installed
-      ? !m.here && !a.has_page ? '' : `${a.fullscreen && m.canFull ? `<button class="b fs" data-do="open" data-app="${esc(a.id)}" data-mode="fullscreen" aria-label="Open ${esc(a.name)} full screen" title="Open full screen" style="width:48px;padding:0">${icon.full}</button>` : ''}<button class="b" data-do="open" data-app="${esc(a.id)}" data-mode="window" style="min-width:100px">Open</button>`
-      : web(a.repo) ? `<a class="b" href="${esc(web(a.repo))}" target="_blank" rel="noopener noreferrer">See it on GitHub</a>` : '';
-    return `<section class="panel row"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px"><h2 class="j" style="font-size:27px">${esc(a.name)}</h2>${a.what ? `<p>${esc(a.what)}</p>` : ''}<p class="m" style="font-size:14px">${esc(meta)}</p></div><div style="display:flex;flex-wrap:wrap;gap:8px">${buttons}</div></section>`;
-  }).join('')}</div>`;
+  const rows = m.apps.map((a) => {
+    const meta = a.installed ? [a.version, a.busy.includes('recording') ? 'Recording' : a.busy.includes('prompting') ? 'Prompting' : a.running ? 'Open' : ''].filter(Boolean).join(' · ') || 'Installed'
+      : a.available ? `Not on ${m.here || m.kind === 'pi' ? place : 'that computer'} yet` : `Not out for ${m.kind === 'pi' ? 'the Pi' : m.kind === 'mac' ? 'Mac' : m.kind === 'windows' ? 'Windows' : 'this system'} yet`;
+    return row(esc(a.name), esc(a.what || ''), `<span class="m">${esc(meta)}</span>${!a.installed && web(a.repo) ? `<a class="b" href="${esc(web(a.repo))}" target="_blank" rel="noopener noreferrer">See it on GitHub</a>` : ''}`);
+  }).join('');
+  return `${switcher(list) && `<div>${switcher(list)}</div>`}<div class="panel" style="padding:7px 0">${rows}</div><p class="m" style="font-size:14px">Open them from Home. Each works on its own, and they link up when they’re together.</p>`;
 }
 
 const row = (title, text, control) => `<div class="set"><div style="flex:1 1 260px;min-width:0"><p style="font-weight:600">${title}</p><p class="m" style="font-size:14px">${text}</p></div>${control}</div>`;
@@ -179,12 +179,13 @@ function premiere() {
   return `<select class="field pick-one" id="premiere" aria-label="Which Premiere do you edit with?"><option value="0"${here.premiere ? '' : ' selected'}>Not sure</option>${years.map((y) => `<option value="${y}"${y === here.premiere ? ' selected' : ''}>${y}</option>`).join('')}</select>`;
 }
 
-function settings() {
+function settings(list) {
   const tab = (id, name) => `<button class="b" data-do="settab" data-to="${id}" aria-pressed="${ui.set === id}">${name}</button>`;
-  const tabs = `<div class="seg" style="align-self:flex-start" role="group" aria-label="Show">${tab('machine', 'This machine')}${tab('ai', 'AI')}</div>`;
+  const tabs = `<div class="seg" style="align-self:flex-start" role="group" aria-label="Show">${tab('machine', 'This machine')}${tab('apps', 'Apps')}${tab('ai', 'AI')}</div>`;
   if (ui.set === 'ai') return heading('Settings', 'AI is optional. Everything works by hand without it.') + tabs + connectPage(connector, ui)
     + `<div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;margin-top:10px"><h2 style="font-size:21px">Jobs that run on their own</h2><p class="m" style="max-width:720px">Some features work with no chat open, such as tidying your takes while the machine finishes a shoot. They need a key for an AI, or a local one. Most people can leave this.</p><button class="b" data-do="keys" aria-expanded="${ui.keys}">${ui.keys ? 'Hide it' : 'Set up keys and local AI'}</button></div>`
     + (!ui.keys ? '' : ai?.error ? `<p>${esc(ai.error)}</p>` : aiPage(ai, ui));
+  if (ui.set === 'apps') return heading('Settings', 'What’s on each machine, and which version.') + tabs + apps(list);
   const s = here.settings;
   const themes = ['midnight', 'purple', 'dark', 'blue', 'light'];
   const machine = s ? s.folders.map((f) => row(esc(f.path), f.there ? 'Your shoots are kept here.' : 'Not there right now. Is the drive plugged in?', `<button class="b q" data-do="forget" data-path="${esc(f.path)}">Take off the list</button>`)).join('')
@@ -201,13 +202,13 @@ function show() {
   if (!here) return;
   const list = machines();
   if (ui.picked === null || ui.picked >= list.length) ui.picked = list.findIndex((m) => m.own);
-  const nav = ['home', 'apps', 'plugins', 'settings'].map((p) => `<button class="b q" data-do="page" data-to="${p}"${ui.page === p ? ' aria-current="page"' : ''}>${icon[p]}<span>${p === 'plugins' ? 'Plug-ins' : p[0].toUpperCase() + p.slice(1)}</span></button>`).join('');
+  const nav = ['home', 'plugins', 'settings'].map((p) => `<button class="b q" data-do="page" data-to="${p}"${ui.page === p ? ' aria-current="page"' : ''}>${icon[p]}<span>${p === 'plugins' ? 'Plug-ins' : p[0].toUpperCase() + p.slice(1)}</span></button>`).join('');
   const link = lost ? ['var(--error-text)', 'Hub not answering'] : other?.machine ? ['var(--ok)', `${other.machine.kind === 'pi' ? 'Pi' : other.machine.name} connected`] : other ? ['var(--warn)', 'Other machine not answering'] : null;
   el.dataset.ggTheme = here.theme;
   showMe.check();
   const { strip, card } = showMe.html(ui);
-  draw(el, `<header class="top" style="flex:none"><div class="brand">${logo}<span class="j">Studio</span></div><nav class="nav wide" aria-label="Hub">${nav}</nav><div style="margin-left:auto;display:flex;align-items:center;gap:14px">${link ? `<span class="m link" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span>${esc(link[1])}</span>` : ''}${showMe.button()}<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button></div></header>
-<main class="main" id="${ui.page}">${asking(here, other)}${ui.page === 'home' ? home(list) : ui.page === 'apps' ? apps(list) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : settings()}</main>
+  draw(el, `<header class="top" style="flex:none"><div class="brand">${logo}<span class="j">Studio</span></div><nav class="nav wide" aria-label="Hub">${nav}</nav>${statusBar(list[0].status)}<div class="tools">${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button></div></header>
+<main class="main" id="${ui.page}">${asking(here, other)}${ui.page === 'home' ? home(list) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : settings(list)}</main>
 ${strip}<nav class="nav low" aria-label="Hub">${nav}</nav><div aria-live="polite">${ui.note ? `<div class="note">${esc(ui.note)}</div>` : ''}</div>${card}`);
   nameFull();
   showMe.drawn(el, ui);
@@ -215,14 +216,14 @@ ${strip}<nav class="nav low" aria-label="Hub">${nav}</nav><div aria-live="polite
 
 // ---- Doing things
 
-async function openApp(id, mode) {
+async function openApp(id, mode, view = '') {
   const m = machines()[ui.picked];
   const app = m.apps.find((a) => a.id === id);
   // A browser only allows a new tab during the press itself.
   const tab = here.here || practising ? null : window.open('', '_blank');
   if (!practising && !app.running) say(`Starting ${app.name}`);
   try {
-    const { url } = await call(`/api/apps/${encodeURIComponent(id)}/open`, { mode, machine: m.own ? 'this' : 'other' });
+    const { url } = await call(`/api/apps/${encodeURIComponent(id)}/open`, { mode, view, machine: m.own ? 'this' : 'other' });
     if (url && !/^http:\/\//.test(url)) throw new Error('That address wasn’t understood.');
     if (url && tab) { tab.opener = null; tab.location = url; } else if (url) location.assign(url); else tab?.close();
   } catch (e) {
@@ -269,6 +270,7 @@ async function make() {
 
 const does = {
   settab: (d) => { ui.set = d.to; show(); refresh(); },
+  toapps: () => { ui.page = 'settings'; ui.set = 'apps'; show(); scrollTo(0, 0); },
   toai: () => { ui.page = 'settings'; ui.set = 'ai'; ui.keys = true; show(); refresh(); scrollTo(0, 0); },
   keys: () => { ui.keys = !ui.keys; show(); },
   connecting: () => { ui.connecting = !ui.connecting; show(); },
@@ -306,7 +308,7 @@ const does = {
   fixadded: async (d) => say(await copy(plugins.plugins.find((p) => p.id === d.id).fix) ? 'Message copied. Give it to your AI' : 'This browser won’t copy. Try another one'),
   page: (d) => { ui.page = d.to; ui.step = 0; show(); refresh(); scrollTo(0, 0); },
   machine: (d) => { ui.picked = Number(d.to); show(); },
-  open: (d) => openApp(d.app, d.mode),
+  open: (d) => openApp(d.app, d.mode, d.view),
   shoot: (d) => call(`/api/shoots/${d.key}/open`, { what: d.what }).catch((e) => say(e.message)),
   tab: (d) => { ui.tab = d.to; show(); },
   plug: (d) => { ui.plug = d.to; show(); },
