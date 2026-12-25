@@ -1,4 +1,25 @@
 {
+  "piprompter": {
+    "version": "0.19.1",
+    "files": {
+      "windows": {
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.19.1/PiPrompter-Setup-0.19.1.exe",
+        "sha256": "73c5c2d7d3a0992c228cc69d7d7412773925e151839b40b61f21735615d2d443"
+      },
+      "mac-apple": {
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.19.1/PiPrompter-0.19.1-mac-apple.dmg",
+        "sha256": "4f57fa271f17bcd90d01a243d8c127011bfd65727c548a3a3d8f4d63a8e94d87"
+      },
+      "mac-intel": {
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.19.1/PiPrompter-0.19.1-mac-intel.dmg",
+        "sha256": "514eca7dc9b8e99e142f8372d2fb79d9e4c83e34119e99b5f14eb372f28e43f3"
+      },
+      "source": {
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.19.1/ffmpeg-source.tar.gz",
+        "sha256": "173ba614d8636491106cba08d79db469b5dee4b479388bc4fbcead8ca1fb79b1"
+      }
+    }
+  },
   "multicam": {
     "version": "0.21.1",
     "files": {
@@ -21,15 +42,15 @@
     }
   },
   "anysync": {
-    "version": "0.14.0",
+    "version": "0.14.1",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.14.0/AnySync-Setup-0.14.0.exe",
-        "sha256": "f62ae423c9280e12342795ff34af2db2b536c94fec7ae6a9d1b40f5ee7b7286a"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.14.1/AnySync-Setup-0.14.1.exe",
+        "sha256": "be84541a86b32f7a253535f5d2b62f2c237ddd2a805301bcfda5e4fca57db54f"
       },
       "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.14.0/AnySync-0.14.0-mac.dmg",
-        "sha256": "93e19b5bb2bba02d9faeed814b3f5bb7a89285e0d4d3b5025ea2c5802a2e18e2"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.14.1/AnySync-0.14.1-mac.dmg",
+        "sha256": "ca50b28b0c760d75b4529dd604d44024d50619d3f08f391a926be4a32ab4756c"
       }
     }
   }
