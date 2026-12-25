@@ -1,6 +1,7 @@
 ## What's new in 0.6.2
 
-- **Run a shoot by talking:** an AI you've connected can now start, pause and stop the prompter, take a take again, and start a project. It asks you before it records, unless you choose "Record without asking" for it. Uploads always wait for your yes, and nothing deletes. The voice modes of Claude and ChatGPT haven't been tried with it yet.
+- **Say "Hey Studio":** PiPrompter 0.20.0 listens for "Hey Studio" and then start, stop, fresh take, take that again and more. Turn it on in PiPrompter's Settings, Voice. It needs no internet and no AI. It has been tried with made-up voices only, not with a real microphone.
+- **Or talk to your AI:** an AI you've connected can now run the prompter, take a take again and start a project. It asks you before it records, unless you choose "Record without asking" for it. Uploads always wait for your yes, and nothing deletes. The voice modes of Claude and ChatGPT haven't been tried with it yet.
 - **AnySync 0.15.0** is in it: it searches much harder before it leaves a clip unsynced, and puts SYNCS and the Premiere folder in the shoot's main folder.
 - **Raspberry Pi:** the hub has a download of its own for the Pi.
 
