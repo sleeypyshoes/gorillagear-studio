@@ -11,7 +11,7 @@ You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if y
 
 **Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.6.2-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.6.2-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS): **GORILLAGEAR-Studio-0.6.2-pi.tar.gz** has the hub alone. The apps have their own Pi files. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.6.2-pi.tar.gz`, then `GORILLAGEAR-Studio-0.6.2-pi/install.sh`. It starts with the Pi, and it says which address to open. The same updates it, and `install.sh remove` takes it off.
+**Raspberry Pi** (64-bit Raspberry Pi OS): **GORILLAGEAR-Studio-0.6.2-pi.tar.gz** has the hub alone. Each app's own page says how to put it on a Pi. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.6.2-pi.tar.gz`, then `GORILLAGEAR-Studio-0.6.2-pi/install.sh`. It starts with the Pi, and it says which address to open. The same updates it, and `install.sh remove` takes it off.
 
 On Windows and Mac, everything opens in a Google Chrome or Microsoft Edge window, except AnySync, so you need one of them. An app you have already is updated, unless yours is newer. Run the installer again to add another app. Removing the hub leaves your apps, and removing an app leaves what you made in it.
 
