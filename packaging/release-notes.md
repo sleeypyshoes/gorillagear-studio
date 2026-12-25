@@ -4,6 +4,8 @@
 - **Prompter or remote:** open PiPrompter as either one. From another device the remote comes first, and opening the prompter there doesn't change what the machine's own screen shows.
 - **One place to open apps:** Home. The Apps page is gone, and each app's version is in Settings, Apps.
 - **One way in:** phones and tablets can start at Studio and open the rest from there, with the apps at the top on a phone. Apps new enough to have a Home button bring you back.
+- **The newest apps are in it:** PiPrompter 0.22.0 can make a new script on its own screen, and is meant to fix playing a read back on Windows and Mac (not yet heard on a real Windows PC). PiPrompter and Multicam 0.22.0 have the Home button.
+- **Raspberry Pi:** `install.sh` stops, and says why, if Studio is on the Pi already as your own service.
 
 GORILLAGEAR Studio is one download for the hub, PiPrompter, Multicam and AnySync. Tick the apps you want. Each one opens as a normal app, and the hub finds them, opens them and shows how your latest shoot is getting on.
 

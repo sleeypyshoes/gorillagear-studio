@@ -88,6 +88,9 @@ jobs:
           answers() { for _ in $(seq 20); do if curl -sf http://127.0.0.1:8070/api/ping | tee /tmp/ping && grep -q "\"version\":\"$v\"" /tmp/ping; then return 0; fi; sleep 1; done; sudo journalctl -u gorillagear-studio --no-pager | tail -30; return 1; }
           mkdir /tmp/try && tar -C /tmp/try -xzf dist/GORILLAGEAR-Studio-*-pi.tar.gz
           cd /tmp/try/GORILLAGEAR-Studio-*-pi
+          u=~/.config/systemd/user; mkdir -p $u; echo 'ExecStart=/home/me/gorillagear-studio --service' > $u/studio.service
+          if ./install.sh; then echo "put a second Studio beside the one there"; exit 1; fi
+          test ! -e /opt/gorillagear-studio && rm $u/studio.service
           ./install.sh && answers
           systemctl is-enabled gorillagear-studio
           test "$(ps -o user= -C gorillagear-studio)" = "$(id -un)"
