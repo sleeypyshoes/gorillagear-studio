@@ -21,9 +21,16 @@ import (
 
 // What a connection may do.
 const (
-	Look = "look" // see everything it is shown, change nothing
-	Do   = "do"   // also do things, with the person's yes for some
+	Look   = "look"   // see everything it is shown, change nothing
+	Do     = "do"     // also do things, with the person's yes for some
+	Record = "record" // the same, and start and stop recording without asking
 )
+
+// Known says whether that is something a connection may be set to.
+func Known(can string) bool { return can == Look || can == Do || can == Record }
+
+// Does says whether it may do things at all.
+func (a AI) Does() bool { return a.Can == Do || a.Can == Record }
 
 const (
 	keyStart  = "ggs_"
@@ -190,5 +197,5 @@ func (s Store) seen(a AI) {
 // Still says whether a connection is there, switched on and may do things.
 func (s Store) Still(id string) bool {
 	now, err := s.Settings()
-	return err == nil && now.On && slices.ContainsFunc(now.AIs, func(a AI) bool { return a.ID == id && a.Can == Do })
+	return err == nil && now.On && slices.ContainsFunc(now.AIs, func(a AI) bool { return a.ID == id && a.Does() })
 }

@@ -67,6 +67,9 @@ try {
       await page.waitForSelector('form[data-ask=connect]');
     }
     await page.click('[data-do=which][data-to=claude]');
+    await page.selectOption('#cando', 'record');
+    await fits(); await shot('1-by-voice');
+    await page.selectOption('#cando', 'do');
     await page.click('form[data-ask=connect] .b.p');
     await page.waitForSelector('#connected');
     const key = (await page.locator('#connected code').first().textContent()).trim();
