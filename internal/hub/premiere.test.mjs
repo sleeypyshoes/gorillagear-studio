@@ -69,13 +69,15 @@ const $ = { os: 'test', evalFile: (f) => vm.runInContext(readFileSync(f.fsName |
 const engine = vm.createContext({ app, qe, $, Sequence: { CAPTION_FORMAT_SUBTITLE: 1 }, Time: function Time() { this.ticks = '0'; }, File: function File(p) { this.fsName = p; this.exists = existsSync(p); } });
 $.global = vm.runInContext('this', engine);
 const ran = [];
+let broken = false;
 const panel = setInterval(() => {
   const find = (d) => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? find(join(d, e.name)) : /^cmd_.*\.jsx$/.test(e.name) ? [[d, e.name]] : [])) : []);
   for (const [d, name] of find(temp)) {
     const script = readFileSync(join(d, name), 'utf8');
     rmSync(join(d, name));
     let said;
-    try { said = vm.runInContext(script, engine); } catch (e) { said = JSON.stringify({ success: false, error: String(e) }); }
+    if (broken && /\.setMute\(/.test(script)) { broken = false; said = JSON.stringify({ success: false, error: 'it stopped half way' }); }
+    else try { said = vm.runInContext(script, engine); } catch (e) { said = JSON.stringify({ success: false, error: String(e) }); }
     ran.push(script);
     const out = join(d, name.replace(/^cmd_/, 'res_').replace(/\.jsx$/, '.json'));
     writeFileSync(`${out}.part`, said); renameSync(`${out}.part`, out);
@@ -105,7 +107,7 @@ try {
   await page.click('[data-do=premiere][data-on=true]');
   await page.waitForSelector('[data-do=premiere][aria-pressed=true]');
   await page.screenshot({ path: join(pictures, '1-switch.png') });
-  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_copy_timeline', 'premiere_cut', 'premiere_title', 'premiere_sound', 'premiere_subtitles']);
+  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_copy_timeline', 'premiere_cut', 'premiere_title', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on']);
   assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline', 'premiere_words'], 'one that may only look');
 
   const before = await call('premiere_project');
@@ -165,6 +167,20 @@ try {
   // Premiere's own title designs aren't here: it says so, and nothing is touched
   assert.ok((await call('premiere_title', { timeline: 'id-2', text: 'Lucy', design: 'name', at: 1 })).refused);
   assert.equal(JSON.stringify([shape(sequences[0]), shape(sequences[1])]), others, "the person's own timelines");
+
+  // A change that fails half way locks editing until the person says otherwise
+  assert.match((await call('premiere_carry_on')).refused, /isn't locked/);
+  broken = true;
+  assert.match((await call('premiere_sound', { timeline: 'id-2', track: 1, heard: false })).refused, /half way/);
+  assert.match((await call('premiere_sound', { timeline: 'id-2', track: 1, db: -3 })).refused, /premiere_carry_on/);
+  ({ request } = await call('premiere_carry_on'));
+  await page.waitForSelector(`#ask-${request}`, { timeout: 15000 });
+  await page.screenshot({ path: join(pictures, '3-carry-on.png') });
+  assert.equal((await press(request, false)).state, 'the person said no');
+  assert.match((await call('premiere_sound', { timeline: 'id-2', track: 1, db: -3 })).refused, /premiere_carry_on/, 'still locked after a no');
+  ({ request } = await call('premiere_carry_on'));
+  assert.equal((await press(request, true)).state, 'done');
+  assert.equal((await call('premiere_sound', { timeline: 'id-2', track: 1, db: -3 })).clips, 2);
 
   // Many cuts go in more than one lot, from the end
   ({ request } = await call('premiere_copy_timeline', { timeline: 'id-0' }));

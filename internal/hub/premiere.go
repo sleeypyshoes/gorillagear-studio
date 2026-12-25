@@ -56,6 +56,8 @@ func premiereSays(err error) error {
 		return nil
 	case errors.Is(err, premiere.ErrMissing), errors.Is(err, premiere.ErrNoNode):
 		return mcp.Refusal(sentence(err) + ".")
+	case errors.Is(err, premiere.ErrLocked):
+		return mcp.Refusal("Nothing was done. An earlier change in Premiere failed, and it may have been half done, so editing is locked. Look at the timeline and tell the person what you see. Then ask with premiere_carry_on.")
 	case errors.As(err, &said):
 		return mcp.Refusal("Premiere couldn't do that. It said: " + clean(said.Error()))
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, premiere.ErrStopped):

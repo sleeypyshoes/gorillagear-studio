@@ -23,7 +23,8 @@ import (
 
 // tools is everything Studio may ask it for.
 var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence",
-	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "add_title", "adjust_audio_levels", "mute_track"}
+	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "add_title", "adjust_audio_levels", "mute_track",
+	"inspect_operation_recovery", "acknowledge_operation_recovery"}
 
 const (
 	idleFor  = 10 * time.Minute // it is closed after this long with nothing to do
@@ -36,6 +37,7 @@ var (
 	ErrMissing = errors.New("the Premiere part isn't installed on this machine")
 	ErrNoNode  = errors.New("the Premiere part needs Node.js, which isn't on this machine")
 	ErrStopped = errors.New("the Premiere part stopped")
+	ErrLocked  = errors.New("Premiere is locked after a change that failed")
 )
 
 // Failed is Premiere, or the program, saying it couldn't do something.
@@ -273,6 +275,9 @@ func (p *Program) ask(ctx context.Context, tool string, args, get any) error {
 		return Failed("its answer wasn't understood")
 	}
 	if got.IsError || !got.Structured.OK {
+		if strings.Contains(got.Structured.Error, "HOST_RECOVERY_REQUIRED") {
+			return ErrLocked
+		}
 		return Failed(got.Structured.Error)
 	}
 	if err := json.Unmarshal(got.Structured.Data, get); err != nil {
@@ -525,4 +530,24 @@ func (p *Program) Level(ctx context.Context, at Place, clip string, db float64) 
 func (p *Program) Mute(ctx context.Context, at Place, track int, off bool) error {
 	var got any
 	return p.ask(ctx, "mute_track", at.with(map[string]any{"track_index": track, "muted": off}), &got)
+}
+
+// Lock is what the program sets after a change it can't vouch for: it then
+// refuses every other change until somebody has looked at the timeline.
+type Lock struct {
+	On       bool   `json:"recoveryRequired"`
+	Revision string `json:"recoveryRevision"`
+	State    string `json:"hostStateRevision"` // of what is on screen
+}
+
+func (p *Program) Locked(ctx context.Context) (Lock, error) {
+	var got Lock
+	return got, p.ask(ctx, "inspect_operation_recovery", map[string]any{"backend": "cep", "include_snapshot": false}, &got)
+}
+
+// Unlock takes that very lock off, if nothing on screen has changed since.
+func (p *Program) Unlock(ctx context.Context, l Lock) error {
+	var got any
+	return p.ask(ctx, "acknowledge_operation_recovery", map[string]any{"backend": "cep", "expected_recovery_revision": l.Revision,
+		"expected_host_state_revision": l.State, "reviewed": true}, &got)
 }

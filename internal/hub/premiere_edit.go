@@ -50,6 +50,9 @@ func (a asker) premiereEdits() []mcp.Tool {
 			Input: object{"timeline": text(ownCopy), "lines": object{"type": "array", "minItems": 1, "maxItems": 5000, "items": line, "description": "What is said, in order"},
 				"again": object{"type": "boolean", "description": "true once the person has deleted the last ones"}},
 			Do: withArgs(a.premiereSubtitles)},
+		{Name: "premiere_carry_on", Title: "Carry on after a failure", Risky: true,
+			Description: "Only when a change was refused because editing is locked: ask the person to unlock it. First look at the timeline and tell them what the failed change left behind. It undoes nothing and tries nothing again.",
+			Do:          plainTool(a.premiereCarryOn)},
 	}
 }
 
@@ -534,4 +537,37 @@ func (a asker) premiereSound(ctx context.Context, args struct {
 		}
 		return a.did(what, out, nil)
 	})
+}
+
+// ---- After a failure
+
+func (a asker) premiereCarryOn(ctx context.Context) (any, error) {
+	locked := func(ctx context.Context) (premiere.Lock, error) {
+		l, err := a.premiere.Locked(ctx)
+		if err == nil && !l.On {
+			return l, mcp.Refusal("Editing isn't locked. Carry on.")
+		}
+		return l, premiereSays(err)
+	}
+	was, err := locked(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return a.wait("premiere carry on "+was.Revision, "carry on editing in Premiere after a change that failed",
+		"Look at the timeline in Premiere first: the change may be half done. Yes undoes nothing.", func(ctx context.Context) (any, error) {
+			if !a.premiere.On() {
+				return nil, mcp.Refusal("Premiere has been switched off in Studio.")
+			}
+			now, err := locked(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if now.Revision != was.Revision {
+				return nil, mcp.Refusal("Something else has failed since that was asked. Look again, then ask again.")
+			}
+			if err := a.premiere.Unlock(ctx, now); err != nil {
+				return nil, premiereSays(err)
+			}
+			return object{"unlocked": true, "next": "Look at the timeline before changing anything."}, nil
+		})
 }
