@@ -29,17 +29,25 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 			Description: "What is on one timeline in Premiere: tracks, clips with their times and effects, transitions and markers. Long ones come in pages: pass pagination.nextOffset as from.",
 			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "from": object{"type": "integer", "minimum": 0, "description": "The first clip to show. Leave it out to begin at the start"}},
 			Do:          withArgs(h.premiereTimeline)},
+		{Name: "premiere_words", Title: "Read what is said", Reads: true, Required: []string{"timeline"},
+			Description: "What is said on a timeline, line by line, in seconds on that timeline, with every take of a line and how the presenter marked it. From PiPrompter's notes of the shoot, so there is nothing for footage filmed without it. Read this to choose what to cut. A long timeline comes in parts: pass next as from.",
+			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "from": seconds("Where to begin. Leave it out for the start")},
+			Do:          withArgs(h.premiereWords)},
 	}
 	if !who.Does() {
 		return list
 	}
-	return append(list, mcp.Tool{Name: "premiere_copy_timeline", Title: "Work on a copy", Required: []string{"timeline"}, Risky: true,
+	list = append(list, mcp.Tool{Name: "premiere_copy_timeline", Title: "Work on a copy", Required: []string{"timeline"}, Risky: true,
 		Description: "Ask to work on a copy of a timeline. After the person's yes, the project's file is backed up and the timeline is copied. The person's own timeline is never edited.",
 		Input:       object{"timeline": text("The timeline's id, from premiere_project")}, Do: withArgs((asker{h, who}).premiereCopy)})
+	return append(list, (asker{h, who}).premiereEdits()...)
 }
 
 // workCopy is a timeline one AI was let loose on, in one project.
-type workCopy struct{ ai, project, timeline string }
+type workCopy struct {
+	ai, project, timeline string
+	subtitled             bool
+}
 
 func premiereSays(err error) error {
 	var said premiere.Failed
@@ -73,7 +81,9 @@ func (a asker) premiereProject(ctx context.Context) (any, error) {
 func (a asker) mayEdit(p premiere.Project, timeline string) bool {
 	a.copiesMu.Lock()
 	defer a.copiesMu.Unlock()
-	return p.Path != "" && slices.Contains(a.copies, workCopy{a.who.ID, p.Path, timeline})
+	return p.Path != "" && slices.ContainsFunc(a.copies, func(c workCopy) bool {
+		return c.ai == a.who.ID && c.project == p.Path && c.timeline == timeline
+	})
 }
 
 func (h *Hub) premiereTimeline(ctx context.Context, args struct {
@@ -137,7 +147,7 @@ func (a asker) premiereCopy(ctx context.Context, args struct {
 			return nil, mcp.Refusal("Premiere didn't make a new timeline.")
 		}
 		a.copiesMu.Lock()
-		a.copies = append(a.copies, workCopy{a.who.ID, p.Path, made.ID})
+		a.copies = append(a.copies, workCopy{ai: a.who.ID, project: p.Path, timeline: made.ID})
 		a.copiesMu.Unlock()
 		return object{"timeline": made.ID, "name": made.Name, "copy_of": t.Name, "backup": backup}, nil
 	})

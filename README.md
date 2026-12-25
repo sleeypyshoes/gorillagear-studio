@@ -98,7 +98,13 @@ What to know: anyone who may use the hub may answer yes, so without a PIN that i
 
 This part is early: it has been tried with a stand-in for Premiere, not with Premiere itself, and it isn't in the installers yet.
 
-With [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT) built in a folder called `premiere` in the shared Studio folder, and its panel installed in Premiere, Settings, AI has a switch, "Editing in Premiere". It is off until someone turns it on. Then a connected AI can look at the open project (`premiere_project`, `premiere_timeline`) and ask to work on a copy of a timeline (`premiere_copy_timeline`). After a yes, the project's file is backed up as last saved, and the timeline is copied. The original isn't edited. Studio tells that program to load five of its tools and no more, and takes away anything that would let it report on itself or send media away.
+With [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT) built in a folder called `premiere` in the shared Studio folder, and its panel installed in Premiere, Settings, AI has a switch, "Editing in Premiere". It is off until someone turns it on. Then a connected AI can look at the open project (`premiere_project`, `premiere_timeline`) and ask to work on a copy of a timeline (`premiere_copy_timeline`). After a yes, the project's file is backed up as last saved, and the timeline is copied. The original isn't edited. On its copy, the AI can then put the edit together without asking each time:
+
+- `premiere_words` reads what is said, on the timeline's own time, from the notes PiPrompter leaves in the shoot folder. Nothing is sent away to be transcribed. Footage filmed without PiPrompter has none.
+- `premiere_cut` keeps or removes pieces on every track at once and closes the gaps.
+- `premiere_title` adds a title above the pictures, `premiere_sound` sets a sound track's level or switches it off, and `premiere_subtitles` adds a subtitle track from what is said.
+
+Studio tells that program to load the dozen tools it uses and no more, and takes away anything that would let it report on itself or send media away.
 
 The AI has to be connected to Studio on the computer Premiere is on. To check it (needs Node and Playwright): `node internal/hub/premiere.test.mjs /tmp/hub <premiere-pro-mcp, built>`.
 

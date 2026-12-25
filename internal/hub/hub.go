@@ -56,6 +56,7 @@ type Hub struct {
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
 	copies   []workCopy // the timelines AIs may edit, until Studio closes
+	editing  sync.Mutex // held while one of them is changed
 
 	guesses  guesses
 	asked    requests     // what the connected AIs want a yes for

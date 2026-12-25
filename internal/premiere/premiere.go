@@ -21,7 +21,8 @@ import (
 )
 
 // tools is everything Studio may ask it for.
-var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence"}
+var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence",
+	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "add_title", "adjust_audio_levels", "mute_track"}
 
 const (
 	idleFor  = 10 * time.Minute // it is closed after this long with nothing to do
@@ -355,4 +356,156 @@ func (p *Program) Copy(ctx context.Context, project, id string) (Timeline, error
 		err = Failed("it isn't clear which timeline is the copy")
 	}
 	return Timeline{ID: got.ID, Name: got.Name}, err
+}
+
+// Clip is one piece on a timeline, in seconds.
+type Clip struct {
+	ID       string  `json:"nodeId"`
+	Name     string  `json:"name"`
+	Start    float64 `json:"startSeconds"`
+	End      float64 `json:"endSeconds"`
+	In       float64 `json:"inPointSeconds"`
+	Speed    float64 `json:"speed"`
+	Reversed bool    `json:"reversed"`
+	Media    string  `json:"sourceMediaPath"`
+	Video    bool    `json:"-"`
+	Track    int     `json:"-"` // from 0
+}
+
+const mostClips = 20000
+
+// Clips is every clip on a timeline, and how many tracks of each kind it has.
+func (p *Program) Clips(ctx context.Context, id string) (clips []Clip, video, audio int, err error) {
+	type track struct {
+		Index int    `json:"index"`
+		Clips []Clip `json:"clips"`
+	}
+	for from := 0; ; {
+		var got struct {
+			Video []track `json:"videoTracks"`
+			Audio []track `json:"audioTracks"`
+			Pages *struct {
+				Next *int `json:"nextOffset"`
+			} `json:"pagination"`
+		}
+		if err := p.ask(ctx, "get_full_sequence_info", map[string]any{"sequence_id": id, "clip_offset": from, "clip_limit": 200}, &got); err != nil {
+			return nil, 0, 0, err
+		}
+		for kind, tracks := range [][]track{got.Video, got.Audio} {
+			for _, t := range tracks {
+				for _, c := range t.Clips {
+					c.Video, c.Track = kind == 0, t.Index
+					clips = append(clips, c)
+				}
+			}
+		}
+		if got.Pages == nil {
+			return nil, 0, 0, Failed("it didn't say whether that was the whole timeline")
+		}
+		if got.Pages.Next == nil {
+			return clips, len(got.Video), len(got.Audio), nil
+		}
+		if *got.Pages.Next <= from || len(clips) > mostClips {
+			return nil, 0, 0, Failed("the timeline is too long to read")
+		}
+		from = *got.Pages.Next
+	}
+}
+
+// Place is a timeline in a project. Nothing is changed unless that project is
+// the one open and that timeline is the one on screen, at every step.
+type Place struct{ Project, Timeline string }
+
+func (a Place) with(args map[string]any) map[string]any {
+	args["expected_project_path"] = a.Project
+	args["expected_cep_target"] = map[string]string{"backend": "cep", "sequence_id": a.Timeline}
+	return args
+}
+
+// Show puts a timeline on screen: Premiere edits only the one that is.
+func (p *Program) Show(ctx context.Context, at Place) error {
+	var got struct {
+		ID string `json:"id"`
+	}
+	err := p.ask(ctx, "set_active_sequence", map[string]string{"sequence_id": at.Timeline, "expected_project_path": at.Project}, &got)
+	if err == nil && got.ID != at.Timeline {
+		err = Failed("it isn't clear which timeline is on screen")
+	}
+	return err
+}
+
+// Range is a stretch of a timeline, in seconds.
+type Range struct {
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+}
+
+// MostRanges is how many can be taken out in one go.
+const MostRanges = 50
+
+// Remove takes stretches out of every track and closes the gaps. They are in
+// order and don't touch each other.
+func (p *Program) Remove(ctx context.Context, at Place, ranges []Range) error {
+	args := func() map[string]any {
+		return at.with(map[string]any{"sequence_id": at.Timeline, "ranges": ranges, "scope": "sync_locked", "range_content": "delete", "allow_large_ripple": true})
+	}
+	var plan struct {
+		Token string `json:"confirmationToken"`
+	}
+	if err := p.ask(ctx, "ripple_remove_timeline_ranges", args(), &plan); err != nil {
+		return err
+	}
+	now := args()
+	now["dry_run"], now["confirmation_token"] = false, plan.Token
+	var got struct {
+		Verified bool `json:"verified"`
+	}
+	err := p.ask(ctx, "ripple_remove_timeline_ranges", now, &got)
+	if err == nil && !got.Verified {
+		err = Failed("it isn't sure the cuts were made")
+	}
+	return err
+}
+
+// Subtitles puts subtitles on a timeline, on a new caption track. Their file is
+// kept in folder, which it says. Premiere may not say whether they are there:
+// then sure is false.
+func (p *Program) Subtitles(ctx context.Context, at Place, srt, folder string) (file string, count int, sure bool, err error) {
+	var got struct {
+		Outcome string `json:"outcome"`
+		File    struct {
+			Path  string `json:"path"`
+			Count int    `json:"cue_count"`
+		} `json:"srt"`
+	}
+	err = p.ask(ctx, "create_caption_track", at.with(map[string]any{"action": "import_plan", "transcript_text": srt, "transcript_format": "srt",
+		"approved_workspace_path": folder}), &got)
+	return got.File.Path, got.File.Count, got.Outcome == "verified", err
+}
+
+// AddTrack adds an empty video track.
+func (p *Program) AddTrack(ctx context.Context, at Place) error {
+	var got any
+	return p.ask(ctx, "add_track", at.with(map[string]any{"track_type": "video", "count": 1}), &got)
+}
+
+// Title puts words on a video track, in one of Premiere's own designs.
+func (p *Program) Title(ctx context.Context, at Place, design string, lines []string, track int, from, seconds float64) (clip string, err error) {
+	var got struct {
+		ID string `json:"nodeId"`
+	}
+	err = p.ask(ctx, "add_title", at.with(map[string]any{"template": design, "lines": lines, "track_index": track, "start_seconds": from, "duration_seconds": seconds}), &got)
+	return got.ID, err
+}
+
+// Level sets how loud one clip is, in decibels. 0 is as it was recorded.
+func (p *Program) Level(ctx context.Context, at Place, clip string, db float64) error {
+	var got any
+	return p.ask(ctx, "adjust_audio_levels", at.with(map[string]any{"node_id": clip, "level_db": db}), &got)
+}
+
+// Mute switches a sound track off or on.
+func (p *Program) Mute(ctx context.Context, at Place, track int, off bool) error {
+	var got any
+	return p.ask(ctx, "mute_track", at.with(map[string]any{"track_index": track, "muted": off}), &got)
 }

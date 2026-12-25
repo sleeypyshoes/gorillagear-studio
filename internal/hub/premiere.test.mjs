@@ -17,19 +17,56 @@ symlinkSync(resolve(server), join(dir, 'premiere'));
 const file = join(dir, 'Lucy.prproj');
 writeFileSync(file, 'a project');
 
+// A shoot filmed with PiPrompter: what was said, in its own recording and in a camera's clip
+const shoot = join(dir, 'Shoot'), session = join(shoot, 'Misc', 'Session');
+mkdirSync(session, { recursive: true });
+writeFileSync(join(shoot, 'shoot.json'), '{}');
+writeFileSync(join(session, 'sound files.json'), JSON.stringify({ 'run_1.wav': { raw: 'Lucy - Sound 1 Original.wav' } }));
+const line = (at, text, more) => JSON.stringify({ master: 'audio_1/run_1.wav', masterAt: at, audioLead: 0, words: text.split(' ').map((w, i) => [w, i * 500, i * 500 + 400]), ...more });
+writeFileSync(join(session, 'lines_1.jsonl'), [line(10, 'Hello this is wrong', { rating: 'bad' }), line(20, 'Hello this is right', { rating: 'good' }), line(60, 'And this is the end')].join('\n'));
+const wide = join(shoot, 'Footage', 'Wide', 'C0001.MP4'), sound = join(shoot, 'Audio', 'Lucy - Sound 1 Original.wav');
+
 // Premiere, as far as these few questions go
-const track = () => ({ clips: { numItems: 0 }, transitions: { numItems: 0 }, isMuted: () => false, isLocked: () => false, isTargeted: () => true });
-const rows = (n) => Object.assign({ numTracks: n }, Array.from({ length: n }, track));
+const TICKS = 254016000000, FRAME = TICKS / 25;
+let ids = 0;
+const time = (t) => ({ ticks: String(Math.round(t)), seconds: t / TICKS });
+const list = (from, count) => new Proxy({}, { get: (_, k) => (k === count ? from().length : from()[k]), has: (_, k) => k in from() });
+const clip = (track, path, start, end, inside) => {
+  const c = { nodeId: `n${++ids}`, name: path.split('/').pop(), a: start, b: end, inside, path, level: 0.177827941, mediaType: 'x',
+    get start() { return time(c.a); }, get end() { return time(c.b); }, get duration() { return time(c.b - c.a); }, get inPoint() { return time(c.inside); }, get outPoint() { return time(c.inside + c.b - c.a); },
+    getSpeed: () => 1, isSpeedReversed: () => false, isAdjustmentLayer: () => false, isSelected: () => false, setSelected() {}, getLinkedItems: () => null, disabled: false,
+    projectItem: { nodeId: `p-${path}`, name: path, getMediaPath: () => path, isOffline: () => false },
+    remove() { track.all.splice(track.all.indexOf(c), 1); }, move(by) { c.a += Number(by.ticks); c.b += Number(by.ticks); } };
+  const volume = { displayName: 'Volume', matchName: 'Internal Volume Stereo', properties: { numItems: 1, 0: { displayName: 'Level', getValue: () => c.level, setValue: (v) => { c.level = v; return true; } } } };
+  c.components = { numItems: 1, 0: volume };
+  return c;
+};
+const track = (name) => { const t = { name, all: [], transitions: { numItems: 0 }, muted: false, isMuted: () => t.muted, setMute: (m) => { t.muted = !!m; }, isLocked: () => false, isTargeted: () => true }; t.clips = list(() => t.all, 'numItems'); return t; };
 const sequences = { numSequences: 0 };
-const add = (name) => {
-  const s = { name, sequenceID: `id-${sequences.numSequences}`, videoTracks: rows(3), audioTracks: rows(2), zeroPoint: '0', end: String(254016000000 * 90), markers: { numMarkers: 0 }, clone: () => { add(`${s.name} Copy`); return true; } };
+const captions = [];
+const add = (name, from) => {
+  const s = { name, sequenceID: `id-${sequences.numSequences}`, zeroPoint: '0', timebase: String(FRAME), frameSizeHorizontal: 1920, frameSizeVertical: 1080, markers: { numMarkers: 0, getFirstMarker: () => null },
+    v: [1, 2, 3].map((n) => track(`V${n}`)), s: [1, 2].map((n) => track(`A${n}`)),
+    get end() { return String(Math.max(0, ...[...s.v, ...s.s].flatMap((t) => t.all.map((c) => c.b)))); },
+    getSettings: () => ({ videoDisplayFormat: 101, videoFrameRate: time(FRAME) }), insertVideoTrackAt(at, n) { for (; n--;) s.v.splice(at, 0, track('new')); }, linkSelection() {},
+    getCaptionTracks: () => captions.filter(([id]) => id === s.sequenceID), createCaptionTrack(item) { captions.push([s.sequenceID, readFileSync(item.getMediaPath(), 'utf8')]); return true; }, clone: () => { add(`${s.name} Copy`, s); return true; } };
+  s.videoTracks = list(() => s.v, 'numTracks'); s.audioTracks = list(() => s.s, 'numTracks');
+  for (const kind of ['v', 's']) from?.[kind].forEach((t, i) => t.all.forEach((c) => s[kind][i].all.push(clip(s[kind][i], c.path, c.a, c.b, c.inside))));
   sequences[sequences.numSequences++] = s;
   return s;
 };
-const app = { version: '27.0.0', enableQE() {}, project: { name: 'Lucy.prproj', path: file, documentID: 'd', rootItem: { children: { numItems: 0 } }, sequences, activeSequence: add('Main edit') } };
-add('Main edit'); // two can share a name
+const bin = [], first = add('Main edit');
+const film = (s) => { s.v[0].all.push(clip(s.v[0], wide, 0, 90 * TICKS, 0)); s.s[0].all.push(clip(s.s[0], wide, 0, 90 * TICKS, 0)); s.s[1].all.push(clip(s.s[1], sound, 5 * TICKS, 85 * TICKS, 0)); };
+film(first); film(add('Main edit')); // two can share a name
+const app = { version: '27.0.0', enableQE() {}, project: { name: 'Lucy.prproj', path: file, documentID: 'd', sequences, activeSequence: first,
+  rootItem: { children: list(() => bin, 'numItems') }, importFiles([p]) { bin.push({ nodeId: `b${bin.length}`, name: p, type: 1, getMediaPath: () => p }); return true; } } };
+const razor = (t) => ({ isSyncLocked: () => true, isLocked: () => false, razor(code) {
+  const [h, m, sec, f] = code.split(/[:;]/).map(Number), at = ((h * 3600 + m * 60 + sec) * 25 + f) * FRAME;
+  for (const c of [...t.all]) if (c.a < at && c.b > at) { t.all.splice(t.all.indexOf(c) + 1, 0, clip(t, c.path, at, c.b, c.inside + at - c.a)); c.b = at; }
+} });
+const qe = { project: { getActiveSequence: () => ({ getVideoTrackAt: (i) => razor(app.project.activeSequence.v[i]), getAudioTrackAt: (i) => razor(app.project.activeSequence.s[i]) }) } };
 const $ = { os: 'test', evalFile: (f) => vm.runInContext(readFileSync(f.fsName || f, 'utf8'), engine) };
-const engine = vm.createContext({ app, $, File: function File(p) { this.fsName = p; this.exists = existsSync(p); } });
+const engine = vm.createContext({ app, qe, $, Sequence: { CAPTION_FORMAT_SUBTITLE: 1 }, Time: function Time() { this.ticks = '0'; }, File: function File(p) { this.fsName = p; this.exists = existsSync(p); } });
 $.global = vm.runInContext('this', engine);
 const ran = [];
 const panel = setInterval(() => {
@@ -68,8 +105,8 @@ try {
   await page.click('[data-do=premiere][data-on=true]');
   await page.waitForSelector('[data-do=premiere][aria-pressed=true]');
   await page.screenshot({ path: join(pictures, '1-switch.png') });
-  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_copy_timeline']);
-  assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline'], 'one that may only look');
+  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_copy_timeline', 'premiere_cut', 'premiere_title', 'premiere_sound', 'premiere_subtitles']);
+  assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline', 'premiere_words'], 'one that may only look');
 
   const before = await call('premiere_project');
   assert.equal(before.file, file, JSON.stringify(before));
@@ -99,8 +136,45 @@ try {
   assert.equal(readFileSync(made.result.backup, 'utf8'), 'a project');
   assert.deepEqual((await call('premiere_project')).timelines.map((t) => t.yours_to_edit), [false, false, true]);
   assert.deepEqual((await call('premiere_project', {}, looker)).timelines.map((t) => t.yours_to_edit), [false, false, false], "another AI's copy");
+
+  // Putting the edit together, on that copy
+  const now = () => sequences[2], shape = (s) => [...s.v, ...s.s].map((t) => t.all.map((c) => [c.a / TICKS, c.b / TICKS, c.inside / TICKS]));
+  const others = JSON.stringify([shape(sequences[0]), shape(sequences[1])]);
+  const heard = await call('premiere_words', { timeline: 'id-2' });
+  assert.deepEqual(heard.lines.map((l) => [l.start, l.text, l.marked]), [[15, 'Hello this is wrong', 'bad'], [25, 'Hello this is right', 'good'], [65, 'And this is the end', undefined]], JSON.stringify(heard));
+  const pieces = [{ start: 24.8, end: 27.2 }, { start: 64.8, end: 67.8 }];
+  assert.match((await call('premiere_cut', { timeline: 'id-1', length: 90, what: 'keep', pieces })).refused, /copy you made/);
+  assert.match((await call('premiere_cut', { timeline: 'id-2', length: 80, what: 'keep', pieces })).refused, /out of date/);
+  const cut = await call('premiere_cut', { timeline: 'id-2', length: 90, what: 'keep', pieces });
+  assert.equal(cut.seconds_now, 5.4, JSON.stringify(cut));
+  assert.deepEqual(shape(now()), [[[0, 2.4, 24.8], [2.4, 5.4, 64.8]], [], [], [[0, 2.4, 24.8], [2.4, 5.4, 64.8]], [[0, 2.4, 19.8], [2.4, 5.4, 59.8]]], 'in sync on every track, with no gaps');
+  assert.match((await call('premiere_cut', { timeline: 'id-2', length: 90, what: 'keep', pieces })).refused, /out of date/, 'the same again');
+
+  const quiet = await call('premiere_sound', { timeline: 'id-2', track: 0, db: -12, heard: false });
+  assert.equal(quiet.clips, 2, JSON.stringify(quiet));
+  assert.ok(now().s[0].muted && now().s[0].all.every((c) => Math.abs(20 * Math.log10(c.level) + 15 + 12) < 0.01));
+  assert.ok(!now().s[1].muted && !sequences[0].s[0].muted);
+
+  const subs = await call('premiere_subtitles', { timeline: 'id-2' });
+  assert.equal(subs.subtitles, 2, JSON.stringify(subs));
+  assert.ok(captions.length === 1 && !subs.check);
+  assert.equal(captions[0][0], 'id-2');
+  assert.match(captions[0][1], /00:00:00,200 --> 00:00:0[\d,]+\s+Hello this is right\s+2\s+00:00:02,600 --> [\d:,]+\s+And this is the end/);
+  assert.match((await call('premiere_subtitles', { timeline: 'id-2' })).refused, /already added/);
+
+  // Premiere's own title designs aren't here: it says so, and nothing is touched
+  assert.ok((await call('premiere_title', { timeline: 'id-2', text: 'Lucy', design: 'name', at: 1 })).refused);
+  assert.equal(JSON.stringify([shape(sequences[0]), shape(sequences[1])]), others, "the person's own timelines");
+
+  // Many cuts go in more than one lot, from the end
+  ({ request } = await call('premiere_copy_timeline', { timeline: 'id-0' }));
+  const second = (await press(request, true)).result.timeline;
+  const many = Array.from({ length: 70 }, (_, i) => ({ start: i + 0.4, end: i + 0.8 }));
+  const lots = await call('premiere_cut', { timeline: second, length: 90, what: 'remove', pieces: many });
+  assert.equal(lots.seconds_now, 62, JSON.stringify(lots));
+  for (const t of [sequences[3].v[0], sequences[3].s[0]]) { assert.equal(t.all.length, 71); assert.ok(t.all.every((c, i) => !i || Math.abs(t.all[i - 1].b - c.a) < 1)); }
   app.project.path = join(dir, 'Other.prproj');
-  assert.deepEqual((await call('premiere_project')).timelines.map((t) => t.yours_to_edit), [false, false, false], 'another project');
+  assert.deepEqual((await call('premiere_project')).timelines.map((t) => t.yours_to_edit), [false, false, false, false], 'another project');
 
   await post('api/connector/switch', { premiere: false });
   assert.deepEqual(await names(), []);
