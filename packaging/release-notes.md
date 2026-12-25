@@ -1,11 +1,12 @@
 ## What's new in 0.6.2
 
+- **Run a shoot by talking:** an AI you've connected can now start, pause and stop the prompter, take a take again, and start a project. It asks you before it records, unless you choose "Record without asking" for it. Uploads always wait for your yes, and nothing deletes. The voice modes of Claude and ChatGPT haven't been tried with it yet.
 - **AnySync 0.15.0** is in it: it searches much harder before it leaves a clip unsynced, and puts SYNCS and the Premiere folder in the shoot's main folder.
 - **Raspberry Pi:** the hub has a download of its own for the Pi.
 
 GORILLAGEAR Studio is one download for the hub, PiPrompter, Multicam and AnySync. Tick the apps you want. Each one opens as a normal app, and the hub finds them, opens them and shows how your latest shoot is getting on.
 
-You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, AI. It can check a shoot, add a script or start a sync, and Studio asks you before it records or uploads. It is off until you turn it on, and the suite never needs it.
+You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, AI. It is off until you turn it on, and the suite never needs it.
 
 **Windows:** download **GORILLAGEAR-Studio-Setup-0.6.2.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
