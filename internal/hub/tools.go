@@ -59,10 +59,14 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Multicam's takes, newest first: when each began and ended, and how many camera switches and marks it has.",
 			Do:          plainTool(h.toolTakes)},
 	}
-	if who.Can != connect.Do {
+	if !who.Does() {
 		return list
 	}
 	ask := asker{h, who}
+	recording := "Waits for the person's yes."
+	if who.Can == connect.Record {
+		recording = "The person lets you do this without asking, so only do it when they tell you to."
+	}
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
 			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
@@ -73,6 +77,12 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 		mcp.Tool{Name: "show_script", Title: "Put a script on the prompter", Required: []string{"filename", "source"},
 			Description: "Put a script on the prompter, ready to read. Refused while somebody is reading.",
 			Input:       object{"filename": text("From list_scripts"), "source": pick("From list_scripts", "saved", "extras", "samples")}, Do: withArgs(ask.showScript)},
+		mcp.Tool{Name: "add_project", Title: "Start a new project", Required: []string{"name"},
+			Description: "Make a project in PiPrompter and switch to it. Refused while somebody is reading.",
+			Input:       object{"name": text("What to call it")}, Do: withArgs(ask.addProject)},
+		mcp.Tool{Name: "control_prompter", Title: "Run the prompter", Required: []string{"do"}, Risky: true,
+			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script. Start, stop, top and freestyle start or end a recording. " + recording,
+			Input:       object{"do": pick("What to do", "start", "stop", "top", "again", "pause", "resume", "freestyle")}, Do: withArgs(ask.prompter)},
 		mcp.Tool{Name: "sync_shoot", Title: "Sync a shoot", Required: []string{"shoot"},
 			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot.",
 			Input:       object{"shoot": text("The shoot's key, from studio_status")}, Do: withArgs(ask.sync)},
@@ -80,7 +90,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Have PiPrompter do the work on a session that comes after filming: copy the clips and make the edit, or that and the sync, or all of it and the upload. Anything that ends in an upload waits for the person's yes.",
 			Input:       object{"session": text("The session's id, from list_sessions"), "what": pick("How far to go", "edit", "sync", "upload")}, Do: withArgs(ask.work)},
 		mcp.Tool{Name: "record_cameras", Title: "Start or stop recording", Required: []string{"recording"}, Risky: true,
-			Description: "Start or stop recording on every camera in Multicam. Waits for the person's yes.",
+			Description: "Start or stop recording on every camera in Multicam, without the prompter. " + recording,
 			Input:       object{"recording": object{"type": "boolean", "description": "true starts, false stops"}}, Do: withArgs(ask.record)},
 		mcp.Tool{Name: "check_request", Title: "Check for a yes", Required: []string{"request"}, Reads: true,
 			Description: "How something that waits for the person's yes is getting on. It holds on for up to 20 seconds.",
@@ -449,6 +459,16 @@ func (a asker) wait(key, what, note string, do func(context.Context) (any, error
 		"next": "Nothing has happened yet. Tell the person what is waiting and where, then call check_request with this id."}, nil
 }
 
+// recording does something that starts or ends a recording: after a yes, or
+// straight away for an AI the person lets record without asking.
+func (a asker) recording(ctx context.Context, key, what string, do func(context.Context) (any, error)) (any, error) {
+	if a.who.Can != connect.Record {
+		return a.wait(key, what, "", do)
+	}
+	said, err := do(ctx)
+	return a.did(what, said, err)
+}
+
 func (a asker) check(ctx context.Context, args struct {
 	Request string `json:"request"`
 }) (any, error) {
@@ -509,6 +529,39 @@ func (a asker) showScript(ctx context.Context, args scriptArgs) (any, error) {
 	err := a.app(ctx, "piprompter", "POST", "/scripts/open", args, nil)
 	name := strings.TrimSuffix(filepath.Base(args.Filename), ".md")
 	return a.did("Put “"+short(name, 60)+"” on the prompter", object{"on_prompter": args.Filename}, err)
+}
+
+func (a asker) addProject(ctx context.Context, args struct {
+	Name string `json:"name"`
+}) (any, error) {
+	name := short(args.Name, 80)
+	if name == "" {
+		return nil, mcp.Refusal("Say what to call it.")
+	}
+	var got object
+	err := a.app(ctx, "piprompter", "POST", "/control", object{"do": "new_project", "name": name}, &got)
+	return a.did("Start the project “"+name+"”", got, err)
+}
+
+func (a asker) prompter(ctx context.Context, args struct {
+	Do string `json:"do"`
+}) (any, error) {
+	what, ok := map[string]string{"start": "start the read and record", "stop": "stop the read and the recording", "top": "record a fresh take from the top",
+		"freestyle": "record without a script", "again": "go back to the start of the line", "pause": "pause the script", "resume": "carry on with the script"}[args.Do]
+	if !ok {
+		return nil, mcp.Refusal("Pick start, stop, top, again, pause, resume or freestyle.")
+	}
+	do := func(ctx context.Context) (any, error) {
+		var got object
+		err := a.app(ctx, "piprompter", "POST", "/control", object{"do": args.Do}, &got)
+		return got, err
+	}
+	switch args.Do {
+	case "again", "pause", "resume": // these only move the script
+		said, err := do(ctx)
+		return a.did(what, said, err)
+	}
+	return a.recording(ctx, "prompter "+args.Do, what, do)
 }
 
 func (a asker) sync(ctx context.Context, args shootArgs) (any, error) {
@@ -587,7 +640,7 @@ func (a asker) work(ctx context.Context, args struct {
 	return a.wait("work "+args.Session+" "+stage, "finish and upload "+name, note, do)
 }
 
-func (a asker) record(_ context.Context, args struct {
+func (a asker) record(ctx context.Context, args struct {
 	Recording *bool `json:"recording"`
 }) (any, error) {
 	if args.Recording == nil {
@@ -598,7 +651,7 @@ func (a asker) record(_ context.Context, args struct {
 	if on {
 		what = "start recording on every camera"
 	}
-	return a.wait(what, what, "", func(ctx context.Context) (any, error) {
+	return a.recording(ctx, what, what, func(ctx context.Context) (any, error) {
 		var got struct {
 			OK     bool               `json:"ok"`
 			Errors map[string]*string `json:"errors"`
