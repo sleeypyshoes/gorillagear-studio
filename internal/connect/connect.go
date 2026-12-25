@@ -21,9 +21,16 @@ import (
 
 // What a connection may do.
 const (
-	Look = "look" // see everything it is shown, change nothing
-	Do   = "do"   // also do things, with the person's yes for some
+	Look   = "look"   // see everything it is shown, change nothing
+	Do     = "do"     // also do things, with the person's yes for some
+	Record = "record" // the same, and start and stop recording without asking
 )
+
+// Known says whether that is something a connection may be set to.
+func Known(can string) bool { return can == Look || can == Do || can == Record }
+
+// Does says whether it may do things at all.
+func (a AI) Does() bool { return a.Can == Do || a.Can == Record }
 
 const (
 	keyStart  = "ggs_"
@@ -38,6 +45,8 @@ type AI struct {
 	Added int64  `json:"added"`
 	Seen  int64  `json:"seen"`
 	Sum   string `json:"key_sha256"`
+	// Sign-ins made with the key by an AI that comes in from the internet.
+	Grants []Grant `json:"sign_ins,omitempty"`
 }
 
 // Settings is the file. With none, everything is off.
@@ -163,24 +172,30 @@ func (s Store) Who(key string) (AI, bool) {
 		if subtle.ConstantTimeCompare([]byte(a.Sum), want) != 1 {
 			continue
 		}
-		if t := time.Now(); t.Sub(time.UnixMilli(a.Seen)) > seenEvery {
-			// Not being able to note it is no reason to refuse.
-			s.change(func(st *Settings) error {
-				for i := range st.AIs {
-					if st.AIs[i].ID == a.ID {
-						st.AIs[i].Seen = t.UnixMilli()
-					}
-				}
-				return nil
-			})
-		}
+		s.seen(a)
 		return a, true
 	}
 	return AI{}, false
 }
 
+// seen notes that a connection was used. Not being able to is no reason to refuse.
+func (s Store) seen(a AI) {
+	t := time.Now()
+	if t.Sub(time.UnixMilli(a.Seen)) <= seenEvery {
+		return
+	}
+	s.change(func(st *Settings) error {
+		for i := range st.AIs {
+			if st.AIs[i].ID == a.ID {
+				st.AIs[i].Seen = t.UnixMilli()
+			}
+		}
+		return nil
+	})
+}
+
 // Still says whether a connection is there, switched on and may do things.
 func (s Store) Still(id string) bool {
 	now, err := s.Settings()
-	return err == nil && now.On && slices.ContainsFunc(now.AIs, func(a AI) bool { return a.ID == id && a.Can == Do })
+	return err == nil && now.On && slices.ContainsFunc(now.AIs, func(a AI) bool { return a.ID == id && a.Does() })
 }

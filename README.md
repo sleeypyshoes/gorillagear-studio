@@ -80,15 +80,17 @@ The connector lets an AI the person already uses see and run the suite, from its
 | It can | Tools |
 |---|---|
 | Look | `studio_status`, `get_shoot`, `list_sessions`, `list_scripts`, `read_script`, `camera_status`, `list_takes` |
-| Do, straight away | `open_app`, `add_script`, `show_script`, `sync_shoot`, `work_on_session` for the edit and the sync |
-| Do, after a yes in Studio | `record_cameras`, and `work_on_session` when it ends in an upload |
+| Do, straight away | `open_app`, `add_script`, `show_script`, `add_project`, `control_prompter` to pause, carry on or go back a line, `sync_shoot`, `work_on_session` for the edit and the sync |
+| Do, after a yes in Studio | `record_cameras`, `control_prompter` to start, stop, take a fresh take or freestyle, and `work_on_session` when it ends in an upload |
 
-Nothing deletes. An AI set to "Only look" gets the first row. The yes is asked for by the hub, in the hub's own words, on every page of Studio. It stands for ten minutes and works once. The AI can't answer it with its key. Scripts need a PiPrompter that has `scripts` in its `suite-app.json`.
+Nothing deletes. An AI set to "Only look" gets the first row. The yes is asked for by the hub, in the hub's own words, on every page of Studio. It stands for ten minutes and works once. The AI can't answer it with its key. An AI set to "Record without asking" starts and stops recording straight away, so a shoot can be run by voice; uploads still wait. `control_prompter` and `add_project` need a PiPrompter with `POST /control` (0.20.0 or newer). Scripts need a PiPrompter that has `scripts` in its `suite-app.json`.
 
-- **Claude on a computer:** Studio makes an extension to install. **Claude Code** and other AIs that take a key: Studio shows the line to paste.
-- **Claude on the web or a phone** comes from the internet. That has a door of its own, port 8090 on the machine itself, off until it is switched on, for a tunnel such as Tailscale Funnel to point at. Only the connector is behind it.
-- **ChatGPT's site and app** can't connect yet. They need an OAuth sign-in, which isn't built.
+- **On the same network, with a key:** Claude's desktop app (Studio makes an extension to install) and Claude Code, ChatGPT's desktop app and Codex, Google's Antigravity and Gemini CLI, and local AIs such as LM Studio. Settings, AI has the steps for each.
+- **From the internet, with a sign-in:** Claude, ChatGPT and Gemini on the web. They come in by a door of their own, port 8090 on the machine itself, off until it is switched on, for a tunnel such as Tailscale Funnel to point at. Only `/studio` and the two pages that describe the sign-in are behind it.
+- For now, Google allows its web app to do this only in the US, and OpenAI decides which ChatGPT plans can.
 - A linked machine's shoots and apps can be seen. To do things there, connect the AI to that machine too.
+
+The sign-in is OAuth 2.1 with PKCE (`internal/hub/signin.go`). The person pastes the connection's key on a page of the hub's own, once. The AI gets a pass that lasts an hour and a renewal, which go when the connection is removed. A sign-in can only end at the addresses ChatGPT, Claude, Gemini and Antigravity publish: add one to `goesBack` to let another AI in.
 
 What to know: anyone who may use the hub may answer yes, so without a PIN that is anyone on the same Wi-Fi. A coding agent that can run commands on the machine itself could go round Studio altogether, as any program there could. On your own network the key travels unencrypted, like the PIN.
 

@@ -30,7 +30,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "from": object{"type": "integer", "minimum": 0, "description": "The first clip to show. Leave it out to begin at the start"}},
 			Do:          withArgs(h.premiereTimeline)},
 	}
-	if who.Can != connect.Do {
+	if !who.Does() {
 		return list
 	}
 	return append(list, mcp.Tool{Name: "premiere_copy_timeline", Title: "Work on a copy", Required: []string{"timeline"}, Risky: true,

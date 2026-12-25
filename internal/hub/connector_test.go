@@ -210,17 +210,17 @@ func TestTheDoorForTheInternet(t *testing.T) {
 		got  int
 		want int
 	}{
-		{"with the key", try("POST", "/mcp", key), 200}, {"where a tunnel took the path off", try("POST", "/", key), 200},
-		{"without it", try("POST", "/mcp", "nope"), 401}, {"the hub itself", try("GET", "/api/state", key), 404},
-		{"the page", try("GET", "/", key), 405}, {"a yes", try("POST", "/api/requests/x", key), 404},
-		{"a website", try("POST", "/mcp", key, "Origin", "https://example.com"), 403},
+		{"with the key", try("POST", "/studio", key), 200}, {"where a tunnel added a slash", try("POST", "/studio/", key), 200},
+		{"without it", try("POST", "/studio", "nope"), 401}, {"the hub itself", try("GET", "/api/state", key), 404},
+		{"the page", try("GET", "/", key), 404}, {"the other door's address", try("POST", "/mcp", key), 404},
+		{"a yes", try("POST", "/api/requests/x", key), 404}, {"a website", try("POST", "/studio", key, "Origin", "https://example.com"), 403},
 	} {
 		if c.got != c.want {
 			t.Errorf("%s: %d, not %d", c.name, c.got, c.want)
 		}
 	}
 	ask(h, here, "POST", "/api/connector/switch", `{"on":false}`)
-	if got := try("POST", "/mcp", key); got != 0 {
+	if got := try("POST", "/studio", key); got != 0 {
 		t.Error("switched off, but the door is open", got)
 	}
 }
@@ -230,7 +230,7 @@ func TestOneThatOnlyLooks(t *testing.T) {
 	key := connectAI(t, h, connect.Look)
 	_, body := ask(h, here, "POST", "/mcp", list, "Authorization", "Bearer "+key)
 	contains(t, "its list", body, "studio_status", "read_script")
-	for _, tool := range []string{"open_app", "add_script", "show_script", "sync_shoot", "work_on_session", "record_cameras"} {
+	for _, tool := range []string{"open_app", "add_script", "show_script", "add_project", "control_prompter", "sync_shoot", "work_on_session", "record_cameras"} {
 		if strings.Contains(body, `"`+tool+`"`) {
 			t.Error("it is offered", tool)
 		}
@@ -378,7 +378,7 @@ func TestScriptsForAnAI(t *testing.T) {
 		t.Error(said)
 	}
 	old := pretendApp(t, h, "piprompter", nil)
-	if said, ok := use(t, h, key, "list_scripts", `{}`); ok || !strings.Contains(said, "need updating") {
+	if said, ok := use(t, h, key, "list_scripts", `{}`); ok || !strings.Contains(said, "too old") {
 		t.Error(said, *old)
 	}
 	asked := pretendApp(t, h, "piprompter", map[string]string{"/scripts": `{"filename":"Intro.md","source":"saved","title":"Intro"}`,
@@ -461,4 +461,76 @@ func TestTheExtensionForClaude(t *testing.T) {
 	if code, _ := ask(h, phone, "GET", "/api/connector/GORILLAGEAR-Studio.mcpb", ""); code != 403 {
 		t.Error(code)
 	}
+}
+
+func TestRunningThePrompter(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Do)
+	asked := pretendApp(t, h, "piprompter", map[string]string{"/control": `{"told":"Done"}`})
+	for i, do := range []string{"pause", "resume", "again"} {
+		if said, ok := use(t, h, key, "control_prompter", `{"do":"`+do+`"}`); !ok || len(*asked) != i+1 {
+			t.Error(do, said, *asked)
+		}
+	}
+	if said, ok := use(t, h, key, "add_project", `{"name":" Winter  boots "}`); !ok || len(*asked) != 4 || (*asked)[3] != `/control {"do":"new_project","name":"Winter boots"}` {
+		t.Error(said, *asked)
+	}
+	for _, do := range []string{"start", "stop", "top"} {
+		said, _ := use(t, h, key, "control_prompter", `{"do":"`+do+`"}`)
+		contains(t, do, said, waiting)
+	}
+	for tool, args := range map[string]string{"control_prompter": `{"do":"delete"}`, "add_project": `{"name":" "}`} {
+		if said, ok := use(t, h, key, tool, args); ok {
+			t.Error(tool, said)
+		}
+	}
+	if len(*asked) != 4 {
+		t.Error("it did something without a yes", *asked)
+	}
+}
+
+func TestOneThatMayRecordWithoutAsking(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Record)
+	prompter := pretendApp(t, h, "piprompter", map[string]string{"/control": `{"told":"Stopped"}`, "/recordings": session1, "/jobs": `{"jobs":[]}`,
+		"/delivery": `{"auto":false,"destination":"drive","emails":[]}`})
+	cameras := pretendApp(t, h, "multicam", map[string]string{"/api/record_all": `{"ok":true,"errors":{"a":null}}`})
+	for i, do := range []string{"start", "stop", "top", "freestyle"} {
+		if said, ok := use(t, h, key, "control_prompter", `{"do":"`+do+`"}`); !ok || len(*prompter) != i+1 || strings.Contains(said, waiting) {
+			t.Error(do, said, *prompter)
+		}
+	}
+	if said, ok := use(t, h, key, "record_cameras", `{"recording":true}`); !ok || len(*cameras) != 1 {
+		t.Error(said, *cameras)
+	}
+	said, _ := use(t, h, key, "work_on_session", `{"session":"2026-12-25_10-00-00","what":"upload"}`)
+	contains(t, "an upload", said, waiting)
+	if len(*prompter) != 4 {
+		t.Error("it uploaded without a yes", *prompter)
+	}
+	_, state := ask(h, here, "GET", "/api/connector", "")
+	contains(t, "what it did", state, `"can":"record"`, "record a fresh take from the top")
+
+	// It asks again once the person takes that away.
+	var now struct{ AIs []struct{ ID string } }
+	json.Unmarshal([]byte(state), &now)
+	if code, body := ask(h, here, "POST", "/api/connector/ais/"+now.AIs[0].ID+"/can", `{"can":"do"}`); code != 200 {
+		t.Fatal(code, body)
+	}
+	said, _ = use(t, h, key, "control_prompter", `{"do":"start"}`)
+	contains(t, "after it was taken away", said, waiting)
+	if code, _ := ask(h, here, "POST", "/api/connector/ais", `{"name":"Claude","can":"everything"}`); code != 400 {
+		t.Error("it may be set to anything", code)
+	}
+}
+
+func TestAPrompterThatIsTooOldToBeRun(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Record)
+	pretendApp(t, h, "piprompter", map[string]string{})
+	said, ok := use(t, h, key, "control_prompter", `{"do":"start"}`)
+	if ok {
+		t.Error(said)
+	}
+	contains(t, "an old one", said, "1.0 on "+h.Machine+" is too old for that: it needs 0.20.0 or newer")
 }
