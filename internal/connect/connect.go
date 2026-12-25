@@ -38,6 +38,8 @@ type AI struct {
 	Added int64  `json:"added"`
 	Seen  int64  `json:"seen"`
 	Sum   string `json:"key_sha256"`
+	// Sign-ins made with the key by an AI that comes in from the internet.
+	Grants []Grant `json:"sign_ins,omitempty"`
 }
 
 // Settings is the file. With none, everything is off.
@@ -163,20 +165,26 @@ func (s Store) Who(key string) (AI, bool) {
 		if subtle.ConstantTimeCompare([]byte(a.Sum), want) != 1 {
 			continue
 		}
-		if t := time.Now(); t.Sub(time.UnixMilli(a.Seen)) > seenEvery {
-			// Not being able to note it is no reason to refuse.
-			s.change(func(st *Settings) error {
-				for i := range st.AIs {
-					if st.AIs[i].ID == a.ID {
-						st.AIs[i].Seen = t.UnixMilli()
-					}
-				}
-				return nil
-			})
-		}
+		s.seen(a)
 		return a, true
 	}
 	return AI{}, false
+}
+
+// seen notes that a connection was used. Not being able to is no reason to refuse.
+func (s Store) seen(a AI) {
+	t := time.Now()
+	if t.Sub(time.UnixMilli(a.Seen)) <= seenEvery {
+		return
+	}
+	s.change(func(st *Settings) error {
+		for i := range st.AIs {
+			if st.AIs[i].ID == a.ID {
+				st.AIs[i].Seen = t.UnixMilli()
+			}
+		}
+		return nil
+	})
 }
 
 // Still says whether a connection is there, switched on and may do things.

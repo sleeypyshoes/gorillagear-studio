@@ -62,9 +62,17 @@ func (h *Hub) mcp(away bool) http.HandlerFunc {
 			return
 		}
 		scheme, key, _ := strings.Cut(r.Header.Get("Authorization"), " ")
-		who, ok := h.connections().Who(strings.TrimSpace(key))
+		key = strings.TrimSpace(key)
+		who, ok := h.connections().Who(key)
+		if !ok && away {
+			who, ok = h.connections().WhoSignedIn(key, h.signIns.now())
+		}
 		if !ok || !strings.EqualFold(scheme, "Bearer") {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="GORILLAGEAR Studio"`)
+			challenge := `Bearer realm="GORILLAGEAR Studio"`
+			if away {
+				challenge = `Bearer resource_metadata="` + outside(r) + resourceInfo + `", scope="` + scope + `"`
+			}
+			w.Header().Set("WWW-Authenticate", challenge)
 			answer(w, nil, problem(http.StatusUnauthorized, "That key isn't one of this machine's. Connect the AI again in Studio: Settings, AI."))
 			return
 		}
@@ -75,17 +83,20 @@ func (h *Hub) mcp(away bool) http.HandlerFunc {
 
 // awayHandler is all that a tunnel can reach.
 func (h *Hub) awayHandler() http.Handler {
+	mux := http.NewServeMux()
 	answerAI := h.mcp(true)
+	mux.HandleFunc(awayPath, answerAI)
+	mux.HandleFunc(awayPath+"/{$}", answerAI)
+	h.signInRoutes(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		switch {
-		case r.URL.Path != "/mcp" && r.URL.Path != "/":
-			http.NotFound(w, r)
-		case r.Header.Get("Origin") != "":
+		w.Header().Set("Cache-Control", "no-store")
+		// Only the page where the key is typed is for browsers, and it posts to itself.
+		if o := r.Header.Get("Origin"); o != "" && (r.URL.Path != awayPath+"/authorize" || o != outside(r)) {
 			answer(w, nil, problem(http.StatusForbidden, "That came from a website, so it was refused."))
-		default:
-			answerAI(w, r)
+			return
 		}
+		mux.ServeHTTP(w, r)
 	})
 }
 

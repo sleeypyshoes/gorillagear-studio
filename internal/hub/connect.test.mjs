@@ -46,11 +46,32 @@ try {
     if (name === 'phone') await page.click('[data-do=connecting]');
     await page.waitForSelector('form[data-ask=connect]');
     await fits(); await shot('1-connect');
+    // every AI, everywhere it can be used, has its own steps with the key in them
+    for (const which of ['chatgpt', 'gemini', 'local', 'other']) {
+      await page.click(`[data-do=which][data-to=${which}]`);
+      await page.click('form[data-ask=connect] .b.p');
+      await page.waitForSelector('#connected');
+      const places = await page.locator('[data-do=how]').evaluateAll((all) => all.map((b) => b.dataset.to));
+      for (const how of places.length ? places : ['other']) {
+        if (places.length) { await page.click(`[data-do=how][data-to=${how}]`); await page.waitForSelector(`[data-to=${how}][aria-pressed=true]`); }
+        assert.match(await page.locator('#connected').innerText(), /ggs_\w{26}/, `${which} ${how}: the key`);
+        await fits(); await page.screenshot({ path: join(pictures, `${name}-2-${which}-${how}.png`), fullPage: true });
+      }
+      if (which === 'local') {
+        await page.click('[data-do=how][data-to=desktop]');
+        const link = new URL(await page.locator('a[href^="lmstudio:"]').getAttribute('href'));
+        assert.match(JSON.parse(atob(link.searchParams.get('config'))).headers.Authorization, /^Bearer ggs_/);
+      }
+      await page.click('[data-do=keydone]');
+      await page.click('[data-do=connecting]');
+      await page.waitForSelector('form[data-ask=connect]');
+    }
+    await page.click('[data-do=which][data-to=claude]');
     await page.click('form[data-ask=connect] .b.p');
     await page.waitForSelector('#connected');
     const key = (await page.locator('#connected code').first().textContent()).trim();
     assert.match(key, /^ggs_\w+$/);
-    for (const how of ['web', 'code', 'other', 'desktop']) {
+    for (const how of ['web', 'code', 'desktop']) {
       await page.click(`[data-do=how][data-to=${how}]`);
       await page.waitForSelector(`[data-to=${how}][aria-pressed=true]`);
       await fits(); await shot(`2-${how}`);
@@ -59,20 +80,39 @@ try {
     await page.waitForSelector('#connected', { state: 'detached' });
     assert.ok(!(await page.content()).includes(key), 'the key is shown once');
 
-    const call = async (tool, args) => {
+    // the page an AI on the internet sends the person to, by the other door
+    await fetch(`${home}api/connector/switch`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"away":true}' });
+    const door = 'http://127.0.0.1:8090/studio', to = 'https://chatgpt.com/connector_platform_oauth_redirect';
+    const { client_id } = await (await fetch(`${door}/register`, { method: 'POST', body: JSON.stringify({ redirect_uris: [to] }) })).json();
+    const there = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
+    const refused = [];
+    there.on('console', (m) => { if (/Security Policy/.test(m.text())) refused.push(m.text()); });
+    await there.goto(`${door}/authorize?${new URLSearchParams({ response_type: 'code', client_id, redirect_uri: to, state: 's', code_challenge: 'a'.repeat(43), code_challenge_method: 'S256' })}`);
+    await there.screenshot({ path: join(pictures, `${name}-4-sign-in.png`) });
+    assert.ok(await there.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${name}: the sign-in page fits`);
+    await there.fill('#key', 'ggs_wrong');
+    await there.keyboard.press('Enter');
+    await there.waitForSelector('#wrong');
+    await there.fill('#key', key);
+    const [left] = await Promise.all([there.waitForRequest((r) => r.url().startsWith(to)), there.click('button.p')]);
+    assert.ok(new URL(left.url()).searchParams.get('code'), 'ChatGPT gets its code');
+    assert.deepEqual(refused, []);
+    await there.close();
+
+    const ask = async (tool, args) => {
       const r = await fetch(`${home}mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${key}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: tool, arguments: args } }) });
       return JSON.parse((await r.json()).result.content[0].text);
     };
     await page.getByRole('button', { name: 'Home', exact: true }).click();
     const before = asked.length;
     for (const yes of [false, true]) {
-      const { request } = await call('record_cameras', { recording: true });
+      const { request } = await ask('record_cameras', { recording: true });
       await page.waitForSelector(`#ask-${request}`, { timeout: 15000 });
       assert.equal(asked.length, before, 'nothing happens until the yes');
       await fits(); await shot('3-question');
       await page.click(`#ask-${request} [data-yes=${yes}]`);
       await page.waitForSelector(`#ask-${request}`, { state: 'detached' });
-      assert.equal((await call('check_request', { request })).state, yes ? 'done' : 'the person said no');
+      assert.equal((await ask('check_request', { request })).state, yes ? 'done' : 'the person said no');
     }
     assert.deepEqual(asked.slice(before), [true], 'only the yes recorded, once');
     assert.deepEqual(errors, []);
