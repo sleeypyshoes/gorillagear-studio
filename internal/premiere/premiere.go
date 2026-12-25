@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -274,7 +275,8 @@ func (p *Program) ask(ctx context.Context, tool string, args, get any) error {
 	if got.IsError || !got.Structured.OK {
 		return Failed(got.Structured.Error)
 	}
-	if json.Unmarshal(got.Structured.Data, get) != nil {
+	if err := json.Unmarshal(got.Structured.Data, get); err != nil {
+		log.Printf("Premiere's answer to %s wasn't understood: %v", tool, err)
 		return Failed("its answer wasn't understood")
 	}
 	return nil
@@ -366,10 +368,25 @@ type Clip struct {
 	End      float64 `json:"endSeconds"`
 	In       float64 `json:"inPointSeconds"`
 	Speed    float64 `json:"speed"`
-	Reversed bool    `json:"reversed"`
+	Reversed yes     `json:"reversed"`
 	Media    string  `json:"sourceMediaPath"`
 	Video    bool    `json:"-"`
 	Track    int     `json:"-"` // from 0
+}
+
+// yes is true or false, which Premiere also writes as 1 or 0.
+type yes bool
+
+func (y *yes) UnmarshalJSON(data []byte) error {
+	switch s := string(data); s {
+	case "true", "1":
+		*y = true
+	case "false", "0", "null":
+		*y = false
+	default:
+		return errors.New("neither yes nor no: " + s)
+	}
+	return nil
 }
 
 const mostClips = 20000

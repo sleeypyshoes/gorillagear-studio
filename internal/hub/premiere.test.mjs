@@ -34,7 +34,7 @@ const list = (from, count) => new Proxy({}, { get: (_, k) => (k === count ? from
 const clip = (track, path, start, end, inside) => {
   const c = { nodeId: `n${++ids}`, name: path.split('/').pop(), a: start, b: end, inside, path, level: 0.177827941, mediaType: 'x',
     get start() { return time(c.a); }, get end() { return time(c.b); }, get duration() { return time(c.b - c.a); }, get inPoint() { return time(c.inside); }, get outPoint() { return time(c.inside + c.b - c.a); },
-    getSpeed: () => 1, isSpeedReversed: () => false, isAdjustmentLayer: () => false, isSelected: () => false, setSelected() {}, getLinkedItems: () => null, disabled: false,
+    getSpeed: () => 1, isSpeedReversed: () => 0, isAdjustmentLayer: () => false, isSelected: () => false, setSelected() {}, getLinkedItems: () => null, disabled: false,
     projectItem: { nodeId: `p-${path}`, name: path, getMediaPath: () => path, isOffline: () => false },
     remove() { track.all.splice(track.all.indexOf(c), 1); }, move(by) { c.a += Number(by.ticks); c.b += Number(by.ticks); } };
   const volume = { displayName: 'Volume', matchName: 'Internal Volume Stereo', properties: { numItems: 1, 0: { displayName: 'Level', getValue: () => c.level, setValue: (v) => { c.level = v; return true; } } } };
