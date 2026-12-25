@@ -1,5 +1,5 @@
 name: Installers
-# Tests the hub, then builds the one installer for Windows and for Apple and Intel Macs, and tries each on a clean machine.
+# Tests the hub, then builds the one installer for Windows and for Apple and Intel Macs, and the hub's own for the Pi, and tries each on a clean machine.
 # Run by hand on main with "publish" ticked, it also releases the version in internal/hub/hub.go, once everything has passed,
 # and makes its tag. A version that is out already is refused. What's new comes from packaging/release-notes.md.
 on:
@@ -71,6 +71,35 @@ jobs:
           path: dist/GORILLAGEAR-Studio-Setup-*
           if-no-files-found: error
 
+  pi:
+    needs: hub
+    runs-on: ubuntu-24.04-arm       # the same kind of processor and services as a Pi, but not a Pi
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: hub
+          path: dist
+      - run: packaging/build_pi.sh
+      - name: Try it
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/^\tVersion *= "\(.*\)"/\1/p' internal/hub/hub.go)
+          answers() { for _ in $(seq 20); do if curl -sf http://127.0.0.1:8070/api/ping | tee /tmp/ping && grep -q "\"version\":\"$v\"" /tmp/ping; then return 0; fi; sleep 1; done; sudo journalctl -u gorillagear-studio --no-pager | tail -30; return 1; }
+          mkdir /tmp/try && tar -C /tmp/try -xzf dist/GORILLAGEAR-Studio-*-pi.tar.gz
+          cd /tmp/try/GORILLAGEAR-Studio-*-pi
+          ./install.sh && answers
+          systemctl is-enabled gorillagear-studio
+          test "$(ps -o user= -C gorillagear-studio)" = "$(id -un)"
+          ./install.sh && answers         # again over itself, as an update is
+          ./install.sh remove
+          test ! -e /opt/gorillagear-studio && ! curl -sf http://127.0.0.1:8070/api/ping
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-pi
+          path: dist/GORILLAGEAR-Studio-*-pi.tar.gz*
+          if-no-files-found: error
+
   mac:
     needs: hub
     strategy:
@@ -102,7 +131,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [windows, mac]
+    needs: [windows, pi, mac]
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
@@ -121,6 +150,6 @@ jobs:
           set -euo pipefail
           v=$(sed -n 's/^\tVersion *= "\(.*\)"/\1/p' internal/hub/hub.go)
           (cd files && for f in *.sha256; do tr -d '\r' < "$f" | sha256sum -c; done)
-          test "$(ls files/*.exe files/*.pkg | wc -l)" = 3
+          test "$(ls files/*.exe files/*.pkg files/*-pi.tar.gz | wc -l)" = 4
           python3 packaging/fetch.py source --into files
           gh release create "v$v" files/* --target "$GITHUB_SHA" --title "GORILLAGEAR Studio $v" --notes-file packaging/release-notes.md
