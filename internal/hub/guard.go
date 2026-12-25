@@ -1,0 +1,65 @@
+package hub
+
+import (
+	"mime"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+)
+
+const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+
+// guard decides who may talk to the hub. With no PIN the network is trusted,
+// but other websites open in someone's browser never are.
+func (h *Hub) guard(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Security-Policy", csp)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+
+		// A website can point its own name at this machine. It can't use an
+		// address or this machine's name.
+		if !h.ourName(hostOnly(r)) {
+			answer(w, nil, problem(http.StatusForbidden, "Open the hub by its address or this machine's name."))
+			return
+		}
+		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+			kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+			if !sameSite(r) || kind != "application/json" {
+				answer(w, nil, problem(http.StatusForbidden, "That came from another website, so it was refused."))
+				return
+			}
+		}
+		if !isLocal(r) {
+			if !h.openToNetwork(h.snapshot()) {
+				answer(w, nil, problem(http.StatusForbidden, "This machine isn't open to other devices. Turn that on in its Settings."))
+				return
+			}
+			if !beforePIN(r) {
+				if err := h.mayEnter(r); err != nil {
+					answer(w, nil, err)
+					return
+				}
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (h *Hub) ourName(host string) bool {
+	host = strings.ToLower(strings.TrimSuffix(host, "."))
+	return net.ParseIP(host) != nil || host == "localhost" || host == h.Machine || host == h.Machine+".local"
+}
+
+func sameSite(r *http.Request) bool {
+	if site := r.Header.Get("Sec-Fetch-Site"); site != "" && site != "same-origin" {
+		return false
+	}
+	origin := r.Header.Get("Origin")
+	if origin == "" {
+		return true // not a browser
+	}
+	u, err := url.Parse(origin)
+	return err == nil && u.Host == r.Host
+}

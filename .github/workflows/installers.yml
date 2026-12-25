@@ -1,0 +1,126 @@
+name: Installers
+# Tests the hub, then builds the one installer for Windows and for Apple and Intel Macs, and tries each on a clean machine.
+# Run by hand on main with "publish" ticked, it also releases the version in internal/hub/hub.go, once everything has passed,
+# and makes its tag. A version that is out already is refused. What's new comes from packaging/release-notes.md.
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a release (only from main)"
+        type: boolean
+        default: false
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  hub:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the version isn't out yet
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "Releases are made from main only"; exit 1; }
+          v=$(sed -n 's/^\tVersion *= "\(.*\)"/\1/p' internal/hub/hub.go)
+          tags=$(gh api "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name')
+          if grep -qx "v$v" <<< "$tags"; then echo "v$v is out already"; exit 1; fi
+          grep -q "new in $v\$" packaging/release-notes.md || { echo "packaging/release-notes.md isn't about $v"; exit 1; }
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - run: go vet ./... && go test ./...
+      - run: ./build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hub
+          path: dist/gorillagear-studio*
+          if-no-files-found: error
+
+  windows:
+    needs: hub
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: hub
+          path: dist
+      - run: python packaging/fetch.py windows
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Build it
+        shell: pwsh
+        run: python packaging/build.py --iscc "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" --setups (Get-ChildItem dist/apps/*.exe).FullName
+      - name: Try it
+        shell: pwsh
+        run: python packaging/try_installer.py (Get-ChildItem dist/GORILLAGEAR-Studio-Setup-*.exe).FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows
+          path: dist/GORILLAGEAR-Studio-Setup-*
+          if-no-files-found: error
+
+  mac:
+    needs: hub
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-latest, chip: apple}
+          - {os: macos-15-intel, chip: intel}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/download-artifact@v4
+        with:
+          name: hub
+          path: dist
+      - run: python -m pip install Pillow
+      - run: python packaging/fetch.py mac-${{ matrix.chip }}
+      - name: Build it
+        run: python packaging/build_mac.py --chip ${{ matrix.chip }} --apps dist/apps/*.dmg
+      - name: Try it
+        run: python packaging/try_installer.py dist/GORILLAGEAR-Studio-*.pkg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-mac-${{ matrix.chip }}
+          path: dist/GORILLAGEAR-Studio-*.pkg*
+          if-no-files-found: error
+
+  release:
+    needs: [windows, mac]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-*
+          merge-multiple: true
+          path: files
+      - name: Publish, with the source of the FFmpeg inside the apps
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/^\tVersion *= "\(.*\)"/\1/p' internal/hub/hub.go)
+          (cd files && for f in *.sha256; do tr -d '\r' < "$f" | sha256sum -c; done)
+          test "$(ls files/*.exe files/*.pkg | wc -l)" = 3
+          python3 packaging/fetch.py source --into files
+          gh release create "v$v" files/* --target "$GITHUB_SHA" --title "GORILLAGEAR Studio $v" --notes-file packaging/release-notes.md

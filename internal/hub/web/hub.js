@@ -1,0 +1,422 @@
+import { aiPage } from './ai.js';
+import { icon, logo } from './art.js';
+import { openApps } from './open-apps.js';
+import { draw, esc } from './page.js';
+import { copy, play, pluginsPage } from './plugins.js';
+import { answer, practising } from './practice.js';
+import { emptyPanel, shootPanel } from './shoot.js';
+import { showMe } from './show-me.js';
+
+const el = document.getElementById('hub');
+const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
+  tab: 'added', plug: null, step: 0, want: '', forApp: 'multicam', copied: false, answer: '', problem: null, tried: null, plays: 0, setPin: false,
+  set: 'machine', kind: 'claude', addAI: false, adding: false, firstAI: null, models: {}, making: null, said: '' };
+let plugins = null;
+let ai = null; // the AIs, without their keys
+let here = null; // the hub that served this page
+let other = null; // the linked machine, or { error }
+let lost = false;
+
+// ---- Talking to the hub
+
+async function call(path, send, signal) {
+  if (practising) return answer(path, send);
+  let res;
+  try {
+    res = await fetch(path, send && { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(send), signal });
+  } catch {
+    throw Object.assign(new Error('The hub isn’t answering.'), { lost: true });
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Try again.'), { needsPin: data.needs_pin });
+  return data;
+}
+
+async function refresh() {
+  try {
+    here = await call('/api/state');
+    lost = false;
+    if (ui.page === 'plugins') plugins = await call('/api/plugins');
+    if (ui.page === 'plugins' || ui.page === 'settings') ai = await call('/api/ai').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
+    other = here.linked ? await call('/api/state?machine=other').catch((e) => ({ error: e.message })) : null;
+  } catch (e) {
+    if (e.needsPin) { here = null; askPin(); return; }
+    if (here && e.lost) lost = true;
+    else { here = null; el.innerHTML = `<main class="main"><h1 class="j" style="font-size:38px">GORILLAGEAR Studio</h1><p>${esc(e.message)}</p></main>`; return; }
+  }
+  showMe.offer(here);
+  show();
+}
+
+// The only thing a device sees before it signs in.
+function askPin(problem = '') {
+  if (document.getElementById('pin') && !problem) return;
+  draw(el, `<main class="main" id="signin" style="align-items:center;justify-content:center"><form data-ask="pin" class="panel" style="padding:32px;display:flex;flex-direction:column;gap:20px;width:100%;max-width:380px"><div class="brand">${logo}<span class="j">Studio</span></div><label for="pin"><span class="j" style="font-size:32px">Enter the PIN.</span><br><span class="m">It’s in the hub’s Settings, on the machine itself.</span></label><input class="field" id="pin" inputmode="numeric" autocomplete="off" maxlength="8" style="font-size:24px;letter-spacing:.2em"><p role="alert" style="color:var(--error-text);min-height:1.45em">${esc(problem)}</p><button class="b p">Go in</button></form></main>`);
+  document.getElementById('pin').focus();
+}
+
+// Asks every two seconds while someone is looking, and not at all otherwise.
+let timer;
+async function watch() {
+  clearTimeout(timer);
+  if (document.hidden) return;
+  await refresh();
+  clearTimeout(timer);
+  timer = setTimeout(watch, practising ? 500 : 2000);
+}
+document.addEventListener('visibilitychange', watch);
+
+let noteTimer;
+function say(text) {
+  clearTimeout(noteTimer);
+  ui.note = text;
+  noteTimer = setTimeout(() => { ui.note = ''; show(); }, 5000);
+  show();
+}
+
+// ---- Working out what to show
+
+const group = (kind) => (kind === 'pi' ? 'pi' : 'computer');
+
+function machines() {
+  const list = [{ ...here.machine, apps: here.apps, shoots: here.shoots, here: here.here, own: true, canFull: here.here }];
+  if (other?.machine) list.push({ ...other.machine, apps: other.apps, shoots: other.shoots, linked: true, canFull: here.here });
+  const alike = list.length > 1 && group(list[0].kind) === group(list[1].kind);
+  for (const m of list) m.label = alike ? m.name : m.kind === 'pi' ? 'Raspberry Pi' : 'Computer';
+  return list.sort((a, b) => (b.kind === 'pi') - (a.kind === 'pi'));
+}
+
+// The same shoot can be on both machines. The copy on the one doing the work
+// is the one that is up to date.
+function allShoots(list) {
+  const found = new Map();
+  for (const m of list) {
+    for (const s of m.shoots) {
+      const id = s.id || s.key;
+      const entry = { ...s, on: m };
+      const old = found.get(id);
+      if (!old || s.machine === m.name && old.machine !== old.on.name) found.set(id, entry);
+    }
+  }
+  return [...found.values()].sort((a, b) => b.started - a.started);
+}
+
+const owner = (s, list) => list.find((m) => m.name === (s.machine || '').toLowerCase());
+const recording = (m) => m?.apps.some((a) => a.busy.length > 0);
+
+function statusOf(s, list) {
+  return (s.status === 'working' || s.status === 'queued') && recording(owner(s, list)) ? 'recording' : s.status;
+}
+
+function doing(m) {
+  if (recording(m)) return 'rec';
+  const mine = m.shoots.filter((s) => (s.machine || '').toLowerCase() === m.name);
+  if (mine.some((s) => s.status === 'working')) return 'busy';
+  const last = mine[0]?.status;
+  if (last === 'stopped' || last === 'cutoff') return 'stop';
+  if (last === 'ready' || last === 'check' || last === 'upload') return 'done';
+  return m.kind === 'pi' ? 'cards' : 'awake';
+}
+
+// ---- Pages
+
+function home(list) {
+  const shoots = allShoots(list);
+  const shoot = shoots.find((s) => s.key === ui.shoot) || shoots.find((s) => s.status === 'working') || shoots[0];
+  const panel = shoot
+    ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here })
+    : emptyPanel(list.some((m) => m.own ? here.looking : other.looking), here.here);
+  const m = list[ui.picked];
+  return `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, someMissing: m.apps.some((a) => !a.installed) })}</div>`;
+}
+
+function switcher(list) {
+  if (list.length < 2) return '';
+  return `<div class="seg two-up" role="group" aria-label="Machine"><span class="thumb" style="transform:translateX(${ui.picked * 100}%)" aria-hidden="true"></span>${list.map((m, i) => `<button data-do="machine" data-to="${i}" aria-pressed="${i === ui.picked}">${icon[group(m.kind)]}<span>${esc(m.label)}</span></button>`).join('')}</div>`;
+}
+
+const heading = (title, text, side = '') => `<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px"><div style="display:flex;flex-direction:column;gap:6px"><h1 class="j" style="font-size:38px">${title}</h1><p class="m">${text}</p></div>${side}</div>`;
+
+const web = (url) => (/^https:\/\//.test(url || '') ? url : '');
+
+function apps(list) {
+  const m = list[ui.picked];
+  const place = m.kind === 'pi' ? 'the Pi' : 'this computer';
+  return heading('Apps', 'Pick the ones you want. Each works on its own, and they link up when they’re together.', switcher(list)) + `<div style="display:flex;flex-direction:column;gap:12px">${m.apps.map((a) => {
+    const meta = a.installed ? [a.version, a.busy.includes('recording') ? 'Recording' : a.busy.includes('prompting') ? 'Prompting' : a.running ? 'Open' : '', m.here || a.has_page ? '' : 'Only opens on that machine'].filter(Boolean).join(' · ')
+      : a.available ? `Not on ${m.here || m.kind === 'pi' ? place : 'that computer'} yet.` : `Not out for ${m.kind === 'pi' ? 'the Pi' : m.kind === 'mac' ? 'Mac' : m.kind === 'windows' ? 'Windows' : 'this system'} yet.`;
+    const buttons = a.installed
+      ? !m.here && !a.has_page ? '' : `${a.fullscreen && m.canFull ? `<button class="b fs" data-do="open" data-app="${esc(a.id)}" data-mode="fullscreen" aria-label="Open ${esc(a.name)} full screen" title="Open full screen" style="width:48px;padding:0">${icon.full}</button>` : ''}<button class="b" data-do="open" data-app="${esc(a.id)}" data-mode="window" style="min-width:100px">Open</button>`
+      : web(a.repo) ? `<a class="b" href="${esc(web(a.repo))}" target="_blank" rel="noopener noreferrer">See it on GitHub</a>` : '';
+    return `<section class="panel row"><div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:5px"><h2 class="j" style="font-size:27px">${esc(a.name)}</h2>${a.what ? `<p>${esc(a.what)}</p>` : ''}<p class="m" style="font-size:14px">${esc(meta)}</p></div><div style="display:flex;flex-wrap:wrap;gap:8px">${buttons}</div></section>`;
+  }).join('')}</div>`;
+}
+
+const row = (title, text, control) => `<div class="set"><div style="flex:1 1 260px;min-width:0"><p style="font-weight:600">${title}</p><p class="m" style="font-size:14px">${text}</p></div>${control}</div>`;
+const ask = (id, label, value, hint, button) => `<form class="ask" data-ask="${id}"><input class="field" id="${id}" aria-label="${label}" value="${esc(value)}" placeholder="${hint}" autocomplete="off" spellcheck="false"><button class="b">${button}</button></form>`;
+
+function pinRows(p) {
+  const asking = ui.setPin || p.broken;
+  const text = p.broken ? 'Its file is missing or damaged, so no other device can get in. Set a PIN to put that right.'
+    : !p.chosen ? 'Choose whether other devices need one to use this machine.'
+      : p.on ? `It’s ${esc(p.pin)}. Each device enters it once. Your apps still use their own PINs for now.` : 'Worth it on Wi-Fi you share, or on a machine you hire out.';
+  const control = asking ? ask('newpin', 'New PIN', '', '4 to 8 numbers', 'Set')
+    : !p.chosen ? '<div style="display:flex;gap:8px"><button class="b" data-do="pinoff">No PIN</button><button class="b" data-do="newpin">Set a PIN</button></div>'
+      : `<div style="display:flex;gap:8px">${p.on ? '<button class="b q" data-do="newpin">Change it</button>' : ''}<button class="sw" data-do="pinon" aria-pressed="${p.on}" aria-label="PIN"><span class="track"></span><span class="swt">${p.on ? 'On' : 'Off'}</span></button></div>`;
+  const devices = p.on ? p.devices.map((d) => row(esc(d.name), `Last used ${new Date(d.seen).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`, `<button class="b q" data-do="signout" data-id="${esc(d.id)}">Sign it out</button>`)).join('') : '';
+  return row('PIN', text, control) + devices;
+}
+
+// The year in Premiere's name. The list runs to next year, and keeps a later
+// one that is already saved.
+function premiere() {
+  const last = Math.max(new Date().getFullYear() + 1, here.premiere);
+  const years = Array.from({ length: last - 2020 + 1 }, (_, i) => last - i);
+  return `<select class="field pick-one" id="premiere" aria-label="Which Premiere do you edit with?"><option value="0"${here.premiere ? '' : ' selected'}>Not sure</option>${years.map((y) => `<option value="${y}"${y === here.premiere ? ' selected' : ''}>${y}</option>`).join('')}</select>`;
+}
+
+function settings() {
+  const tab = (id, name) => `<button class="b" data-do="settab" data-to="${id}" aria-pressed="${ui.set === id}">${name}</button>`;
+  const tabs = `<div class="seg" style="align-self:flex-start" role="group" aria-label="Show">${tab('machine', 'This machine')}${tab('ai', 'AI')}</div>`;
+  if (ui.set === 'ai') return heading('Settings', 'The AI your apps can use.') + tabs + (ai?.error ? `<p>${esc(ai.error)}</p>` : aiPage(ai, ui));
+  const s = here.settings;
+  const themes = ['midnight', 'purple', 'dark', 'blue', 'light'];
+  const machine = s ? s.folders.map((f) => row(esc(f.path), f.there ? 'Your shoots are kept here.' : 'Not there right now. Is the drive plugged in?', `<button class="b q" data-do="forget" data-path="${esc(f.path)}">Take off the list</button>`)).join('')
+    + row(s.folders.length ? 'Another shoots folder' : 'Shoots', 'A folder your shoots are kept in.', ask('shoots', 'Shoots folder', '', here.machine.kind === 'windows' ? 'D:\\Shoots' : '~/Videos/Shoots', 'Add'))
+    + row('Use from other devices', `Open the hub in a browser on your phone, tablet or laptop, at ${esc(here.machine.name)}.local:${esc(location.port || 80)}`, `<button class="sw" data-do="net" aria-pressed="${here.open_to_network}" aria-label="Use from other devices"><span class="track"></span><span class="swt">${here.open_to_network ? 'On' : 'Off'}</span></button>`)
+    + pinRows(s.pin)
+    + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}.` : 'Link it to see both machines here.', ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link'))
+    + (other?.error?.includes('wants its PIN') ? row('The other machine’s PIN', 'You’ll find it in Settings there.', ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in')) : '') : '';
+  return heading('Settings', s ? 'For the hub on this machine.' : 'Folders and connections are set on the machine itself.') + tabs + `<div class="panel" style="padding:7px 0">${machine}${row('Which Premiere do you edit with?', 'On the computer you edit on. Your edits are then made to open in it.', premiere())}${row('Colours', 'The same in every app that follows them.', `<div class="seg" role="group" aria-label="Colours">${themes.map((t) => `<button class="b" data-do="theme" data-to="${t}" aria-pressed="${here.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)}</div>
+<p class="m" style="font-size:14px">GORILLAGEAR Studio ${esc(here.version)} is free and open source. Made by GORILLAGEAR, built with Claude.</p>`;
+}
+
+function show() {
+  if (!here) return;
+  const list = machines();
+  if (ui.picked === null || ui.picked >= list.length) ui.picked = list.findIndex((m) => m.own);
+  const nav = ['home', 'apps', 'plugins', 'settings'].map((p) => `<button class="b q" data-do="page" data-to="${p}"${ui.page === p ? ' aria-current="page"' : ''}>${icon[p]}<span>${p === 'plugins' ? 'Plug-ins' : p[0].toUpperCase() + p.slice(1)}</span></button>`).join('');
+  const link = lost ? ['var(--error-text)', 'Hub not answering'] : other?.machine ? ['var(--ok)', `${other.machine.kind === 'pi' ? 'Pi' : other.machine.name} connected`] : other ? ['var(--warn)', 'Other machine not answering'] : null;
+  el.dataset.ggTheme = here.theme;
+  showMe.check();
+  const { strip, card } = showMe.html(ui);
+  draw(el, `<header class="top" style="flex:none"><div class="brand">${logo}<span class="j">Studio</span></div><nav class="nav wide" aria-label="Hub">${nav}</nav><div style="margin-left:auto;display:flex;align-items:center;gap:14px">${link ? `<span class="m link" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span>${esc(link[1])}</span>` : ''}${showMe.button()}<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button></div></header>
+<main class="main" id="${ui.page}">${ui.page === 'home' ? home(list) : ui.page === 'apps' ? apps(list) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : settings()}</main>
+${strip}<nav class="nav low" aria-label="Hub">${nav}</nav><div aria-live="polite">${ui.note ? `<div class="note">${esc(ui.note)}</div>` : ''}</div>${card}`);
+  nameFull();
+  showMe.drawn(el, ui);
+}
+
+// ---- Doing things
+
+async function openApp(id, mode) {
+  const m = machines()[ui.picked];
+  const app = m.apps.find((a) => a.id === id);
+  // A browser only allows a new tab during the press itself.
+  const tab = here.here || practising ? null : window.open('', '_blank');
+  if (!practising && !app.running) say(`Starting ${app.name}`);
+  try {
+    const { url } = await call(`/api/apps/${encodeURIComponent(id)}/open`, { mode, machine: m.own ? 'this' : 'other' });
+    if (url && !/^http:\/\//.test(url)) throw new Error('That address wasn’t understood.');
+    if (url && tab) { tab.opener = null; tab.location = url; } else if (url) location.assign(url); else tab?.close();
+  } catch (e) {
+    tab?.close();
+    say(e.message);
+  }
+}
+
+async function save(change, done) {
+  try {
+    await call('/api/settings', change);
+    if (done) say(done);
+    await refresh();
+    return true;
+  } catch (e) {
+    say(e.message);
+  }
+}
+
+async function change(path, send) {
+  try { await call(path, send); ui.setPin = false; } catch (e) { say(e.message); }
+  await refresh();
+}
+
+// Has the person's own AI make the plug-in. Leaving or stopping ends it, so it
+// can't carry on costing money.
+async function make() {
+  const job = { stop: new AbortController(), since: Date.now() };
+  Object.assign(ui, { making: job, said: '', problem: null });
+  const clock = setInterval(show, 1000);
+  show();
+  try {
+    const t = await call('/api/build/make', { app: ui.forApp, want: ui.want }, job.stop.signal);
+    if (t.said) ui.said = t.said;
+    else if (t.problem) ui.said = `It made something that doesn’t work: ${t.problem}. Try again, or describe it differently.`;
+    else { ui.tried = t; if (ui.page === 'plugins' && ui.step === 2) ui.step = 3; else say(`${t.plugin.name} is ready to try`); }
+  } catch (e) {
+    say(job.stop.signal.aborted ? 'Stopped' : e.message);
+  }
+  clearInterval(clock);
+  ui.making = null;
+  show();
+}
+
+const does = {
+  settab: (d) => { ui.set = d.to; show(); },
+  toai: () => { ui.page = 'settings'; ui.set = 'ai'; show(); scrollTo(0, 0); },
+  aikind: (d) => { ui.kind = d.to; show(); },
+  addai: () => { ui.addAI = !ui.addAI; show(); },
+  aidefault: (d) => change('/api/ai/default', { id: d.id }),
+  aifirst: (d) => { const id = ui.firstAI; ui.firstAI = null; return change('/api/ai/default', { id, everything: d.all === 'true' }); },
+  aitest: async (d) => {
+    try {
+      ui.models[d.id] = (await call(`/api/ai/providers/${d.id}/test`, {})).models;
+      say('It works');
+    } catch (e) { say(e.message); }
+  },
+  airemove: (d) => { if (confirm('Remove this AI and its key from this machine?')) { ui.firstAI = null; return change(`/api/ai/providers/${d.id}/remove`, {}); } },
+  soundremove: (d) => { if (confirm('Remove this key from this machine?')) return change(`/api/ai/sound/${d.id}`, { key: '' }); },
+  make: () => { make(); },
+  stop: () => { ui.making?.stop.abort(); },
+  tryadded: async (d) => {
+    try { ui.tried = await call(`/api/plugins/${d.id}/try`, {}); ui.step = 3; show(); } catch (e) { say(e.message); }
+  },
+  fixadded: async (d) => say(await copy(plugins.plugins.find((p) => p.id === d.id).fix) ? 'Message copied. Give it to your AI' : 'This browser won’t copy. Try another one'),
+  page: (d) => { ui.page = d.to; ui.step = 0; show(); refresh(); scrollTo(0, 0); },
+  machine: (d) => { ui.picked = Number(d.to); show(); },
+  open: (d) => openApp(d.app, d.mode),
+  shoot: (d) => call(`/api/shoots/${d.key}/open`, { what: d.what }).catch((e) => say(e.message)),
+  tab: (d) => { ui.tab = d.to; show(); },
+  plug: (d) => { ui.plug = d.to; show(); },
+  switch: (d) => change(`/api/plugins/${d.id}/switch`, { on: d.on === 'true' }),
+  feature: (d) => change(`/api/features/${d.app}/${d.id}/switch`, { on: d.on === 'true' }),
+  remove: (d) => { if (confirm('Remove this plug-in from this machine?')) return change(`/api/plugins/${d.id}/remove`, {}); },
+  step: (d) => { if (d.to === '2' && !ui.want.trim()) return say('Say what it should do first.'); ui.step = Number(d.to); show(); },
+  forapp: (d) => { ui.forApp = d.to; ui.copied = false; show(); },
+  brief: async (d) => {
+    try {
+      const files = d.files === 'true';
+      const { brief } = await call('/api/build/brief', { app: ui.forApp, want: ui.want, files });
+      const ok = await copy(brief);
+      ui.copied = ok && (files ? 'files' : 'chat');
+      say(ok ? files ? 'Brief copied. Give it to your agent' : 'Brief copied. Paste it into your AI chat' : 'This browser won’t copy. Try another one');
+    } catch (e) { say(e.message); }
+  },
+  fix: async () => say(await copy(ui.problem.fix) ? 'Message copied. Paste it into your AI chat' : 'This browser won’t copy. Try another one'),
+  check: async () => {
+    if (!ui.answer.trim()) return say('Paste the answer first.');
+    try {
+      const t = await call('/api/build/check', { app: ui.forApp, answer: ui.answer });
+      ui.problem = t.problem ? t : null;
+      if (!t.problem) { ui.tried = t; ui.step = 3; }
+      show();
+    } catch (e) { say(e.message); }
+  },
+  replay: () => { ui.plays++; show(); },
+  add: async () => {
+    try {
+      await call('/api/build/add', { try: ui.tried.try });
+      Object.assign(ui, { plug: ui.tried.plugin.id, tab: 'added', step: 0, want: '', answer: '', copied: false });
+      say(`${ui.tried.plugin.name} is on`);
+      ui.tried = null;
+      await refresh();
+    } catch (e) { say(e.message); }
+  },
+  theme: (d) => save({ theme: d.to }),
+  forget: (d) => save({ remove_shoots: d.path }, 'Taken off the list. The folder itself is still there'),
+  pinon: () => { if (here.settings.pin.pin) return change('/api/pin', { on: !here.settings.pin.on }); ui.setPin = true; show(); },
+  pinoff: () => change('/api/pin', { on: false }),
+  newpin: () => { ui.setPin = true; show(); },
+  signout: (d) => change(`/api/devices/${d.id}/remove`, {}),
+  net: () => save({ open_to_network: !here.open_to_network }),
+  ...showMe.does(ui, () => show()),
+  full: () => {
+    // Opened full screen, or with F11, it is the window that is: asking for a size brings it back, as nothing else here can.
+    if (windowIsFull()) { const [w, h] = lastSize(); resizeTo(w, h); setTimeout(() => { stuck = windowIsFull(); nameFull(); }, 1500); return; }
+    (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => say('This browser can’t do full screen here.'));
+  },
+};
+
+// The button's name follows what the window is, and it goes where there is no way out (a kiosk).
+let stuck = false;
+function nameFull() {
+  const on = !!document.fullscreenElement || windowIsFull(), name = on ? 'Exit full screen' : 'Full screen';
+  for (const b of document.querySelectorAll('[data-do=full]')) {
+    b.title = name;
+    b.setAttribute('aria-label', name);
+    b.hidden = stuck && windowIsFull();
+  }
+}
+document.addEventListener('fullscreenchange', nameFull);
+matchMedia('(display-mode: fullscreen)').addEventListener('change', nameFull);
+const windowIsFull = () => !document.fullscreenElement && matchMedia('(display-mode: fullscreen)').matches;
+const keptSize = () => (localStorage.getItem('window') || '').split('x').map(Number);
+function lastSize() {
+  const [w, h] = keptSize();
+  return [w >= 400 ? w : Math.round(screen.availWidth * 0.8), h >= 300 ? h : Math.round(screen.availHeight * 0.8)];
+}
+addEventListener('resize', () => setTimeout(() => {
+  if (!document.fullscreenElement && matchMedia('(display-mode: standalone)').matches) localStorage.setItem('window', `${outerWidth}x${outerHeight}`);
+}, 500));
+// A browser keeps a window's size only when it is closed by hand, not when the hub opens it afresh.
+addEventListener('load', () => {
+  const [w, h] = keptSize();
+  if (matchMedia('(display-mode: standalone)').matches && !/Android/.test(navigator.userAgent) && navigator.standalone === undefined
+    && w >= 400 && h >= 300 && Math.abs(w - outerWidth) + Math.abs(h - outerHeight) > 40) resizeTo(w, h);
+});
+
+async function addAI(form) {
+  if (ui.adding) return;
+  const field = (id) => form.elements[id]?.value.trim() || '';
+  const none = !ai.providers.length;
+  ui.adding = true;
+  show();
+  try {
+    await call('/api/ai/providers', { kind: ui.kind, name: field('ainame'), url: field('aiurl') || (ui.kind === 'local' ? form.elements.aiurl.placeholder : ''), key: field('aikey') });
+    form.reset();
+    ui.addAI = false;
+    say('It works, and it’s saved');
+    await refresh();
+    if (none) ui.firstAI = ai.providers[0]?.id;
+  } catch (e) { say(e.message); }
+  ui.adding = false;
+  show();
+}
+
+el.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-do]');
+  if (!b || ui.busy) return;
+  ui.busy = true;
+  try { await does[b.dataset.do](b.dataset); } finally { ui.busy = false; }
+});
+el.addEventListener('change', (e) => {
+  const { value, dataset: d } = e.target;
+  if (e.target.id === 'pickshoot') { ui.shoot = value; show(); }
+  if (e.target.id === 'premiere') save({ premiere: Number(value) });
+  if (d.feature) change(`/api/ai/features/${d.feature}`, { uses: value });
+  if (d.model) change(`/api/ai/providers/${d.model}/models`, { [d.which]: value });
+});
+// The list of models is only fetched when someone goes to change one.
+el.addEventListener('focusin', async ({ target: { dataset: d } }) => {
+  if (!d.model || ui.models[d.model]) return;
+  try { ui.models[d.model] = (await call(`/api/ai/providers/${d.model}/test`, {})).models; show(); } catch (e) { say(e.message); }
+});
+el.addEventListener('input', (e) => { if (e.target.dataset.keep) { ui[e.target.dataset.keep] = e.target.value; ui.copied = false; } });
+el.addEventListener('load', (e) => { if (e.target.id === 'tryframe' && ui.tried) play(e.target, ui.tried.play); }, true);
+el.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const id = e.target.dataset.ask;
+  if (id === 'ai') { addAI(e.target); return; }
+  const value = e.target.elements[id].value.trim();
+  if (id === 'pin') {
+    call('/api/login', { pin: value }).then(refresh, (err) => { e.target.reset(); askPin(err.message); });
+    return;
+  }
+  if (id.startsWith('sound-') && value) change(`/api/ai/sound/${id.slice(6)}`, { key: value, region: e.target.elements[`region-${id.slice(6)}`]?.value || '' });
+  if (id === 'newpin') change('/api/pin', { pin: value, on: true });
+  if (id === 'linkpin') save({ link: here.settings.link, link_pin: value }, 'Linked');
+  if (id === 'shoots') { if (value) save({ add_shoots: value }, 'Added').then((ok) => { if (ok) e.target.reset(); }); };
+  if (id === 'link') save({ link: value }, value ? 'Linked' : 'Unlinked');
+});
+
+watch();

@@ -1,0 +1,344 @@
+package hub
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
+)
+
+//go:embed web
+var webFiles embed.FS
+
+var themes = map[string]bool{"midnight": true, "purple": true, "dark": true, "blue": true, "light": true}
+
+func (h *Hub) routes() http.Handler {
+	mux := http.NewServeMux()
+	web, _ := fs.Sub(webFiles, "web")
+	files := http.FileServerFS(web)
+	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		files.ServeHTTP(w, r)
+	})
+	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { answer(w, h.pong(r), nil) })
+	mux.HandleFunc("GET /api/suite", func(w http.ResponseWriter, r *http.Request) { answer(w, h.Manifest(), nil) })
+	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("machine") == "other" {
+			v, err := h.otherState(r.Context())
+			answer(w, v, err)
+			return
+		}
+		answer(w, h.state(r), nil)
+	})
+	mux.HandleFunc("POST /api/apps/{id}/open", func(w http.ResponseWriter, r *http.Request) {
+		v, err := h.openApp(r)
+		answer(w, v, err)
+	})
+	// The hub was started a second time: its window comes back, as asked.
+	mux.HandleFunc("POST /api/window/show", func(w http.ResponseWriter, r *http.Request) {
+		var ask struct {
+			Full *bool `json:"fullscreen"`
+		}
+		err := body(r, &ask)
+		if err == nil && (!isLocal(r) || !h.hasScreen() || h.Show(ask.Full) != nil) {
+			err = problem(http.StatusConflict, "The window only opens on the machine the hub is on.")
+		}
+		answer(w, struct{}{}, err)
+	})
+	mux.HandleFunc("POST /api/shoots/{key}/open", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, struct{}{}, h.openShoot(r))
+	})
+	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, struct{}{}, h.change(r))
+	})
+	h.pluginRoutes(mux)
+	h.pinRoutes(mux)
+	h.aiRoutes(mux)
+	return h.guard(mux)
+}
+
+func (h *Hub) pong(r *http.Request) suite.Pong {
+	p := suite.Pong{App: "gorillagear-studio", ID: "hub", Suite: 1, Version: Version, API: 1, Machine: h.Machine, Kind: h.Kind,
+		TS: time.Now().UnixMilli(), PID: os.Getpid(), Busy: []string{}}
+	if required, _ := suite.PINRequired(h.Dir); required && !isLocal(r) {
+		p.PID = 0
+	}
+	return p
+}
+
+type Machine struct {
+	Name string `json:"name"`
+	Kind string `json:"kind"`
+}
+
+type State struct {
+	Machine  Machine        `json:"machine"`
+	Here     bool           `json:"here"` // the page is open on this machine
+	Apps     []suite.App    `json:"apps"`
+	Shoots   []shoots.Shoot `json:"shoots"`
+	Looking  bool           `json:"looking"` // it knows where shoots are kept
+	Theme    string         `json:"theme"`
+	Premiere int            `json:"premiere"` // a year, or 0 for not sure
+	Version  string         `json:"version"`
+	Linked   bool           `json:"linked"`
+	Settings *ownSettings   `json:"settings,omitempty"` // only for a page on this machine
+	Open     bool           `json:"open_to_network"`
+}
+
+type ownSettings struct {
+	Link    string   `json:"link"`
+	Folders []folder `json:"folders"`
+	PIN     PINState `json:"pin"`
+}
+
+type folder struct {
+	Path  string `json:"path"`
+	There bool   `json:"there"`
+}
+
+func (h *Hub) theme() string {
+	if t := suite.Theme(h.Dir); themes[t] {
+		return t
+	}
+	return "midnight"
+}
+
+func (h *Hub) state(r *http.Request) State {
+	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
+	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
+		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s)}
+	if st.Here {
+		st.Settings = &ownSettings{s.Link, []folder{}, h.pinState()}
+		for _, f := range folders {
+			st.Settings.Folders = append(st.Settings.Folders, folder{f, suite.Exists(f)})
+		}
+	}
+	return st
+}
+
+func body(r *http.Request, v any) error {
+	if json.NewDecoder(http.MaxBytesReader(nil, r.Body, 64<<10)).Decode(v) != nil {
+		return problem(http.StatusBadRequest, "That wasn't understood.")
+	}
+	return nil
+}
+
+// Opened tells the page what is left for it to do. With a url, the page opens
+// it itself, because the person is at another device or this one has no screen.
+type Opened struct {
+	URL string `json:"url,omitempty"`
+}
+
+func (h *Hub) openApp(r *http.Request) (Opened, error) {
+	var ask struct {
+		Mode    string `json:"mode"`
+		Machine string `json:"machine"`
+	}
+	if err := body(r, &ask); err != nil {
+		return Opened{}, err
+	}
+	if ask.Mode != "window" && ask.Mode != "fullscreen" {
+		return Opened{}, problem(http.StatusBadRequest, "Choose a window or full screen.")
+	}
+	full, onScreen := ask.Mode == "fullscreen", isLocal(r) && h.hasScreen()
+	if ask.Machine == "other" {
+		to, err := h.openOnOther(r.Context(), r.PathValue("id"))
+		if err == nil && onScreen && h.openPage(to.URL, &full) == nil {
+			return Opened{}, nil
+		}
+		return to, err
+	}
+
+	h.forgetApps()
+	a, ok := find(h.Apps(r.Context()), r.PathValue("id"))
+	if !ok || !a.Installed {
+		return Opened{}, problem(http.StatusNotFound, "That app isn't on this machine.")
+	}
+	if onScreen && len(a.Launch) > 0 {
+		// An open app brings its own window forward when started again.
+		defer h.forgetApps()
+		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--"+ask.Mode)...); err != nil {
+			return Opened{}, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
+		}
+		return Opened{}, nil
+	}
+	if !a.HasPage {
+		return Opened{}, problem(http.StatusConflict, "%s has no page yet, so it only opens on the machine it's on.", a.Name)
+	}
+	if !a.Running {
+		if len(a.Launch) == 0 {
+			return Opened{}, problem(http.StatusBadGateway, "%s isn't answering. Restarting the machine usually fixes that.", a.Name)
+		}
+		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--window")...); err != nil {
+			return Opened{}, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
+		}
+		if a, ok = h.waitFor(r.Context(), a.ID); !ok {
+			return Opened{}, problem(http.StatusGatewayTimeout, "%s is taking a while to start. Try again in a moment.", a.Name)
+		}
+	}
+	host := hostOnly(r)
+	if onScreen {
+		host = "127.0.0.1"
+	}
+	page := (&url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(a.Port)), Path: a.Page}).String()
+	if onScreen && h.openPage(page, &full) == nil {
+		return Opened{}, nil
+	}
+	return Opened{URL: page}, nil
+}
+
+func (h *Hub) waitFor(ctx context.Context, id string) (suite.App, bool) {
+	var a suite.App
+	for range 20 {
+		select {
+		case <-ctx.Done():
+			return a, false
+		case <-time.After(400 * time.Millisecond):
+		}
+		h.forgetApps()
+		if a, _ = find(h.Apps(ctx), id); a.Running {
+			return a, true
+		}
+	}
+	return a, false
+}
+
+func find(apps []suite.App, id string) (suite.App, bool) {
+	i := slices.IndexFunc(apps, func(a suite.App) bool { return a.ID == id })
+	if i < 0 {
+		return suite.App{}, false
+	}
+	return apps[i], true
+}
+
+func (h *Hub) openShoot(r *http.Request) error {
+	var ask struct {
+		What string `json:"what"`
+	}
+	if err := body(r, &ask); err != nil {
+		return err
+	}
+	if !isLocal(r) || !h.hasScreen() {
+		return problem(http.StatusConflict, "That only opens on the machine the shoot is on.")
+	}
+	for _, s := range h.lister.List(suite.ShootFolders(h.Dir)) {
+		if s.Key != r.PathValue("key") {
+			continue
+		}
+		target := s.Dir
+		if ask.What == "edit" {
+			if target = s.Edit; target == "" {
+				return problem(http.StatusNotFound, "There's no edit in this shoot yet.")
+			}
+		}
+		if h.openFile(target) != nil {
+			return problem(http.StatusBadGateway, "Nothing on this machine could open that.")
+		}
+		return nil
+	}
+	return problem(http.StatusNotFound, "That shoot has moved or gone.")
+}
+
+func (h *Hub) change(r *http.Request) error {
+	var ask struct {
+		Theme    *string `json:"theme"`
+		Premiere *int    `json:"premiere"`
+		Open     *bool   `json:"open_to_network"`
+		Add      string  `json:"add_shoots"`
+		Remove   string  `json:"remove_shoots"`
+		Link     *string `json:"link"`
+		PIN      string  `json:"link_pin"` // the other machine's
+	}
+	if err := body(r, &ask); err != nil {
+		return err
+	}
+	if !isLocal(r) && (ask.Open != nil || ask.Add != "" || ask.Remove != "" || ask.Link != nil) {
+		return problem(http.StatusForbidden, "Change that on the machine itself.")
+	}
+	next := h.snapshot()
+	if ask.Theme != nil {
+		if !themes[*ask.Theme] {
+			return problem(http.StatusBadRequest, "There's no colour theme with that name.")
+		}
+		if err := suite.SetTheme(h.Dir, *ask.Theme); err != nil {
+			return saved(err)
+		}
+	}
+	if ask.Premiere != nil {
+		if *ask.Premiere != 0 && !suite.PremiereYear(*ask.Premiere) {
+			return problem(http.StatusBadRequest, "That isn't a Premiere year.")
+		}
+		if err := suite.SetPremiere(h.Dir, *ask.Premiere); err != nil {
+			return saved(err)
+		}
+	}
+	if ask.Add != "" || ask.Remove != "" {
+		add := ""
+		if ask.Add != "" {
+			var err error
+			if add, err = cleanFolder(ask.Add); err != nil {
+				return err
+			}
+		}
+		if err := suite.ChangeShootFolders(h.Dir, add, ask.Remove); err != nil {
+			return saved(err)
+		}
+	}
+	if ask.Link != nil {
+		link, err := h.checkLink(r.Context(), *ask.Link)
+		if err != nil {
+			return err
+		}
+		if link != next.Link {
+			next.Link, next.LinkToken = link, ""
+		}
+		if ask.PIN != "" && link != "" {
+			if next.LinkToken, err = signInTo(r, link, ask.PIN); err != nil {
+				return err
+			}
+		}
+	}
+	moved := ask.Open != nil && *ask.Open != h.openToNetwork(next)
+	if ask.Open != nil {
+		next.Open = ask.Open
+	}
+	if ask.Open == nil && ask.Link == nil {
+		return nil
+	}
+	if err := suite.WriteJSON(h.settingsPath(), next); err != nil {
+		return problem(http.StatusInternalServerError, "The setting couldn't be saved. Is the disk full?")
+	}
+	h.mu.Lock()
+	h.settings = next
+	h.mu.Unlock()
+	if moved {
+		return h.relisten(next)
+	}
+	return nil
+}
+
+func cleanFolder(f string) (string, error) {
+	f = strings.Trim(strings.TrimSpace(f), `"`)
+	if rest, ok := strings.CutPrefix(f, "~"); ok && (rest == "" || rest[0] == '/' || runtime.GOOS == "windows" && rest[0] == '\\') {
+		if home, err := os.UserHomeDir(); err == nil {
+			f = filepath.Join(home, rest)
+		}
+	}
+	if !filepath.IsAbs(f) || !suite.Exists(f) {
+		return "", problem(http.StatusBadRequest, "There's no folder at %s", f)
+	}
+	return filepath.Clean(f), nil
+}

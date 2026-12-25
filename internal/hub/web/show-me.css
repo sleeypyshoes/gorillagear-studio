@@ -1,0 +1,15 @@
+/* Show me how (show-me.js): the strip along the bottom of the practice, and the card. */
+.sm-short{display:none}
+.hub.practice{height:100vh;height:100dvh;min-height:0} .practice .top,.practice .low,.coach{flex:none} .practice .main{min-height:0;overflow:auto}
+.practice .note{bottom:auto;top:84px}
+.coach{display:flex;align-items:center;gap:20px;padding:12px 28px;background:var(--raised);border-top:1px solid var(--line)}
+.coach-words{flex:1;min-width:0;min-height:44px} .coach-words b{font-size:16px} .coach-buttons{display:flex;gap:8px;flex:none}
+.coach .b{background:var(--raised-2)} .coach .b.q{background:transparent}
+.coach-pill{flex:none;border:1px solid var(--text);border-radius:20px;padding:5px 14px;font-size:13px;font-weight:600}
+.hub .sm-want{outline:3px solid var(--text);outline-offset:-3px} .hub .sm-want:focus-visible{outline-color:var(--focus)}
+.sm-cover{position:fixed;inset:0;z-index:5;display:flex;padding:16px;overflow:auto;background:color-mix(in srgb,var(--bg) 78%,transparent)}
+.sm-card{margin:auto;width:100%;max-width:520px;padding:30px;display:flex;flex-direction:column;gap:14px;border:1px solid var(--line);font-size:16px} .sm-card h2{font-size:32px}
+.sm-card dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin:0} .sm-card dt{font-weight:600} .sm-card dd{margin:0;color:var(--muted)}
+.sm-buttons{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+@container (max-width:980px){.sm-long{display:none}.sm-short{display:inline}.coach{padding:8px 16px;gap:12px}.practice .note{top:66px}.sm-card{padding:20px;gap:10px}.sm-card h2{font-size:26px}}
+@container (max-width:600px){.top .sm-open{margin-right:-8px}.coach{flex-wrap:wrap;gap:8px 12px;padding:10px 14px}.coach-pill{font-size:12px;padding:3px 10px}.coach-words{order:3;flex:1 1 100%;min-height:66px}.coach-buttons{margin-left:auto}.coach .b{min-height:40px;padding:0 12px;font-size:14px}.practice .low{position:static}}

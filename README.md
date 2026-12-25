@@ -1,0 +1,71 @@
+# GORILLAGEAR Studio
+
+GORILLAGEAR Studio: free teleprompter, multicam and footage sync for Raspberry Pi, Windows and Mac.
+
+This is the hub: one small program with a web page. It finds AnySync, PiPrompter and Multicam on your machine, opens them in a window or full screen, and shows how your latest shoot is getting on. The apps work without it.
+
+This is an early version. It can't update apps yet, and the apps can't show plug-ins yet.
+
+## Install it
+
+[Download the newest one](https://github.com/sleeypyshoes/gorillagear-studio/releases/latest): one installer for Windows or Mac, where you tick the apps you want. The page there says how to open it the first time.
+
+## Try it with made-up apps
+
+You need [Go](https://go.dev/dl/) 1.24 or newer.
+
+    go run ./cmd/standins -dir try -scene moving
+    go run . -dir try/studio
+
+The first line pretends to be the three apps and a shoot being synced. Other scenes: `working`, `recording`, `queued`, `ready`, `check`, `stopped`, `cutoff`, `filmed`, `empty`.
+
+## Build it
+
+    go test ./...
+    ./build.sh
+
+`build.sh` makes one file for each of Raspberry Pi (64-bit), Windows and Mac.
+
+`packaging/build.py` puts the Windows hub and the three apps' own Setup files into one Setup, where a person ticks the apps they want. Each app keeps its own entry in Windows Settings, Apps, and its own updates. `packaging/build_mac.py` makes the same for a Mac, as a .pkg.
+
+`packaging/apps.json` says which versions go in, with their checksums. `python packaging/fetch.py --newest` updates it. GitHub builds and tries all three installers on every pull request (`.github/workflows/installers.yml`), and releases them when that is run by hand on `main` with "publish" ticked.
+
+| Option | What it does |
+|---|---|
+| `--window`, `--fullscreen` | How to open. A window is the default. If the hub is already open, its window comes back this way |
+| `--service` | Run without opening anything, for a Pi |
+| `--installed` | Leave the notes that let the apps find the hub. Only for an installed copy |
+| `--port 8070` | First port to try |
+| `--dir` | A different shared folder, for trying things out |
+
+The hub, and each app it opens, has one window of its own, in Chrome, Edge or Chromium. F11 or the button switches between a window and full screen. On a Mac, F11 belongs to the Mac: use the button, or Ctrl+Cmd+F.
+
+## Show me how
+
+**Show me how** goes through the hub on a made-up shoot. It is offered the first time, while there are no shoots. In the practice the page never calls the hub: `web/practice.js` answers everything from memory and refuses the rest. The steps and their words are in `web/show-me.js`. To check it in a browser (needs Node and Playwright):
+
+    go build -o /tmp/hub . && node internal/hub/show-me.test.mjs /tmp/hub
+
+## Where things are
+
+| Folder | What's in it |
+|---|---|
+| `internal/suite` | The suite contract: manifests, the shared folder, the ping, the PIN switch |
+| `internal/shoots` | Reads `shoot.json`, `jobs.json` and take logs. Never writes to a shoot |
+| `internal/ai` | The person's AIs, their keys, and asking one of them |
+| `internal/plugins` | Plug-ins, the on and off switches, and the brief for making one with AI |
+| `internal/desktop` | Opens windows, pages and files on each system |
+| `internal/hub` | The service, its API and who may use it |
+| `internal/hub/web` | The page. No build step. Drawings are in `art.js`, opening apps in `open-apps.js` |
+| `cmd/standins` | The made-up apps, and a made-up AI |
+| `cmd/frametest` | Checks that a window keeps plug-in pages closed off. Run it in each app's own window |
+
+## Who can use it
+
+A Pi is open to its own network. A computer isn't until you turn on "Use from other devices". You can add a PIN in Settings: each device enters it once, and you can sign any of them out. Commands from other websites are refused.
+
+A plug-in page can't open files, footage or the hub, and can't load or send anything the normal way. A dishonest one could still leak small amounts of what the app tells it, by hiding it in the address of a connection it asks for. We haven't found a way to stop that in a browser.
+
+AI is optional. Settings, AI is where a person adds their own: Claude, Gemini, OpenAI, a local model or any service with an OpenAI-style address. Keys are typed on the machine itself, kept in a private file (`ai-keys.json`) and sent only to the service they belong to. To build a plug-in, only the description and the brief are sent. Try it without a key by adding `-ai 127.0.0.1:11499` to the stand-ins and choosing Local model.
+
+Made by GORILLAGEAR, built with Claude. MIT licence, see [LICENSE](LICENSE) and [NOTICE.md](NOTICE.md).
