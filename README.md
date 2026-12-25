@@ -57,6 +57,7 @@ The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub
 | `internal/ai` | The person's AIs, their keys, and asking one of them |
 | `internal/connect` | Which AIs may use the connector. Keeps `connector.json`, with sums of the keys and never a key |
 | `internal/mcp` | The protocol the connector speaks (MCP), old and new versions |
+| `internal/premiere` | Runs the program that talks to Premiere Pro, and asks it for the few things Studio uses |
 | `internal/plugins` | Plug-ins, the on and off switches, and the brief for making one with AI |
 | `internal/desktop` | Opens windows, pages and files on each system |
 | `internal/hub` | The service, its API and who may use it |
@@ -90,6 +91,14 @@ Nothing deletes. An AI set to "Only look" gets the first row. The yes is asked f
 - A linked machine's shoots and apps can be seen. To do things there, connect the AI to that machine too.
 
 What to know: anyone who may use the hub may answer yes, so without a PIN that is anyone on the same Wi-Fi. A coding agent that can run commands on the machine itself could go round Studio altogether, as any program there could. On your own network the key travels unencrypted, like the PIN.
+
+### Premiere Pro
+
+This part is early: it has been tried with a stand-in for Premiere, not with Premiere itself, and it isn't in the installers yet.
+
+With [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT) built in a folder called `premiere` in the shared Studio folder, and its panel installed in Premiere, Settings, AI has a switch, "Editing in Premiere". It is off until someone turns it on. Then a connected AI can look at the open project (`premiere_project`, `premiere_timeline`) and ask to work on a copy of a timeline (`premiere_copy_timeline`). After a yes, the project's file is backed up as last saved, and the timeline is copied. The original isn't edited. Studio tells that program to load five of its tools and no more, and takes away anything that would let it report on itself or send media away.
+
+The AI has to be connected to Studio on the computer Premiere is on. To check it (needs Node and Playwright): `node internal/hub/premiere.test.mjs /tmp/hub <premiere-pro-mcp, built>`.
 
 Another part of the suite can add tools: see `tools` in `internal/hub/tools.go`. Anything that can't be undone returns `wait` instead of doing it.
 

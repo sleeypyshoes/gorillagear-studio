@@ -19,6 +19,7 @@ import (
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/desktop"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/plugins"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
@@ -52,6 +53,10 @@ type Hub struct {
 	apps   []suite.App
 	appsAt time.Time
 
+	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
+	copiesMu sync.Mutex
+	copies   []workCopy // the timelines AIs may edit, until Studio closes
+
 	guesses  guesses
 	asked    requests     // what the connected AIs want a yes for
 	away     *http.Server // the door for the internet, while it is open
@@ -77,6 +82,7 @@ func New(dir, kind, machine string) *Hub {
 		start:   desktop.Start, openFile: desktop.File, hasScreen: desktop.HasScreen,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
+	h.premiere = &premiere.Program{Dir: dir}
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return h.connections().Still(ai) }
 	h.openPage = (&desktop.Pages{Dir: filepath.Join(dir, "windows")}).Open
 	if f, err := os.Open(h.settingsPath()); err == nil {
@@ -197,6 +203,7 @@ func (h *Hub) Close() {
 	}
 	h.mu.Unlock()
 	h.server.Shutdown(ctx)
+	h.premiere.Close()
 }
 
 // Apps looks at most once a second, however many pages are open.
