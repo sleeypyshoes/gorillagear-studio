@@ -1,5 +1,6 @@
 import { aiPage } from './ai.js';
 import { icon, logo } from './art.js';
+import { asking, connectPage } from './connect.js';
 import { openApps } from './open-apps.js';
 import { draw, esc } from './page.js';
 import { copy, play, pluginsPage } from './plugins.js';
@@ -10,9 +11,11 @@ import { showMe } from './show-me.js';
 const el = document.getElementById('hub');
 const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
   tab: 'added', plug: null, step: 0, want: '', forApp: 'multicam', copied: false, answer: '', problem: null, tried: null, plays: 0, setPin: false,
-  set: 'machine', kind: 'claude', addAI: false, adding: false, firstAI: null, models: {}, making: null, said: '' };
+  set: 'machine', kind: 'claude', addAI: false, adding: false, firstAI: null, models: {}, making: null, said: '',
+  newKey: null, how: 'desktop', connecting: false, keys: false };
 let plugins = null;
 let ai = null; // the AIs, without their keys
+let connector = null; // the AIs that may use the suite, without their keys
 let here = null; // the hub that served this page
 let other = null; // the linked machine, or { error }
 let lost = false;
@@ -38,6 +41,7 @@ async function refresh() {
     lost = false;
     if (ui.page === 'plugins') plugins = await call('/api/plugins');
     if (ui.page === 'plugins' || ui.page === 'settings') ai = await call('/api/ai').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
+    if (ui.page === 'settings' && ui.set === 'ai') connector = await call('/api/connector').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
     other = here.linked ? await call('/api/state?machine=other').catch((e) => ({ error: e.message })) : null;
   } catch (e) {
     if (e.needsPin) { here = null; askPin(); return; }
@@ -178,7 +182,9 @@ function premiere() {
 function settings() {
   const tab = (id, name) => `<button class="b" data-do="settab" data-to="${id}" aria-pressed="${ui.set === id}">${name}</button>`;
   const tabs = `<div class="seg" style="align-self:flex-start" role="group" aria-label="Show">${tab('machine', 'This machine')}${tab('ai', 'AI')}</div>`;
-  if (ui.set === 'ai') return heading('Settings', 'The AI your apps can use.') + tabs + (ai?.error ? `<p>${esc(ai.error)}</p>` : aiPage(ai, ui));
+  if (ui.set === 'ai') return heading('Settings', 'AI is optional. Everything works by hand without it.') + tabs + connectPage(connector, ui)
+    + `<div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;margin-top:10px"><h2 style="font-size:21px">Jobs that run on their own</h2><p class="m" style="max-width:720px">Some features work with no chat open, such as tidying your takes while the machine finishes a shoot. They need a key for an AI, or a local one. Most people can leave this.</p><button class="b" data-do="keys" aria-expanded="${ui.keys}">${ui.keys ? 'Hide it' : 'Set up keys and local AI'}</button></div>`
+    + (!ui.keys ? '' : ai?.error ? `<p>${esc(ai.error)}</p>` : aiPage(ai, ui));
   const s = here.settings;
   const themes = ['midnight', 'purple', 'dark', 'blue', 'light'];
   const machine = s ? s.folders.map((f) => row(esc(f.path), f.there ? 'Your shoots are kept here.' : 'Not there right now. Is the drive plugged in?', `<button class="b q" data-do="forget" data-path="${esc(f.path)}">Take off the list</button>`)).join('')
@@ -201,7 +207,7 @@ function show() {
   showMe.check();
   const { strip, card } = showMe.html(ui);
   draw(el, `<header class="top" style="flex:none"><div class="brand">${logo}<span class="j">Studio</span></div><nav class="nav wide" aria-label="Hub">${nav}</nav><div style="margin-left:auto;display:flex;align-items:center;gap:14px">${link ? `<span class="m link" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span>${esc(link[1])}</span>` : ''}${showMe.button()}<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button></div></header>
-<main class="main" id="${ui.page}">${ui.page === 'home' ? home(list) : ui.page === 'apps' ? apps(list) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : settings()}</main>
+<main class="main" id="${ui.page}">${asking(here, other)}${ui.page === 'home' ? home(list) : ui.page === 'apps' ? apps(list) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : settings()}</main>
 ${strip}<nav class="nav low" aria-label="Hub">${nav}</nav><div aria-live="polite">${ui.note ? `<div class="note">${esc(ui.note)}</div>` : ''}</div>${card}`);
   nameFull();
   showMe.drawn(el, ui);
@@ -262,8 +268,23 @@ async function make() {
 }
 
 const does = {
-  settab: (d) => { ui.set = d.to; show(); },
-  toai: () => { ui.page = 'settings'; ui.set = 'ai'; show(); scrollTo(0, 0); },
+  settab: (d) => { ui.set = d.to; show(); refresh(); },
+  toai: () => { ui.page = 'settings'; ui.set = 'ai'; ui.keys = true; show(); refresh(); scrollTo(0, 0); },
+  keys: () => { ui.keys = !ui.keys; show(); },
+  connecting: () => { ui.connecting = !ui.connecting; show(); },
+  how: (d) => { ui.how = d.to; show(); },
+  keydone: () => { ui.newKey = null; show(); },
+  copytext: async (d) => say(await copy(d.text) ? 'Copied' : 'This browser won’t copy. Select it and copy it yourself'),
+  connector: (d) => change('/api/connector/switch', { on: d.on === 'true' }),
+  away: (d) => change('/api/connector/switch', { away: d.on === 'true' }),
+  unconnect: (d) => { if (confirm('Remove this connection? Its key stops working straight away.')) return change(`/api/connector/ais/${d.id}/remove`, {}); },
+  reply: async (d) => {
+    try {
+      await call(`/api/requests/${d.id}`, { yes: d.yes === 'true', machine: d.on });
+      say(d.yes === 'true' ? 'Done' : 'Told it no');
+    } catch (e) { say(e.message); }
+    await refresh();
+  },
   aikind: (d) => { ui.kind = d.to; show(); },
   addai: () => { ui.addAI = !ui.addAI; show(); },
   aidefault: (d) => change('/api/ai/default', { id: d.id }),
@@ -365,6 +386,14 @@ addEventListener('load', () => {
     && w >= 400 && h >= 300 && Math.abs(w - outerWidth) + Math.abs(h - outerHeight) > 40) resizeTo(w, h);
 });
 
+async function connect(form) {
+  try {
+    ui.newKey = await call('/api/connector/ais', { name: form.elements.connect.value.trim(), can: form.elements.cando.value });
+    ui.connecting = false;
+    await refresh();
+  } catch (e) { say(e.message); }
+}
+
 async function addAI(form) {
   if (ui.adding) return;
   const field = (id) => form.elements[id]?.value.trim() || '';
@@ -393,6 +422,7 @@ el.addEventListener('change', (e) => {
   const { value, dataset: d } = e.target;
   if (e.target.id === 'pickshoot') { ui.shoot = value; show(); }
   if (e.target.id === 'premiere') save({ premiere: Number(value) });
+  if (d.can) change(`/api/connector/ais/${d.can}/can`, { can: value });
   if (d.feature) change(`/api/ai/features/${d.feature}`, { uses: value });
   if (d.model) change(`/api/ai/providers/${d.model}/models`, { [d.which]: value });
 });
@@ -407,6 +437,7 @@ el.addEventListener('submit', (e) => {
   e.preventDefault();
   const id = e.target.dataset.ask;
   if (id === 'ai') { addAI(e.target); return; }
+  if (id === 'connect') { connect(e.target); return; }
   const value = e.target.elements[id].value.trim();
   if (id === 'pin') {
     call('/api/login', { pin: value }).then(refresh, (err) => { e.target.reset(); askPin(err.message); });

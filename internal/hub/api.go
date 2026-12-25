@@ -67,6 +67,7 @@ func (h *Hub) routes() http.Handler {
 	h.pluginRoutes(mux)
 	h.pinRoutes(mux)
 	h.aiRoutes(mux)
+	h.connectorRoutes(mux)
 	return h.guard(mux)
 }
 
@@ -96,6 +97,7 @@ type State struct {
 	Linked   bool           `json:"linked"`
 	Settings *ownSettings   `json:"settings,omitempty"` // only for a page on this machine
 	Open     bool           `json:"open_to_network"`
+	Requests []request      `json:"requests"` // what a connected AI wants a yes for
 }
 
 type ownSettings struct {
@@ -119,7 +121,7 @@ func (h *Hub) theme() string {
 func (h *Hub) state(r *http.Request) State {
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
 	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
-		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s)}
+		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Requests: h.asked.waiting()}
 	if st.Here {
 		st.Settings = &ownSettings{s.Link, []folder{}, h.pinState()}
 		for _, f := range folders {
