@@ -98,6 +98,7 @@ type State struct {
 	Settings *ownSettings   `json:"settings,omitempty"` // only for a page on this machine
 	Open     bool           `json:"open_to_network"`
 	Requests []request      `json:"requests"` // what a connected AI wants a yes for
+	Status   Status         `json:"status"`
 }
 
 type ownSettings struct {
@@ -121,7 +122,7 @@ func (h *Hub) theme() string {
 func (h *Hub) state(r *http.Request) State {
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
 	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
-		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Requests: h.asked.waiting()}
+		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Requests: h.asked.waiting(), Status: h.status(r.Context(), folders)}
 	if st.Here {
 		st.Settings = &ownSettings{s.Link, []folder{}, h.pinState()}
 		for _, f := range folders {
@@ -148,6 +149,7 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	var ask struct {
 		Mode    string `json:"mode"`
 		Machine string `json:"machine"`
+		View    string `json:"view"` // "remote", "prompter", or nothing for the app as it opens itself
 	}
 	if err := body(r, &ask); err != nil {
 		return Opened{}, err
@@ -155,9 +157,12 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	if ask.Mode != "window" && ask.Mode != "fullscreen" {
 		return Opened{}, problem(http.StatusBadRequest, "Choose a window or full screen.")
 	}
+	if ask.View != "" && ask.View != "prompter" && ask.View != "remote" {
+		return Opened{}, problem(http.StatusBadRequest, "Choose the prompter or the remote.")
+	}
 	full, onScreen := ask.Mode == "fullscreen", isLocal(r) && h.hasScreen()
 	if ask.Machine == "other" {
-		to, err := h.openOnOther(r.Context(), r.PathValue("id"))
+		to, err := h.openOnOther(r.Context(), r.PathValue("id"), ask.View)
 		if err == nil && onScreen && h.openPage(to.URL, &full) == nil {
 			return Opened{}, nil
 		}
@@ -169,7 +174,10 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	if !ok || !a.Installed {
 		return Opened{}, problem(http.StatusNotFound, "That app isn't on this machine.")
 	}
-	if onScreen && len(a.Launch) > 0 {
+	if ask.View == "remote" && a.Remote == "" {
+		return Opened{}, problem(http.StatusConflict, "%s has no remote.", a.Name)
+	}
+	if onScreen && len(a.Launch) > 0 && (ask.View != "remote" || !a.HasPage) {
 		// An open app brings its own window forward when started again.
 		defer h.forgetApps()
 		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--"+ask.Mode)...); err != nil {
@@ -195,7 +203,16 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	if onScreen {
 		host = "127.0.0.1"
 	}
-	page := (&url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(a.Port)), Path: a.Page}).String()
+	path := a.Page
+	switch {
+	case ask.View == "remote":
+		path = a.Remote
+	case ask.View == "prompter" && a.Screen != "" && !isLocal(r):
+		// Its own front page is for the machine's own screen. Anywhere else gets the
+		// one that only follows, so looking at it can't disturb a read.
+		path = a.Screen
+	}
+	page := (&url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(a.Port)), Path: path}).String()
 	if onScreen && h.openPage(page, &full) == nil {
 		return Opened{}, nil
 	}

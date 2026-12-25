@@ -52,6 +52,8 @@ type Hub struct {
 	apps   []suite.App
 	appsAt time.Time
 
+	stood statusNote // how the machine was doing, a moment ago
+
 	guesses  guesses
 	asked    requests     // what the connected AIs want a yes for
 	away     *http.Server // the door for the internet, while it is open

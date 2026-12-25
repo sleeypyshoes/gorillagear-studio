@@ -51,3 +51,19 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 .asks{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;padding:22px 26px;border:1px solid var(--accent-text)}
 .copyline{display:flex;align-items:center;gap:8px;margin-top:8px} .copyline code{flex:1;min-width:0;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:14px/1.4 ui-monospace,Consolas,monospace;user-select:all;white-space:pre-wrap}
 .how{margin:0;padding-left:22px;display:flex;flex-direction:column;gap:16px} .how li::marker{font-weight:600}
+/* How the machine is doing, along the top. */
+.tools{display:flex;align-items:center;gap:14px;flex:none}
+.status{margin-left:auto;min-width:0;display:flex;align-items:center;gap:22px;color:var(--muted);font-size:14px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.status time{color:var(--text);font-weight:600} .st{display:flex;align-items:center;gap:7px} .st-name{display:none} .st-more{color:var(--muted)}
+.st.low,.st.weak{color:var(--warn)} .st.critical,.st.bad{color:var(--error-text)}
+.cell{position:relative;width:26px;height:13px;padding:2px;border:1.5px solid currentColor;border-radius:4px} .cell::after{content:"";position:absolute;right:-4px;top:3px;width:2px;height:4px;border-radius:0 1px 1px 0;background:currentColor} .cell i{display:block;height:100%;border-radius:1px;background:currentColor} .cell+svg{margin-left:2px}
+.bars{display:flex;align-items:flex-end;gap:2px;height:13px} .bars i{width:3px;border-radius:1px;background:currentColor;opacity:.3} .bars .lit{opacity:1} .bars i:nth-child(1){height:4px} .bars i:nth-child(2){height:7px} .bars i:nth-child(3){height:10px} .bars i:nth-child(4){height:13px}
+/* The one app with two ways in: its name, then the ways. */
+.qrow.views{flex-direction:column;align-items:stretch} .views .n{display:flex;align-items:center;min-height:52px} .ways{display:flex;border-top:1px solid var(--line)} .ways button{flex:1;justify-content:center;font:600 15px/1.2 Inter,"Segoe UI",system-ui,sans-serif} .ways button+button{border-left:1px solid var(--line)} .ways .full{flex:0 0 54px}
+@container (min-width:1560px){.st-name{display:inline}}
+@container (min-width:1100px){.cell~.st-name{display:inline}}
+@container (max-width:1799px){.st-more{display:none}}
+@container (max-width:1559px){.link-name{display:none}}
+@container (max-width:1400px){.status{gap:16px}}
+@container (max-width:980px){.top{gap:8px}.status{gap:11px;font-size:13px}.tools{gap:0}.top .nav{gap:0}.top .nav .b{padding:0 10px}.top .nav .b svg{display:none}.st.room:not(.low),.bars~span{display:none}.quick:has(.views){grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr)}.qrow.views{flex-direction:row}.quick:has(.views) .ai{display:none}.views .n{flex:none;padding:0 14px 0 16px}.ways{border-top:0;flex:1;border-left:1px solid var(--line)}.ways .full{flex:0 0 40px}}
+@container (max-width:600px){.top{flex-wrap:wrap;row-gap:4px}.tools{margin-left:auto}.status{order:3;flex:1 1 100%;margin:0;justify-content:space-between}.status time{display:none}.cell~.st-name,.bars~span:not(.st-more):not(.st-name){display:inline}.quick:has(.views){grid-template-columns:repeat(2,minmax(0,1fr))}.qrow.views{grid-column:1/-1}}

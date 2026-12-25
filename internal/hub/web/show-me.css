@@ -11,5 +11,6 @@
 .sm-card{margin:auto;width:100%;max-width:520px;padding:30px;display:flex;flex-direction:column;gap:14px;border:1px solid var(--line);font-size:16px} .sm-card h2{font-size:32px}
 .sm-card dl{display:grid;grid-template-columns:auto 1fr;gap:7px 18px;margin:0} .sm-card dt{font-weight:600} .sm-card dd{margin:0;color:var(--muted)}
 .sm-buttons{display:flex;flex-direction:column;gap:8px;margin-top:6px}
-@container (max-width:980px){.sm-long{display:none}.sm-short{display:inline}.coach{padding:8px 16px;gap:12px}.practice .note{top:66px}.sm-card{padding:20px;gap:10px}.sm-card h2{font-size:26px}}
+@container (max-width:1400px){.sm-long{display:none}.sm-short{display:inline}}
+@container (max-width:980px){.coach{padding:8px 16px;gap:12px}.practice .note{top:66px}.sm-card{padding:20px;gap:10px}.sm-card h2{font-size:26px}}
 @container (max-width:600px){.top .sm-open{margin-right:-8px}.coach{flex-wrap:wrap;gap:8px 12px;padding:10px 14px}.coach-pill{font-size:12px;padding:3px 10px}.coach-words{order:3;flex:1 1 100%;min-height:66px}.coach-buttons{margin-left:auto}.coach .b{min-height:40px;padding:0 12px;font-size:14px}.practice .low{position:static}}
