@@ -36,6 +36,15 @@ def packages(app: str) -> list[str]:
     return re.split(r"\n(?=\S)", (PI / f"{app}.txt").read_text(encoding="utf-8").strip())
 
 
+def on_a_pi(package: str) -> bool:
+    """Not what only Windows and Macs need. Its line can say when it is wanted, after a semicolon."""
+    from packaging.markers import Marker        # only for --lock
+    when = package.split("\n")[0].rstrip(" \\").partition(";")[2].strip()
+    pi = {"sys_platform": "linux", "platform_system": "Linux", "os_name": "posix", "platform_machine": "aarch64",
+          "implementation_name": "cpython", "platform_python_implementation": "CPython"}
+    return not when or any(Marker(when).evaluate({**pi, "python_version": f"3.{n}", "python_full_version": f"3.{n}.0"}) for n in range(11, 16))
+
+
 def lock(work: Path) -> None:
     for app, extras in EXTRAS.items():
         said = subprocess.run(["uv", "pip", "compile", "-q", "--universal", "--python-version", OLDEST, "--only-binary", ":all:",
@@ -43,8 +52,7 @@ def lock(work: Path) -> None:
                                *[a for name in extras for a in ("--extra", name)],
                                "--generate-hashes", "--no-header", "--no-annotate", "pyproject.toml"],
                               cwd=source(app, work), check=True, capture_output=True, text=True).stdout
-        # without what only Windows and Macs need
-        kept = [p for p in re.split(r"\n(?=\S)", said.strip()) if not re.search(r"sys_platform == '(win32|darwin)'", p.split("\n")[0])]
+        kept = [p for p in re.split(r"\n(?=\S)", said.strip()) if on_a_pi(p)]
         (PI / f"{app}.txt").write_text("\n".join(kept) + "\n", encoding="utf-8", newline="\n")
         print(PI / f"{app}.txt", len(kept), "packages")
 

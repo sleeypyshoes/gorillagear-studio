@@ -41,6 +41,7 @@ prepare() {
     python3 -m venv "$to/Parts/$p/venv"
     "$to/Parts/$p/venv/bin/pip" install -q --disable-pip-version-check --no-deps --only-binary :all: --require-hashes -r "$to/Parts/$p/packages.txt"
     "$to/Parts/$p/venv/bin/pip" install -q --disable-pip-version-check --no-deps --no-index "$to/Parts/$p"/*.whl
+    "$to/Parts/$p/venv/bin/pip" check --disable-pip-version-check >/dev/null        # nothing they need is missing
   done
   cat > "$to/Parts/anysync/anysync" <<'END'
 #!/bin/sh
