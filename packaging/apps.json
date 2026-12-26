@@ -1,6 +1,7 @@
 {
   "piprompter": {
     "version": "0.26.0",
+    "commit": "efcd7aa8c4621bf9746b52c520ed4d131d83e687",
     "files": {
       "windows": {
         "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.26.0/PiPrompter-Setup-0.26.0.exe",
@@ -65,6 +66,7 @@
   },
   "multicam": {
     "version": "0.24.0",
+    "commit": "d17587108bb925c539c9500e9b095e94474f4b1c",
     "files": {
       "windows": {
         "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.24.0/MulticamViewer-Setup-0.24.0.exe",
@@ -116,6 +118,7 @@
   },
   "anysync": {
     "version": "0.19.0",
+    "commit": "8041a79897809fb1b6bccde5cece91ff0fc1f938",
     "files": {
       "windows": {
         "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.19.0/AnySync-Setup-0.19.0.exe",
@@ -124,6 +127,10 @@
       "mac-apple": {
         "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.19.0/AnySync-0.19.0-mac.dmg",
         "sha256": "c8d426e4b249f7f10b85bb68c114f41b885afb11d64f233e5fc671319f92072b"
+      },
+      "pi": {
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.19.0/AnySync-0.19.0-pi.tar.gz",
+        "sha256": "f920b59d9ca2cf634a8f3d3dca417c5e0fa3281efca920424f7ab0072bc84891"
       }
     },
     "says": {
