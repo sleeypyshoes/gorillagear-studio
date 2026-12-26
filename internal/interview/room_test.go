@@ -77,13 +77,48 @@ func TestOnlyWhoWasInvited(t *testing.T) {
 func TestTheGuestIsNeverToldTheQuestions(t *testing.T) {
 	r, _, _ := room(t)
 	talking(t, r)
+	must(t, r.Do(Do{Do: "message", Text: "Ask about the crash"}))
 	for side, want := range map[Side]bool{HostSide: true, GuestSide: false} {
 		page := map[Side]string{HostSide: "h", GuestSide: "g"}[side]
 		n, err := r.Wait(context.Background(), side, page, -1, 0)
 		must(t, err)
-		if data, _ := json.Marshal(n); strings.Contains(string(data), "How did it start?") != want {
+		if data, _ := json.Marshal(n); strings.Contains(string(data), "How did it start?") != want || strings.Contains(string(data), "the crash") != want {
 			t.Errorf("%s", data)
 		}
+	}
+}
+
+func TestAMessageStaysUntilItIsDealtWith(t *testing.T) {
+	r, _, _ := room(t)
+	must(t, r.Invite("Rides", "Sam", nil, 1, false))
+	if err := r.Do(Do{Do: "message", Text: "Hello"}); err == nil {
+		t.Error("a message with nobody to talk to")
+	}
+	talking(t, r)
+	say := func(text, want string) {
+		t.Helper()
+		must(t, r.Do(Do{Do: "message", Text: text}))
+		if got := r.Look().Message; got != want {
+			t.Errorf("%q, not %q", got, want)
+		}
+	}
+	say(" Five  minutes\nleft ", "Five minutes left")
+	say(strings.Repeat("é", 200), strings.Repeat("é", maxMessage))
+	say("", "")
+	say("Slow down", "Slow down")
+	must(t, r.Do(Do{Do: "question", At: 1}))
+	if v := r.Look(); v.Message != "" || v.At != 1 {
+		t.Errorf("after the next question: %+v", v)
+	}
+	say("Wrap up", "Wrap up")
+	must(t, r.Do(Do{Do: "question", At: 2})) // past the last one
+	if v := r.Look(); v.Message != "" || v.At != 1 {
+		t.Errorf("after the last question: %+v", v)
+	}
+	say("Wrap up", "Wrap up")
+	must(t, r.Do(Do{Do: "end"}))
+	if r.Look().Message != "" {
+		t.Error("still there after the end")
 	}
 }
 

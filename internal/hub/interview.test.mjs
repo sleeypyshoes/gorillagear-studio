@@ -105,6 +105,29 @@ try {
   const heard = [];
   g.on('response', async (r) => heard.push(await r.text().catch(() => '')));
 
+  // a producer, on a phone of their own
+  const producer = watch(await (await mine.newContext({ viewport: { width: 390, height: 844 } })).newPage(), 'producer');
+  await producer.goto(home);
+  await producer.waitForSelector('#showme .sm-card');
+  await producer.keyboard.press('Escape');
+  await producer.click('.low [data-do=more]');
+  await producer.click('[data-to=interview]:visible');
+  await producer.fill('#iv-message', 'Ask about the crash');
+  await producer.waitForTimeout(2500); // typing outlives a refresh
+  await producer.click('text=Show it');
+  await glass.waitForFunction(() => document.getElementById('note').textContent === 'Ask about the crash');
+  assert.equal(await producer.inputValue('#iv-message'), '');
+  await picture(glass, '6-glass-message');
+  await producer.locator('#iv-message').scrollIntoViewIfNeeded();
+  await picture(producer, '6-producer');
+  await glass.keyboard.press('PageDown'); // going on takes it off
+  await glass.waitForFunction(() => document.getElementById('note').textContent === '' && document.getElementById('now').textContent.startsWith('What would you pack'));
+  await producer.click('text=Wrap up');
+  await glass.waitForFunction(() => document.getElementById('note').textContent === 'Wrap up');
+  await producer.click('text=Take it off');
+  await glass.waitForFunction(() => document.getElementById('note').textContent === '');
+  await producer.context().close();
+
   await glass.mouse.move(300, 300);
   await glass.click('text=Record');
   await g.getByText('You’re being recorded').waitFor();
@@ -151,7 +174,7 @@ try {
   await page.getByText('The interview is over').waitFor();
   await page.waitForTimeout(2500);
   await picture(page, '10-after');
-  for (const what of ['How did it start', 'Wales', 'pack differently']) assert.ok(!heard.some((t) => t.includes(what)), `the guest's page was told "${what}"`);
+  for (const what of ['How did it start', 'Wales', 'pack differently', 'the crash', 'Wrap up']) assert.ok(!heard.some((t) => t.includes(what)), `the guest's page was told "${what}"`);
   await g.close();
   await until('the door is shut', async () => { await get(); return fetch(link).then(() => false, (e) => e.cause?.code === 'ECONNREFUSED'); });
 
