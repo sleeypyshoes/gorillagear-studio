@@ -54,10 +54,19 @@ android {
     }
 }
 
+// Reading an address and looking round the Wi-Fi are the TV app's, not a second copy of them
+val fromTv = tasks.register<Sync>("fromTv") {
+    from(rootProject.file("../../tv/app/src/main/kotlin")) { include("gorillagear/tv/Address.kt", "gorillagear/tv/Finder.kt") }
+    into(layout.buildDirectory.dir("from-tv"))
+}
+android.sourceSets.getByName("main").kotlin.directories.add(layout.buildDirectory.dir("from-tv").get().asFile.path)
+tasks.named("preBuild") { dependsOn(fromTv) }
+
 dependencies {
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.activity:activity-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20250517")      // Android's own is empty in tests
 }

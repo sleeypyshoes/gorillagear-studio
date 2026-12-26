@@ -12,4 +12,17 @@
     <string name="running_more">Other devices can use it while this is here.</string>
     <string name="stop">Stop</string>
     <string name="channel">Studio running</string>
+    <string name="here">Run Studio on this phone</string>
+    <string name="here_more">Nothing else needed. Your scripts and shoots stay on the phone.</string>
+    <string name="join">Join a Raspberry Pi or computer</string>
+    <string name="join_more">Use this phone with a Studio that is already running.</string>
+    <string name="looking">Looking on this Wi-Fi…</string>
+    <string name="none_found">None found. Check that both are on the same Wi-Fi, or type the address.</string>
+    <string name="found">%1$s\n%2$s</string>
+    <string name="pick">Pick one, or type an address.</string>
+    <string name="address">Address, like 192.168.0.10</string>
+    <string name="go">Join</string>
+    <string name="not_address">That isn\'t an address on your Wi-Fi.</string>
+    <string name="not_studio">Studio didn\'t answer at %1$s.</string>
+    <string name="lost">Waiting for %1$s. Is it on, and on this Wi-Fi?</string>
 </resources>

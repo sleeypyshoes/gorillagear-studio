@@ -1,5 +1,6 @@
 name: Phone app
-# Builds the Android app with all four apps inside it, puts it on an Android emulator and tries it. Releases nothing.
+# Builds the Android app with all four apps inside it and tries it on an Android emulator. Also asks whether the same
+# engines can share one iPhone program, on the iPhone simulator. Releases nothing, and signs nothing with anyone's key.
 on:
   workflow_dispatch:
   pull_request:
@@ -15,7 +16,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  android:
+  build:
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
@@ -48,7 +49,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -q && sudo apt-get install -yq ninja-build nasm ffmpeg
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" "platforms;android-37.0" "platform-tools" emulator "system-images;android-36;google_apis;x86_64" > sdk.log || { tail -20 sdk.log; exit 1; }
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" "platforms;android-37.0" > sdk.log || { tail -20 sdk.log; exit 1; }
       - uses: actions/cache@v4
         with:
           path: ~/.cache/gorillagear-mobile
@@ -64,22 +65,67 @@ jobs:
           name: android-test-app
           path: studio/mobile/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime
+          path: studio/mobile/android/build/runtime/assets/runtime.zip
+          if-no-files-found: error
       - name: Make a shoot to sync
         run: node -e 'require("./anysync/src/engine/practice-shoot").makePracticeShoot(process.argv[1]).then(console.log)' "$RUNNER_TEMP"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: practice-shoot
+          path: ${{ runner.temp }}/Practice shoot
+          if-no-files-found: error
+
+  android:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-test-app
+      - uses: actions/download-artifact@v4
+        with:
+          name: practice-shoot
+          path: shoot
       - name: Start an emulator
+        env:
+          ANDROID_AVD_HOME: ${{ runner.temp }}/avd
         run: |
+          mkdir -p "$ANDROID_AVD_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install platform-tools emulator "system-images;android-36;google_apis;x86_64" > sdk.log || { tail -20 sdk.log; exit 1; }
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "system-images;android-36;google_apis;x86_64" -d pixel_7
-          sed -i 's/^disk.dataPartition.size.*//; s/^hw.ramSize.*//' ~/.android/avd/phone.avd/config.ini ~/.config/.android/avd/phone.avd/config.ini 2>/dev/null || true
-          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 4096 -partition-size 8192 > emulator.log 2>&1 &
-          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -30 emulator.log; exit 1; }
+          sed -i '/^disk.dataPartition.size/d' "$ANDROID_AVD_HOME/phone.avd/config.ini" && echo disk.dataPartition.size=8G >> "$ANDROID_AVD_HOME/phone.avd/config.ini"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 4096 > emulator.log 2>&1 &
+          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -30 emulator.log; exit 1; }
       - name: Try it
-        working-directory: studio/mobile/android
-        run: python3 try_it.py app/build/outputs/apk/debug/app-debug.apk --shoot "$RUNNER_TEMP/Practice shoot" --out "$RUNNER_TEMP/tried"
+        run: python3 mobile/android/try_it.py app-debug.apk --shoot shoot --out "$RUNNER_TEMP/tried"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: tried-on-android
           path: ${{ runner.temp }}/tried
+
+  iphone:
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v4
+        with:
+          name: runtime
+      - run: mobile/iphone/try_it.sh runtime.zip "$RUNNER_TEMP/iphone"

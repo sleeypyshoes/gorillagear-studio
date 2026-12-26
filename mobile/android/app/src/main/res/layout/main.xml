@@ -32,6 +32,74 @@
                 android:textColor="?attr/ggText"
                 android:textSize="26sp" />
 
+            <LinearLayout
+                android:id="@+id/choose"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="28dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <Button
+                    android:id="@+id/here"
+                    style="@style/Button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/here" />
+
+                <TextView
+                    style="@style/Note"
+                    android:text="@string/here_more" />
+
+                <Button
+                    android:id="@+id/join"
+                    style="@style/Button.Second"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:text="@string/join" />
+
+                <TextView
+                    style="@style/Note"
+                    android:text="@string/join_more" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/joining"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <LinearLayout
+                    android:id="@+id/found"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:orientation="vertical" />
+
+                <EditText
+                    android:id="@+id/address"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:hint="@string/address"
+                    android:imeOptions="actionGo"
+                    android:importantForAutofill="no"
+                    android:inputType="textUri"
+                    android:minHeight="56dp"
+                    android:textColorHint="?attr/ggMuted"
+                    android:textSize="16sp" />
+
+                <Button
+                    android:id="@+id/go"
+                    style="@style/Button.Second"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/go" />
+            </LinearLayout>
+
             <ProgressBar
                 android:id="@+id/busy"
                 style="@android:style/Widget.Material.ProgressBar.Horizontal"

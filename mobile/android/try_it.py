@@ -97,6 +97,9 @@ def main() -> None:
     adb("logcat", "-c", check=False)
     began = time.monotonic()
     shell(f"am start -W -n {APP}/gorillagear.studio.MainActivity")
+    time.sleep(3)
+    picture(a.out, "0-choose")
+    shell(f"am force-stop {APP}; am start -W -n {APP}/gorillagear.studio.MainActivity --es where here")
     for port in SERVERS.values():
         adb("forward", f"tcp:{10000 + port}", f"tcp:{port}")
     time.sleep(3)

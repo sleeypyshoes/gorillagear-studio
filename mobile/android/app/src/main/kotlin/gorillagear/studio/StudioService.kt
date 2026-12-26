@@ -60,7 +60,7 @@ class StudioService : Service() {
         val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val stop = PendingIntent.getService(this, 1, Intent(this, StudioService::class.java).setAction(STOP), PendingIntent.FLAG_IMMUTABLE)
         val note = Notification.Builder(this, CHANNEL)
-            .setSmallIcon(R.drawable.icon_prompt)
+            .setSmallIcon(R.drawable.icon_note)
             .setContentTitle(getString(R.string.running))
             .setContentText(getString(R.string.running_more))
             .setContentIntent(open)

@@ -4,11 +4,14 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
@@ -16,13 +19,17 @@ import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.edit
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -31,9 +38,13 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
-/** Studio's own pages, served by this phone to itself, full screen. */
+/**
+ * Studio's own pages, full screen: served by this phone to itself, or by a Raspberry Pi or computer it has joined. Which one is
+ * asked the first time, and again when someone goes back from Studio's first page.
+ */
 class MainActivity : ComponentActivity() {
     private lateinit var root: View
     private lateinit var pageBox: FrameLayout
@@ -41,8 +52,17 @@ class MainActivity : ComponentActivity() {
     private lateinit var say: TextView
     private lateinit var busy: ProgressBar
     private lateinit var again: View
+    private lateinit var choose: View
+    private lateinit var joining: View
+    private lateinit var found: LinearLayout
+    private lateinit var address: EditText
+    private val kept by lazy { getSharedPreferences("studio", MODE_PRIVATE) }
     private var page: WebView? = null
     private var loaded = false
+    private var search: Job? = null
+
+    /** HERE, another Studio's address, or "" while it is being chosen. */
+    private var where = ""
 
     /** The microphone is asked for once, before the service starts: Android says what a service is for only while the app is in front. */
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { begin() }
@@ -56,6 +76,10 @@ class MainActivity : ComponentActivity() {
         say = findViewById(R.id.say)
         busy = findViewById(R.id.busy)
         again = findViewById(R.id.again)
+        choose = findViewById(R.id.choose)
+        joining = findViewById(R.id.joining)
+        found = findViewById(R.id.found)
+        address = findViewById(R.id.address)
         again.setOnClickListener {
             stopService(Intent(this, StudioService::class.java))
             begin()
@@ -66,11 +90,13 @@ class MainActivity : ComponentActivity() {
         val engine = WebView.getCurrentWebViewPackage()?.versionName?.substringBefore('.')?.toIntOrNull()
         if (engine != null && engine < OLDEST_ENGINE) Toast.makeText(this, R.string.old_engine, Toast.LENGTH_LONG).show()
 
-        val wanted = buildList {
-            add(Manifest.permission.RECORD_AUDIO)
-            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
-        }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
-        if (wanted.isEmpty()) begin() else ask.launch(wanted.toTypedArray())
+        findViewById<View>(R.id.here).setOnClickListener { go(HERE) }
+        findViewById<View>(R.id.join).setOnClickListener { look() }
+        findViewById<View>(R.id.go).setOnClickListener { typed() }
+        address.setOnEditorActionListener { _, _, _ -> typed(); true }
+
+        val last = intent.getStringExtra("where").takeIf { BuildConfig.DEBUG } ?: kept.getString("where", "").orEmpty()
+        if (last.isEmpty()) offer() else go(last)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { (application as App).state.collect(::show) }
@@ -81,14 +107,92 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         val address = intent.getStringExtra("open") ?: return
-        if (BuildConfig.DEBUG && android.net.Uri.parse(address).host in OURS) page?.loadUrl(address)
+        if (BuildConfig.DEBUG && Uri.parse(address).host in OURS) page?.loadUrl(address)
     }
+
+    // ------------------------------------------------------------------------------------------------- which Studio
+
+    private fun offer() {
+        where = ""
+        loaded = false
+        search?.cancel()
+        start.isVisible = true
+        choose.isVisible = true
+        for (v in listOf(joining, busy, say, again)) v.isVisible = false
+    }
+
+    /** Looks round the Wi-Fi for Studios already running. */
+    private fun look() {
+        choose.isVisible = false
+        joining.isVisible = true
+        say.isVisible = true
+        busy.isVisible = true
+        busy.isIndeterminate = true
+        say.setText(R.string.looking)
+        found.removeAllViews()
+        search?.cancel()
+        search = lifecycleScope.launch {
+            val all = Studios.find(this@MainActivity)
+            busy.isVisible = false
+            say.setText(if (all.isEmpty()) R.string.none_found else R.string.pick)
+            for (one in all) {
+                val button = Button(this@MainActivity, null, 0, R.style.Button)
+                button.text = getString(R.string.found, one.name, one.address.short)
+                button.setOnClickListener { go(one.address.base) }
+                found.addView(button, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+        }
+    }
+
+    private fun typed() {
+        val at = Studios.parse(address.text.toString())
+        if (at == null) {
+            say.setText(R.string.not_address)
+            return
+        }
+        search?.cancel()
+        busy.isVisible = true
+        search = lifecycleScope.launch {
+            val there = Studios.ask(at)
+            busy.isVisible = false
+            if (there != null) go(at.base) else say.text = getString(R.string.not_studio, at.short)
+        }
+    }
+
+    private fun go(to: String) {
+        search?.cancel()
+        where = to
+        loaded = false
+        kept.edit { putString("where", to) }
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
+        choose.isVisible = false
+        joining.isVisible = false
+        say.isVisible = true
+        if (to != HERE) {
+            say.text = getString(R.string.lost, Uri.parse(to).host)
+            busy.isVisible = true
+            busy.isIndeterminate = true
+            again.isVisible = false
+            start.isVisible = true
+            load()
+            return
+        }
+        show((application as App).state.value)
+        val wanted = buildList {
+            add(Manifest.permission.RECORD_AUDIO)
+            if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+        }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+        if (wanted.isEmpty()) begin() else ask.launch(wanted.toTypedArray())
+    }
+
+    // ------------------------------------------------------------------------------------------------- this phone's own
 
     private fun begin() {
         startForegroundService(Intent(this, StudioService::class.java))
     }
 
     private fun show(state: State) {
+        if (where != HERE) return
         again.isVisible = state is State.Failed || state is State.Off && loaded
         busy.isVisible = !again.isVisible
         busy.isIndeterminate = state !is State.Unpacking
@@ -106,7 +210,8 @@ class MainActivity : ComponentActivity() {
 
     private fun load() {
         loaded = true
-        (page ?: newPage().also { page = it; pageBox.addView(it) }).loadUrl(StudioService.ADDRESS + "/")
+        clearBefore = true
+        (page ?: newPage().also { page = it; pageBox.addView(it) }).loadUrl((if (where == HERE) StudioService.ADDRESS else where) + "/")
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -126,9 +231,12 @@ class MainActivity : ComponentActivity() {
         webViewClient = Client()
     }
 
+    /** Pages from before a change of Studio aren't gone back to. */
+    private var clearBefore = false
+
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (!request.isForMainFrame || request.url.host in OURS) return false
+            if (!request.isForMainFrame || request.url.host in OURS || request.url.host == Uri.parse(where).host) return false
             if (request.url.scheme == "https" || request.url.scheme == "http") {
                 runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url).addCategory(Intent.CATEGORY_BROWSABLE)) }
             }
@@ -136,12 +244,25 @@ class MainActivity : ComponentActivity() {
         }
 
         override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
-            // One of the apps is still starting, or was started again
-            if (request.isForMainFrame) view.postDelayed({ if (view === page) view.loadUrl(request.url.toString()) }, 1500)
+            // One of the apps is still starting, or was started again, or the Pi is off or out of reach
+            if (!request.isForMainFrame || where.isEmpty()) return
+            unreached = true
+            if (where != HERE) start.isVisible = true
+            view.postDelayed({ if (view === page && where.isNotEmpty()) view.loadUrl(request.url.toString()) }, 1500)
+        }
+
+        /** The page that didn't load is "visible" too, as the browser's own error page. */
+        private var unreached = false
+
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            unreached = false
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
-            if (url.startsWith("http")) start.isVisible = false
+            if (unreached || !url.startsWith("http") || where.isEmpty()) return
+            if (clearBefore) view.clearHistory()
+            clearBefore = false
+            start.isVisible = false
         }
 
         /** Android took the page's memory back, or it crashed: a new one, rather than the app closing. */
@@ -158,7 +279,13 @@ class MainActivity : ComponentActivity() {
 
     private fun back() {
         val showing = page
-        if (showing == null || start.isVisible || !showing.canGoBack()) moveTaskToBack(true) else showing.goBack()
+        when {
+            joining.isVisible -> offer()
+            choose.isVisible -> moveTaskToBack(true)
+            start.isVisible -> if (where == HERE) moveTaskToBack(true) else offer()
+            showing != null && showing.canGoBack() -> showing.goBack()
+            else -> offer()
+        }
     }
 
     private fun fullScreen() {
@@ -190,6 +317,7 @@ class MainActivity : ComponentActivity() {
     private companion object {
         /** The pages are drawn with color-mix() and :has(). Older ones show them in a jumble. */
         const val OLDEST_ENGINE = 111
+        const val HERE = "here"
         val OURS = setOf("127.0.0.1", "localhost")
     }
 }

@@ -24,3 +24,7 @@ Needs the Android SDK with NDK 28.2, Go, Java 21, CMake, Ninja and NASM, and PiP
     python3 try_it.py app/build/outputs/apk/debug/app-debug.apk
 
 `try_it.py` puts it on a connected phone or an emulator and checks it. The "Phone app" workflow does the same on GitHub.
+
+## iPhone
+
+`iphone/` is only a test so far, not an app. An iPhone app can't start other programs, so everything has to run inside one. `try_it.sh` builds a bare test app for the iPhone simulator with Studio, Python, Node and the speech engine in it, and checks that each starts.
