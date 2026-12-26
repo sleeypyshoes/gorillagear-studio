@@ -29,7 +29,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.12.0"
+	Version = "0.13.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.

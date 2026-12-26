@@ -1,11 +1,14 @@
-## What's new in 0.12.0
+## What's new in 0.13.0
 
-**Hire kit from GORILLAGEAR, the people who make Studio**
-- **A link in the menu**, and in Settings, under About. It opens gorillagear.uk: cameras, lenses, audio and drones to hire in London. On a Raspberry Pi's own screen it shows a code to scan with your phone.
-- **One line on Home** after a shoot with one camera, in case you need another.
-- **Out of the way:** never while you record or read a script, no pop-ups, and nothing is counted or sent. Press Hide, or switch Hire links off in Settings, About, and they are all gone.
+**Plug-ins can add your own kit**
+- **Cameras, lights, sliders and other devices** can now come from a plug-in. Cameras show with your cameras, lights with your lights, and everything else on a new Kit page in Cameras. A slider's main controls and a Stop button sit under the camera pictures.
+- **Make one with your own AI**, on the Plug-ins page: say what you have, paste back what it makes, and try it before anything is connected. A pretend slider comes with Studio, to see how it works.
+- **You stay in charge:** a plug-in reaches only the one device you pick, on your home network or by Bluetooth, never the internet. You see that and agree to it when you switch the plug-in on.
+- It is new, and tested with pretend devices only. No real slider, light or camera has been run through a plug-in yet. Stay beside anything that moves.
 
-**About** is a new page in Settings. It says which version you have.
+It has Multicam 0.25.0 inside.
+
+**New since 0.11.0:** links to hire kit from GORILLAGEAR, the people who make Studio, which you can switch off in Settings, About.
 
 **New since 0.10.0: one Studio on the Raspberry Pi too.** One install puts Studio, PiPrompter, Multicam and AnySync on a Pi, and one Update button updates them together. If the Pi has them already, they keep their settings, scripts and recordings.
 
@@ -20,11 +23,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.12.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.13.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.12.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.12.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.13.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.13.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.12.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.12.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.12.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.13.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.13.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.13.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
