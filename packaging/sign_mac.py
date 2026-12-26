@@ -104,7 +104,7 @@ class Signer:
         run("security", "list-keychains", "-d", "user", "-s", self.keychain, *others)
         there = said("security", "find-identity", "-v", self.keychain)
         for kind in ("Application", "Installer"):
-            found = re.search(rf'([0-9A-F]{{40}}) "Developer ID {kind}: ', there)
+            found = re.search(rf'"(Developer ID {kind}: .+)"', there)
             if not found:
                 raise SystemExit(f"MAC_SIGNING has no Developer ID {kind} certificate that is valid now")
             setattr(self, "app_id" if kind == "Application" else "installer_id", found[1])

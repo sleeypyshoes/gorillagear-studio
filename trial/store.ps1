@@ -18,7 +18,7 @@ $sdk = (Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin\10.*\x64\mak
 & "$sdk\makeappx.exe" pack /o /d $pkg /p studio.msix | Select-Object -Last 5; if ($LASTEXITCODE) { throw "makeappx" }
 "{0:N0} bytes" -f (Get-Item studio.msix).Length
 $c = New-SelfSignedCertificate -Type Custom -Subject "CN=Trial" -KeyUsage DigitalSignature -CertStoreLocation Cert:\CurrentUser\My -TextExtension @("2.5.29.37={text}1.3.6.1.5.5.7.3.3","2.5.29.19={text}")
-Export-Certificate $c -FilePath trial.cer | Out-Null; Import-Certificate trial.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
+Export-Certificate -Cert "Cert:\CurrentUser\My\$($c.Thumbprint)" -FilePath trial.cer | Out-Null; Import-Certificate trial.cer -CertStoreLocation Cert:\LocalMachine\TrustedPeople | Out-Null
 & "$sdk\signtool.exe" sign /fd SHA256 /sha1 $c.Thumbprint studio.msix; if ($LASTEXITCODE) { throw "signtool" }
 Add-AppxPackage studio.msix
 $f = (Get-AppxPackage Trial.Studio).PackageFamilyName; "installed $f"
