@@ -9,6 +9,10 @@ on:
         description: Send the iPhone app to TestFlight
         type: boolean
         default: false
+      ask:
+        description: Only ask Apple how the last one is getting on (changes nothing)
+        type: boolean
+        default: false
   push:         # what this keeps for next time can then be used by every pull request
     branches: [main]
     paths:
@@ -23,11 +27,25 @@ permissions:
   contents: read
 
 concurrency:
-  group: phone-${{ github.ref }}${{ inputs.testflight && '-testflight' || '' }}
+  group: phone-${{ github.ref }}${{ inputs.testflight && '-testflight' || inputs.ask && '-ask' || '' }}
   cancel-in-progress: true
 
 jobs:
+  ask:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.ask }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: pip install -q --break-system-packages "pyjwt[crypto]"
+      - env:
+          APPLE_KEY: ${{ secrets.APPLE_KEY }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+        run: python3 mobile/iphone/testflight.py ask
+
   build:
+    if: ${{ !inputs.ask }}
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:

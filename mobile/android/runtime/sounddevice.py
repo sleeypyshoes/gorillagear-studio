@@ -19,7 +19,7 @@ from typing import Any
 import numpy as np
 
 DOOR = os.environ.get("GORILLAGEAR_SOUND", "")       # "program" on an iPhone, where Python is part of the app
-PATIENCE = 5.0          # seconds to open a microphone in
+PATIENCE = 15.0         # seconds to open a microphone in: a busy phone can take more than 5
 
 
 class PortAudioError(Exception):

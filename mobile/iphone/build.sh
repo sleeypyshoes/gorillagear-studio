@@ -64,7 +64,11 @@ for w in wheels/*.whl; do unzip -qo "$w" -d "$site"; done
 (cd "$app/python/lib/python3.15" && rm -rf test idlelib ensurepip turtledemo tkinter pydoc_data config-*)
 find "$app/python" -depth -type d \( -name __pycache__ -o -path '*/site-packages/*/tests' \) -exec rm -rf {} +
 find "$app/python" -name '*.a' -delete       # for building on numpy, not for running it
+find "$app/python" -path '*/lib-dynload/*' \( -name '_test*.so' -o -name 'xx*.so' -o -name '_xxtest*.so' \) -delete       # Python's tests of itself
 python3 "$here/pack.py" python "$app"
+rm -f "$app"/python/lib/libpython*      # a link to Python.framework, from where that no longer is
+links=$(find "$app" -type l)
+[ -z "$links" ] || { echo "links, which Apple may turn down: $links"; exit 1; }
 # Apple takes programs and libraries nowhere else in an app
 stray=$(find "$app" -type f ! -path "$app/Studio" ! -path "$app/Frameworks/*" -exec sh -c 'for f; do case $(file -b "$f") in *Mach-O*|*"ar archive"*) echo "$f" ;; esac; done' _ {} +)
 [ -z "$stray" ] || { echo "in the wrong place: $stray"; exit 1; }

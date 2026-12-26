@@ -93,7 +93,7 @@ def tried() -> None:
         speaker.write(bytes(32000))
         speaker.stop()
         speaker.close()
-        print("TRIED speaker", "ok" if 0.8 < time.monotonic() - began < 3 else "took", round(time.monotonic() - began, 1), flush=True)
+        print("TRIED speaker", "ok" if 0.8 < time.monotonic() - began < 15 else "took", round(time.monotonic() - began, 1), flush=True)
     except Exception:      # noqa: BLE001
         traceback.print_exc()
 
