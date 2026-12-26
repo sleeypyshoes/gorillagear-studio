@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "for": ["multicam"],
   "kit": { "device": "gimbal", "connect": { "how": "bluetooth", "names": ["RS 2", "RS 3", "RS 4", "RS 5", "DJI RS"] } }
 }
@@ -30,7 +30,7 @@ const CLOSE = 0.3;                                // degrees: it is there
 const RANGE = { pan: [-170, 170], tilt: [-50, 50] };
 const AXES = ['pan', 'tilt'];
 
-let seq = 0, at = null, heardAt = 0, line = null, waiting = [], ticking = false, still = 0;
+let seq = 0, battery = null, at = null, heardAt = 0, line = null, waiting = [], ticking = false, still = 0;
 let told = [{ time: 0, pan: 0, tilt: 0 }], going = { pan: 0, tilt: 0 };      // degrees it was told to go, all added up, and the joystick now
 let base = null, rate = { pan: RATE, tilt: RATE }, before = null;            // where it is = base + told
 const seen = {};
@@ -72,6 +72,7 @@ const degrees = (p, i) => (((p[i] | (p[i + 1] << 8)) << 16) >> 16) / 10;
 function message(set, id, p) {
   const name = `${set.toString(16)}/${id.toString(16)}`;
   if (!seen[name]) { seen[name] = true; console.log(`says ${name}: ${p.map((b) => b.toString(16).padStart(2, '0')).join(' ')}`); }
+  if (set === 0x0d && id === 0x02 && p[20] <= 100 && p[20] !== battery) device.battery(battery = p[20]);
   if (set !== 0x04 || id !== 0x05 || p.length < 6) return;      // where it is: tilt (level is 180), roll, pan
   const up = 180 - degrees(p, 0);
   measured({ pan: degrees(p, 4), tilt: up > 180 ? up - 360 : up });
