@@ -13,7 +13,6 @@ curl -fsSL --retry 3 -o python.tgz https://www.python.org/ftp/python/3.15.3/pyth
 curl -fsSL --retry 3 -o node.tgz https://registry.npmjs.org/nodejs-mobile-react-native/-/nodejs-mobile-react-native-18.20.4.tgz
 curl -fsSL --retry 3 -o vosk.tgz https://registry.npmjs.org/react-native-vosk/-/react-native-vosk-2.1.6.tgz
 for p in python node vosk; do mkdir $p; tar xzf $p.tgz -C $p; done
-find python -maxdepth 4 | head -60
 python3 -m pip download -q --no-deps --only-binary :all: --python-version 3.15 --implementation cp --abi cp315 --platform ios_17_0_arm64_iphonesimulator --platform ios_13_0_arm64_iphonesimulator \
   -d wheels numpy==2.6.0rc1 aiohttp==3.14.5 multidict==7.3.0 pillow==13.0.0
 
@@ -57,11 +56,12 @@ xcrun simctl bootstatus "$phone" > /dev/null
 xcrun simctl install "$phone" Probe.app
 xcrun simctl launch --console-pty "$phone" studio.probe > said.txt 2>&1 &
 answers() { curl -fsS -m 5 "http://127.0.0.1:$1/api/ping" 2>/dev/null; }
+until=$((SECONDS + 75))
 for port in 8070 8000 8080; do
-  for _ in $(seq 60); do if answers $port; then echo "  <- $port"; break; fi; sleep 2; done
+  while [ $SECONDS -lt $until ]; do if answers $port; then echo "  <- $port"; break; fi; sleep 2; done
 done
 ps -axo rss,command | grep '[P]robe.app/Probe' || echo "the app is gone"
-tail -150 said.txt
+grep -v VoskAPI said.txt | tail -150
 missing=0
 for port in 8070 8000 8080; do if answers $port > /dev/null; then echo "ok   $port"; else echo "FAIL nothing on $port"; missing=1; fi; done
 for want in "speech model loaded" "node v18" "anysync engine loaded"; do if grep -q "PROBE $want" said.txt; then echo "ok   $want"; else echo "FAIL $want"; missing=1; fi; done

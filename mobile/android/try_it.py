@@ -14,6 +14,7 @@ import base64
 import io
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -97,6 +98,17 @@ def finish(out: Path) -> None:
     sys.exit(bool(failed))
 
 
+def tap(words: str) -> bool:
+    """Presses what has these words on it."""
+    shell("uiautomator dump /sdcard/screen.xml", check=False)
+    found = re.search(rf'text="{re.escape(words)}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/screen.xml", check=False))
+    if not found:
+        return False
+    left, top, right, bottom = map(int, found.groups())
+    shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
+    return True
+
+
 HEAR = """
 import json, time, sounddevice as s
 got = []
@@ -111,6 +123,7 @@ def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("apk", type=Path)
     p.add_argument("--shoot", type=Path)
+    p.add_argument("--join", help="the address of a Studio on another machine, as the phone sees it")
     p.add_argument("--out", type=Path, default=Path("tried"))
     a = p.parse_args()
     a.out.mkdir(parents=True, exist_ok=True)
@@ -118,6 +131,7 @@ def main() -> None:
     adb("uninstall", APP, check=False)
     adb("install", "-g", str(a.apk), timeout=600)
     adb("logcat", "-c", check=False)
+    shell("settings put secure immersive_mode_confirmations confirmed")     # Android's own tip would cover the pictures
     began = time.monotonic()
     shell(f"am start -W -n {APP}/gorillagear.studio.MainActivity")
     time.sleep(3)
@@ -152,9 +166,6 @@ def main() -> None:
     say("the microphone reaches Python", any(line.endswith("blocks") and int(line.split()[0]) > 20 for line in heard.splitlines()), heard[-600:])
     numbers = inside(given + "node -e 'let s; s |= 0; console.log(s, Buffer.alloc(9000, 65).toString(\"utf8\").length)'")
     say("Node works things out right", numbers == "0 9000", numbers)
-    made = inside(given + "cd $TMPDIR; ffmpeg -v error -y -f lavfi -i testsrc=s=1280x720:r=25 -t 4 -pix_fmt yuv420p -c:v h264_mediacodec -b:v 2M t.mp4; ffprobe -v error -show_entries stream=codec_name,nb_frames -of csv=p=0 t.mp4", 120)
-    say("FFmpeg makes video with the phone's own encoder", made.splitlines()[-1:] == ["h264,100"], made[-400:])
-
     if a.shoot:
         shell("rm -rf /data/local/tmp/shoot")
         adb("push", str(a.shoot), "/data/local/tmp/shoot")
@@ -164,6 +175,9 @@ def main() -> None:
         last = said.splitlines()[-1:] or [""]
         say("AnySync syncs a shoot", '"result":"check"' in last[0] or '"result":"ready"' in last[0], said[-900:])
         print(inside(given + 'cd "$HOME/Videos/Shoots/Try" && find . -type f'))
+        made = inside(given + 'cd "$TMPDIR"; ffmpeg -v error -y -t 4 -i "$HOME/Videos/Shoots/Try/Camera A/A001.MP4" -an -pix_fmt nv12 -c:v h264_mediacodec -b:v 2M t.mp4; '
+                      'ffprobe -v error -count_packets -show_entries stream=codec_name,nb_read_packets -of csv=p=0 t.mp4', 120)
+        say("FFmpeg makes a small copy with the phone's own encoder", made.splitlines()[-1:] == ["h264,100"], made[-400:])
 
     # Another app in front and the screen off, for long enough that Android would have stopped an ordinary one
     shell("input keyevent HOME; sleep 2; input keyevent SLEEP; dumpsys deviceidle force-idle", check=False)
@@ -196,6 +210,19 @@ def main() -> None:
             answer = ""
             print(e)
         say("the phone's camera answers", bool(answer), answer)
+
+    if a.join:
+        shell(f"am force-stop {APP}; am start -W -n {APP}/gorillagear.studio.MainActivity --es where ''")
+        time.sleep(3)
+        tap("Join a Raspberry Pi or computer")
+        time.sleep(12)          # it looks round the network first
+        picture(a.out, "6-looking")
+        tap("Address, like 192.168.0.10")
+        shell(f"input text {shlex.quote(a.join)}; input keyevent ENTER")
+        time.sleep(8)
+        picture(a.out, "7-joined")
+        said = shell("uiautomator dump /sdcard/screen.xml >/dev/null; cat /sdcard/screen.xml", check=False)
+        say("it joins another Studio", "Join a Raspberry Pi" not in said and "Address, like" not in said and "WebView" in said)
 
     keep_logs(a.out)
     finish(a.out)

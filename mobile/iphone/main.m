@@ -41,6 +41,7 @@ static void *python(void *_) {
     c.install_signal_handlers = 0;
     c.buffered_stdio = 0;
     c.write_bytecode = 0;
+    c.use_system_logger = 0;     // what it says goes with the rest, not to the phone's own log
     NSString *home = [NSBundle.mainBundle.resourcePath stringByAppendingPathComponent:@"python"];
     PyConfig_SetBytesString(&c, &c.home, home.UTF8String);
     char *argv[] = { "python3", strdup([code stringByAppendingPathComponent:@"all_in_one.py"].UTF8String), strdup(code.UTF8String) };

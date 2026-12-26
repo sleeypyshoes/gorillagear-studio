@@ -108,7 +108,8 @@ jobs:
       - name: Try it
         run: |
           pip install -q --break-system-packages pillow
-          python3 mobile/android/try_it.py app-debug.apk --shoot shoot --out "$RUNNER_TEMP/tried"
+          go build -o "$RUNNER_TEMP/other-studio" . && nohup "$RUNNER_TEMP/other-studio" -service -kind pi -machine other-studio -dir "$RUNNER_TEMP/other" > /dev/null 2>&1 &
+          python3 mobile/android/try_it.py app-debug.apk --shoot shoot --join 10.0.2.2 --out "$RUNNER_TEMP/tried"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
