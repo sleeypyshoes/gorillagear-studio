@@ -175,6 +175,9 @@ func look(ctx context.Context, dir, kind, id string, e Entry, installed bool) Ap
 					a.Busy = append(a.Busy, b)
 				}
 			}
+		} else if installed && noted && errors.Is(err, context.DeadlineExceeded) && run.PID > 0 && processAlive(run.PID) {
+			// Too busy to answer in time, as Multicam is for some seconds while its window opens on Windows. It is still open.
+			a.Running = true
 		}
 	} else if installed && noted {
 		// No page to ask, so the process is all there is to go on.
