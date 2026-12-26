@@ -47,7 +47,7 @@ export function sectionPage(s, ui, here) {
 
 async function open(name, s, ui, { call, show }) {
   const f = frames.get(name) || { tries: 0 };
-  Object.assign(f, { state: 'starting', why: '' });
+  Object.assign(f, { state: 'starting', why: '', loaded: false });
   frames.set(name, f);
   try {
     const { url } = await call(`/api/apps/${s.app}/section`, { view: s.app === 'piprompter' ? ui.way : '' });
@@ -60,10 +60,10 @@ async function open(name, s, ui, { call, show }) {
       f.el.name = 'studio'; // how the page in it knows where it is (in-studio.js in each app)
       f.el.title = s.name;
       f.el.dataset.name = name;
-      f.el.addEventListener('load', () => arrange(ui, true));
-      document.getElementById('frames').append(f.el);
+      f.el.addEventListener('load', () => { f.loaded = true; arrange(ui, true); });
     }
     f.el.src = url;
+    if (!f.el.isConnected) document.getElementById('frames').append(f.el); // after its address, as an empty frame would say it has loaded
   } catch (e) { f.state = 'stopped'; f.why = e.message; }
   show();
 }
@@ -76,9 +76,11 @@ function drop(name) {
 }
 
 let shown = '', went = '';
-/** Shows the one frame that belongs to the page, and tells each whether it is looked at: one that isn't can rest. */
+/** Shows the one frame that belongs to the page, and tells each whether it is looked at: one that isn't can rest.
+    ui.go is where in it to go, once. It waits until the frame can hear it. */
 function arrange(ui, loaded = false) {
-  const s = sectionOf(ui.page), name = s ? frameName(s, ui) : '', go = s?.go || '';
+  const s = sectionOf(ui.page), name = s ? frameName(s, ui) : '', once = s && frames.get(name)?.loaded ? ui.go : '', go = once || s?.go || '';
+  if (once || !s) ui.go = '';
   for (const [n, f] of frames) if (f.el) f.el.hidden = n !== name || f.state !== 'open';
   if (loaded || shown !== name || went !== go) {
     for (const [n, f] of frames) tellFrame(f, n === name ? { shown: true, go } : { shown: false });

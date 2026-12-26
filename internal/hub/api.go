@@ -266,25 +266,37 @@ func (h *Hub) section(r *http.Request) (Opened, error) {
 	if !a.Framed {
 		return Opened{}, problem(http.StatusConflict, "This version of %s only opens in its own window.", a.Name)
 	}
-	if !a.Running || !a.HasPage {
-		if len(a.Launch) == 0 {
-			return Opened{}, problem(http.StatusBadGateway, "%s isn't answering. Restarting the machine usually fixes that.", a.Name)
-		}
-		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--no-window")...); err != nil {
-			return Opened{}, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
-		}
-		if h.Kind != suite.Pi {
-			h.seen.started(a.ID)
-		}
-		if a, ok = h.waitFor(r.Context(), a.ID, 75); !ok {
-			return Opened{}, problem(http.StatusGatewayTimeout, "%s is taking a while to start.", a.Name)
-		}
+	a, err := h.startQuietly(r.Context(), a)
+	if err != nil {
+		return Opened{}, err
 	}
 	if a.HereOnly && !isLocal(r) {
 		return Opened{}, problem(http.StatusConflict, "%s opens on the machine itself for now.", a.Name)
 	}
 	page := pageOf(a, ask.View, hostOnly(r), isLocal(r))
 	return Opened{URL: page + "?in=studio"}, nil
+}
+
+// startQuietly starts an app without a window, if it isn't open. The caller holds h.starting.
+func (h *Hub) startQuietly(ctx context.Context, a suite.App) (suite.App, error) {
+	if a.Running && a.HasPage {
+		return a, nil
+	}
+	if len(a.Launch) == 0 {
+		return a, problem(http.StatusBadGateway, "%s isn't answering. Restarting the machine usually fixes that.", a.Name)
+	}
+	if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--no-window")...); err != nil {
+		return a, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
+	}
+	if h.Kind != suite.Pi {
+		h.seen.started(a.ID)
+	}
+	name := a.Name
+	a, ok := h.waitFor(ctx, a.ID, 75)
+	if !ok {
+		return a, problem(http.StatusGatewayTimeout, "%s is taking a while to start.", name)
+	}
+	return a, nil
 }
 
 // waitFor looks every 0.4 seconds, as many times as said, until an app answers.

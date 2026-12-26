@@ -72,6 +72,8 @@ Clips copied by hand into a folder of their own, beside the shoots, can be put i
 
 A recording here is a shoot folder with a `shoot.json`, which PiPrompter makes for each session. The running orders are in `running-orders.json` in the shared folder. A part can have one of PiPrompter's scripts, which goes on the prompter when you film it. Only the script's name and place are kept, never its words.
 
+A part can also have a **scene**: lights, gimbals, sliders and the live camera, saved together in Multicam. **Film this** then goes to it, and opens Cameras, where Stop is. **Get ready to film** opens Multicam's check of what is connected and what has moved. A part with no scene changes nothing. Multicam keeps the scenes and does the moving, and Studio keeps only a scene's id and name (`internal/hub/scenes.go`). It needs Multicam 0.28.0. To try both together with pretend kit: `tests/e2e_scenes.py` in Multicam's repository.
+
 A linked machine keeps the same running orders, so either works alone. They are brought together while the Projects page is open on the machine that has the link. The later change to each thing wins, and an edit stays on the machine that made it (`internal/projects/share.go`).
 
 ## Show me how
