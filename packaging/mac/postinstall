@@ -1,0 +1,15 @@
+#!/bin/sh
+# This part is in Studio's own folder now. A copy of it from before, in Applications, would be a second icon for the same thing.
+# What the person made in it is elsewhere, and stays. NAME and VERSION are filled in by build_mac.py.
+old="/Applications/NAME.app"
+ours="/Library/Application Support/GORILLAGEAR Studio/Parts/NAME.app"
+says() { /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/Info.plist" 2>/dev/null; }
+[ -d "$old" ] && [ -d "$ours" ] || exit 0
+[ "$(says "$old" CFBundleIdentifier)" = "$(says "$ours" CFBundleIdentifier)" ] || exit 0
+has=$(says "$old" CFBundleShortVersionString)
+if [ "$(printf '%s\n%s\n' "$has" "VERSION" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" != "VERSION" ]; then
+  echo "NAME $has is newer than VERSION: left where it is"
+  exit 0
+fi
+rm -rf "$old"
+exit 0

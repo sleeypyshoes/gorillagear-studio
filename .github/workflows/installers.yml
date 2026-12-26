@@ -64,7 +64,9 @@ jobs:
         run: python packaging/build.py --iscc "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" --setups (Get-ChildItem dist/apps/*.exe).FullName
       - name: Try it
         shell: pwsh
-        run: python packaging/try_installer.py (Get-ChildItem dist/GORILLAGEAR-Studio-Setup-*.exe).FullName
+        run: |
+          curl.exe -sSLf -o old/GORILLAGEAR-Studio-Setup-0.8.0.exe --create-dirs https://github.com/sleeypyshoes/gorillagear-studio/releases/download/v0.8.0/GORILLAGEAR-Studio-Setup-0.8.0.exe
+          python packaging/try_installer.py (Get-ChildItem dist/GORILLAGEAR-Studio-Setup-*.exe).FullName old/GORILLAGEAR-Studio-Setup-0.8.0.exe
       - uses: actions/upload-artifact@v4
         with:
           name: installer-windows
@@ -126,7 +128,10 @@ jobs:
       - name: Build it
         run: python packaging/build_mac.py --chip ${{ matrix.chip }} --apps dist/apps/*.dmg
       - name: Try it
-        run: python packaging/try_installer.py dist/GORILLAGEAR-Studio-*.pkg
+        run: |
+          old=GORILLAGEAR-Studio-0.8.0-mac-${{ matrix.chip }}.pkg         # the last with the apps in Applications
+          curl -sSLf -o "old/$old" --create-dirs "https://github.com/sleeypyshoes/gorillagear-studio/releases/download/v0.8.0/$old"
+          python packaging/try_installer.py dist/GORILLAGEAR-Studio-*.pkg "old/$old"
       - uses: actions/upload-artifact@v4
         with:
           name: installer-mac-${{ matrix.chip }}
