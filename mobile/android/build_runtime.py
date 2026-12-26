@@ -184,14 +184,20 @@ class Phone:
     def ffmpeg(self) -> None:
         """FFmpeg under the LGPL: no x264 or x265 in it. It uses the phone's own video encoder instead."""
         made = self.work / "ffmpeg"
-        if not (made / ".done").exists():
-            src = unpack(self.d.get("ffmpeg"), self.work / "ffmpeg-src", 1)
-            tools = {f"--{k}": self.bin / f"llvm-{k}" for k in ("ar", "nm", "ranlib", "strip")}
-            run(src / "configure", f"--prefix={made}", "--target-os=android", f"--arch={self.ff}", "--enable-cross-compile", f"--cc={self.cc}", f"--cxx={self.cc}++",
-                *(f"{k}={v}" for k, v in tools.items()), "--enable-shared", "--disable-static", "--disable-doc", "--disable-ffplay", "--disable-debug", "--enable-jni",
-                "--enable-mediacodec", "--disable-vulkan", "--disable-avdevice", f"--extra-ldflags={PAGE}", cwd=src, quiet=self.work / "ffmpeg.log")
+        src = self.work / "ffmpeg-src"
+        tools = {f"--{k}": self.bin / f"llvm-{k}" for k in ("ar", "nm", "ranlib", "strip")}
+        # lavfi is FFmpeg's own test pictures: AnySync tries an encoder with them
+        choices = [f"--prefix={made}", "--target-os=android", f"--arch={self.ff}", "--enable-cross-compile", f"--cc={self.cc}", f"--cxx={self.cc}++",
+                   *(f"{k}={v}" for k, v in tools.items()), "--enable-shared", "--disable-static", "--disable-doc", "--disable-ffplay", "--disable-debug", "--enable-jni",
+                   "--enable-mediacodec", "--disable-vulkan", "--disable-indevs", "--enable-indev=lavfi", "--disable-outdevs", f"--extra-ldflags={PAGE}"]
+        done, asked = made / ".done", " ".join([self.d.all["ffmpeg"]["sha256"], *choices])
+        if not done.exists() or done.read_text() != asked:
+            shutil.rmtree(made, ignore_errors=True)
+            shutil.rmtree(src, ignore_errors=True)
+            unpack(self.d.get("ffmpeg"), src, 1)
+            run(src / "configure", *choices, cwd=src, quiet=self.work / "ffmpeg.log")
             run("make", f"-j{os.cpu_count()}", "install", cwd=src, quiet=self.work / "ffmpeg.log")
-            (made / ".done").touch()
+            done.write_text(asked)
         for lib in (made / "lib").glob("*.so"):
             shutil.copy(lib, self.libs)
         for tool in ("ffmpeg", "ffprobe"):
