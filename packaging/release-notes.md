@@ -11,6 +11,7 @@
 **Interviews with a guest who isn't in the room**
 - **Interview**, in the menu, makes a link for one guest. They open it in their browser, agree to be recorded, and you let them in. Their picture fills the call screen with your questions under it, and only you see the questions.
 - Each side is recorded by its own browser and sent to Studio while you talk, so the recording isn't the picture from the call.
+- **A producer can write to you** while you talk, such as "Five minutes left". It shows above your question, and the guest never sees it.
 - For now it works **on your own Wi-Fi only**, with one guest. The guest's browser warns them once before the page opens.
 - It has been tested with made-up cameras only, not yet with real cameras, a Raspberry Pi or an iPhone. Try it before an interview that matters.
 
