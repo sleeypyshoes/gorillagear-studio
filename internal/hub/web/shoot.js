@@ -99,7 +99,7 @@ function timeline(s, steps) {
   return `<div style="display:flex;flex-direction:column;gap:5px" role="img" aria-label="The clips from each camera and recorder on a timeline">${s.devices.map((d, i) => `<div style="display:flex;align-items:center;gap:12px"><span class="m" title="${esc(d.name)}" style="width:72px;flex:none;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d.name)}</span><div class="lane" style="position:relative;flex:1;background:var(--bg);border-radius:6px;overflow:hidden">${lanes[i].join('')}</div></div>`).join('')}</div>`;
 }
 
-export function shootPanel({ shoot: s, all, status, owner, canOpen }) {
+export function shootPanel({ shoot: s, all, status, owner, canOpen, hint = '' }) {
   const [title, text] = words(s, status, owner);
   const steps = groups(s);
   const cameras = s.devices.filter((d) => d.kind === 'camera').length;
@@ -111,7 +111,7 @@ export function shootPanel({ shoot: s, all, status, owner, canOpen }) {
   const buttons = canOpen ? `<div class="acts">${s.has_edit ? `<button class="b p" data-do="shoot" data-key="${esc(s.key)}" data-what="edit">Open the edit</button>` : ''}<button class="b" data-do="shoot" data-key="${esc(s.key)}" data-what="folder">Show the folder</button></div>` : '';
   return `<section class="panel job"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:14px" class="m">${name}<span style="font-variant-numeric:tabular-nums">${facts}</span></div>
 <div style="display:flex;flex-direction:column;gap:8px" role="status"><h1 class="j h" style="text-wrap:balance">${esc(title)}</h1><p class="m" style="font-size:16px;max-width:72ch;text-wrap:pretty">${esc(text)}</p></div>
-${timeline(s, steps)}<div class="steps">${steps.map((g) => step(g, status)).join('')}</div>${notes ? `<div style="display:flex;flex-direction:column;gap:10px">${notes}</div>` : ''}${buttons}</section>`;
+${timeline(s, steps)}<div class="steps">${steps.map((g) => step(g, status)).join('')}</div>${notes ? `<div style="display:flex;flex-direction:column;gap:10px">${notes}</div>` : ''}${buttons}${hint}</section>`;
 }
 
 export function emptyPanel(looking, here) {

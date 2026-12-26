@@ -51,6 +51,7 @@ void StartPython(NSString *home, NSArray<NSString *> *words) {
         c.write_bytecode = 0;       // the app's own folder can't be written to
         c.use_system_logger = 0;
         PyConfig_SetBytesString(&c, &c.home, home.UTF8String);
+        PyConfig_SetBytesString(&c, &c.executable, NSBundle.mainBundle.executablePath.UTF8String);     // it finds its compiled modules from here
         char **argv = calloc(words.count + 1, sizeof(char *));
         for (NSUInteger i = 0; i < words.count; i++) argv[i] = strdup(words[i].UTF8String);
         PyConfig_SetBytesArgv(&c, (Py_ssize_t)words.count, argv);
