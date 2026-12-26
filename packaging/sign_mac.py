@@ -150,7 +150,7 @@ class Signer:
         if answer.get("id"):        # it says which file is wrong, and warns of what will be refused later
             print(subprocess.run(["xcrun", "notarytool", "log", answer["id"], *map(str, key)], capture_output=True, text=True).stdout, flush=True)
         if answer.get("status") != "Accepted":
-            raise SystemExit(f"Apple didn't accept it: {answer or asked.stderr}")
+            raise SystemExit(f"Apple didn't accept it: {answer or asked.stderr or asked.stdout}")
         run("xcrun", "stapler", "staple", out)
         run("spctl", "--assess", "--type", "install", "-vv", out)       # what a Mac asks when a person opens it
         print("signed and checked by Apple", flush=True)
