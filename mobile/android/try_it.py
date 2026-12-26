@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""
+Puts the test app on a running Android phone or emulator and checks that all of Studio works in it, using nothing but adb:
+
+    python3 try_it.py app/build/outputs/apk/debug/app-debug.apk [--shoot <folder of clips>] [--out <folder for pictures and logs>]
+
+It needs the test version (a debug build): only that lets adb look inside the app. Leaves with 1 if anything failed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import shlex
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+APP = "uk.gorillagear.studio.test"
+SERVERS = {"studio": 8070, "piprompter": 8000, "multicam": 8080}
+failed: list[str] = []
+
+
+def adb(*command: str, check: bool = True, timeout: float = 300, **more) -> subprocess.CompletedProcess:
+    return subprocess.run(["adb", *command], capture_output=True, check=check, timeout=timeout, **more)
+
+
+def shell(command: str, check: bool = True, timeout: float = 300) -> str:
+    return adb("shell", command, check=check, timeout=timeout).stdout.decode(errors="replace").strip()
+
+
+def inside(command: str, timeout: float = 300) -> str:
+    """As the app itself, with what it gives its own programs to go by."""
+    return shell(f"run-as {APP} sh -c {shlex.quote(command)} 2>&1", check=False, timeout=timeout)
+
+
+def say(name: str, good: bool, more: object = "") -> bool:
+    print(f"{'ok  ' if good else 'FAIL'} {name}{f'  ({more})' if more != '' else ''}", flush=True)
+    if not good:
+        failed.append(name)
+    return good
+
+
+def wait(what, seconds: float):
+    """The first true answer, or the last one."""
+    until = time.monotonic() + seconds
+    while True:
+        try:
+            got = what()
+        except (OSError, ValueError, subprocess.SubprocessError):
+            got = None
+        if got or time.monotonic() > until:
+            return got
+        time.sleep(1)
+
+
+def ping(port: int) -> dict:
+    with urllib.request.urlopen(f"http://127.0.0.1:{10000 + port}/api/ping", timeout=5) as r:
+        return json.load(r)
+
+
+def picture(out: Path, name: str) -> None:
+    (out / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p").stdout)
+
+
+def program(name: str) -> str:
+    """The process number of one of the app's programs."""
+    for line in inside("ps -A -o PID,ARGS").splitlines():
+        number, _, command = line.strip().partition(" ")
+        if number.isdigit() and name in command and "sh -c" not in command:
+            return number
+    return ""
+
+
+HEAR = """
+import json, time, sounddevice as s
+got = []
+print(json.dumps([d["name"] for d in s.query_devices()]))
+m = s.RawInputStream(16000, 1600, channels=1, callback=lambda data, n, t, st: got.append(len(data)))
+m.start(); time.sleep(3); m.close()
+print(len(got), "blocks")
+"""
+
+
+def main() -> None:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("apk", type=Path)
+    p.add_argument("--shoot", type=Path)
+    p.add_argument("--out", type=Path, default=Path("tried"))
+    a = p.parse_args()
+    a.out.mkdir(parents=True, exist_ok=True)
+
+    adb("uninstall", APP, check=False)
+    adb("install", "-g", str(a.apk), timeout=600)
+    adb("logcat", "-c", check=False)
+    began = time.monotonic()
+    shell(f"am start -W -n {APP}/gorillagear.studio.MainActivity")
+    for port in SERVERS.values():
+        adb("forward", f"tcp:{10000 + port}", f"tcp:{port}")
+    time.sleep(3)
+    picture(a.out, "1-starting")
+    for name, port in SERVERS.items():
+        got = wait(lambda port=port: ping(port), 240)
+        say(f"{name} answers", bool(got), f"{got.get('version')}, {time.monotonic() - began:.0f} s after opening the app" if got else "no answer")
+    time.sleep(10)
+    picture(a.out, "2-studio")
+    say("the service stays in front", "isForeground=true" in shell(f"dumpsys activity services {APP}"))
+
+    # The surroundings the app gives its programs, borrowed from one of them
+    number = program("phone.py")
+    env = [e for e in inside(f"tr '\\0' '\\n' < /proc/{number}/environ").splitlines() if "=" in e] if number else []
+    given = "".join(f"export {shlex.quote(e)}; " for e in env)
+    say("its programs can be looked at", len(env) > 5, f"{len(env)} settings")
+
+    print(inside(given + "for p in python3 node ffmpeg; do readlink $(command -v $p); done"))
+    heard = inside(given + f"python3 -c {shlex.quote(HEAR)}", 60)
+    say("the microphone reaches Python", any(line.endswith("blocks") and int(line.split()[0]) > 20 for line in heard.splitlines()), heard[-600:])
+    numbers = inside(given + "node -e 'let s; s |= 0; console.log(s, Buffer.alloc(9000, 65).toString(\"utf8\").length)'")
+    say("Node works things out right", numbers == "0 9000", numbers)
+    made = inside(given + "cd $TMPDIR; ffmpeg -v error -y -f lavfi -i testsrc=s=1280x720:r=25 -t 4 -pix_fmt yuv420p -c:v h264_mediacodec -b:v 2M t.mp4; ffprobe -v error -show_entries stream=codec_name,nb_frames -of csv=p=0 t.mp4", 120)
+    say("FFmpeg makes video with the phone's own encoder", made.splitlines()[-1:] == ["h264,100"], made[-400:])
+
+    if a.shoot:
+        shell("rm -rf /data/local/tmp/shoot")
+        adb("push", str(a.shoot), "/data/local/tmp/shoot")
+        shell("chmod -R a+rX /data/local/tmp/shoot")
+        said = inside(given + 'mkdir -p "$HOME/Videos/Shoots" && cp -r /data/local/tmp/shoot "$HOME/Videos/Shoots/Try" && '
+                      'node "$(dirname "$PYTHONHOME")/anysync/src/cli.js" --sync "$HOME/Videos/Shoots/Try" --time', 300)
+        last = said.splitlines()[-1:] or [""]
+        say("AnySync syncs a shoot", '"result":"check"' in last[0] or '"result":"ready"' in last[0], said[-900:])
+        print(inside(given + 'cd "$HOME/Videos/Shoots/Try" && find . -type f'))
+
+    # Another app in front and the screen off, for long enough that Android would have stopped an ordinary one
+    shell("input keyevent HOME; sleep 2; input keyevent SLEEP; dumpsys deviceidle force-idle", check=False)
+    time.sleep(75)
+    for name, port in SERVERS.items():
+        say(f"{name} still answers with the screen off", bool(wait(lambda port=port: ping(port), 10)))
+    shell("dumpsys deviceidle unforce; input keyevent WAKEUP; wm dismiss-keyguard", check=False)
+    print(inside("ps -A -o PID,RSS,ARGS"))
+
+    for page, port in (("3-prompter", 8000), ("4-cameras", 8080)):
+        shell(f"am start -W -n {APP}/gorillagear.studio.MainActivity")
+        # The test version alone opens an address it is given
+        shell(f"am start -W -n {APP}/gorillagear.studio.MainActivity --es open http://127.0.0.1:{port}/")
+        time.sleep(12)
+        picture(a.out, page)
+
+    for name in SERVERS:
+        (a.out / f"{name}.log").write_text(inside(f"cat files/home/logs/{name}.log"))
+    (a.out / "logcat.txt").write_bytes(adb("logcat", "-d", check=False).stdout)
+    print(f"\n{len(failed)} failed" + "".join(f"\n  {f}" for f in failed) if failed else "\nAll of it works")
+    sys.exit(bool(failed))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shared theme's colours by their names, so a screen can be drawn in any of its five themes. -->
+<resources>
+    <attr name="ggBg" format="color" />
+    <attr name="ggPanel" format="color" />
+    <attr name="ggRaised" format="color" />
+    <attr name="ggLine" format="color" />
+    <attr name="ggText" format="color" />
+    <attr name="ggMuted" format="color" />
+    <attr name="ggAccent" format="color" />
+    <attr name="ggAccentHover" format="color" />
+    <attr name="ggOnAccent" format="color" />
+    <attr name="ggAccentText" format="color" />
+    <attr name="ggFocus" format="color" />
+</resources>

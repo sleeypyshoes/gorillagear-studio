@@ -1,0 +1,26 @@
+# Studio on a phone
+
+`android/` is one app that holds the whole suite. Studio, PiPrompter, Multicam and AnySync run on the phone itself, as they do on a Raspberry Pi, and the app shows their pages.
+
+**Being built. Nothing is released yet.**
+
+## How it works
+
+Android lets an app start only programs that came inside it, and only from the folder it keeps libraries in. So `build_runtime.py` packs every program (Studio, Python, Node and FFmpeg) as `lib<name>_run.so`, and Python's compiled parts as `libpy.<module>.so`. The apps' own code is packed unchanged in `runtime.zip`.
+
+- `Runtime.kt` unpacks that once for each version and starts the programs.
+- `StudioService.kt` keeps them running with the screen off, behind a notification.
+- `SoundDoor.kt` passes the microphone and the speaker to PiPrompter, because Android gives them only to the app itself. `runtime/sounddevice.py` is the other end.
+
+FFmpeg is built under the LGPL, without x264 or x265. It uses the phone's own video encoder.
+
+## Building it
+
+Needs the Android SDK with NDK 28.2, Go, Java 21, CMake, Ninja and NASM, and PiPrompter, Multicam and AnySync cloned beside this repository.
+
+    cd mobile/android
+    python3 build_runtime.py
+    ./gradlew assembleDebug
+    python3 try_it.py app/build/outputs/apk/debug/app-debug.apk
+
+`try_it.py` puts it on a connected phone or an emulator and checks it. The "Phone app" workflow does the same on GitHub.

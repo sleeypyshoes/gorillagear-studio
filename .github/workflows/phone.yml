@@ -1,0 +1,85 @@
+name: Phone app
+# Builds the Android app with all four apps inside it, puts it on an Android emulator and tries it. Releases nothing.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "mobile/**"
+      - ".github/workflows/phone.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: phone-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: studio
+      - uses: actions/checkout@v4
+        with:
+          repository: sleeypyshoes/piprompter
+          path: piprompter
+      - uses: actions/checkout@v4
+        with:
+          repository: sleeypyshoes/multicam
+          path: multicam
+      - uses: actions/checkout@v4
+        with:
+          repository: sleeypyshoes/anysync
+          path: anysync
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Tools
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq ninja-build nasm ffmpeg
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;28.2.13676358" "platforms;android-37.0" "platform-tools" emulator "system-images;android-36;google_apis;x86_64" > sdk.log || { tail -20 sdk.log; exit 1; }
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/gorillagear-mobile
+          key: phone-${{ hashFiles('studio/mobile/android/downloads.json', 'studio/mobile/android/build_runtime.py') }}
+      - name: Gather what it runs
+        working-directory: studio/mobile/android
+        run: python3 build_runtime.py
+      - name: Build it
+        working-directory: studio/mobile/android
+        run: ./gradlew --no-daemon -q testDebugUnitTest assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-test-app
+          path: studio/mobile/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Make a shoot to sync
+        run: node -e 'require("./anysync/src/engine/practice-shoot").makePracticeShoot(process.argv[1]).then(console.log)' "$RUNNER_TEMP"
+      - name: Start an emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n phone -k "system-images;android-36;google_apis;x86_64" -d pixel_7
+          sed -i 's/^disk.dataPartition.size.*//; s/^hw.ramSize.*//' ~/.android/avd/phone.avd/config.ini ~/.config/.android/avd/phone.avd/config.ini 2>/dev/null || true
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-snapshot -no-boot-anim -gpu swiftshader_indirect -memory 4096 -partition-size 8192 > emulator.log 2>&1 &
+          timeout 400 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -30 emulator.log; exit 1; }
+      - name: Try it
+        working-directory: studio/mobile/android
+        run: python3 try_it.py app/build/outputs/apk/debug/app-debug.apk --shoot "$RUNNER_TEMP/Practice shoot" --out "$RUNNER_TEMP/tried"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: tried-on-android
+          path: ${{ runner.temp }}/tried

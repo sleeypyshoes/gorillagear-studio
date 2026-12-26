@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GORILLAGEAR Studio</string>
+    <string name="by">by GorillaGear</string>
+    <string name="unpacking">Getting ready. This takes a minute the first time.</string>
+    <string name="starting">Starting Studio…</string>
+    <string name="slow">Still starting. Older phones take a little longer.</string>
+    <string name="failed">Studio didn\'t start: %1$s</string>
+    <string name="again">Try again</string>
+    <string name="old_engine">The pages will look jumbled: update Android System WebView (or Chrome) in the Play Store.</string>
+    <string name="running">Studio is running on this phone</string>
+    <string name="running_more">Other devices can use it while this is here.</string>
+    <string name="stop">Stop</string>
+    <string name="channel">Studio running</string>
+</resources>
