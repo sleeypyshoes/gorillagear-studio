@@ -12,6 +12,8 @@ Android lets an app start only programs that came inside it, and only from the f
 - `StudioService.kt` keeps them running with the screen off, behind a notification.
 - `SoundDoor.kt` passes the microphone and the speaker to PiPrompter, because Android gives them only to the app itself. `runtime/sounddevice.py` is the other end.
 
+The first screen asks whether to run Studio on the phone, join one that is already running, or use the phone as a camera. Joining reuses the TV app's search (`tv/`). `camera/` and `link/` are the Multicam Phone app's camera, on port 8090. In Multicam it is added as a relay box.
+
 FFmpeg is built under the LGPL, without x264 or x265. It uses the phone's own video encoder.
 
 ## Building it

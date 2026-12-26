@@ -243,7 +243,7 @@ def shared(d: Downloads, apps: dict[str, Path], abi: str) -> None:
     copy(apps["piprompter"] / "src/autocue", stage / "piprompter/autocue")
     shutil.copy(apps["piprompter"] / "packaging/start.py", stage / "piprompter/start.py")
     copy(apps["multicam"] / "multicam", stage / "multicam/multicam")
-    for part in ("src/cli.js", "src/engine", "src/assets", "package.json", "suite-app.json", "LICENSE"):
+    for part in ("src", "package.json", "suite-app.json", "LICENSE"):
         src = apps["anysync"] / part
         copy(src, stage / "anysync" / part) if src.is_dir() else (stage / "anysync" / part).parent.mkdir(parents=True, exist_ok=True) or shutil.copy(src, stage / "anysync" / part)
     model = unpack(d.get("speech-model"), CACHE / "work/speech-model")

@@ -16,6 +16,8 @@
     <string name="here_more">Nothing else needed. Your scripts and shoots stay on the phone.</string>
     <string name="join">Join a Raspberry Pi or computer</string>
     <string name="join_more">Use this phone with a Studio that is already running.</string>
+    <string name="camera">Use this phone as a camera</string>
+    <string name="camera_more">Film with it, and see it in Cameras on your Studio.</string>
     <string name="looking">Looking on this Wi-Fi…</string>
     <string name="none_found">None found. Check that both are on the same Wi-Fi, or type the address.</string>
     <string name="found">%1$s\n%2$s</string>

@@ -15,6 +15,7 @@ import shlex
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -149,6 +150,23 @@ def main() -> None:
         shell(f"am start -W -n {APP}/gorillagear.studio.MainActivity --es open http://127.0.0.1:{port}/")
         time.sleep(12)
         picture(a.out, page)
+
+    # The phone as a camera, with the emulator's pretend one. Only the app itself or root may open that screen
+    if "root" in adb("root", check=False).stdout.decode():
+        adb("wait-for-device")
+        adb("forward", "tcp:18090", "tcp:8090")
+        shell(f"am start -W -n {APP}/multicam.phone.CameraActivity")
+        time.sleep(8)
+        picture(a.out, "5-camera")
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:18090/", timeout=5) as r:
+                answer = str(r.status)
+        except urllib.error.HTTPError as e:
+            answer = str(e.code)            # it answers: a camera has no page
+        except OSError as e:
+            answer = ""
+            print(e)
+        say("the phone's camera answers", bool(answer), answer)
 
     for name in SERVERS:
         (a.out / f"{name}.log").write_text(inside(f"cat files/home/logs/{name}.log"))

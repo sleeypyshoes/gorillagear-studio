@@ -13,4 +13,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = "gorillagear-studio-android"
-include(":app")
+include(":app", ":camera", ":link")

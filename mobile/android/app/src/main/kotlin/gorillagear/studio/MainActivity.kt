@@ -40,6 +40,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import multicam.phone.CameraActivity
 
 /**
  * Studio's own pages, full screen: served by this phone to itself, or by a Raspberry Pi or computer it has joined. Which one is
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
 
         findViewById<View>(R.id.here).setOnClickListener { go(HERE) }
         findViewById<View>(R.id.join).setOnClickListener { look() }
+        findViewById<View>(R.id.camera).setOnClickListener { startActivity(Intent(this, CameraActivity::class.java)) }
         findViewById<View>(R.id.go).setOnClickListener { typed() }
         address.setOnEditorActionListener { _, _, _ -> typed(); true }
 

@@ -40,6 +40,7 @@ android {
         assets.directories.add(rootProject.file("build/runtime/assets").path)
     }
     packaging {
+        resources.excludes += setOf("META-INF/INDEX.LIST", "META-INF/io.netty.*", "META-INF/DEPENDENCIES")
         jniLibs {
             useLegacyPackaging = true           // unpacked when it is installed: they are programs, and have to be files
             keepDebugSymbols += "**/*.so"       // stripped already
@@ -63,6 +64,7 @@ android.sourceSets.getByName("main").kotlin.directories.add(layout.buildDirector
 tasks.named("preBuild") { dependsOn(fromTv) }
 
 dependencies {
+    implementation(project(":camera"))
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.activity:activity-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")
