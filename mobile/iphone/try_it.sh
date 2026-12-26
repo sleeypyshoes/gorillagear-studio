@@ -30,12 +30,15 @@ until=$((SECONDS + 90))
 for port in 8070 8000 8080 8060; do
   while [ $SECONDS -lt $until ]; do if answers $port; then echo "  <- $port"; break; fi; sleep 2; done
 done
-for name in Prompter Cameras Sync; do
-  for _ in $(seq 40); do if grep -q "TOUR $name" said.txt; then break; fi; sleep 1; done
-  grep -q "TOUR $name ok" said.txt && got=0 || got=1
-  say $got "$name opens as a section"
-  picture "i-$name"
-done
+sections() {       # sections <what it said> <what the pictures are called>
+  for name in Prompter Cameras Sync; do
+    for _ in $(seq 40); do if grep -q "TOUR $name" "$1"; then break; fi; sleep 1; done
+    grep -q "TOUR $name ok" "$1" && got=0 || got=1
+    say $got "$name opens as a section ($2)"
+    picture "$2-$name"
+  done
+}
+sections said.txt i
 for _ in $(seq 40); do if grep -q "TRIED sync" said.txt && grep -q "TRIED speaker" said.txt; then break; fi; sleep 3; done
 for port in 8070 8000 8080 8060; do
   answers $port > /dev/null && got=0 || got=1
@@ -57,5 +60,19 @@ SIMCTL_CHILD_GORILLAGEAR_WHERE=http://127.0.0.1:8070 xcrun simctl launch "$phone
 sleep 12
 picture i-joined
 kill $other
+xcrun simctl shutdown "$phone"         # or both would answer on this Mac's own address
+
+echo "== iPad"
+phone=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print([d["udid"] for v in json.load(sys.stdin)["devices"].values() for d in v if "iPad" in d["name"]][-1])')
+xcrun simctl boot "$phone" || true
+xcrun simctl bootstatus "$phone" > /dev/null
+xcrun simctl install "$phone" Studio.app
+xcrun simctl launch "$phone" $APP > /dev/null
+sleep 5
+picture ipad-choose
+xcrun simctl terminate "$phone" $APP
+SIMCTL_CHILD_GORILLAGEAR_WHERE=here SIMCTL_CHILD_GORILLAGEAR_TOUR=Prompter,Cameras,Sync xcrun simctl launch --console-pty "$phone" $APP > ipad.txt 2>&1 &
+for _ in $(seq 45); do if answers 8070 > /dev/null; then break; fi; sleep 2; done
+sections ipad.txt ipad
 grep -v VoskAPI said.txt | grep -v aiohttp.access | tail -120 | cut -c1-400
 exit $failed
