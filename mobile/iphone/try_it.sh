@@ -9,12 +9,12 @@ work=$PWD
 TARGET="-target arm64-apple-ios17.0-simulator -isysroot $(xcrun --sdk iphonesimulator --show-sdk-path)"
 
 echo "== parts"
-curl -fsSL --retry 3 -o python.tgz https://www.python.org/ftp/python/3.14.8/python-3.14.8-iOS-XCframework.tar.gz
+curl -fsSL --retry 3 -o python.tgz https://www.python.org/ftp/python/3.15.3/python-3.15.3-iOS-XCframework.tar.gz
 curl -fsSL --retry 3 -o node.tgz https://registry.npmjs.org/nodejs-mobile-react-native/-/nodejs-mobile-react-native-18.20.4.tgz
 curl -fsSL --retry 3 -o vosk.tgz https://registry.npmjs.org/react-native-vosk/-/react-native-vosk-2.1.6.tgz
 for p in python node vosk; do mkdir $p; tar xzf $p.tgz -C $p; done
 find python -maxdepth 4 | head -60
-python3 -m pip download -q --no-deps --only-binary :all: --python-version 3.14 --implementation cp --abi cp314 --platform ios_17_0_arm64_iphonesimulator --platform ios_13_0_arm64_iphonesimulator \
+python3 -m pip download -q --no-deps --only-binary :all: --python-version 3.15 --implementation cp --abi cp315 --platform ios_17_0_arm64_iphonesimulator --platform ios_13_0_arm64_iphonesimulator \
   -d wheels numpy==2.6.0rc1 aiohttp==3.14.5 multidict==7.3.0 pillow==13.0.0
 
 echo "== studio"
@@ -34,7 +34,7 @@ unzip -q "$runtime" -d runtime
 for part in piprompter multicam anysync models; do cp -R "runtime/$part" Probe.app/code/; done
 # Python's own modules: those every kind shares, then this kind's compiled ones
 for lib in "$(dirname "$PY")/lib" "$PY/lib" "$PY/lib-arm64"; do [ ! -d "$lib" ] || cp -R "$lib/" Probe.app/python/lib/; done
-site=Probe.app/python/lib/python3.14/site-packages
+site=Probe.app/python/lib/python3.15/site-packages
 mkdir -p "$site"
 for part in runtime/python/lib/python3.14/site-packages/*; do
   case $(basename "$part") in numpy|aiohttp|multidict|PIL|sitecustomize.py) ;; *) cp -R "$part" "$site/" ;; esac
