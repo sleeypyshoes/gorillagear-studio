@@ -6,6 +6,7 @@
 - **One way in:** phones and tablets can start at Studio and open the rest from there, with the apps at the top on a phone. Apps new enough to have a Home button bring you back.
 - **The newest apps are in it:** PiPrompter 0.22.0 can make a new script on its own screen, and is meant to fix playing a read back on Windows and Mac (not yet heard on a real Windows PC). PiPrompter 0.22.0, Multicam 0.22.0 and AnySync 0.16.0 have the Home button.
 - **An app that is busy no longer shows as closed.** Multicam could, for a few seconds while its window opened on Windows.
+- **Early: editing in Premiere Pro.** An AI you've connected can put an edit together on a copy of your timeline, after your yes. It is off, it needs an extra part that isn't in this download, and you only see its switch in Settings, AI once you have that part. Tried in Premiere Pro 2027 on Windows, not on a Mac.
 - **Raspberry Pi:** `install.sh` stops, and says why, if Studio is on the Pi already as your own service.
 
 GORILLAGEAR Studio is one download for the hub, PiPrompter, Multicam and AnySync. Tick the apps you want. Each one opens as a normal app, and the hub finds them, opens them and shows how your latest shoot is getting on.
