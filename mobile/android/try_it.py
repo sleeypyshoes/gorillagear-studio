@@ -25,6 +25,7 @@ from pathlib import Path
 
 APP = "uk.gorillagear.studio.test"
 SERVERS = {"studio": 8070, "piprompter": 8000, "multicam": 8080}
+ANYSYNC = 8060         # only while its section is open
 failed: list[str] = []
 
 
@@ -71,6 +72,19 @@ def asked(port: int, path: str, key: str = "") -> int:
         return e.code
 
 
+def section(app: str, key: str) -> str:
+    """The address Studio gives for an app's part of its own page, having started it if need be."""
+    ask = urllib.request.Request(f"http://127.0.0.1:{10000 + SERVERS['studio']}/api/apps/{app}/section", b"{}", method="POST",
+                                 headers={"X-Gorillagear-Door": key, "Content-Type": "application/json", "Host": "127.0.0.1:8070"})
+    try:
+        with urllib.request.urlopen(ask, timeout=60) as r:
+            return json.load(r)["url"]
+    except urllib.error.HTTPError as e:
+        return f"{e.code} {e.read().decode(errors='replace')[:200]}"
+    except OSError as e:
+        return str(e)
+
+
 def ping(port: int) -> dict:
     with urllib.request.urlopen(f"http://127.0.0.1:{10000 + port}/api/ping", timeout=5) as r:
         return json.load(r)
@@ -111,7 +125,7 @@ def finish(out: Path) -> None:
 def tap(words: str) -> bool:
     """Presses what has these words on it."""
     shell("uiautomator dump /sdcard/screen.xml", check=False)
-    found = re.search(rf'text="{re.escape(words)}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/screen.xml", check=False))
+    found = re.search(rf'(?:text|content-desc)="{re.escape(words)}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/screen.xml", check=False))
     if not found:
         return False
     left, top, right, bottom = map(int, found.groups())
@@ -176,6 +190,13 @@ def main() -> None:
         without, with_it = asked(port, "/"), asked(port, "/", key)
         say(f"{name} keeps other apps on the phone out", (without, with_it) == (403, 200), f"{without} without the key, {with_it} with it")
 
+    adb("forward", f"tcp:{10000 + ANYSYNC}", f"tcp:{ANYSYNC}")
+    for name, port in (("piprompter", 8000), ("multicam", 8080), ("anysync", ANYSYNC)):
+        at = section(name, key)
+        good = at.startswith(f"http://127.0.0.1:{port}/")
+        path = at.split(f":{port}", 1)[-1] if good else ""
+        say(f"{name} opens as a section", good and (asked(port, path), asked(port, path, key)) == (403, 200), at)
+
     print(inside(given + "for p in python3 node ffmpeg; do readlink $(command -v $p); done"))
     heard = inside(given + f"python3 -c {shlex.quote(HEAR)}", 60)
     say("the microphone reaches Python", any(line.endswith("blocks") and int(line.split()[0]) > 20 for line in heard.splitlines()), heard[-600:])
@@ -197,6 +218,10 @@ def main() -> None:
         if "FFmpeg" in "".join(failed):
             print(shell("logcat -d | grep -iE 'ffmpeg|codec|DEBUG|avc' | tail -50", check=False))
 
+    made = inside(given + 'cd "$(dirname "$PYTHONHOME")/anysync" && node -e \'require("./src/engine/practice-shoot").makePracticeShoot(process.env.TMPDIR)'
+                  '.then(() => console.log("made"), (e) => console.log(e.message))\'; ls -l "$TMPDIR"', 200)
+    say("AnySync makes videos with the phone's encoder", "made" in made.splitlines(), made[-900:])
+
     # Another app in front and the screen off, for long enough that Android would have stopped an ordinary one
     shell("input keyevent HOME; sleep 2; input keyevent SLEEP; dumpsys deviceidle force-idle", check=False)
     time.sleep(75)
@@ -205,10 +230,12 @@ def main() -> None:
     shell("dumpsys deviceidle unforce; input keyevent WAKEUP; wm dismiss-keyguard", check=False)
     print(inside("ps -A -o PID,RSS,ARGS"))
 
-    for page, port in (("3-prompter", 8000), ("4-cameras", 8080)):
-        shell(f"am start -W -n {APP}/gorillagear.studio.MainActivity")
-        # The test version alone opens an address it is given
-        shell(f"am start -W -n {APP}/gorillagear.studio.MainActivity --es open http://127.0.0.1:{port}/")
+    # As a person would: through the bar at the bottom of Studio's page
+    shell(f"am start -W -n {APP}/gorillagear.studio.MainActivity")
+    time.sleep(3)
+    tap("Skip")
+    for page, words in (("3-prompter", "Prompter"), ("4-cameras", "Cameras"), ("5-sync", "Sync")):
+        say(f"Studio's bar has {words}", tap(words))
         time.sleep(12)
         picture(a.out, page)
 
@@ -218,7 +245,7 @@ def main() -> None:
         adb("forward", "tcp:18090", "tcp:8090")
         shell(f"am start -W -n {APP}/multicam.phone.CameraActivity")
         time.sleep(8)
-        picture(a.out, "5-camera")
+        picture(a.out, "6-camera")
         try:
             with urllib.request.urlopen("http://127.0.0.1:18090/", timeout=5) as r:
                 answer = str(r.status)
@@ -234,11 +261,11 @@ def main() -> None:
         time.sleep(3)
         tap("Join a Raspberry Pi or computer")
         time.sleep(12)          # it looks round the network first
-        picture(a.out, "6-looking")
+        picture(a.out, "7-looking")
         tap("Address, like 192.168.0.10")
         shell(f"input text {shlex.quote(a.join)}; input keyevent ENTER")
         time.sleep(8)
-        picture(a.out, "7-joined")
+        picture(a.out, "8-joined")
         said = shell("uiautomator dump /sdcard/screen.xml >/dev/null; cat /sdcard/screen.xml", check=False)
         say("it joins another Studio", "Join a Raspberry Pi" not in said and "Address, like" not in said and "WebView" in said)
 

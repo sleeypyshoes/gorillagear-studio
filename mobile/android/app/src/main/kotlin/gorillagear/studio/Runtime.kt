@@ -67,14 +67,14 @@ class Runtime(private val context: Context, private val key: String) {
         if (!part.renameTo(root)) throw IOException("There is no room to unpack Studio")
     }
 
-    /** AnySync has no window here, so nothing opens it: Studio and PiPrompter start it for a shoot. This is how they find it. */
+    /** AnySync isn't kept running: Studio and PiPrompter start it for a shoot, and Studio for its section. This is how they find it. */
     private fun tellAboutAnySync() {
         val manifest = JSONObject(File(root, "anysync/suite-app.json").readText())
         manifest.put("runs_on", JSONArray(listOf("android")))
         manifest.put("version", JSONObject(File(root, "anysync/package.json").readText()).getString("version"))
         manifest.put("installed_at", java.time.OffsetDateTime.now().toString())
         manifest.put("launch", JSONArray(listOf(File(bin, "node").path, File(root, "anysync/src/cli.js").path)))
-        manifest.remove("window")
+        manifest.put("window", JSONObject().put("none", true))
         val note = File(studio, "apps/anysync.json")
         note.parentFile?.mkdirs()
         val part = File(note.path + ".new")
