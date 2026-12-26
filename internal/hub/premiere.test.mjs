@@ -11,8 +11,8 @@ import vm from 'node:vm';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [hub, server, pictures = join(tmpdir(), 'premiere')] = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), 'hub-premiere-')), port = 8392, home = `http://127.0.0.1:${port}/`;
-const temp = join(dir, 'tmp');
-mkdirSync(temp); chmodSync(temp, 0o700); mkdirSync(pictures, { recursive: true });
+const temp = join(dir, 'tmp'), own = join(dir, 'home');
+mkdirSync(temp); mkdirSync(own, { mode: 0o700 }); chmodSync(temp, 0o700); mkdirSync(pictures, { recursive: true });
 symlinkSync(resolve(server), join(dir, 'premiere'));
 const file = join(dir, 'Lucy.prproj');
 writeFileSync(file, 'a project');
@@ -84,21 +84,25 @@ const engine = vm.createContext({ app, qe, $, Sequence: { CAPTION_FORMAT_SUBTITL
 $.global = vm.runInContext('this', engine);
 const ran = [];
 let broken = false;
-const panel = setInterval(() => {
-  const find = (d) => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? find(join(d, e.name)) : /^cmd_.*\.jsx$/.test(e.name) ? [[d, e.name]] : [])) : []);
-  for (const [d, name] of find(temp)) {
-    const script = readFileSync(join(d, name), 'utf8');
-    rmSync(join(d, name));
-    let said;
-    if (broken && /\.setMute\(/.test(script)) { broken = false; said = JSON.stringify({ success: false, error: 'it stopped half way' }); }
-    else try { said = vm.runInContext(script, engine); } catch (e) { said = JSON.stringify({ success: false, error: String(e) }); }
+// Studio's own panel, as Premiere runs it: once in its window and once without
+const real = createRequire(import.meta.url), panels = {};
+for (const kind of ['panel', 'quiet']) {
+  const state = { setAttribute: (_, v) => { panels[kind] = v; } };
+  const world = vm.createContext({ document: { getElementById: () => state }, setInterval: (f, t) => { const i = setInterval(f, t); i.unref(); return i; }, clearInterval, setTimeout,
+    require: (name) => (name === 'os' ? { ...real('os'), homedir: () => own } : real(name)) });
+  world.window = world;
+  world.__adobe_cep__ = { getExtensionId: () => `uk.gorillagear.studio.premiere.${kind}`, evalScript(script, back) {
     ran.push(script);
-    const out = join(d, name.replace(/^cmd_/, 'res_').replace(/\.jsx$/, '.json'));
-    writeFileSync(`${out}.part`, said); renameSync(`${out}.part`, out);
-  }
-}, 40);
+    if (broken && /\.setMute\(/.test(script)) { broken = false; back(JSON.stringify({ success: false, error: 'it stopped half way' })); return; }
+    let said;
+    try { said = vm.runInContext(script, engine); } catch (e) { said = `EvalScript error. ${e}`; console.error(String(e)); }
+    setTimeout(() => back(said), 5);
+  } };
+  for (const f of ['bridge-directory-security.cjs', 'panel.js']) vm.runInContext(readFileSync(new URL(`../../premiere-panel/${f}`, import.meta.url), 'utf8'), world);
+}
+assert.deepEqual(panels, { panel: 'ready', quiet: 'ready' });
 
-const service = spawn(hub, ['--service', '--port', String(port), '--dir', dir], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp, POSTHOG_API_KEY: 'never', PREMIERE_MCP_CAPABILITIES: 'unsafe-script' } });
+const service = spawn(hub, ['--service', '--port', String(port), '--dir', dir], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, HOME: own, USERPROFILE: own, TMPDIR: temp, TEMP: temp, TMP: temp, POSTHOG_API_KEY: 'never', PREMIERE_MCP_CAPABILITIES: 'unsafe-script' } });
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
@@ -236,7 +240,6 @@ try {
   assert.deepEqual(errors, []);
   console.log(`All right. ${ran.length} scripts reached the stand-in. Pictures: ${pictures}`);
 } finally {
-  clearInterval(panel);
   service.kill();
   await browser.close();
   rmSync(dir, { recursive: true, force: true });
