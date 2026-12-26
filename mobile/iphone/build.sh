@@ -30,6 +30,7 @@ echo "== app"
 PY=$(dirname "$(find "$work/python" -type d -path "*/$slice/*" -name Python.framework | head -1)")
 ND=$work/node/package/ios/NodeMobile.xcframework/$slice
 VO=$work/vosk/package/ios/libvosk.xcframework/$slice
+[ -d "$VO" ] || VO=${VO}_armv7_armv7s       # Vosk's for a real iPhone also has the old ones in it
 app=$work/Studio.app
 mkdir -p "$app/Frameworks" "$app/code" "$app/python/lib" runtime
 # shellcheck disable=SC2086
