@@ -3,6 +3,7 @@
 import asyncio
 import os
 import runpy
+import signal
 import sys
 import threading
 import time
@@ -18,6 +19,8 @@ def not_here(*_a, **_k):
 
 
 asyncio.SelectorEventLoop.add_signal_handler = not_here
+signal.signal = lambda *_a: None
+os.environ["GORILLAGEAR_VOSK"] = ""
 
 
 def piprompter() -> None:

@@ -9,7 +9,7 @@ from __future__ import annotations
 import ctypes
 import os
 
-_c = ctypes.CDLL(os.environ.get("GORILLAGEAR_VOSK", "libvosk.so"))
+_c = ctypes.CDLL(os.environ.get("GORILLAGEAR_VOSK", "libvosk.so") or None)     # empty: it is part of the program itself, on an iPhone
 
 
 def _function(name, result, *arguments):

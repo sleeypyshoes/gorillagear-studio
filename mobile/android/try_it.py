@@ -175,9 +175,12 @@ def main() -> None:
         last = said.splitlines()[-1:] or [""]
         say("AnySync syncs a shoot", '"result":"check"' in last[0] or '"result":"ready"' in last[0], said[-900:])
         print(inside(given + 'cd "$HOME/Videos/Shoots/Try" && find . -type f'))
-        made = inside(given + 'cd "$TMPDIR"; ffmpeg -v error -y -t 4 -i "$HOME/Videos/Shoots/Try/Camera A/A001.MP4" -an -pix_fmt nv12 -c:v h264_mediacodec -b:v 2M t.mp4; '
+        adb("logcat", "-c", check=False)
+        made = inside(given + 'cd "$TMPDIR"; ffmpeg -nostdin -hide_banner -y -t 4 -i "$HOME/Videos/Shoots/Try/Camera A/A001.MP4" -an -pix_fmt nv12 -c:v h264_mediacodec -b:v 2M t.mp4; echo "left with $?"; '
                       'ffprobe -v error -count_packets -show_entries stream=codec_name,nb_read_packets -of csv=p=0 t.mp4', 120)
-        say("FFmpeg makes a small copy with the phone's own encoder", made.splitlines()[-1:] == ["h264,100"], made[-400:])
+        say("FFmpeg makes a small copy with the phone's own encoder", made.splitlines()[-1:] == ["h264,100"], made[-1500:])
+        if "FFmpeg" in "".join(failed):
+            print(shell("logcat -d | grep -iE 'ffmpeg|codec|DEBUG|avc' | tail -50", check=False))
 
     # Another app in front and the screen off, for long enough that Android would have stopped an ordinary one
     shell("input keyevent HOME; sleep 2; input keyevent SLEEP; dumpsys deviceidle force-idle", check=False)
