@@ -27,7 +27,7 @@ KIT = Path(os.environ["ProgramFiles(x86)"]) / "Windows Kits/10/App Certification
 
 
 def shell(command: str) -> str:
-    done = subprocess.run(["powershell", "-NoProfile", "-Command", f"$ErrorActionPreference='Stop'; {command}"], capture_output=True, text=True, timeout=600)
+    done = subprocess.run(["pwsh", "-NoProfile", "-Command", f"$ErrorActionPreference='Stop'; {command}"], capture_output=True, text=True, timeout=600)
     need(done.returncode == 0, command.split()[0].strip("$("), done.stdout + done.stderr)
     return done.stdout.strip()
 
@@ -81,7 +81,7 @@ def main() -> None:
         time.sleep(10)
         need(all(apps()[name]["running"] for name in versions), "all are still open a while after", json.dumps(apps(), indent=1))
         if go == 0:
-            paths = subprocess.run(["powershell", "-NoProfile", "-Command", "(Get-Process PiPrompter,'Multicam Viewer',AnySync).Path"], capture_output=True, text=True).stdout.split("\n")
+            paths = subprocess.run(["pwsh", "-NoProfile", "-Command", "(Get-Process PiPrompter,'Multicam Viewer',AnySync).Path"], capture_output=True, text=True).stdout.split("\n")
             need(all("WindowsApps" in p for p in paths if p.strip()), "they are the package's own", "\n".join(paths))
             for program in ("PiPrompter", "Multicam Viewer", "AnySync"):
                 subprocess.run(["taskkill", "/F", "/T", "/IM", f"{program}.exe"], capture_output=True)
@@ -89,7 +89,7 @@ def main() -> None:
     kept = [p for p in SHARED.rglob("*") if p.is_file()]
     need(kept, "settings are in the ordinary folder", str(SHARED))
     shell(f"Get-AppxPackage '{IDENTITY['name']}' | Remove-AppxPackage")
-    need(waited(lambda: not subprocess.run(["powershell", "-NoProfile", "-Command", f"Get-AppxPackage '{IDENTITY['name']}'"], capture_output=True, text=True).stdout.strip()), "Studio is removed")
+    need(waited(lambda: not subprocess.run(["pwsh", "-NoProfile", "-Command", f"Get-AppxPackage '{IDENTITY['name']}'"], capture_output=True, text=True).stdout.strip()), "Studio is removed")
     need((SHARED / "settings.json").is_file() or any(p.exists() for p in kept if p.suffix == ".json"), "what was made in it is not", "\n".join(map(str, kept)))
     microsofts_check(package)
 
