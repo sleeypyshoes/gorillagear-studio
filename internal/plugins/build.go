@@ -288,7 +288,7 @@ func Brief(app, want, folder string) (string, error) {
 	first := slices.Sorted(maps.Keys(a.Can))[0]
 	control, kitRules := brieflyNot, ""
 	if app == "multicam" {
-		control, kitRules = brieflyKit, strings.NewReplacer("{{example}}", strings.TrimSpace(Examples[0].Code)).Replace(kitText)
+		control, kitRules = brieflyKit, strings.NewReplacer("{{example}}", strings.TrimSpace(sliderText)).Replace(kitText)
 	}
 	how := answerInChat
 	if folder != "" {

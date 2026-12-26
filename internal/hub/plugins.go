@@ -136,7 +136,7 @@ func (h *Hub) pluginRoutes(mux *http.ServeMux) {
 		}
 		h.answerTry(w, d)
 	})
-	// The pretend slider and gimbal that come with Studio, to try first and then add like any other.
+	// The plug-ins that come with Studio, to try first and then add like any other.
 	mux.HandleFunc("POST /api/build/example", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct{ ID string }
 		err := body(r, &ask)

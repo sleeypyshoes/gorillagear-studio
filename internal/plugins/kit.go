@@ -133,8 +133,12 @@ var sliderText string
 //go:embed examples/pretend-gimbal.js
 var gimbalText string
 
-// Examples are working plug-ins that come with Studio, with nothing real behind them. The slider is also in the brief, for an AI to go by.
-var Examples = []Draft{example(sliderText), example(gimbalText)}
+//go:embed examples/dji-rs.js
+var djiText string
+
+// Examples are the plug-ins that come with Studio, to try and then add: two with nothing real behind them, and one for a real gimbal.
+// The slider is also in the brief, for an AI to go by.
+var Examples = []Draft{example(djiText), example(sliderText), example(gimbalText)}
 
 func example(code string) Draft {
 	d := Draft{Code: code}
