@@ -20,6 +20,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
@@ -44,6 +45,15 @@ DONE = """<!DOCTYPE html><meta charset="utf-8"><body style="font-family:-apple-s
 <h2>GORILLAGEAR Studio is ready.</h2><p>Open it from Applications. Everything you picked is inside it.</p>
 <p>If you had PiPrompter, Multicam or AnySync before, they are part of Studio now. Your scripts, recordings and settings are kept.</p></body>
 """
+
+
+def let_go(disk: Path) -> None:
+    """Puts a disk image away. The Mac itself may still be looking through it ("Resource busy"), so it is asked for a while."""
+    for wait in (2, 5, 10, 20):
+        if not subprocess.run(["hdiutil", "detach", str(disk)], check=False).returncode:
+            return
+        time.sleep(wait)
+    run("hdiutil", "detach", disk, "-force")       # only read from: nothing can be lost
 
 
 def run(*command, **more) -> None:
@@ -132,7 +142,7 @@ def main() -> None:
             try:
                 made[name] = package(next(disk.glob("*.app")), name, work, signer)
             finally:
-                run("hdiutil", "detach", disk)
+                let_go(disk)
         titles = {"hub": f"{HUB_APP} {made['hub'][1]}", **{n: f"{part} ({t} {made[n][1]})" for n, t, part, _ in APPS if n in made}}
         says = {"hub": "The one app that everything opens in", **{n: what for n, _, _, what in APPS}}
         choices = "\n".join(f'  <choice id="{n}" title={quoteattr(titles[n])} description={quoteattr(says[n])}'
