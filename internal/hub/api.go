@@ -47,6 +47,10 @@ func (h *Hub) routes() http.Handler {
 		v, err := h.openApp(r)
 		answer(w, v, err)
 	})
+	mux.HandleFunc("POST /api/apps/{id}/section", func(w http.ResponseWriter, r *http.Request) {
+		v, err := h.section(r)
+		answer(w, v, err)
+	})
 	// The hub was started a second time: its window comes back, as asked.
 	mux.HandleFunc("POST /api/window/show", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
@@ -196,7 +200,7 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--window")...); err != nil {
 			return Opened{}, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
 		}
-		if a, ok = h.waitFor(r.Context(), a.ID); !ok {
+		if a, ok = h.waitFor(r.Context(), a.ID, 20); !ok {
 			return Opened{}, problem(http.StatusGatewayTimeout, "%s is taking a while to start. Try again in a moment.", a.Name)
 		}
 	}
@@ -204,32 +208,77 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	if onScreen {
 		host = "127.0.0.1"
 	}
-	path := a.Page
-	switch {
-	case ask.View == "remote":
-		path = a.Remote
-	case ask.View == "prompter" && a.Screen != "" && !isLocal(r):
-		// Its own front page is for the machine's own screen. Anywhere else gets the
-		// one that only follows, so looking at it can't disturb a read.
-		path = a.Screen
-	}
-	page := (&url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(a.Port)), Path: path}).String()
+	page := pageOf(a, ask.View, host, isLocal(r))
 	if onScreen && h.openPage(page, &full) == nil {
 		return Opened{}, nil
 	}
 	return Opened{URL: page}, nil
 }
 
-func (h *Hub) waitFor(ctx context.Context, id string) (suite.App, bool) {
+// pageOf is the address of one of an app's pages.
+func pageOf(a suite.App, view, host string, local bool) string {
+	path := a.Page
+	switch {
+	case view == "remote":
+		path = a.Remote
+	case view == "prompter" && a.Screen != "" && !local:
+		// Its own front page is for the machine's own screen. Anywhere else gets the
+		// one that only follows, so looking at it can't disturb a read.
+		path = a.Screen
+	}
+	return (&url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(a.Port)), Path: path}).String()
+}
+
+// section gets an app ready to be shown inside the hub's own page, starting it without a window if it isn't open.
+func (h *Hub) section(r *http.Request) (Opened, error) {
+	var ask struct {
+		View string `json:"view"`
+	}
+	if err := body(r, &ask); err != nil {
+		return Opened{}, err
+	}
+	h.starting.Lock() // two pages asking at once must not start it twice
+	defer h.starting.Unlock()
+	h.forgetApps()
+	a, ok := find(h.Apps(r.Context()), r.PathValue("id"))
+	if !ok || !a.Installed {
+		return Opened{}, problem(http.StatusNotFound, "That part isn't on this machine.")
+	}
+	if ask.View != "" && ask.View != "prompter" && (ask.View != "remote" || a.Remote == "") {
+		return Opened{}, problem(http.StatusBadRequest, "That part has no such page.")
+	}
+	if !a.Framed {
+		return Opened{}, problem(http.StatusConflict, "This version of %s only opens in its own window.", a.Name)
+	}
+	if !a.Running || !a.HasPage {
+		if len(a.Launch) == 0 {
+			return Opened{}, problem(http.StatusBadGateway, "%s isn't answering. Restarting the machine usually fixes that.", a.Name)
+		}
+		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--no-window")...); err != nil {
+			return Opened{}, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
+		}
+		if a, ok = h.waitFor(r.Context(), a.ID, 75); !ok {
+			return Opened{}, problem(http.StatusGatewayTimeout, "%s is taking a while to start.", a.Name)
+		}
+	}
+	if a.HereOnly && !isLocal(r) {
+		return Opened{}, problem(http.StatusConflict, "%s opens on the machine itself for now.", a.Name)
+	}
+	page := pageOf(a, ask.View, hostOnly(r), isLocal(r))
+	return Opened{URL: page + "?in=studio"}, nil
+}
+
+// waitFor looks every 0.4 seconds, as many times as said, until an app answers.
+func (h *Hub) waitFor(ctx context.Context, id string, times int) (suite.App, bool) {
 	var a suite.App
-	for range 20 {
+	for range times {
 		select {
 		case <-ctx.Done():
 			return a, false
 		case <-time.After(400 * time.Millisecond):
 		}
 		h.forgetApps()
-		if a, _ = find(h.Apps(ctx), id); a.Running {
+		if a, _ = find(h.Apps(ctx), id); a.Running && a.HasPage {
 			return a, true
 		}
 	}

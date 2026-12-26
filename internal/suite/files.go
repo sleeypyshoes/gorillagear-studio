@@ -117,6 +117,7 @@ type Feature struct {
 }
 
 type Window struct {
+	None       bool `json:"none,omitempty"` // it takes --no-window, and its page knows how to sit inside the hub's
 	Desktop    bool `json:"desktop"`
 	Fullscreen bool `json:"fullscreen"`
 }

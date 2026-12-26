@@ -48,10 +48,11 @@ type Hub struct {
 	port     int
 	server   *http.Server
 
-	lister shoots.Lister
-	appsMu sync.Mutex
-	apps   []suite.App
-	appsAt time.Time
+	lister   shoots.Lister
+	appsMu   sync.Mutex
+	apps     []suite.App
+	appsAt   time.Time
+	starting sync.Mutex // held while an app is started for a section
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex

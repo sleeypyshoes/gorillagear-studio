@@ -1,0 +1,122 @@
+// The parts of the suite as sections of this page. Each is still a program of its own, with its own page on its own port, shown
+// here in a frame: one that stops takes nothing else with it. The frames stay where they are when another section is looked at.
+import { icon } from './art.js';
+import { esc } from './page.js';
+import { practising } from './practice.js';
+
+export const SECTIONS = [
+  { id: 'prompter', name: 'Prompter', app: 'piprompter', icon: 'piprompter' },
+  { id: 'cameras', name: 'Cameras', app: 'multicam', icon: 'multicam' },
+  { id: 'lights', name: 'Lights', app: 'multicam', icon: 'light', go: 'lights' },
+  { id: 'sync', name: 'Sync', app: 'anysync', icon: 'anysync' },
+];
+export const sectionOf = (page) => SECTIONS.find((s) => s.id === page);
+export const appSection = (app) => SECTIONS.find((s) => s.app === app)?.id;
+
+const TRIES = 2; // times a part that stopped is started again by itself
+const frames = new Map(); // name -> { el, url, state: 'starting' | 'open' | 'stopped', why, tries }
+const ALLOW = 'autoplay; clipboard-write; fullscreen; gamepad; screen-wake-lock';
+
+/** Which frame a section shows. The prompter has two: its own screen, and the remote that runs it. */
+const frameName = (s, ui) => (s.app === 'piprompter' ? `piprompter-${ui.way}` : s.app);
+
+function tellFrame(f, message) {
+  if (f?.el && f.state === 'open') f.el.contentWindow?.postMessage({ type: 'studio', ...message }, new URL(f.url).origin);
+}
+
+/** What the section's part of the page says until its frame is there, and the prompter's own bar. */
+export function sectionPage(s, ui, here) {
+  const a = here.apps.find((x) => x.id === s.app), f = frames.get(frameName(s, ui));
+  const say = (title, text, buttons = '') => `<section class="sec-say" role="status"><span class="sec-mark">${icon[s.icon]}</span><h1 class="j">${title}</h1><p class="m">${text}</p><div class="opts">${buttons}</div></section>`;
+  const again = '<button class="b p" data-do="secagain">Try again</button>';
+  const own = here.here ? `<button class="b" data-do="secown" data-app="${s.app}">Open it in its own window</button>` : '';
+  let body = '';
+  if (practising) body = say(`${s.name} opens here.`, 'In real use, that is. The practice has nothing behind it.');
+  else if (!a?.installed) body = say(`${s.name} isn’t on this machine.`, here.here ? 'Run the Studio installer again and tick it.' : 'It is added on the machine itself.');
+  else if (a.here_only && !here.here || s.app === 'anysync' && !here.here) body = say(`${s.name} opens on the machine itself.`, 'It needs to choose folders there, so it can’t be used from another device yet.');
+  else if (!a.framed) body = say(`${s.name} needs an update.`, 'This version only opens in its own window.', own);
+  else if (f?.state === 'stopped') body = say(`${s.name} stopped.`, esc(f.why || 'The rest of Studio carries on.'), again + own);
+  else if (f?.state !== 'open') body = say(`Opening ${s.name}`, 'The first time takes a few seconds.');
+  if (s.app !== 'piprompter' || !a?.installed) return body;
+  const way = (id, name) => `<button data-do="way" data-to="${id}" aria-pressed="${ui.way === id}">${name}</button>`;
+  const screen = here.here ? `<button class="b" data-do="script" data-screen="1">${icon.full}<span>Script full screen</span></button>${window.screen.isExtended ? '<button class="b" data-do="script" data-screen="2">On the other screen</button>' : ''}` : '';
+  return `<div class="sec-bar"><div class="seg two-up" role="group" aria-label="Which one"><span class="thumb" style="transform:translateX(${ui.way === 'remote' ? 100 : 0}%)" aria-hidden="true"></span>${way('prompter', 'Prompter')}${way('remote', 'Remote')}</div><div class="opts">${screen}</div></div>${body}`;
+}
+
+async function open(name, s, ui, { call, show }) {
+  const f = frames.get(name) || { tries: 0 };
+  Object.assign(f, { state: 'starting', why: '' });
+  frames.set(name, f);
+  try {
+    const { url } = await call(`/api/apps/${s.app}/section`, { view: s.app === 'piprompter' ? ui.way : '' });
+    if (!/^http:\/\//.test(url)) throw new Error('That address wasn’t understood.');
+    f.url = url;
+    f.state = 'open';
+    if (!f.el) {
+      f.el = document.createElement('iframe');
+      f.el.allow = ALLOW;
+      f.el.name = 'studio'; // how the page in it knows where it is (in-studio.js in each app)
+      f.el.title = s.name;
+      f.el.dataset.name = name;
+      f.el.addEventListener('load', () => arrange(ui, true));
+      document.getElementById('frames').append(f.el);
+    }
+    f.el.src = url;
+  } catch (e) { f.state = 'stopped'; f.why = e.message; }
+  show();
+}
+
+function drop(name) {
+  const f = frames.get(name);
+  if (!f) return;
+  f.el?.remove();
+  frames.delete(name);
+}
+
+let shown = '', went = '';
+/** Shows the one frame that belongs to the page, and tells each whether it is looked at: one that isn't can rest. */
+function arrange(ui, loaded = false) {
+  const s = sectionOf(ui.page), name = s ? frameName(s, ui) : '', go = s?.go || '';
+  for (const [n, f] of frames) if (f.el) f.el.hidden = n !== name || f.state !== 'open';
+  if (loaded || shown !== name || went !== go) {
+    for (const [n, f] of frames) tellFrame(f, n === name ? { shown: true, go } : { shown: false });
+    if (!loaded && name) frames.get(name)?.el?.focus();
+  }
+  shown = name;
+  went = go;
+}
+
+/** After every drawing of the page: opens what is looked at, and starts a part again that has stopped. */
+export function sectionsDrawn(ui, here, tools) {
+  if (practising || !here) return;
+  for (const [name, f] of frames) {
+    const a = here.apps.find((x) => name.startsWith(x.id));
+    if (f.state !== 'open') continue;
+    if (a?.running) { f.away = 0; if (Date.now() - (f.since ||= Date.now()) > 60000) f.tries = 0; continue; }
+    f.away = (f.away || 0) + 1; // one missed answer isn't a stop
+    if (f.away < 6) continue;
+    Object.assign(f, { away: 0, since: 0 });
+    if (f.tries++ < TRIES) f.state = 'again'; else { f.state = 'stopped'; f.why = ''; }
+  }
+  const s = sectionOf(ui.page);
+  if (s) {
+    const a = here.apps.find((x) => x.id === s.app), name = frameName(s, ui), f = frames.get(name);
+    if (a?.installed && a.framed && (here.here || s.app !== 'anysync') && (!f || f.state === 'again')) open(name, s, ui, tools);
+  }
+  arrange(ui);
+}
+
+export const sectionActions = ({ ui, call, show, say, openApp }) => ({
+  way: (d) => { ui.way = d.to; localStorage.setItem('way', d.to); show(); },
+  secagain: () => { const s = sectionOf(ui.page); drop(frameName(s, ui)); show(); },
+  secown: (d) => openApp(d.app, 'window'),
+  // The script on a screen of its own. The remote takes its place here, so that nothing is on two screens at once.
+  script: async (d) => {
+    try {
+      await call('/api/apps/piprompter/open', { mode: 'fullscreen', view: 'prompter', screen: Number(d.screen) });
+      ui.way = 'remote';
+      drop('piprompter-prompter');
+      say('The script is on its own screen. F11 or the mouse at the top brings it back to a window.');
+    } catch (e) { say(e.message); }
+  },
+});
