@@ -140,14 +140,19 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: runtime
+      - name: Read the Swift
+        run: xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 5 -target arm64-apple-ios17.0-simulator -import-objc-header mobile/iphone/app/Engines.h mobile/iphone/app/*.swift
       - uses: actions/cache/restore@v4
+        if: ${{ !cancelled() }}       # so that one run tells of both
         id: video
         with:
           path: ${{ runner.temp }}/iphone/video
           key: iphone-video-${{ hashFiles('mobile/iphone/video/build.sh', 'mobile/iphone/video/inside.*', 'mobile/android/downloads.json') }}
-      - run: mobile/iphone/video/build.sh "$RUNNER_TEMP/iphone/video"
+      - id: ffmpeg
+        run: mobile/iphone/video/build.sh "$RUNNER_TEMP/iphone/video"
+        if: ${{ !cancelled() }}
       - uses: actions/cache/save@v4       # at once: the app failing its test is no reason to make it again
-        if: steps.video.outputs.cache-hit != 'true'
+        if: ${{ !cancelled() && steps.video.outputs.cache-hit != 'true' && steps.ffmpeg.outcome == 'success' }}
         with:
           path: ${{ runner.temp }}/iphone/video
           key: ${{ steps.video.outputs.cache-primary-key }}

@@ -34,7 +34,7 @@ done
 compile -include "$here/inside.h" -Dmain=ffprobe_main -Dprogram_name=ffprobe_name -Dprogram_birth_year=ffprobe_year -Dshow_help_default=ffprobe_help -c src/fftools/ffprobe.c -o o/ffprobe.o
 compile -c "$here/inside.c" -o o/inside.o
 # shellcheck disable=SC2086
-"$CC" $TARGET -dynamiclib -o video.dylib o/*.o -Wl,-dead_strip -Wl,-x -exported_symbol _inside_run -exported_symbol _inside_tell -exported_symbol _inside_used \
+"$CC" $TARGET -dynamiclib -o video.dylib o/*.o -Wl,-dead_strip -Wl,-x -Wl,-exported_symbol,_inside_run -Wl,-exported_symbol,_inside_tell -Wl,-exported_symbol,_inside_used \
   -Lmade/lib -lavdevice -lavfilter -lavformat -lavcodec -lswresample -lswscale -lavutil -lz \
   -framework VideoToolbox -framework CoreMedia -framework CoreVideo -framework CoreFoundation -framework QuartzCore -framework CoreServices
 rm -rf src ffmpeg.tgz
