@@ -26,6 +26,20 @@ const line = (at, text, more) => JSON.stringify({ master: 'audio_1/run_1.wav', m
 writeFileSync(join(session, 'lines_1.jsonl'), [line(10, 'Hello this is wrong', { rating: 'bad' }), line(20, 'Hello this is right', { rating: 'good' }), line(60, 'And this is the end')].join('\n'));
 const wide = join(shoot, 'Footage', 'Wide', 'C0001.MP4'), sound = join(shoot, 'Audio', 'Lucy - Sound 1 Original.wav');
 
+// PiPrompter, as far as listening to a file goes: it hears two words, and counts how often it was asked. With HEARS=<python with autocue> and SPEECH=<a recording> it is the real one
+const loose = process.env.SPEECH || join(dir, 'voice.wav'), broken_file = join(dir, 'broken.wav');
+if (!process.env.SPEECH) writeFileSync(loose, 'a voice');
+writeFileSync(broken_file, 'not a voice');
+const ears = join(dir, 'ears.mjs'), asked = join(dir, 'asked.txt');
+writeFileSync(ears, `import { appendFileSync } from 'node:fs';
+const [flag, what, file] = process.argv.slice(2), say = (v) => console.log(JSON.stringify(v));
+appendFileSync(${JSON.stringify(asked)}, [flag, what, file].join(' ') + '\\n');
+if (file.endsWith('broken.wav')) { say({ error: 'it has no sound' }); process.exit(1); }
+say({ seconds: 60 }); say({ words: [['hello', 1, 1.4, 1], ['there', 1.4, 2, 0.5]] }); say({ at: 10 }); say({ words: [['goodbye', 30, 31, 1]] }); say({ done: true });`);
+mkdirSync(join(dir, 'apps'));
+const install = (more) => writeFileSync(join(dir, 'apps', 'piprompter.json'), JSON.stringify({ suite: 1, id: 'piprompter', name: 'PiPrompter', kind: 'app', version: '9.0.0', api: 1, runs_on: ['pi', 'windows', 'mac'], launch: process.env.HEARS ? [process.env.HEARS] : [process.execPath, ears], ...more }));
+install({ provides: ['an older shape'] });
+
 // Premiere, as far as these few questions go
 const TICKS = 254016000000, FRAME = TICKS / 25;
 let ids = 0;
@@ -107,7 +121,7 @@ try {
   await page.click('[data-do=premiere][data-on=true]');
   await page.waitForSelector('[data-do=premiere][aria-pressed=true]');
   await page.screenshot({ path: join(pictures, '1-switch.png') });
-  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_copy_timeline', 'premiere_cut', 'premiere_title', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on']);
+  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_copy_timeline', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on']);
   assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline', 'premiere_words'], 'one that may only look');
 
   const before = await call('premiere_project');
@@ -193,6 +207,29 @@ try {
   assert.match(captions[1][1], /00:00:01,000 --> 00:00:05,000\s+Subtitle one\s+2\s+00:00:18,000 --> 00:00:28,000\s+Subtitle four/, 'as they were given');
   app.project.path = join(dir, 'Other.prproj');
   assert.deepEqual((await call('premiere_project')).timelines.map((t) => t.yours_to_edit), [false, false, false, false], 'another project');
+
+  app.project.path = file;
+
+  // Footage with no notes: PiPrompter listens to it, once
+  const strange = add('Strange');
+  strange.s[0].all.push(clip(strange.s[0], loose, 10 * TICKS, 70 * TICKS, 0));
+  strange.s[1].all.push(clip(strange.s[1], broken_file, 0, 10 * TICKS, 0));
+  const other = strange.sequenceID;
+  assert.match((await call('premiere_words', { timeline: other })).refused, /premiere_listen/);
+  assert.match((await call('premiere_listen', { timeline: other, track: 0 })).refused, /too old/, 'an older PiPrompter would open its window');
+  install({ provides: { 'hear.file': 1 } });
+  await new Promise((ok) => setTimeout(ok, 1100)); // Studio looks for apps once a second
+  assert.equal((await call('premiere_listen', { timeline: other, track: 0 })).state, 'done');
+  const made_out = await call('premiere_words', { timeline: other });
+  if (process.env.HEARS) console.log(JSON.stringify(made_out));
+  else {
+    assert.deepEqual(made_out.lines, [{ start: 11, end: 12, text: 'hello there', heard: true }, { start: 40, end: 41, text: 'goodbye', heard: true }]);
+    assert.equal((await call('premiere_listen', { timeline: other, track: 0 })).state, 'done');
+    assert.equal(readFileSync(asked, 'utf8'), `-m autocue.hear ${loose}\n`, 'listened to once');
+    assert.deepEqual((await call('premiere_listen', { timeline: other, track: 1 })).not_heard, [{ file: 'broken.wav', problem: 'it has no sound' }]);
+  }
+  assert.match((await call('premiere_listen', { timeline: other, track: 2 })).refused, /no sound files/);
+  assert.equal((await call('premiere_listen', { timeline: 'id-0', track: 1 })).state, 'done', 'what PiPrompter filmed needs no listening');
 
   await post('api/connector/switch', { premiere: false });
   assert.deepEqual(await names(), []);

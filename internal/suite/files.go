@@ -82,7 +82,21 @@ type Manifest struct {
 	Serves  *Serves  `json:"serves,omitempty"`
 	Updates string   `json:"updates,omitempty"`
 
+	Provides Provides `json:"provides,omitempty"`
+
 	Features []Feature `json:"features,omitempty"`
+}
+
+// Provides is what an app does for the others, by name.
+type Provides map[string]json.RawMessage
+
+// UnmarshalJSON takes a shape the hub doesn't know for nothing at all.
+func (p *Provides) UnmarshalJSON(data []byte) error {
+	var got map[string]json.RawMessage
+	if json.Unmarshal(data, &got) == nil {
+		*p = got
+	}
+	return nil
 }
 
 // Feature is a built-in part of an app that can be switched off.
