@@ -53,8 +53,6 @@ def around() -> str:
         for file in sorted(folder.glob("*")):
             if file.is_file():
                 found.append(f"{file} {file.stat().st_size}" + (f"\n{file.read_text(encoding='utf-8', errors='replace')[-1500:]}" if file.suffix in (".json", ".log", ".txt") else ""))
-    trial = Path.home() / "anysync-trial.log"      # TRIAL, not for main
-    found.insert(0, trial.read_text(encoding="utf-8", errors="replace") if trial.is_file() else "AnySync never started")
     return "\n".join(found)
 
 

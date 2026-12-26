@@ -99,31 +99,6 @@ def main() -> None:
         setup, = (ROOT / "dist/apps").glob(f"{start}*.exe")
         put_in(setup, parts / name)
         print("put in", setup.name, flush=True)
-    # TRIAL, not for main: AnySync with its fix, before it is released
-    import urllib.request
-    res = parts / "AnySync/resources"
-    subprocess.run(f'npx --yes @electron/asar extract "{res / "app.asar"}" "{res / "app"}"', shell=True, check=True)
-    (res / "app.asar").unlink()
-    new = urllib.request.urlopen("https://raw.githubusercontent.com/sleeypyshoes/anysync/claude/project-thread-2fecrh/src/page/kept.js").read()
-    assert b"sandbox: false" in new
-    (res / "app/src/page/kept.js").write_bytes(new)
-    main = res / "app/src/main/main.js"
-    code = main.read_text(encoding="utf-8")
-    note = """const note = (...a) => { try { require('fs').appendFileSync(require('path').join(require('os').homedir(), 'anysync-trial.log'), new Date().toISOString() + ' ' + process.pid + ' ' + a.join(' ') + '\\\\n'); } catch (_) {} };
-note('start', process.execPath, process.argv.join(' '));
-{ let n = 0; const beat = setInterval(() => { note('alive', ++n); if (n > 14) clearInterval(beat); }, 2000); }
-process.on('uncaughtException', (e) => note('uncaught', e && e.stack)); process.on('unhandledRejection', (e) => note('unhandled', e && e.stack));
-"""
-    for old, new_text in (("'use strict';\n", "'use strict';\n" + note),
-                          ("if (!app.requestSingleInstanceLock(", "note('lock');\nif (!app.requestSingleInstanceLock("),
-                          ("function servePage() {\n", "function servePage() {\n  note('servePage', 'inStudio', inStudio, 'packaged', app.isPackaged, 'can', updates.canSelfUpdate());\n  try { note('beside', require('fs').readdirSync(path.dirname(process.execPath)).join('|')); } catch (e) { note('beside', e.message); }\n"),
-                          ("      const port = await pages.start({", "      note('kept', JSON.stringify(kept));\n      const port = await pages.start({"),
-                          ("      if (inStudio) studio.started(launch(), port);", "      note('port', port);\n      if (inStudio) studio.started(launch(), port);\n      note('said');"),
-                          ("app.whenReady().then(() => {\n", "app.on('child-process-gone', (_e, d) => note('gone', JSON.stringify(d)));\napp.on('render-process-gone', (_e, _w, d) => note('page gone', JSON.stringify(d)));\napp.whenReady().then(() => {\n  note('ready');\n"),
-                          ("function logProblem(kind, err) {", "function logProblem(kind, err) {\n  note('problem', kind, err && err.stack);")):
-        assert code.count(old) == 1, old
-        code = code.replace(old, new_text)
-    main.write_text(code, encoding="utf-8")
 
     manifest = (ROOT / "packaging/AppxManifest.xml").read_text(encoding="utf-8")
     given = {**json.loads((ROOT / "packaging/store.json").read_text(encoding="utf-8")), "version": store_version(version)}
