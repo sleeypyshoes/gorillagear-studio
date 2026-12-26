@@ -39,6 +39,15 @@ function questionList(v, ui) {
   return `<section class="panel"><div class="iv-row" style="align-items:center"><h2>Questions</h2>${button('ivedit', v.questions.length ? 'Change' : 'Add some')}</div>${v.questions.length ? `<div class="iv-qs">${v.questions.map((q, i) => `<button class="iv-q" data-do="ivask" data-at="${i}" aria-pressed="${i === v.at}"><span>${esc(q)}</span><span>${say(i)}</span></button>`).join('')}</div>` : '<p class="m">None yet.</p>'}</section>`;
 }
 
+// What a producer can put on the call screen, from any device that has this page open.
+const QUICK = ['Five minutes left', 'Wrap up', 'Slow down', 'Ask them to say more'];
+function messages(v) {
+  return `<section class="panel"><h2>Message on the call screen</h2>${v.message ? `<div class="iv-row iv-on"><p>${esc(v.message)}</p>${button('ivsay', 'Take it off', '', ' data-text=""')}</div>` : ''}
+<form class="iv-say" data-ask="ivmessage"><input class="field" id="iv-message" maxlength="140" autocomplete="off" aria-label="Message" placeholder="Ask about the crash"><button class="b p">Show it</button></form>
+<div class="iv-acts">${QUICK.map((t) => button('ivsay', t, '', ` data-text="${t}"`)).join('')}</div>
+<p class="m">${v.screen ? 'Your guest never sees it. It stays until you take it off, or until the next question.' : 'The call screen isn’t open, so nobody will see it yet.'}</p></section>`;
+}
+
 function screenPart(v, data) {
   const open = v.screen ? dot('ok', 'The call screen is open') : `${dot('warn', 'The call screen isn’t open')}<p class="m">It shows your guest and your questions, and it’s what records your side.</p>${data.can_open_screen ? `<div class="iv-acts">${button('ivscreen', 'Open the call screen', 'p', ' data-full="true"')}${button('ivscreen', 'In a window', '', ' data-full="false"')}</div>` : '<p>This machine has no screen Studio can use.</p>'}`;
   return `<section class="panel"><h2>Your side</h2>${open}${switchRow('ivmirror', data.mirror, 'Mirrored for the glass', 'On when you read it through a prompter’s glass.')}${data.multicam ? switchRow('ivcameras', data.cameras, 'Record my cameras too', 'Record starts and stops every camera in Multicam.') : ''}</section>`;
@@ -54,7 +63,7 @@ function during(v, data, ui) {
     : `<section class="panel">${rec ? dot('rec', `Recording <span class="iv-time">${minutes(take.start, v.now)}</span>`) : dot(v.guest_here ? 'ok' : 'warn', v.guest_here ? `${name} is in the call` : `${name} has dropped out. The same link brings them back.`)}
 ${rec && !v.guest_here ? `<p>${name}’s page isn’t answering. Their device should still be recording, and it’s sent when they’re back.</p>` : ''}${rec && v.stopped ? `<p>${name} stopped their own recording. You still have the call’s sound.</p>` : ''}${rec ? '' : phones}
 <div class="iv-acts">${rec ? button('ivdo', 'Stop recording', 'p', ' data-what="stop"') : button('ivdo', v.takes.length ? 'Record again' : 'Record', 'r', ' data-what="record"')}${rec ? '' : button('ivend', 'End the interview')}</div></section>`;
-  return title(esc(v.name), `With ${name}.`) + `<div class="iv"><div>${main}${questionList(v, ui)}</div><div>${screenPart(v, data)}${v.recordings.length ? progress(v) : ''}</div></div>`;
+  return title(esc(v.name), `With ${name}.`) + `<div class="iv"><div>${main}${v.phase === 'knocking' ? '' : messages(v)}${questionList(v, ui)}</div><div>${screenPart(v, data)}${v.recordings.length ? progress(v) : ''}</div></div>`;
 }
 
 const order = ['guest', 'host', 'call'];
@@ -86,6 +95,7 @@ export function interviewActions({ ui, call, refresh, show, say, data }) {
       ivclose: () => { if (confirm('Cancel this interview? Its link stops working.')) return post('/do', { do: 'close' }); },
       ivfinish: () => { if (confirm('Finish without the rest? What has arrived is kept, and the guest’s link stops working.')) return post('/do', { do: 'finish' }); },
       ivask: (d) => post('/do', { do: 'question', at: Number(d.at) }),
+      ivsay: (d) => post('/do', { do: 'message', text: d.text }),
       ivedit: () => { ui.ivEdit = !ui.ivEdit; show(); },
       ivscreen: (d) => post('/screen', { fullscreen: d.full === 'true' }),
       ivmirror: () => post('/settings', { mirror: !data().mirror }),
@@ -98,6 +108,11 @@ export function interviewActions({ ui, call, refresh, show, say, data }) {
     sent(id, form) {
       if (id === 'interview') {
         post('/invite', { name: form.elements['iv-name'].value, host: form.elements['iv-host'].value, questions: lines(form.elements['iv-questions'].value) }).then((ok) => { if (ok) { ui.ivNew = ui.ivEdit = false; show(); } });
+        return true;
+      }
+      if (id === 'ivmessage') {
+        const field = form.elements['iv-message'], text = field.value.trim();
+        if (text) { field.value = ''; post('/do', { do: 'message', text }).then((ok) => { const now = document.getElementById('iv-message'); if (!ok && now && !now.value) now.value = text; }); }
         return true;
       }
       if (id !== 'ivquestions') return false;

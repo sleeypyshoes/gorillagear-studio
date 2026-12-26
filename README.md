@@ -54,6 +54,8 @@ The hub, and each app it opens, has one window of its own, in Chrome, Edge or Ch
 
 **Interview** makes a link for one guest. They open it in their browser, agree to be recorded, and wait to be let in. Their picture then fills the call screen, with your questions under it, so on a prompter you look into the lens while you talk. The questions are never sent to the guest. A clicker, a pedal or the arrow keys go through them, and so does the Interview page on a phone.
 
+A producer can write to you while you talk: **Message on the call screen**, on the Interview page of any device you have let into Studio, puts a line above your question, such as "Five minutes left". The guest is never sent it. It stays until someone takes it off, or until you go to the next question.
+
 Each side is recorded by its own browser, on its own device, and sent in pieces while you talk. If the connection drops, both carry on recording and the rest is sent afterwards; if the guest's browser closes, the same link carries on. Studio also keeps the sound of the call: AnySync needs it to line the two sides up, as neither has the other in it. Everything goes in one folder beside your shoots, with the words the guest agreed to in `Consent.txt`.
 
 It works on your own network only. The guest's page is a small server of its own (port 8443, only open while there is an interview) with nothing else of Studio behind it, and it refuses anyone from outside the network. A browser only allows a camera over https, and a home address can't have a public certificate, so the guest's browser warns them once before the page opens. The call goes straight between the two browsers, with no server in between.
