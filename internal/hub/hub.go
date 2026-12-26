@@ -28,7 +28,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.11.0"
+	Version = "0.12.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -37,6 +37,7 @@ type Settings struct {
 	Link string `json:"link,omitempty"`            // the other machine's hub
 	// What signs this hub in to the other one, if that has a PIN.
 	LinkToken string `json:"link_token,omitempty"`
+	NoHire    bool   `json:"no_hire,omitempty"` // no links to GORILLAGEAR's hire on the page
 }
 
 type Hub struct {
