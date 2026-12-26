@@ -25,6 +25,7 @@ type Pong struct {
 	TS      int64    `json:"ts"`
 	PID     int      `json:"pid,omitempty"`
 	Busy    []string `json:"busy"`
+	Open    bool     `json:"open"` // the hub: other devices may use it, so an app can point them to it
 }
 
 // Client talks to other apps. It never uses a proxy or follows a redirect.
@@ -59,12 +60,13 @@ type known struct {
 	runsOn               []string
 	port                 int
 	oldName              string // "app" in a ping from before the contract
+	remote, screen       string // its pages for running it from another device, and for one that only shows it
 }
 
 var catalogue = []known{
-	{"piprompter", "PiPrompter", "A teleprompter that follows your voice", "https://github.com/sleeypyshoes/PiPrompter", []string{Pi, Windows, Mac}, 8000, ""},
-	{"multicam", "Multicam", "See, record and switch all your cameras", "https://github.com/sleeypyshoes/multicam", []string{Pi, Windows, Mac}, 8080, "multicam-viewer"},
-	{"anysync", "AnySync", "Lines up your footage and sound", "https://github.com/sleeypyshoes/anysync", []string{Windows, Mac}, 0, ""},
+	{"piprompter", "PiPrompter", "A teleprompter that follows your voice", "https://github.com/sleeypyshoes/PiPrompter", []string{Pi, Windows, Mac}, 8000, "", "/remote", "/prompter"},
+	{"multicam", "Multicam", "See, record and switch all your cameras", "https://github.com/sleeypyshoes/multicam", []string{Pi, Windows, Mac}, 8080, "multicam-viewer", "", ""},
+	{"anysync", "AnySync", "Lines up your footage and sound", "https://github.com/sleeypyshoes/anysync", []string{Pi, Windows, Mac}, 0, "", "", ""},
 }
 
 // App is one app as the hub sees it right now.
@@ -79,6 +81,7 @@ type App struct {
 	Available  bool     `json:"available"` // released for this kind of machine
 	HasPage    bool     `json:"has_page"`
 	Fullscreen bool     `json:"fullscreen"`
+	Remote     string   `json:"remote,omitempty"` // the page that runs it from another device
 	Busy       []string `json:"busy"`
 
 	Features []Feature `json:"-"`
@@ -86,6 +89,7 @@ type App struct {
 	Launch []string `json:"-"`
 	Port   int      `json:"-"`
 	Page   string   `json:"-"`
+	Screen string   `json:"-"` // the page that only shows what it is showing
 }
 
 // Discover finds the apps on this machine and checks which ones are open.
@@ -134,7 +138,7 @@ func look(ctx context.Context, dir, kind, id string, e Entry, installed bool) Ap
 	for _, c := range catalogue {
 		if c.id == id {
 			k = c
-			a.What, a.Repo = c.what, c.repo
+			a.What, a.Repo, a.Remote, a.Screen = c.what, c.repo, c.remote, c.screen
 			if a.Name == "" {
 				a.Name = c.name
 			}

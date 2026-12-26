@@ -17,6 +17,8 @@ export const icon = {
   piprompter: line(22, '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M7 8.5h10M7 12.5h6M12 17v4M8 21h8"/>'),
   multicam: line(22, '<rect x="3" y="4" width="8" height="7" rx="1.5"/><rect x="13" y="4" width="8" height="7" rx="1.5"/><rect x="3" y="13" width="8" height="7" rx="1.5"/><rect x="13" y="13" width="8" height="7" rx="1.5"/>'),
   anysync: line(22, '<path d="M3 8h3l2-4 3 8 2-4h8M3 17h3l2-4 3 8 2-4h8"/>'),
+  bolt: '<svg width="9" height="14" viewBox="0 0 9 14" fill="currentColor" role="img" aria-label="Power coming in"><path d="M5.6 0L0 8h3.6L2.8 14 9 5.4H5z"/></svg>',
+  drive: line(18, '<rect x="3" y="12" width="18" height="7" rx="2"/><path d="M4 12l3-7h10l3 7M16.5 15.5h.1"/>'),
   other: line(22, '<rect x="4" y="4" width="16" height="16" rx="4"/>'),
 };
 

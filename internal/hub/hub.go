@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	Version     = "0.6.1"
+	Version     = "0.7.0"
 	DefaultPort = 8070
 )
 
@@ -57,6 +57,8 @@ type Hub struct {
 	copiesMu sync.Mutex
 	copies   []workCopy // the timelines AIs may edit, until Studio closes
 	editing  sync.Mutex // held while one of them is changed
+
+	stood statusNote // how the machine was doing, a moment ago
 
 	guesses  guesses
 	asked    requests     // what the connected AIs want a yes for

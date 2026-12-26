@@ -104,9 +104,9 @@ func (h *Hub) otherState(ctx context.Context) (State, error) {
 	return st, err
 }
 
-func (h *Hub) openOnOther(ctx context.Context, id string) (Opened, error) {
+func (h *Hub) openOnOther(ctx context.Context, id, view string) (Opened, error) {
 	var to Opened
-	ask := map[string]string{"mode": "window"}
+	ask := map[string]string{"mode": "window", "view": view}
 	if err := h.other(ctx, "POST", "/api/apps/"+url.PathEscape(id)+"/open", ask, &to); err != nil {
 		return Opened{}, err
 	}

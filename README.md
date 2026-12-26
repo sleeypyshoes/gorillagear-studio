@@ -2,13 +2,13 @@
 
 GORILLAGEAR Studio: free teleprompter, multicam and footage sync for Raspberry Pi, Windows and Mac.
 
-This is the hub: one small program with a web page. It finds AnySync, PiPrompter and Multicam on your machine, opens them in a window or full screen, and shows how your latest shoot is getting on. The apps work without it.
+This is the hub: one small program with a web page. It finds AnySync, PiPrompter and Multicam on your machine, opens them in a window or full screen, and shows how your latest shoot is getting on. Along the top it shows the machine's batteries and Wi-Fi (when PiPrompter is open, as it watches them), the free space and the time. The apps work without it.
 
 This is an early version. It can't update apps yet, and the apps can't show plug-ins yet.
 
 ## Install it
 
-[Download the newest one](https://github.com/sleeypyshoes/gorillagear-studio/releases/latest): one installer for Windows or Mac, where you tick the apps you want. The page there says how to open it the first time.
+[Download the newest one](https://github.com/sleeypyshoes/gorillagear-studio/releases/latest): one installer for Windows or Mac, where you tick the apps you want, and a file with the hub alone for a Raspberry Pi. The page there says how to open it the first time.
 
 ## Try it with made-up apps
 
@@ -27,6 +27,8 @@ The first line pretends to be the three apps and a shoot being synced. Other sce
 `build.sh` makes one file for each of Raspberry Pi (64-bit), Windows and Mac.
 
 `packaging/build.py` puts the Windows hub and the three apps' own Setup files into one Setup, where a person ticks the apps they want. Each app keeps its own entry in Windows Settings, Apps, and its own updates. `packaging/build_mac.py` makes the same for a Mac, as a .pkg.
+
+`packaging/build_pi.sh` packs the hub for a Pi, with an `install.sh` that starts it with the Pi.
 
 `packaging/apps.json` says which versions go in, with their checksums. `python packaging/fetch.py --newest` updates it. GitHub builds and tries all three installers on every pull request (`.github/workflows/installers.yml`), and releases them when that is run by hand on `main` with "publish" ticked.
 
