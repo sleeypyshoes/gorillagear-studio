@@ -1,8 +1,14 @@
 name: Phone app
 # Builds the Android app with all four apps inside it and tries it on an Android emulator. Also asks whether the same
-# engines can share one iPhone program, on the iPhone simulator. Releases nothing, and signs nothing with anyone's key.
+# engines can share one iPhone program, on the iPhone simulator. Releases nothing. Signs with someone's key only when it is
+# run by hand on main with "testflight" ticked: then the iPhone app goes to TestFlight, for the owner alone (mobile/iphone/testflight.py).
 on:
   workflow_dispatch:
+    inputs:
+      testflight:
+        description: Send the iPhone app to TestFlight
+        type: boolean
+        default: false
   push:         # what this keeps for next time can then be used by every pull request
     branches: [main]
     paths:
@@ -17,7 +23,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: phone-${{ github.ref }}
+  group: phone-${{ github.ref }}${{ inputs.testflight && '-testflight' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -127,7 +133,7 @@ jobs:
   iphone:
     needs: build
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -161,7 +167,7 @@ jobs:
   iphone-real:         # the same for an iPhone itself: builds, but nothing here can run it
     needs: build
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -179,3 +185,33 @@ jobs:
           path: ${{ runner.temp }}/iphone/video
           key: iphone-real-video-${{ hashFiles('mobile/iphone/video/build.sh', 'mobile/iphone/video/inside.*', 'mobile/android/downloads.json') }}
       - run: mobile/iphone/build.sh runtime.zip "$RUNNER_TEMP/iphone" real
+      - if: ${{ inputs.testflight }}
+        run: ditto -c -k --keepParent "$RUNNER_TEMP/iphone/Studio.app" Studio.zip
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.testflight }}
+        with:
+          name: iphone-unsigned
+          path: Studio.zip
+          retention-days: 3
+
+  testflight:
+    needs: [iphone, iphone-real]
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.testflight }}
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v4
+        with:
+          name: iphone-unsigned
+          path: ${{ runner.temp }}
+      - run: pip install -q "pyjwt[crypto]" && ditto -x -k "$RUNNER_TEMP/Studio.zip" "$RUNNER_TEMP/app"
+      - name: Sign it and send it
+        env:
+          APPLE_KEY: ${{ secrets.APPLE_KEY }}
+          APPLE_KEY_ID: ${{ secrets.APPLE_KEY_ID }}
+          APPLE_ISSUER_ID: ${{ secrets.APPLE_ISSUER_ID }}
+        run: python3 mobile/iphone/testflight.py "$RUNNER_TEMP/app/Studio.app" "${{ github.run_number }}.${{ github.run_attempt }}"

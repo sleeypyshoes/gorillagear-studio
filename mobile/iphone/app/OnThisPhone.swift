@@ -59,6 +59,7 @@ enum OnThisPhone {
         AnswerSound { SoundDoor.answer($0) }
         StartStudio(surroundings.map { "\($0)=\($1)" }, ["studio", "-service", "-installed", "-kind", "iphone", "-machine", "iphone"])
         StartPython(Bundle.main.resourceURL!.appendingPathComponent("python").path, ["python3", code.appendingPathComponent("all_in_one.py").path, code.path])
-        StartNode(["node", "--require", code.appendingPathComponent("node_here.js").path, code.appendingPathComponent("anysync/src/cli.js").path, "--no-window"])
+        // "--jitless" is all a real iPhone allows. Said here so that the simulator is the same
+        StartNode(["node", "--jitless", "--require", code.appendingPathComponent("node_here.js").path, code.appendingPathComponent("anysync/src/cli.js").path, "--no-window"])
     }
 }

@@ -6,7 +6,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd) studio=$(cd "$here/../.." && pwd) runtime=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 mkdir -p "$2" && cd "$2"
 work=$PWD
-if [ "${3:-}" = real ]; then sdk=iphoneos triple=arm64-apple-ios17.0 slice=ios-arm64; else sdk=iphonesimulator triple=arm64-apple-ios17.0-simulator slice=ios-arm64_x86_64-simulator; fi
+if [ "${3:-}" = real ]; then sdk=iphoneos triple=arm64-apple-ios17.0 slice=ios-arm64 id=uk.gorillagear.studio
+else sdk=iphonesimulator triple=arm64-apple-ios17.0-simulator slice=ios-arm64_x86_64-simulator id=uk.gorillagear.studio.test; fi
 SDK=$(xcrun --sdk $sdk --show-sdk-path)
 TARGET="-target $triple -isysroot $SDK"
 
@@ -38,18 +39,15 @@ xcrun clang $TARGET -fobjc-arc -F "$PY" -F "$ND" -c "$here/app/Engines.m" -o Eng
 xcrun --sdk $sdk swiftc -swift-version 5 -O -target $triple -sdk "$SDK" -import-objc-header "$here/app/Engines.h" "$here"/app/*.swift \
   Engines.o libstudio.a "$VO/libvosk.a" -F "$PY" -F "$ND" -framework Python -framework NodeMobile -framework UIKit -framework WebKit -framework AVFoundation -framework Accelerate \
   -framework Security -lresolv -lc++ -Xlinker -export_dynamic -Xlinker -rpath -Xlinker @executable_path/Frameworks -o "$app/Studio"
-cp "$here/Info.plist" "$app/"
+xcrun actool "$here/icon/Assets.xcassets" --compile "$app" --platform $sdk --minimum-deployment-target 17.0 --app-icon AppIcon \
+  --target-device iphone --target-device ipad --output-partial-info-plist icon.plist > actool.log || { cat actool.log; exit 1; }
+python3 "$here/pack.py" plist "$app" $sdk $id icon.plist
+cp "$here/PrivacyInfo.xcprivacy" "$app/"
 cp -R "$PY/Python.framework" "$ND/NodeMobile.framework" "$app/Frameworks/"
-framework() {      # framework <name> <library>: how an iPhone app carries a library
-  mkdir -p "$app/Frameworks/$1.framework"
-  cp "$2" "$app/Frameworks/$1.framework/$1"
-  install_name_tool -id "@rpath/$1.framework/$1" "$app/Frameworks/$1.framework/$1"
-  sed -E -e "s/>Studio</>$1</g" -e "s/studio\.test/studio.test.$(echo "$1" | tr '[:upper:]' '[:lower:]')/" -e 's/APPL/FMWK/' -e '/UI|NS|LS/d' "$here/Info.plist" > "$app/Frameworks/$1.framework/Info.plist"
-}
 # shellcheck disable=SC2086
 xcrun clang $TARGET -O2 -dynamiclib -fvisibility=hidden -Wall -I "$work/node/package/ios/libnode/include/node" -F "$ND" -framework NodeMobile "$here/video/runner.c" -o runner.dylib
-framework StudioVideo runner.dylib
-for copy in 0 1 2 3; do framework Video$copy "$work/video/video.dylib"; done       # as many as COPIES in video/runner.c
+python3 "$here/pack.py" framework "$app" StudioVideo runner.dylib
+for copy in 0 1 2 3; do cp "$work/video/video.dylib" copy.dylib; python3 "$here/pack.py" framework "$app" Video$copy copy.dylib; done       # as many as COPIES in video/runner.c
 unzip -q "$runtime" -d runtime
 node=$app/Frameworks/NodeMobile.framework/NodeMobile
 if [ "$(lipo -archs "$node")" != arm64 ]; then lipo "$node" -thin arm64 -output node.thin && mv node.thin "$node"; fi       # the other half is for Intel Macs
@@ -65,9 +63,12 @@ done
 for w in wheels/*.whl; do unzip -qo "$w" -d "$site"; done
 (cd "$app/python/lib/python3.15" && rm -rf test idlelib ensurepip turtledemo tkinter pydoc_data config-*)
 find "$app/python" -depth -type d \( -name __pycache__ -o -path '*/site-packages/*/tests' \) -exec rm -rf {} +
-find "$app/python" -name '*.so' -exec codesign --force -s - {} +
+python3 "$here/pack.py" python "$app"
+# Apple takes programs and libraries nowhere else in an app
+stray=$(find "$app" -type f ! -path "$app/Studio" ! -path "$app/Frameworks/*" -exec sh -c 'for f; do case $(file -b "$f") in *Mach-O*|*"ar archive"*) echo "$f" ;; esac; done' _ {} +)
+[ -z "$stray" ] || { echo "in the wrong place: $stray"; exit 1; }
 codesign --force -s - "$app"/Frameworks/*.framework "$app"      # "-" is nobody: the simulator only wants it sealed
-wrong=$(find "$app" -type f \( -name '*.so' -o -name Studio -o -perm +111 \) -exec sh -c 'file "$1" | grep -q Mach-O && ! lipo -archs "$1" | grep -qw arm64 && echo "$1"' _ {} \;)
+wrong=$(find "$app" -type f \( -path "$app/Studio" -o -path "$app/Frameworks/*" \) -exec sh -c 'file "$1" | grep -q Mach-O && ! lipo -archs "$1" | grep -qw arm64 && echo "$1"' _ {} \;)
 [ -z "$wrong" ] || { echo "not for an iPhone: $wrong"; exit 1; }
 du -sh "$app"/* "$app"/Frameworks/* | sort -h | tail -12
 du -sh "$app"
