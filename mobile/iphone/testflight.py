@@ -178,6 +178,10 @@ def main(app: Path | None, build: str) -> None:
     for _ in range(40):
         there = ask("builds", **{"filter[app]": apps[0], "filter[version]": build})["data"]
         state = there[0]["attributes"]["processingState"] if there else "not there yet"
+        sent = [u["attributes"]["state"] for u in ask(f"apps/{apps[0]}/buildUploads", limit="50")["data"] if u["attributes"].get("cfBundleVersion") == build]
+        if any(s["state"] == "FAILED" for s in sent):        # it never becomes a build then
+            say(json.dumps(sent))
+            raise SystemExit("Apple turned it down after looking at it. The line above says why.")
         if state not in ("PROCESSING", "not there yet"):
             say("Apple says", state)
             if state != "VALID":
