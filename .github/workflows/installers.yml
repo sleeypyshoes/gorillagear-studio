@@ -54,7 +54,11 @@ jobs:
         with:
           name: hub
           path: dist
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - run: python packaging/fetch.py windows
+      - run: python packaging/premiere.py
       - name: Inno Setup
         shell: pwsh
         run: |

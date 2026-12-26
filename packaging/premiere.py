@@ -75,7 +75,7 @@ def program(work: Path, out: Path) -> None:
     for name in ("package.json", "LICENSE"):
         shutil.copy(source / name, out / name)
     with zipfile.ZipFile(fetch("node.zip", work)) as z:
-        for name, to in (("node.exe", "node.exe"), ("LICENSE", "LICENSE-node.txt")):
+        for name, to in (("node.exe", "studio-premiere.exe"), ("LICENSE", "LICENSE-node.txt")):
             (out / to).write_bytes(z.read(f"node-{NODE}-win-x64/{name}"))
 
 

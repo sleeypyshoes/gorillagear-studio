@@ -9,6 +9,7 @@ It installs for real: for a build machine, not for a computer that has any of th
 
 from __future__ import annotations
 
+import filecmp
 import json
 import os
 import subprocess
@@ -84,6 +85,29 @@ def icons() -> list[str]:
     return found
 
 
+def adobe(name: str, value: str = "") -> str:
+    """A setting of Adobe's for extensions, which none of this may change."""
+    import winreg
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, r"Software\Adobe\CSXS.12") as key:
+        if value:
+            winreg.SetValueEx(key, name, 0, winreg.REG_SZ, value)
+        found = {winreg.EnumValue(key, n)[0]: winreg.EnumValue(key, n)[1] for n in range(winreg.QueryInfoKey(key)[1])}
+    return json.dumps(found)
+
+
+def same(ours: Path, there: Path) -> bool:
+    files = [sorted(str(p.relative_to(folder)) for p in folder.rglob("*") if p.is_file()) for folder in (ours, there)]
+    return bool(files[0]) and files[0] == files[1] and not filecmp.cmpfiles(ours, there, files[0], shallow=False)[1]
+
+
+def try_premiere(program: Path, panel: Path) -> None:
+    made = Path(__file__).resolve().parents[1] / "dist/premiere"
+    need(same(made / "program", program) and same(made / "panel", panel), "the Premiere part is in, as it was made")
+    done = subprocess.run([program / "studio-premiere.exe", Path(__file__).with_name("try_premiere.mjs"), program, panel], timeout=120, capture_output=True, text=True)
+    need(done.returncode == 0, "it works, with a stand-in for Premiere", done.stdout + done.stderr)
+    ask("/api/connector/switch", {"premiere": True})
+
+
 def end(name: str) -> None:
     """Ends a program from before Studio could ask it to close, as a person closes its window."""
     subprocess.run(["taskkill", "/F", "/T", "/IM", f"{name}.exe"] if WINDOWS else ["pkill", "-f", f"/{name}.app/"], capture_output=True)
@@ -97,6 +121,12 @@ def main() -> None:
     versions = {name: a["version"] for name, a in listed.items() if kind in a["files"]}
     programs = Path(os.environ["LOCALAPPDATA"]) / "Programs" if WINDOWS else Path("/Library/Application Support/GORILLAGEAR Studio/Parts")
     hub = programs / "GORILLAGEAR Studio/gorillagear-studio.exe" if WINDOWS else Path("/Applications/GORILLAGEAR Studio.app")
+
+    if WINDOWS:
+        program, panel = Path(os.environ["LOCALAPPDATA"]) / "GorillaGear/Studio/premiere", Path(os.environ["APPDATA"]) / "Adobe/CEP/extensions/uk.gorillagear.studio.premiere"
+        others = panel.with_name("somebody.elses")
+        others.mkdir(parents=True)
+        settings = adobe("LogLevel", "3")
 
     def start() -> None:
         subprocess.Popen([hub, "--installed"]) if WINDOWS else subprocess.run(["open", hub], check=True)
@@ -132,8 +162,17 @@ def main() -> None:
     open_all()
     time.sleep(10)
     need(all(apps()[name]["running"] for name in versions), "all are still open a while after", json.dumps(apps(), indent=1))
+    if WINDOWS:
+        need(not program.exists() and not panel.exists(), "the Premiere part isn't, as nobody ticked it")
+        install(installer, "/RELAUNCH=1", "/COMPONENTS=hub,piprompter,multicam,anysync,premiere")
+        need(waited(lambda: ask("/api/ping")["id"] == "hub", 30), "Studio comes back")
+        try_premiere(program, panel)
+        busy = subprocess.Popen([program / "studio-premiere.exe", "-e", "setInterval(() => {}, 1000)"])
+        (program / "old.js").write_text("from an older version", encoding="utf-8")
+        open_all()
     install(installer, "/RELAUNCH=1")
     if WINDOWS:
+        need(busy.poll() is not None, "an update closes the program for Premiere")
         need(waited(lambda: ask("/api/ping")["id"] == "hub", 30), "Studio comes back by itself after an update")
     else:
         start()
@@ -141,9 +180,12 @@ def main() -> None:
     need(not icons(), "still the only icon", str(icons()))
     open_all()
     if WINDOWS:
+        try_premiere(program, panel)
         need(subprocess.run([hub.with_name("unins000.exe"), *QUIET], timeout=600).returncode == 0 and waited(lambda: not hub.exists(), 60), "Studio is removed")
         need(waited(lambda: not any((programs / p).exists() for p in ("PiPrompter/PiPrompter.exe", "Multicam Viewer/Multicam Viewer.exe", "AnySync/AnySync.exe")), 60), "its parts too")
         need((Path(os.environ["USERPROFILE"]) / "PiPrompter").is_dir(), "what was made in them is not")
+        need(not program.exists() and not panel.exists() and not (Path(os.environ["USERPROFILE"]) / ".gorillagear-premiere").exists(), "the Premiere part too")
+        need(others.is_dir() and adobe("LogLevel") == settings, "Adobe's settings and other panels are as they were")
 
 
 if __name__ == "__main__":

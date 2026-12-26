@@ -291,6 +291,10 @@ func (h *Hub) getAndRun(to release) error {
 			return err
 		}
 	}
+	if !h.editing.TryLock() { // nothing is begun in Premiere from here on, either
+		return errors.New("An AI is changing a timeline in Premiere. Try again once it has finished.")
+	}
+	defer h.editing.Unlock()
 	h.starting.Lock() // a section that is opening now is waited for, and none opens from here on
 	defer h.starting.Unlock()
 	if c := suite.CloseParts(context.Background(), h.Dir, h.Kind); len(c.Busy) > 0 {

@@ -11,3 +11,5 @@ The one installer for Windows or Mac also holds Studio's parts. Each is a separa
 
 - In PiPrompter and Multicam it is under the LGPL. Its source is beside the installers on the release page.
 - In AnySync it is under the GPL, in the builds of [ffmpeg-static](https://github.com/eugeneware/ffmpeg-static) and ffprobe-static. Its source is at [ffmpeg.org](https://ffmpeg.org/download.html).
+
+On Windows it can also hold what works with Premiere Pro: [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT, Copyright (c) 2025 Premiere Pro MCP Contributors), changed for Studio, with Studio's own panel made from its one, and [Node.js](https://nodejs.org) to run it. Their notices are beside them.
