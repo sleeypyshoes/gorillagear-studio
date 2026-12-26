@@ -65,24 +65,24 @@
     }
   },
   "multicam": {
-    "version": "0.26.0",
-    "commit": "b6fb334ddbeb9c898c53072f985558e9e3c14f44",
+    "version": "0.27.0",
+    "commit": "b722e3814e0a866c4cafa3a872feb88ec90556f2",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.26.0/MulticamViewer-Setup-0.26.0.exe",
-        "sha256": "0bc97f9a41779bda3d9efbfbed6a9745e608fbad800b55fe716b011d76eeecc7"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.27.0/MulticamViewer-Setup-0.27.0.exe",
+        "sha256": "e2bd5dd6153b2f3de1718a7427a57b7e20f0530a2f95b605e4d41d8fd967e917"
       },
       "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.26.0/Multicam-0.26.0-mac-apple.dmg",
-        "sha256": "beac15cca7220b15e059cca8a82028564ab0b5e29a496338cb05af8ff251db35"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.27.0/Multicam-0.27.0-mac-apple.dmg",
+        "sha256": "a6c527456a7b7835fccf6ba29300d203160c0b5855788d62c7c84e7fedcb6ade"
       },
       "mac-intel": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.26.0/Multicam-0.26.0-mac-intel.dmg",
-        "sha256": "550e170c373be416bfa5d2649e1e0d56ab2ba0035475c03ff8d2c19ed4e7f739"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.27.0/Multicam-0.27.0-mac-intel.dmg",
+        "sha256": "a247b8e98b87610b6d1b177694239d3ab4a9b802d725633a5de39f905ee11f55"
       },
       "source": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.26.0/multicam-ffmpeg-source.zip",
-        "sha256": "664d9605c44e228d55767479a4199bc04c76c1d062db8404f222c23027d800d8"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.27.0/multicam-ffmpeg-source.zip",
+        "sha256": "a15f5194a967f7928d419670bf6b3f91fa3023905046ebc89fe8253cfa90b1ff"
       }
     },
     "says": {
@@ -113,7 +113,7 @@
         "windows",
         "mac"
       ],
-      "version": "0.26.0"
+      "version": "0.27.0"
     }
   },
   "anysync": {
