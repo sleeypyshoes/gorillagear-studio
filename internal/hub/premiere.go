@@ -30,7 +30,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "from": object{"type": "integer", "minimum": 0, "description": "The first clip to show. Leave it out to begin at the start"}},
 			Do:          withArgs(h.premiereTimeline)},
 		{Name: "premiere_words", Title: "Read what is said", Reads: true, Required: []string{"timeline"},
-			Description: "What is said on a timeline, line by line, in seconds on that timeline, with every take of a line and how the presenter marked it. From PiPrompter's notes of the shoot, so there is nothing for footage filmed without it. Read this to choose what to cut. A long timeline comes in parts: pass next as from.",
+			Description: "What is said on a timeline, line by line, in seconds on that timeline, with every take of a line and how the presenter marked it. From PiPrompter's notes of the shoot. For other footage, use premiere_listen first: those lines are marked heard, and a computer made out the words, so some are wrong. Read this to choose what to cut. A long timeline comes in parts: pass next as from.",
 			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "from": seconds("Where to begin. Leave it out for the start")},
 			Do:          withArgs(h.premiereWords)},
 	}

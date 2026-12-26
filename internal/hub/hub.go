@@ -57,6 +57,7 @@ type Hub struct {
 	copiesMu sync.Mutex
 	copies   []workCopy // the timelines AIs may edit, until Studio closes
 	editing  sync.Mutex // held while one of them is changed
+	hearing  *shoots.Hearing
 
 	stood statusNote // how the machine was doing, a moment ago
 
@@ -87,6 +88,7 @@ func New(dir, kind, machine string) *Hub {
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.premiere = &premiere.Program{Dir: dir}
+	h.hearing = &shoots.Hearing{Dir: dir}
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return h.connections().Still(ai) }
 	h.openPage = (&desktop.Pages{Dir: filepath.Join(dir, "windows")}).Open
@@ -209,6 +211,7 @@ func (h *Hub) Close() {
 	h.mu.Unlock()
 	h.server.Shutdown(ctx)
 	h.premiere.Close()
+	h.hearing.Close()
 }
 
 // Apps looks at most once a second, however many pages are open.

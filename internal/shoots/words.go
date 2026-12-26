@@ -24,6 +24,7 @@ type Line struct {
 	Text       string
 	Start, End float64
 	Words      []Word // empty if only the whole line's time is known
+	Heard      bool   // made out by a computer, with no script to go by
 	Note       string // "good" or "bad", as the presenter marked it, or "false start"
 }
 

@@ -111,7 +111,8 @@ This part is early: it works in Premiere Pro 2027 on Windows, tried on a copy of
 
 With [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT) built in a folder called `premiere` in the shared Studio folder, and its panel installed in Premiere, Settings, AI has a switch, "Editing in Premiere". It is off until someone turns it on. Then a connected AI can look at the open project (`premiere_project`, `premiere_timeline`) and ask to work on a copy of a timeline (`premiere_copy_timeline`). After a yes, the project's file is backed up as last saved, and the timeline is copied. The original isn't edited. On its copy, the AI can then put the edit together without asking each time:
 
-- `premiere_words` reads what is said, on the timeline's own time, from the notes PiPrompter leaves in the shoot folder. Nothing is sent away to be transcribed. Footage filmed without PiPrompter has none.
+- `premiere_words` reads what is said, on the timeline's own time, from the notes PiPrompter leaves in the shoot folder. Nothing is sent away to be transcribed.
+- `premiere_listen` is for footage with no such notes: PiPrompter's speech recogniser listens to one sound track's files on this computer, and what it hears is kept in `heard` in the shared folder. It needs a PiPrompter that can (`hear.file` in its manifest). It hears English only, without punctuation, and gets some words wrong.
 - `premiere_cut` keeps or removes pieces on every track at once and closes the gaps.
 - `premiere_title` adds a title above the pictures, `premiere_sound` sets a sound track's level or switches it off, and `premiere_subtitles` adds a subtitle track from what is said.
 - After a change that fails, nothing more is changed until the person has looked at the timeline and pressed Yes in Studio (`premiere_carry_on`).

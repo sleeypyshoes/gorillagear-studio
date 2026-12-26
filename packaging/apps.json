@@ -42,15 +42,15 @@
     }
   },
   "anysync": {
-    "version": "0.15.1",
+    "version": "0.16.0",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.15.1/AnySync-Setup-0.15.1.exe",
-        "sha256": "b057b95dbb9ab24184383f16e40f832ad19d76d0bd5a3eb779bdfec30ff02230"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.16.0/AnySync-Setup-0.16.0.exe",
+        "sha256": "4ed941e5f82cecc8bd15dee9561916e20874e5205ce96d64ec1d14d71c31ce2b"
       },
       "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.15.1/AnySync-0.15.1-mac.dmg",
-        "sha256": "f0b32e1185dd8db7f03279f6dba60eea9f2f2a33535a8eae70908a6b0e4b3298"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.16.0/AnySync-0.16.0-mac.dmg",
+        "sha256": "02d856585e206bd3def3d11762be587b6854abe6321173b3ce7b521a52d0fa48"
       }
     }
   }
