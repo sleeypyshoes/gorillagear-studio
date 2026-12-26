@@ -9,6 +9,8 @@
 
 #define AppName "GORILLAGEAR Studio"
 #define AppExe "gorillagear-studio.exe"
+#define Premiere "{localappdata}\GorillaGear\Studio\premiere"
+#define Panel "{userappdata}\Adobe\CEP\extensions\uk.gorillagear.studio.premiere"
 
 [Setup]
 AppId={{8E9A3D52-41C7-4F7B-9D0E-0B7C5E1F2A64}
@@ -53,6 +55,8 @@ Name: "hub"; Description: "GORILLAGEAR Studio {#HubVersion}"; Types: apps; Flags
 Name: "piprompter"; Description: "Prompter (PiPrompter {#PiPrompterVersion}): a teleprompter that follows your voice"; Types: apps; ExtraDiskSpaceRequired: 450000000
 Name: "multicam"; Description: "Cameras and Lights (Multicam {#MulticamVersion}): see, record and switch all your cameras"; Types: apps; ExtraDiskSpaceRequired: 100000000
 Name: "anysync"; Description: "Sync (AnySync {#AnySyncVersion}): lines up your footage and sound"; Types: apps; ExtraDiskSpaceRequired: 500000000
+; no Types, so it starts unticked
+Name: "premiere"; Description: "Editing in Premiere Pro: lets an AI you connect edit a copy of your timeline, after your yes"
 
 [Tasks]
 Name: "desktopicon"; Description: "Put GORILLAGEAR Studio on the desktop"; Flags: unchecked
@@ -68,6 +72,14 @@ Source: "..\dist\parts\*.json"; Flags: dontcopy
 Source: "{#PiPrompterSetup}"; DestName: "piprompter-setup.exe"; Flags: dontcopy nocompression
 Source: "{#MulticamSetup}"; DestName: "multicam-setup.exe"; Flags: dontcopy nocompression
 Source: "{#AnySyncSetup}"; DestName: "anysync-setup.exe"; Flags: dontcopy nocompression
+; the program that talks to Premiere, and Studio's panel in Premiere. The panel is signed, so Adobe's own settings are left alone,
+; and nothing may be added to it or changed
+Source: "..\dist\premiere\program\*"; DestDir: "{#Premiere}"; Components: premiere; Flags: ignoreversion recursesubdirs
+Source: "..\dist\premiere\panel\*"; DestDir: "{#Panel}"; Components: premiere; Flags: ignoreversion recursesubdirs
+
+[InstallDelete]
+Type: filesandordirs; Name: "{#Premiere}"; Components: premiere
+Type: filesandordirs; Name: "{#Panel}"; Components: premiere
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--installed"
@@ -80,6 +92,8 @@ Filename: "{app}\{#AppExe}"; Parameters: "--installed"; Description: "Open {#App
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /IM {#AppExe}"; Flags: runhidden; RunOnceId: "Close"
 
 [UninstallDelete]
+; what passes between the two. The titles it made stay, in "premiere titles": the person's projects use them
+Type: filesandordirs; Name: "{%USERPROFILE}\.gorillagear-premiere"
 Type: filesandordirs; Name: "{app}\Parts"
 Type: filesandordirs; Name: "{localappdata}\GorillaGear\Studio\update"
 Type: files; Name: "{localappdata}\GorillaGear\Studio\apps\hub.json"
@@ -187,12 +201,12 @@ begin
   DeleteFile(Setup);
 end;
 
-{ The hub holds nothing that could be lost, so an open one is simply ended. It goes first, or it would start its parts again }
+{ The hub holds nothing that could be lost, so an open one is simply ended, with its program for Premiere. It goes first, or it would start its parts again }
 procedure EndHub;
 var
   Code: Integer;
 begin
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe}', '', SW_HIDE, ewWaitUntilTerminated, Code);
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/F /IM {#AppExe} /IM studio-premiere.exe', '', SW_HIDE, ewWaitUntilTerminated, Code);
   Sleep(500);
 end;
 

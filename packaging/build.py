@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Make GORILLAGEAR Studio's one Setup file for Windows, from the hub (./build.sh first) and the apps' own Setup files.
+"""Make GORILLAGEAR Studio's one Setup file for Windows, from the hub (./build.sh first), the Premiere part (premiere.py first)
+and the apps' own Setup files.
 
     python packaging/build.py --iscc <command that runs ISCC.exe> PiPrompter-Setup-X.exe MulticamViewer-Setup-X.exe AnySync-Setup-X.exe
 

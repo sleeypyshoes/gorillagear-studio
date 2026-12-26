@@ -105,7 +105,7 @@ func (p *Program) command() ([]string, error) {
 	}
 	node := filepath.Join(p.folder(), "node")
 	if runtime.GOOS == "windows" {
-		node += ".exe"
+		node = filepath.Join(p.folder(), "studio-premiere.exe") // Node.js, by a name that Setup can close it by
 	}
 	if _, err := os.Stat(node); err != nil {
 		if node, err = exec.LookPath("node"); err != nil {
