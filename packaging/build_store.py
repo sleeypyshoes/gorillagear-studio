@@ -27,8 +27,8 @@ PACKAGE = ROOT / "dist/store"
 QUIET = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOLAUNCH=1"]
 PARTS = {"PiPrompter": "PiPrompter-Setup-", "Multicam Viewer": "MulticamViewer-Setup-", "AnySync": "AnySync-Setup-"}
 # Windows removes and updates the package as a whole. AnySync's uninstaller stays: without it AnySync takes itself for a copy that
-# was only unpacked, and doesn't tell Studio where it is
-NOT_NEEDED = ("unins*.exe", "unins*.dat", "unins*.msg", "resources/elevate.exe", "resources/app-update.yml")
+# was only unpacked, and doesn't tell Studio where it is. Capitals make no difference here, so unins* would take that one too
+NOT_NEEDED = ("unins0*.*", "resources/elevate.exe", "resources/app-update.yml")
 
 
 def store_version(version: str) -> str:
@@ -63,8 +63,9 @@ def put_in(setup: Path, folder: Path) -> None:
     for name in NOT_NEEDED:
         for file in folder.glob(name):
             file.unlink()
-    if not program.is_file():
-        sys.exit(f"{program} isn't there")
+    for file in {program, done}:
+        if not file.is_file():
+            sys.exit(f"{file} isn't there")
 
 
 def pictures(work: Path) -> None:
