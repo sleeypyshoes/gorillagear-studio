@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="CamLook" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorAccent">?attr/ggAccentText</item>
+        <item name="android:textColorAlertDialogListItem">?attr/ggText</item>
+        <item name="android:colorControlNormal">?attr/ggMuted</item>
+        <item name="android:colorBackgroundFloating">?attr/ggPanel</item>
+        <item name="android:textColorPrimary">?attr/ggText</item>
+        <item name="android:textColorSecondary">?attr/ggMuted</item>
+        <item name="android:fontFamily">@font/inter_regular</item>
+        <item name="android:buttonStyle">@style/CamButton</item>
+        <item name="ggBg">@color/gg_midnight_bg</item>
+        <item name="ggPanel">@color/gg_midnight_panel</item>
+        <item name="ggRaised">@color/gg_midnight_raised</item>
+        <item name="ggLine">@color/gg_midnight_line</item>
+        <item name="ggText">@color/gg_midnight_text</item>
+        <item name="ggMuted">@color/gg_midnight_muted</item>
+        <item name="ggAccent">@color/gg_midnight_accent</item>
+        <item name="ggOnAccent">@color/gg_midnight_on_accent</item>
+        <item name="ggAccentText">@color/gg_midnight_accent_text</item>
+        <item name="ggFocus">@color/gg_midnight_focus</item>
+        <item name="ggOk">@color/gg_midnight_ok</item>
+        <item name="ggWarn">@color/gg_midnight_warn</item>
+    </style>
+
+    <style name="CamApp" parent="CamLook">
+        <item name="android:windowBackground">@color/gg_midnight_bg</item>
+    </style>
+
+    <style name="CamButton" parent="android:Widget.Material.Button">
+        <item name="android:background">@drawable/cam_button</item>
+        <item name="android:textColor">?attr/ggText</item>
+        <item name="android:fontFamily">@font/inter_semibold</item>
+        <item name="android:paddingStart">16dp</item>
+        <item name="android:paddingEnd">16dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:letterSpacing">0</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="CamButton.Text">
+        <item name="android:background">@drawable/cam_round</item>
+        <item name="android:layout_width">48dp</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:paddingStart">0dp</item>
+        <item name="android:paddingEnd">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:textSize">16sp</item>
+    </style>
+
+    <style name="CamSize" parent="CamButton">
+        <item name="android:background">@drawable/cam_size</item>
+        <item name="android:textColor">@color/cam_size_text</item>
+        <item name="android:minWidth">60dp</item>
+        <item name="android:minHeight">0dp</item>
+    </style>
+
+    <style name="CamPill">
+        <item name="android:background">@drawable/cam_pill</item>
+        <item name="android:fontFamily">@font/inter_semibold</item>
+        <item name="android:textColor">?attr/ggText</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:minHeight">36dp</item>
+        <item name="android:gravity">center_vertical</item>
+        <item name="android:paddingStart">14dp</item>
+        <item name="android:paddingEnd">14dp</item>
+        <item name="android:drawablePadding">8dp</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <style name="CamRound">
+        <item name="android:background">@drawable/cam_round</item>
+        <item name="android:tint">@color/cam_round_icon</item>
+        <item name="android:layout_width">56dp</item>
+        <item name="android:layout_height">56dp</item>
+        <item name="android:layout_gravity">center_horizontal</item>
+    </style>
+
+    <style name="CamCaption">
+        <item name="android:fontFamily">@font/inter_semibold</item>
+        <item name="android:textColor">@color/gg_midnight_text</item>
+        <item name="android:textSize">13sp</item>
+        <item name="android:layout_width">wrap_content</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_gravity">center_horizontal</item>
+        <item name="android:layout_marginTop">4dp</item>
+        <item name="android:importantForAccessibility">no</item>
+    </style>
+</resources>

@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="cam_prompt">Prompt</string>
+    <string name="cam_smaller">Smaller text</string>
+    <string name="cam_larger">Larger text</string>
+    <string name="cam_prompter_address">PiPrompter address</string>
+    <string name="cam_prompter_hint">192.168.1.20</string>
+    <string name="cam_prompter_help">The address you open the phone remote with. The phone must be on the same Wi-Fi.</string>
+    <string name="cam_use">Use</string>
+    <string name="cam_prompt_no_link">Can\'t reach the PiPrompter at %1$s. Tap to change</string>
+    <string name="cam_prompt_allow">On the PiPrompter, press Allow for the phone with code %1$s</string>
+    <string name="cam_prompt_allow_later">The PiPrompter will ask about this phone (code %1$s) after the read</string>
+    <string name="cam_prompt_refused">%1$s. Tap to ask again</string>
+    <string name="cam_prompt_no_script">Connected. No script is loaded on the PiPrompter</string>
+    <string name="cam_prompt_ready">Ready. Press Start on the PiPrompter</string>
+    <string name="cam_prompt_starting">Starting. Wait to speak</string>
+    <string name="cam_prompt_listening">Listening</string>
+    <string name="cam_prompt_paused">Paused</string>
+    <string name="cam_need_camera">Studio needs the camera. Tap here to allow it.</string>
+    <string name="cam_no_microphone">No microphone access: recording without sound. Tap to allow it.</string>
+    <string name="cam_port_taken">Another app on it is using port %1$d. Close that app, then open this one again.</string>
+    <string name="cam_saved">Saved in Movies/Multicam</string>
+    <string name="cam_clips">Clips</string>
+    <string name="cam_clips_recorded">Clips recorded on this phone</string>
+    <plurals name="cam_clips_total">
+        <item quantity="one">%1$d clip, %2$s. %3$s free</item>
+        <item quantity="other">%1$d clips, %2$s. %3$s free</item>
+    </plurals>
+    <string name="cam_clips_free">%1$s free</string>
+    <string name="cam_no_clips">Nothing recorded yet. Clips you record show up here.</string>
+    <string name="cam_back">Back</string>
+    <string name="cam_share_clip">Share the clip from %1$s</string>
+    <string name="cam_delete_clip">Delete the clip from %1$s</string>
+    <string name="cam_delete">Delete</string>
+    <string name="cam_delete_question">Delete the clip from %1$s?</string>
+    <string name="cam_delete_help">This may be the only copy, and it can\'t be undone. It frees %1$s.</string>
+    <string name="cam_delete_sent">The PiPrompter has a checked copy. This frees %1$s.</string>
+    <string name="cam_delete_not_sent">The PiPrompter doesn\'t have this clip, so this may be the only copy. It can\'t be undone. It frees %1$s.</string>
+    <string name="cam_send_clip">Send the clip from %1$s to the PiPrompter</string>
+    <string name="cam_send_all">Send all</string>
+    <string name="cam_stop_sending">Stop sending</string>
+    <string name="cam_sending_clips">Sending clips to the PiPrompter</string>
+    <string name="cam_accept">On the PiPrompter, press Allow for the phone with this code:</string>
+    <string name="cam_accept_wait">Waiting for the PiPrompter</string>
+    <string name="cam_sent">On the PiPrompter</string>
+    <string name="cam_send_waiting">Waiting to send</string>
+    <string name="cam_send_preparing">Getting ready to send</string>
+    <string name="cam_send_part">Sending, %1$d%%</string>
+    <string name="cam_send_checking">Sent. The PiPrompter is checking it</string>
+    <string name="cam_send_not_now">Waiting: the PiPrompter is busy</string>
+    <string name="cam_send_no_link">Waiting for the PiPrompter</string>
+    <string name="cam_send_no_prompter">Can\'t reach the PiPrompter at %1$s</string>
+    <string name="cam_clip_gone">This clip couldn\'t be read</string>
+    <string name="cam_delete_failed">The phone didn\'t delete that clip</string>
+    <string name="cam_record">Record</string>
+    <string name="cam_stop">Stop recording</string>
+    <string name="cam_flip">Flip</string>
+    <string name="cam_flip_camera">Flip camera</string>
+    <string name="cam_show_prompt">Show prompt</string>
+    <string name="cam_hide_prompt">Hide prompt</string>
+    <string name="cam_joined">Multicam</string>
+    <string name="cam_not_joined">Not joined</string>
+    <string name="cam_no_wifi">No Wi-Fi</string>
+    <string name="cam_join_title">Add this phone to Studio</string>
+    <string name="cam_join">In Studio, open Cameras, choose Add, Relay box, and type this address:</string>
+    <string name="cam_no_wifi_title">Join multicam\'s Wi-Fi</string>
+    <string name="cam_no_wifi_help">The phone has to be on the same Wi-Fi as multicam. You can still record without it.</string>
+    <string name="cam_port_title">Multicam can\'t reach this phone</string>
+    <string name="cam_theme">Theme</string>
+    <string name="cam_theme_recording">Stop recording to change the theme</string>
+    <string-array name="cam_themes">
+        <item>Midnight</item>
+        <item>Purple</item>
+        <item>Dark</item>
+        <item>Blue</item>
+        <item>Light</item>
+    </string-array>
+    <string name="cam_address">%1$s:%2$d</string>
+</resources>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Studio's icon, internal/hub/web/icon.svg, with the margin an adaptive icon needs. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp" android:viewportWidth="72" android:viewportHeight="72">
+    <group android:translateX="12" android:translateY="12">
+        <path android:fillColor="#FFFFFF" android:pathData="M11,12h15a2,2 0 0 1 2,2v2a2,2 0 0 1 -2,2h-15a2,2 0 0 1 -2,-2v-2a2,2 0 0 1 2,-2z M17,21h20a2,2 0 0 1 2,2v2a2,2 0 0 1 -2,2h-20a2,2 0 0 1 -2,-2v-2a2,2 0 0 1 2,-2z M11,30h10a2,2 0 0 1 2,2v2a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-2a2,2 0 0 1 2,-2z M28,30h9a2,2 0 0 1 2,2v2a2,2 0 0 1 -2,2h-9a2,2 0 0 1 -2,-2v-2a2,2 0 0 1 2,-2z" />
+    </group>
+</vector>

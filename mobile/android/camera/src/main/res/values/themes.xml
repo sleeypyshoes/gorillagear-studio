@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The themes to choose from. Their colours are gorilla-gear-theme's: see gg_theme.xml. -->
+<resources>
+    <style name="CamApp.Midnight">
+        <item name="ggBg">@color/gg_midnight_bg</item>
+        <item name="ggPanel">@color/gg_midnight_panel</item>
+        <item name="ggRaised">@color/gg_midnight_raised</item>
+        <item name="ggLine">@color/gg_midnight_line</item>
+        <item name="ggText">@color/gg_midnight_text</item>
+        <item name="ggMuted">@color/gg_midnight_muted</item>
+        <item name="ggAccent">@color/gg_midnight_accent</item>
+        <item name="ggOnAccent">@color/gg_midnight_on_accent</item>
+        <item name="ggAccentText">@color/gg_midnight_accent_text</item>
+        <item name="ggFocus">@color/gg_midnight_focus</item>
+        <item name="ggOk">@color/gg_midnight_ok</item>
+        <item name="ggWarn">@color/gg_midnight_warn</item>
+    </style>
+
+    <style name="CamApp.Purple">
+        <item name="ggBg">@color/gg_purple_bg</item>
+        <item name="ggPanel">@color/gg_purple_panel</item>
+        <item name="ggRaised">@color/gg_purple_raised</item>
+        <item name="ggLine">@color/gg_purple_line</item>
+        <item name="ggText">@color/gg_purple_text</item>
+        <item name="ggMuted">@color/gg_purple_muted</item>
+        <item name="ggAccent">@color/gg_purple_accent</item>
+        <item name="ggOnAccent">@color/gg_purple_on_accent</item>
+        <item name="ggAccentText">@color/gg_purple_accent_text</item>
+        <item name="ggFocus">@color/gg_purple_focus</item>
+        <item name="ggOk">@color/gg_purple_ok</item>
+        <item name="ggWarn">@color/gg_purple_warn</item>
+    </style>
+
+    <style name="CamApp.Dark">
+        <item name="ggBg">@color/gg_dark_bg</item>
+        <item name="ggPanel">@color/gg_dark_panel</item>
+        <item name="ggRaised">@color/gg_dark_raised</item>
+        <item name="ggLine">@color/gg_dark_line</item>
+        <item name="ggText">@color/gg_dark_text</item>
+        <item name="ggMuted">@color/gg_dark_muted</item>
+        <item name="ggAccent">@color/gg_dark_accent</item>
+        <item name="ggOnAccent">@color/gg_dark_on_accent</item>
+        <item name="ggAccentText">@color/gg_dark_accent_text</item>
+        <item name="ggFocus">@color/gg_dark_focus</item>
+        <item name="ggOk">@color/gg_dark_ok</item>
+        <item name="ggWarn">@color/gg_dark_warn</item>
+    </style>
+
+    <style name="CamApp.Blue">
+        <item name="ggBg">@color/gg_blue_bg</item>
+        <item name="ggPanel">@color/gg_blue_panel</item>
+        <item name="ggRaised">@color/gg_blue_raised</item>
+        <item name="ggLine">@color/gg_blue_line</item>
+        <item name="ggText">@color/gg_blue_text</item>
+        <item name="ggMuted">@color/gg_blue_muted</item>
+        <item name="ggAccent">@color/gg_blue_accent</item>
+        <item name="ggOnAccent">@color/gg_blue_on_accent</item>
+        <item name="ggAccentText">@color/gg_blue_accent_text</item>
+        <item name="ggFocus">@color/gg_blue_focus</item>
+        <item name="ggOk">@color/gg_blue_ok</item>
+        <item name="ggWarn">@color/gg_blue_warn</item>
+    </style>
+
+    <style name="CamApp.Light">
+        <item name="ggBg">@color/gg_light_bg</item>
+        <item name="ggPanel">@color/gg_light_panel</item>
+        <item name="ggRaised">@color/gg_light_raised</item>
+        <item name="ggLine">@color/gg_light_line</item>
+        <item name="ggText">@color/gg_light_text</item>
+        <item name="ggMuted">@color/gg_light_muted</item>
+        <item name="ggAccent">@color/gg_light_accent</item>
+        <item name="ggOnAccent">@color/gg_light_on_accent</item>
+        <item name="ggAccentText">@color/gg_light_accent_text</item>
+        <item name="ggFocus">@color/gg_light_focus</item>
+        <item name="ggOk">@color/gg_light_ok</item>
+        <item name="ggWarn">@color/gg_light_warn</item>
+    </style>
+</resources>
