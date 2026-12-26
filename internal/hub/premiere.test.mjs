@@ -189,6 +189,8 @@ try {
   const lots = await call('premiere_cut', { timeline: second, length: 90, what: 'remove', pieces: many });
   assert.equal(lots.seconds_now, 62, JSON.stringify(lots));
   for (const t of [sequences[3].v[0], sequences[3].s[0]]) { assert.equal(t.all.length, 71); assert.ok(t.all.every((c, i) => !i || Math.abs(t.all[i - 1].b - c.a) < 1)); }
+  assert.equal((await call('premiere_subtitles', { timeline: second, lines: [{ start: 1, end: 5, text: 'Subtitle one' }, { start: 18, end: 28, text: 'Subtitle four' }] })).subtitles, 2);
+  assert.match(captions[1][1], /00:00:01,000 --> 00:00:05,000\s+Subtitle one\s+2\s+00:00:18,000 --> 00:00:28,000\s+Subtitle four/, 'as they were given');
   app.project.path = join(dir, 'Other.prproj');
   assert.deepEqual((await call('premiere_project')).timelines.map((t) => t.yours_to_edit), [false, false, false, false], 'another project');
 

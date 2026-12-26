@@ -98,7 +98,7 @@ What to know: anyone who may use the hub may answer yes, so without a PIN that i
 
 ### Premiere Pro
 
-This part is early: looking, copying, cutting, sound and titles have been tried in Premiere Pro 2027 on Windows. Subtitles aren't confirmed there, and it isn't in the installers.
+This part is early: it works in Premiere Pro 2027 on Windows, tried on a copy of one real project, and it isn't in the installers yet.
 
 With [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT) built in a folder called `premiere` in the shared Studio folder, and its panel installed in Premiere, Settings, AI has a switch, "Editing in Premiere". It is off until someone turns it on. Then a connected AI can look at the open project (`premiere_project`, `premiere_timeline`) and ask to work on a copy of a timeline (`premiere_copy_timeline`). After a yes, the project's file is backed up as last saved, and the timeline is copied. The original isn't edited. On its copy, the AI can then put the edit together without asking each time:
 

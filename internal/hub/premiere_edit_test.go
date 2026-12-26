@@ -64,6 +64,9 @@ func TestSubtitlesFromLines(t *testing.T) {
 	if len(got) != 5 || got[0].text != "a b" || got[0].end != 2.25 || got[1].text != "c" {
 		t.Error(got)
 	}
+	if last := got[4].end; last < 29.99 || last > 30.01 {
+		t.Error("it stays on past the time it was given:", last)
+	}
 	for i, c := range got {
 		if len(c.text) > cueLetters || c.end <= c.start || i > 0 && c.start < got[i-1].end {
 			t.Error(i, c)

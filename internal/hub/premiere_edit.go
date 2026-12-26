@@ -314,8 +314,9 @@ type cue struct {
 func cues(lines []shoots.Line) []cue {
 	out := []cue{}
 	for _, l := range lines {
-		ws := l.Words
+		ws, n, stays := l.Words, len(out), cueStays
 		if len(ws) == 0 {
+			stays = 0 // its end is where the line's time ends, not where a word does
 			said := strings.Fields(l.Text)
 			letters := 0
 			for _, w := range said {
@@ -342,10 +343,12 @@ func cues(lines []shoots.Line) []cue {
 		if now.text != "" {
 			out = append(out, now)
 		}
+		for i := range out[n:] {
+			out[n+i].end += stays
+		}
 	}
 	slices.SortStableFunc(out, func(a, b cue) int { return cmp.Compare(a.start, b.start) })
 	for i := range out {
-		out[i].end += cueStays
 		if i+1 < len(out) {
 			out[i].end = min(out[i].end, out[i+1].start)
 		}
@@ -418,7 +421,7 @@ func (a asker) premiereSubtitles(ctx context.Context, args struct {
 		}
 		out := object{"timeline": t.ID, "subtitles": count, "file": file, "next": "They have Premiere's plain look. The person can choose another in Premiere."}
 		if !sure {
-			out["check"] = "Premiere didn't confirm that they are on the timeline. Ask the person to look."
+			out["check"] = "Premiere can't confirm that they are on the timeline. Ask the person to look, above the pictures. If there's no subtitle track, the CC button at the top of the timeline may be hiding it."
 		}
 		return a.did("add subtitles in Premiere", out, nil)
 	})

@@ -503,6 +503,7 @@ func (p *Program) Subtitles(ctx context.Context, at Place, srt, folder string) (
 		} `json:"srt"`
 	}
 	err = p.ask(ctx, "create_caption_track", at.with(map[string]any{"action": "import_plan", "transcript_text": srt, "transcript_format": "srt",
+		"linger": 0, "max_duration": 15, // they are already timed: left alone, as far as it allows
 		"approved_workspace_path": folder}), &got)
 	return got.File.Path, got.File.Count, got.Outcome == "verified", err
 }
