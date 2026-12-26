@@ -1,0 +1,96 @@
+"""Starts PiPrompter and Multicam on an iPhone, in one Python:   all_in_one.py <the folder their code is in>
+
+An iPhone app can't start other programs, so each has a thread here. phone.py does this on Android, where each has a program.
+"""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import os
+import runpy
+import signal
+import sys
+import threading
+import traceback
+from pathlib import Path
+
+import door
+
+code = Path(sys.argv[1])
+words: dict[int, list[str]] = {}         # each one's own command line, by thread
+
+
+def alone() -> None:
+    """What a program may do to its whole self, and one of several in a program may not."""
+    def no_signals(*_a, **_k):
+        raise NotImplementedError       # Windows says the same, and both know what to do then
+
+    asyncio.SelectorEventLoop.add_signal_handler = no_signals
+    signal.signal = lambda *_a: None
+    parse = argparse.ArgumentParser.parse_args
+    argparse.ArgumentParser.parse_args = lambda self, args=None, namespace=None: parse(
+        self, words.get(threading.get_ident()) if args is None else args, namespace)
+
+
+def piprompter() -> None:
+    import start        # its installed app's own start
+    folder = start.home()
+    folder.mkdir(parents=True, exist_ok=True)
+    os.chdir(folder)
+    start.first_settings()
+    from autocue.main import main
+    words[threading.get_ident()] = []
+    main()
+
+
+def multicam() -> None:
+    words[threading.get_ident()] = ["--config", str(Path.home() / ".multicam/config.json")]
+    runpy.run_module("multicam", run_name="__main__", alter_sys=False)
+
+
+def run(what) -> None:
+    try:
+        what()
+    except BaseException:       # noqa: BLE001 - said, whatever it was
+        traceback.print_exc()
+    print(what.__name__, "stopped", flush=True)
+
+
+def tried() -> None:
+    """For try_it.sh: do the speech engine and the microphone work in here?"""
+    import time
+
+    import sounddevice
+    import vosk
+    try:
+        vosk.Model(str(next(p for p in Path(os.environ["AUTOCUE_MODELS"]).iterdir() if p.is_dir())))
+        print("TRIED speech ok", flush=True)
+        print("TRIED sound", [d["name"] for d in sounddevice.query_devices()], flush=True)
+        got: list[int] = []
+        microphone = sounddevice.RawInputStream(16000, 1600, channels=1, callback=lambda data, *_: got.append(len(data)))
+        microphone.start()
+        time.sleep(3)
+        microphone.close()
+        print("TRIED microphone", "ok" if len(got) > 20 and set(got) == {3200} else "gave", len(got), "blocks", flush=True)
+        speaker = sounddevice.RawOutputStream(16000, channels=1)
+        began = time.monotonic()
+        speaker.write(bytes(32000))
+        speaker.stop()
+        speaker.close()
+        print("TRIED speaker", "ok" if 0.8 < time.monotonic() - began < 3 else "took", round(time.monotonic() - began, 1), flush=True)
+    except Exception:      # noqa: BLE001
+        traceback.print_exc()
+
+
+sys.argv = ["studio"]
+sys.path[:0] = [str(code / "piprompter"), str(code / "multicam")]
+alone()
+door.install()
+threads = [threading.Thread(target=run, args=(what,), name=what.__name__, daemon=True) for what in (piprompter, multicam)]
+for t in threads:
+    t.start()
+if os.environ.get("GORILLAGEAR_TRY"):
+    tried()
+for t in threads:
+    t.join()

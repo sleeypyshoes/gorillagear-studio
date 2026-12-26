@@ -31,4 +31,8 @@ Needs the Android SDK with NDK 28.2, Go, Java 21, CMake, Ninja and NASM, and PiP
 
 ## iPhone
 
-`iphone/` is only a test so far, not an app. An iPhone app can't start other programs, so everything has to run inside one. `try_it.sh` builds a bare test app for the iPhone simulator with Studio, Python, Node and the speech engine in it, and checks that each starts.
+An iPhone app can't start other programs, so in `iphone/` everything is part of one: Studio (Go) and Node are libraries, and PiPrompter and Multicam are two threads in one Python (`engines/all_in_one.py`). They start once and stop with the app. `app/` is the app itself, in Swift.
+
+- `build.sh` builds it for the iPhone simulator, on a Mac. `try_it.sh` also starts it there and checks it.
+- **Not there yet:** FFmpeg, so AnySync's page opens but nothing syncs. A build for a real iPhone, which needs Apple's signing. Carrying on after iOS has paused the app in the background.
+- Shoots are in the app's folder in the Files app.

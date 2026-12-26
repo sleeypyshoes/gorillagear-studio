@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>Studio</string>
+<key>CFBundleIdentifier</key><string>uk.gorillagear.studio.test</string>
+<key>CFBundleName</key><string>Studio</string>
+<key>CFBundleDisplayName</key><string>Studio</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>0.1.0</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>MinimumOSVersion</key><string>17.0</string>
+<key>UIDeviceFamily</key><array><integer>1</integer><integer>2</integer></array>
+<key>UILaunchScreen</key><dict/>
+<key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string><string>UIInterfaceOrientationPortraitUpsideDown</string></array>
+<key>UIBackgroundModes</key><array><string>audio</string></array>
+<key>UIFileSharingEnabled</key><true/>
+<key>LSSupportsOpeningDocumentsInPlace</key><true/>
+<key>NSMicrophoneUsageDescription</key><string>So the script can follow your voice, and to record your sound.</string>
+<key>NSLocalNetworkUsageDescription</key><string>To find and use Studio on your Raspberry Pi or computer, and your cameras.</string>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/><key>NSAllowsArbitraryLoadsInWebContent</key><true/></dict>
+<key>UIApplicationShortcutItems</key><array><dict><key>UIApplicationShortcutItemType</key><string>choose</string><key>UIApplicationShortcutItemTitle</key><string>Choose again</string><key>UIApplicationShortcutItemSubtitle</key><string>This iPhone, or another Studio</string></dict></array>
+</dict></plist>

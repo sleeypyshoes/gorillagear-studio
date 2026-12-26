@@ -1,7 +1,7 @@
 """The phone's microphones and speaker, for Python.
 
-`sounddevice` has nothing for Android, and only the app itself may ask Android for the microphone. So the app (SoundDoor.kt)
-opens it, and hands the sound to this over a socket that only this app can use. What the suite uses of `sounddevice` is
+`sounddevice` has nothing for phones, and only the app itself may ask Android for the microphone. So the app (SoundDoor.kt,
+or SoundDoor.swift on an iPhone) opens it, and hands the sound to this over a socket that only this app can use. What the suite uses of `sounddevice` is
 here under the same names; nothing else is.
 
 One connection is one question: a line of JSON, answered with a line of JSON. For sound, the 16-bit samples follow.
@@ -9,6 +9,7 @@ One connection is one question: a line of JSON, answered with a line of JSON. Fo
 
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import socket
@@ -17,7 +18,7 @@ from typing import Any
 
 import numpy as np
 
-DOOR = os.environ.get("GORILLAGEAR_SOUND", "")
+DOOR = os.environ.get("GORILLAGEAR_SOUND", "")       # "program" on an iPhone, where Python is part of the app
 PATIENCE = 5.0          # seconds to open a microphone in
 
 
@@ -37,10 +38,17 @@ def _ask(question: dict[str, Any]) -> tuple[socket.socket, dict[str, Any]]:
     """The app's answer, and the socket the sound goes over."""
     if not DOOR:
         raise PortAudioError("There is no sound here: the app didn't start this")
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    if DOOR == "program":
+        end = ctypes.CDLL(None).StudioSoundDoor()
+        if end < 0:
+            raise PortAudioError("The app has no sound for this")
+        s = socket.socket(fileno=end)
+    else:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     try:
         s.settimeout(PATIENCE)
-        s.connect("\0" + DOOR)
+        if DOOR != "program":
+            s.connect("\0" + DOOR)
         s.sendall(json.dumps(question).encode() + b"\n")
         line = b""
         while not line.endswith(b"\n"):
@@ -102,7 +110,7 @@ def query_hostapis(index: int | None = None) -> Any:
         first = default.device
     except PortAudioError:
         first = (-1, -1)
-    api = {"name": "Android", "devices": list(range(len(_devices or []))), "default_input_device": first[0], "default_output_device": first[1]}
+    api = {"name": "Phone", "devices": list(range(len(_devices or []))), "default_input_device": first[0], "default_output_device": first[1]}
     return api if index is not None else (api,)
 
 

@@ -1,0 +1,62 @@
+import Foundation
+
+/// Studio and its apps, running in this app. They start once, and end with it: Python, Node and Go can't be started twice.
+enum OnThisPhone {
+    static let address = URL(string: "http://127.0.0.1:8070")!
+    private static var started = false
+
+    /// What the app's own programs and pages show each other. Every app on the phone can reach the addresses they answer on, and
+    /// without the key they answer nobody there. See internal/suite/door.go.
+    static let key: String = {
+        var bytes = [UInt8](repeating: 0, count: 32)
+        guard SecRandomCopyBytes(kSecRandomDefault, bytes.count, &bytes) == errSecSuccess else { fatalError("no randomness") }
+        return bytes.map { String(format: "%02x", $0) }.joined()
+    }()
+
+    static func start() throws {
+        if started { return }
+        let files = FileManager.default
+        let code = Bundle.main.resourceURL!.appendingPathComponent("code")
+        let own = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let home = own.appendingPathComponent("home"), studio = own.appendingPathComponent("studio"), parts = own.appendingPathComponent("parts")
+        // The shoots are in Documents, so that they can be seen in the Files app
+        let shoots = try files.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        try files.createDirectory(at: shoots.appendingPathComponent("Shoots"), withIntermediateDirectories: true)
+        try files.createDirectory(at: home, withIntermediateDirectories: true)
+        // Made again each time: an update can move the app's folders
+        let videos = home.appendingPathComponent("Videos")
+        try? files.removeItem(at: videos)
+        try files.createSymbolicLink(at: videos, withDestinationURL: shoots)
+
+        // The notes Studio goes by. All of them run already, so there is nothing for it to start
+        for from in ["piprompter/autocue", "multicam/multicam", "anysync"] {
+            let data = try Data(contentsOf: code.appendingPathComponent(from + "/suite-app.json"))
+            guard var note = try JSONSerialization.jsonObject(with: data) as? [String: Any], let id = note["id"] as? String else { continue }
+            note["runs_on"] = ["iphone"]
+            note["launch"] = [String]()
+            note["installed_at"] = ISO8601DateFormatter().string(from: Date())
+            for folder in [studio.appendingPathComponent("apps"), parts] {
+                try files.createDirectory(at: folder, withIntermediateDirectories: true)
+                try JSONSerialization.data(withJSONObject: note).write(to: folder.appendingPathComponent(id + ".json"), options: .atomic)
+            }
+        }
+
+        let surroundings = [
+            "HOME": home.path,
+            "LANG": "en_GB.UTF-8",
+            "GORILLAGEAR_STUDIO_DIR": studio.path,
+            "GORILLAGEAR_PARTS": parts.path,
+            "GORILLAGEAR_DOOR_KEY": key,
+            "GORILLAGEAR_SOUND": "program",
+            "GORILLAGEAR_VOSK": "",
+            "AUTOCUE_MODELS": code.appendingPathComponent("models").path,
+            "PIPROMPTER_HOME": home.appendingPathComponent("PiPrompter").path,
+        ]
+        for (name, value) in surroundings { setenv(name, value, 1) }
+        started = true
+        AnswerSound { SoundDoor.answer($0) }
+        StartStudio(surroundings.map { "\($0)=\($1)" }, ["studio", "-service", "-installed", "-kind", "iphone", "-machine", "iphone"])
+        StartPython(Bundle.main.resourceURL!.appendingPathComponent("python").path, ["python3", code.appendingPathComponent("all_in_one.py").path, code.path])
+        StartNode(["node", "--require", code.appendingPathComponent("node_here.js").path, code.appendingPathComponent("anysync/src/cli.js").path, "--no-window"])
+    }
+}
