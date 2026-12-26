@@ -63,6 +63,7 @@ done
 for w in wheels/*.whl; do unzip -qo "$w" -d "$site"; done
 (cd "$app/python/lib/python3.15" && rm -rf test idlelib ensurepip turtledemo tkinter pydoc_data config-*)
 find "$app/python" -depth -type d \( -name __pycache__ -o -path '*/site-packages/*/tests' \) -exec rm -rf {} +
+find "$app/python" -name '*.a' -delete       # for building on numpy, not for running it
 python3 "$here/pack.py" python "$app"
 # Apple takes programs and libraries nowhere else in an app
 stray=$(find "$app" -type f ! -path "$app/Studio" ! -path "$app/Frameworks/*" -exec sh -c 'for f; do case $(file -b "$f") in *Mach-O*|*"ar archive"*) echo "$f" ;; esac; done' _ {} +)
