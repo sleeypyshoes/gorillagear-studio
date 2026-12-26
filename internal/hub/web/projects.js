@@ -74,7 +74,13 @@ const summary = (p) => (!p.parts.length ? 'No parts yet' : filmed(p) === p.parts
 
 function sortBar(data) {
   const n = toSort(data).length;
-  return n ? `<section class="panel pj-bar" aria-label="Recordings with no part"><span style="color:var(--warn);display:flex">${icon.warn}</span><div class="pj-words"><h2>${n === 1 ? '1 recording has no part yet' : `${n} recordings have no part yet`}</h2><p class="m">They’re safe. They just need a place in a video.</p></div><button class="b" data-do="pjsort">Sort ${n === 1 ? 'it' : 'them'}</button></section>` : '';
+  return n ? `<section class="panel pj-bar" aria-label="Recordings with no part"><span style="color:var(--warn);display:flex">${icon.warn}</span><div class="pj-words"><h2>${n === 1 ? '1 recording has no part yet' : `${n} recordings have no part yet`}</h2><p class="m">${n === 1 ? 'It’s safe. It just needs' : 'They’re safe. They just need'} a place in a video.</p></div><button class="b" data-do="pjsort">Sort ${n === 1 ? 'it' : 'them'}</button></section>` : '';
+}
+
+function shared(s, linked) {
+  const it = !linked ? 'the other machine' : linked.kind === 'pi' ? 'the Pi' : esc(linked.name); // nobody knows its name while it's off
+  if (s.error) return `${esc(s.error)} You can carry on here, and your changes go across when it’s back.`;
+  return s.at ? `These are the same on this machine and ${it}. Recordings stay where they are.` : `Checking what’s on ${it}…`;
 }
 
 function allPage(data, linked) {
@@ -83,7 +89,7 @@ function allPage(data, linked) {
   return title('Projects', first ? 'One project is one video. List its parts, film them on any day and in any order, and each recording goes to its place.' : '')
     + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
     + add('pjnew', 'Name of the new project', 'Name of the video', first ? 'Start a project' : 'New project', first)
-    + (linked ? `<p class="m" style="font-size:14px">These are the projects on this machine. ${linked.kind === 'pi' ? 'The Pi' : esc(linked.name)} keeps its own for now.</p>` : '')
+    + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '')
     + (!first || !data.loose.length ? '' : `<p class="m" style="font-size:14px">You have ${count(data.loose.length, 'recording')} already. Once there’s a project, you can add them to it.</p>`);
 }
 

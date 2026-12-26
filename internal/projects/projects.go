@@ -100,6 +100,7 @@ type book struct {
 	projects []Project
 	windows  []Window
 	placed   map[string]Place // by the shoot's id
+	changed  map[string]int64 // when each thing in it last changed, for the other machine
 }
 
 // Store is the shared folder's running orders.
@@ -119,13 +120,16 @@ func (s Store) path() string { return filepath.Join(s.Dir, fileName) }
 
 func (b *book) from(f map[string]json.RawMessage) error {
 	b.placed = map[string]Place{}
-	for key, into := range map[string]any{"projects": &b.projects, "windows": &b.windows, "recordings": &b.placed} {
+	for key, into := range map[string]any{"projects": &b.projects, "windows": &b.windows, "recordings": &b.placed, "changed": &b.changed} {
 		if raw, ok := f[key]; ok && json.Unmarshal(raw, into) != nil {
 			return errors.New(fileName + " can't be read")
 		}
 	}
 	if b.placed == nil {
 		b.placed = map[string]Place{}
+	}
+	if b.changed == nil {
+		b.changed = map[string]int64{}
 	}
 	return nil
 }
@@ -151,8 +155,24 @@ func (s Store) read() (book, error) {
 	return b, b.from(fields)
 }
 
-// change reads the file, changes it and saves it, while nobody else can.
+// change is for what happens on this machine. It notes what changed, and when.
 func (s Store) change(do func(*book) error) error {
+	return s.update(func(b *book) error {
+		was := b.things()
+		if err := do(b); err != nil {
+			return err
+		}
+		b.sortWindows()
+		if extra := len(b.windows) - maxWindows; extra > 0 {
+			b.windows = b.windows[extra:]
+		}
+		b.stamp(was, s.now())
+		return nil
+	})
+}
+
+// update reads the file, changes it and saves it, while nobody else can.
+func (s Store) update(do func(*book) error) error {
 	return suite.ChangeShared(s.path(), func(f map[string]json.RawMessage) error {
 		var b book
 		if err := b.from(f); err != nil {
@@ -161,10 +181,7 @@ func (s Store) change(do func(*book) error) error {
 		if err := do(&b); err != nil {
 			return err
 		}
-		if extra := len(b.windows) - maxWindows; extra > 0 {
-			b.windows = b.windows[extra:]
-		}
-		for key, v := range map[string]any{"projects": b.projects, "windows": b.windows, "recordings": b.placed} {
+		for key, v := range map[string]any{"projects": b.projects, "windows": b.windows, "recordings": b.placed, "changed": b.changed} {
 			raw, err := json.Marshal(v)
 			if err != nil {
 				return err
@@ -223,7 +240,11 @@ func (s Store) Add(name string) (id string, err error) {
 		if len(b.projects) >= maxProjects {
 			return ErrFull
 		}
-		b.projects = append(b.projects, Project{ID: id, Name: name, Created: s.now().UnixMilli(), Parts: []Part{}})
+		at := s.now().UnixMilli()
+		for _, p := range b.projects {
+			at = max(at, p.Created+1) // the newest, even if the other machine's clock is ahead
+		}
+		b.projects = append(b.projects, Project{ID: id, Name: name, Created: at, Parts: []Part{}})
 		return nil
 	})
 }
@@ -389,7 +410,7 @@ func (s Store) Finish() error {
 func (b *book) stop(now time.Time) {
 	for i := range b.windows {
 		if b.windows[i].To == 0 {
-			b.windows[i].To = min(now.UnixMilli(), b.windows[i].ends())
+			b.windows[i].To = max(b.windows[i].From+1, min(now.UnixMilli(), b.windows[i].ends()))
 		}
 	}
 }

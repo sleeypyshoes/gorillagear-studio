@@ -18,7 +18,7 @@ func projectProblem(err error) error {
 		return problem(http.StatusNotFound, "That isn't in the running order any more.")
 	case errors.Is(err, projects.ErrName):
 		return problem(http.StatusBadRequest, "Give it a name first.")
-	case errors.Is(err, projects.ErrKind), errors.Is(err, projects.ErrDay):
+	case errors.Is(err, projects.ErrKind), errors.Is(err, projects.ErrDay), errors.Is(err, projects.ErrShared):
 		return problem(http.StatusBadRequest, "That wasn't understood.")
 	case errors.Is(err, projects.ErrFull):
 		return problem(http.StatusConflict, "That's as many as it can hold.")
@@ -41,7 +41,14 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 				}
 			}
 		}
-		answer(w, v, projectProblem(err))
+		answer(w, struct {
+			projects.View
+			Shared *Sharing `json:"shared"` // null when no other machine is linked
+		}{v, h.meet()}, projectProblem(err))
+	})
+	mux.HandleFunc("POST /api/projects/shared", func(w http.ResponseWriter, r *http.Request) {
+		v, err := h.takeShared(r)
+		answer(w, v, err)
 	})
 	mux.HandleFunc("POST /api/projects/{id}/edit", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.makeEdit(r)

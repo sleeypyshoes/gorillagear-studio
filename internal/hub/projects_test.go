@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -214,4 +216,54 @@ func TestATimelineForClipsCopiedByHand(t *testing.T) {
 	if len(d.started) != 1 {
 		t.Error("asked twice")
 	}
+}
+
+func TestOneListOnTwoMachines(t *testing.T) {
+	pi, _ := newHub(t, suite.Pi)
+	pc, _ := newHub(t, suite.Windows)
+	for _, h := range []*Hub{pi, pc} {
+		if err := h.Listen(0); err != nil {
+			t.Fatal(err)
+		}
+		defer h.Close()
+	}
+	shows := func(h *Hub, want ...string) {
+		t.Helper()
+		text := ""
+		for range 100 {
+			pc.meetMu.Lock()
+			pc.meetNext = time.Time{} // without the wait
+			pc.meetMu.Unlock()
+			ask(pc, here, "GET", "/api/projects", "") // the linked one is who asks
+			_, text = ask(h, here, "GET", "/api/projects", "")
+			if !slices.ContainsFunc(want, func(w string) bool { return !strings.Contains(text, w) }) {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		_, asked := ask(pc, here, "GET", "/api/projects", "")
+		t.Fatalf("no %q in %s\nthe PC says %s", want, text, asked)
+	}
+	bike := made(t, pc, "/api/projects", `{"name":"Bike review"}`)
+	made(t, pi, "/api/projects", `{"name":"Bag review"}`)
+	shows(pc, `"shared":null`)
+	if code, text := ask(pc, here, "POST", "/api/settings", `{"link":"127.0.0.1:`+strconv.Itoa(pi.Port())+`"}`); code != 200 {
+		t.Fatal(text)
+	}
+	shows(pc, "Bike review", "Bag review", `"at":1`)
+	shows(pi, "Bike review", "Bag review") // it was told, though only the PC is linked
+
+	// With the Pi off, the PC carries on, and says so.
+	port := pi.Port()
+	pi.Close()
+	does(t, pc, "/api/projects/"+bike, `{"name":"The bike"}`, 200)
+	shows(pc, "The bike", "isn't answering")
+	pi = New(pi.Dir, suite.Pi, pi.Machine) // on again
+	if err := pi.Listen(port); err != nil {
+		t.Fatal(err)
+	}
+	defer pi.Close()
+	shows(pc, "The bike", `"shared":{"at":1`)
+	shows(pi, "The bike")
+	does(t, pi, "/api/projects/shared", `{"version":9}`, 400)
 }

@@ -50,7 +50,9 @@ A project is one video: its parts in order, filmed on any day and in any order. 
 
 Clips copied by hand into a folder of their own, beside the shoots, can be put in a part too. **Make its timeline** has AnySync make one for them. Such a folder is known by where it is, so moving or renaming it takes it out of its part.
 
-A recording here is a shoot folder with a `shoot.json`, which PiPrompter makes for each session. The running orders are in `running-orders.json` in the shared folder, on one machine for now: a linked machine keeps its own. A part can have one of PiPrompter's scripts, which goes on the prompter when you film it. Only the script's name and place are kept, never its words.
+A recording here is a shoot folder with a `shoot.json`, which PiPrompter makes for each session. The running orders are in `running-orders.json` in the shared folder. A part can have one of PiPrompter's scripts, which goes on the prompter when you film it. Only the script's name and place are kept, never its words.
+
+A linked machine keeps the same running orders, so either works alone. They are brought together while the Projects page is open on the machine that has the link. The later change to each thing wins, and an edit stays on the machine that made it (`internal/projects/share.go`).
 
 ## Show me how
 
