@@ -48,11 +48,13 @@ Call `kit()` once, with the functions you need. Each can be `async`. Throw an `E
 | `await link.read(id)`, `await link.write(id, data, {answer: false})`, `await link.subscribe(id, (bytes) => {})` | For Bluetooth characteristics |
 | `sleep(ms)`, `setTimeout`, `setInterval`, `text(bytes)`, `bytes('words')`, `console.log` | Help |
 
-A camera's controls with the keys `iso`, `shutter`, `aperture` and `white_balance`, of type `choice`, go in the usual places.
+A camera's settings have no button to hold, so a `hold` there is a switch. Its controls with the keys `iso`, `shutter`, `aperture` and `white_balance`, of type `choice`, go in the usual places.
 
 **The try-out.** I try the plug-in before anything is connected. Then `device.pretend` is `true` and every use of `link` fails. So when it is `true`, don't use `link`: act as the device would, so that the controls can be seen working.
 
 ### A working example
+
+For a slider, keep these controls and change only `motor`, so that every slider works the same way for me.
 
 ```js
 {{example}}
