@@ -59,6 +59,8 @@ type Hub struct {
 	editing  sync.Mutex // held while one of them is changed
 	hearing  *shoots.Hearing
 
+	subtitlesMu sync.Mutex // one correction at a time
+
 	stood statusNote // how the machine was doing, a moment ago
 
 	guesses  guesses

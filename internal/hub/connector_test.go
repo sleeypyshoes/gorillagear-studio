@@ -229,8 +229,8 @@ func TestOneThatOnlyLooks(t *testing.T) {
 	h, d := newHub(t, suite.Windows)
 	key := connectAI(t, h, connect.Look)
 	_, body := ask(h, here, "POST", "/mcp", list, "Authorization", "Bearer "+key)
-	contains(t, "its list", body, "studio_status", "read_script")
-	for _, tool := range []string{"open_app", "add_script", "show_script", "add_project", "control_prompter", "sync_shoot", "work_on_session", "record_cameras"} {
+	contains(t, "its list", body, "studio_status", "read_script", "read_subtitles")
+	for _, tool := range []string{"open_app", "add_script", "show_script", "add_project", "control_prompter", "sync_shoot", "work_on_session", "record_cameras", "correct_subtitles"} {
 		if strings.Contains(body, `"`+tool+`"`) {
 			t.Error("it is offered", tool)
 		}
