@@ -5,9 +5,14 @@ An iPhone app can't start other programs, so each has a thread here. phone.py do
 
 from __future__ import annotations
 
+import os
+
+# A real iPhone or iPad ends an app at once for this one call (the simulator doesn't). Without it, both asyncio and aiohttp send a file
+# piece by piece themselves. Before all other imports, as some look for it only then.
+del os.sendfile
+
 import argparse
 import asyncio
-import os
 import runpy
 import signal
 import sys
@@ -29,6 +34,15 @@ def alone() -> None:
 
     asyncio.SelectorEventLoop.add_signal_handler = no_signals
     signal.signal = lambda *_a: None
+    kill = os.kill
+
+    def not_all(pid: int, number: int) -> None:
+        if pid == os.getpid() and number:       # how one of them stops or restarts itself. Here it would close all of Studio
+            print("Not stopped: it shares this app with the others", flush=True)
+            return
+        kill(pid, number)
+
+    os.kill = not_all
     parse = argparse.ArgumentParser.parse_args
     argparse.ArgumentParser.parse_args = lambda self, args=None, namespace=None: parse(
         self, words.get(threading.get_ident()) if args is None else args, namespace)
