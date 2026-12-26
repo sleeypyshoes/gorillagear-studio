@@ -42,13 +42,15 @@ type heard struct {
 
 var ErrHearing = errors.New("it is still listening to another file")
 
-// kept is where the words of a file are. A file that has changed is another file.
+// kept is where the words of a file are. Its name, size and time say which file
+// it is, so it may be moved. AnySync finds them the same way (src/engine/heard.js
+// there), so what one has listened to the other needn't.
 func (h *Hearing) kept(media string) (string, error) {
 	info, err := os.Stat(media)
 	if err != nil || !info.Mode().IsRegular() {
 		return "", errors.New("the file isn't there")
 	}
-	sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%d\n%d", media, info.Size(), info.ModTime().UnixNano()))
+	sum := sha256.Sum256(fmt.Appendf(nil, "%s\n%d\n%d", filepath.Base(media), info.Size(), info.ModTime().UnixNano()))
 	return filepath.Join(h.Dir, "heard", fmt.Sprintf("%x.json", sum[:16])), nil
 }
 
