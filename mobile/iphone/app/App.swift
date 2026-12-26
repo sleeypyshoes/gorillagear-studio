@@ -121,10 +121,10 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, UIText
         showing = nil
         page.stopLoading()
         fill([
-            button("Run Studio on this iPhone", main: true) { [weak self] in self?.here() },
+            button("Run Studio on this \(UIDevice.current.model)", main: true) { [weak self] in self?.here() },
             label("Nothing else needed. Your scripts and shoots stay on it.", 14, Look.muted),
             button("Join a Raspberry Pi or computer") { [weak self] in self?.look() },
-            label("Use this iPhone with a Studio that is already running.", 14, Look.muted),
+            label("Use this \(UIDevice.current.model) with a Studio that is already running.", 14, Look.muted),
         ])
     }
 

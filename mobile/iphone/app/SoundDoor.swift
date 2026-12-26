@@ -80,7 +80,7 @@ enum SoundDoor {
     // MARK: listening
 
     private static func listen(_ caller: Int32, _ asked: [String: Any]) throws {
-        guard allowed() else { throw Refused(why: "Studio isn't allowed to use the microphone. Allow it in the iPhone's Settings, under Apps") }
+        guard allowed() else { throw Refused(why: "Studio isn't allowed to use the microphone. Allow it in Settings, under Apps") }
         let rate = asked["rate"] as? Double ?? 48000, channels = asked["channels"] as? Int ?? 1
         let s = try session()
         if let id = asked["device"] as? String, let port = s.availableInputs?.first(where: { $0.uid == id }) { try s.setPreferredInput(port) }
