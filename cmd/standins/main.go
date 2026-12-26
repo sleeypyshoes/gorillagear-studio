@@ -163,6 +163,16 @@ func opened(args []string) {
 	must(err)
 	defer f.Close()
 	fmt.Fprintln(f, strings.Join(args[1:], " "))
+	if len(args) == 4 && args[2] == "--sync" {
+		time.Sleep(3 * time.Second)
+		timeline(filepath.Join(args[3], "SYNCS"), filepath.Base(args[3]), 3000) // where it goes with no shoot.json
+	}
+}
+
+// timeline writes one as AnySync does, with nothing on it.
+func timeline(dir, name string, frames int) {
+	must(os.MkdirAll(filepath.Join(dir, "XML"), 0o755))
+	must(os.WriteFile(filepath.Join(dir, "XML", name+".xml"), []byte(fmt.Sprintf(`<xmeml version="4"><project><children><sequence id="sequence-1"><name>%s</name><duration>%d</duration><rate><timebase>25</timebase><ntsc>FALSE</ntsc></rate><media><video><track/></video></media></sequence></children></project></xmeml>`, name, frames)), 0o644))
 }
 
 func film(dir string) {
@@ -217,12 +227,19 @@ func days(folder, machine string) {
 		must(suite.WriteJSON(filepath.Join(dir, "shoot.json"), m{"format": "shoot", "version": 1, "id": fmt.Sprintf("days-%d", i), "name": d.name, "started": m{"ts": at.UnixMilli()},
 			"devices": []m{{"id": "a", "kind": "camera", "name": "Wide"}, {"id": "b", "kind": "camera", "name": "Close"}}, "takes": takes}))
 		if d.scene != "working" { // its timeline comes at the end
-			long := d.takes * 120 * 25
-			must(os.MkdirAll(filepath.Join(dir, "XML"), 0o755))
-			must(os.WriteFile(filepath.Join(dir, "XML", d.name+" synced.xml"), []byte(fmt.Sprintf(`<xmeml version="4"><project><children><sequence id="sequence-1"><name>%s</name><duration>%d</duration><rate><timebase>25</timebase><ntsc>FALSE</ntsc></rate><media><video><track/></video></media></sequence></children></project></xmeml>`, d.name, long)), 0o644))
+			timeline(dir, d.name+" synced", d.takes*120*25)
 		}
 		jobs(dir, machine, d.scene, 0.4)
 	}
+	// clips copied in by hand, from a camera no app knows about
+	clips, at := filepath.Join(folder, "Helmet camera", "DCIM"), now.AddDate(0, 0, -30)
+	must(os.MkdirAll(clips, 0o755))
+	for _, name := range []string{"DJI_0001.MP4", "DJI_0002.MP4"} {
+		must(os.WriteFile(filepath.Join(clips, name), nil, 0o644))
+		must(os.Chtimes(filepath.Join(clips, name), at, at))
+	}
+	must(os.Chtimes(clips, at, at))
+	must(os.Chtimes(filepath.Dir(clips), at, at))
 }
 
 func jobs(dir, machine, scene string, progress float64) {

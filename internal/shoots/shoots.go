@@ -51,6 +51,7 @@ type Shoot struct {
 	Devices []Device `json:"devices"`
 	Takes   []Take   `json:"takes"`
 	HasEdit bool     `json:"has_edit"`
+	Clips   int      `json:"clips,omitempty"` // only for footage nobody made a shoot.json for
 
 	Dir  string `json:"-"`
 	Edit string `json:"-"`
@@ -94,6 +95,7 @@ type Lister struct {
 	mu      sync.Mutex
 	seen    map[string]cached
 	watched map[string]watched
+	footage map[string]footage
 	Now     func() time.Time // for tests
 }
 
@@ -383,6 +385,10 @@ func findEdit(root *os.Root, dir string) string {
 	return ""
 }
 
+// XML is where the timelines are: a shoot's own folder, or the one AnySync makes
+// in a folder that has no shoot.json.
+var XML = []string{"XML", "SYNCS/XML"}
+
 // Timelines lists the files in a shoot that an editing program opens, by their
 // full paths.
 func Timelines(dir string) []string {
@@ -393,8 +399,8 @@ func Timelines(dir string) []string {
 		return found
 	}
 	defer root.Close()
-	for _, folder := range []string{"Premiere", "DaVinci Resolve", "Final Cut Pro", "XML"} {
-		f, err := root.Open(folder)
+	for _, folder := range append([]string{"Premiere", "DaVinci Resolve", "Final Cut Pro"}, XML...) {
+		f, err := root.Open(filepath.FromSlash(folder))
 		if err != nil {
 			continue
 		}

@@ -17,6 +17,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 )
 
 const (
@@ -170,30 +172,32 @@ func rate(n *node) float64 {
 // newest finds the best timeline file in a shoot: PiPrompter's, which holds the
 // cut, or else AnySync's, or else whatever there is.
 func newest(root *os.Root) (string, bool) {
-	f, err := root.Open("XML")
-	if err != nil {
-		return "", false
-	}
-	files, _ := f.ReadDir(-1)
-	f.Close()
 	best, rank, when := "", 0, int64(0)
-	for _, x := range files {
-		info, err := x.Info()
-		name := strings.ToLower(x.Name())
-		if err != nil || !info.Mode().IsRegular() || !strings.HasSuffix(name, ".xml") || strings.HasPrefix(name, ".") {
+	for _, folder := range shoots.XML {
+		f, err := root.Open(filepath.FromSlash(folder))
+		if err != nil {
 			continue
 		}
-		r := 1
-		if strings.HasSuffix(name, " - premiere.xml") {
-			r = 3
-		} else if strings.HasSuffix(name, " synced.xml") {
-			r = 2
-		}
-		if at := info.ModTime().UnixNano(); r > rank || r == rank && at > when {
-			best, rank, when = x.Name(), r, at
+		files, _ := f.ReadDir(-1)
+		f.Close()
+		for _, x := range files {
+			info, err := x.Info()
+			name := strings.ToLower(x.Name())
+			if err != nil || !info.Mode().IsRegular() || !strings.HasSuffix(name, ".xml") || strings.HasPrefix(name, ".") {
+				continue
+			}
+			r := 1
+			if strings.HasSuffix(name, " - premiere.xml") {
+				r = 3
+			} else if strings.HasSuffix(name, " synced.xml") {
+				r = 2
+			}
+			if at := info.ModTime().UnixNano(); r > rank || r == rank && at > when {
+				best, rank, when = folder+"/"+x.Name(), r, at
+			}
 		}
 	}
-	return "XML/" + best, best != ""
+	return best, best != ""
 }
 
 // load reads a recording's timelines. It says false if there are none it can use.

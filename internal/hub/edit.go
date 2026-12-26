@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -11,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/timeline"
 )
@@ -18,9 +20,23 @@ import (
 // editsFolder is beside the shoots. It has no shoot.json, so it isn't taken for one.
 const editsFolder = "Projects"
 
+// recordings is every shoot, and every folder of clips that was copied in by hand.
+func (h *Hub) recordings() []shoots.Shoot {
+	folders := suite.ShootFolders(h.Dir)
+	list := h.lister.All(folders)
+	for _, s := range h.lister.Footage(folders) {
+		if s.Status == shoots.Footage && h.syncing(s) {
+			s.Status = shoots.Working
+		}
+		list = append(list, s)
+	}
+	slices.SortStableFunc(list, func(a, b shoots.Shoot) int { return cmp.Compare(b.Started, a.Started) })
+	return list
+}
+
 // projectNow is a project as it is, and where each of its recordings is kept.
 func (h *Hub) projectNow(id string) (projects.Shown, map[string]string, error) {
-	list := h.lister.All(suite.ShootFolders(h.Dir))
+	list := h.recordings()
 	v, err := h.running().Look(list)
 	if err != nil {
 		return projects.Shown{}, nil, err

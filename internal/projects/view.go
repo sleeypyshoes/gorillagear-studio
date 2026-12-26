@@ -40,6 +40,7 @@ type Recording struct {
 	Day     string `json:"day"`
 	Takes   int    `json:"takes"`
 	Cameras int    `json:"cameras"`
+	Clips   int    `json:"clips,omitempty"`
 	Status  string `json:"status,omitempty"` // as a shoot's, or nothing if it isn't here
 	HasEdit bool   `json:"has_edit"`
 	Here    bool   `json:"here"` // its folder can be read right now
@@ -91,7 +92,7 @@ func recording(s shoots.Shoot) Recording {
 		}
 	}
 	return Recording{ID: ID(s), Key: s.Key, Name: s.Name, Started: s.Started, Day: Day(s.Started), Takes: len(s.Takes), Cameras: cameras,
-		Status: s.Status, HasEdit: s.HasEdit, Here: true}
+		Status: s.Status, HasEdit: s.HasEdit, Clips: s.Clips, Here: true}
 }
 
 func (b *book) view(list []shoots.Shoot, now time.Time) View {

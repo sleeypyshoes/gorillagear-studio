@@ -25,7 +25,7 @@ const capital = (s) => s[0].toUpperCase() + s.slice(1);
 const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 const when = (r) => `${capital(dayName(dayOf(r.started)))} at ${clock(r.started)}`;
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
-const facts = (r) => [r.takes && count(r.takes, 'take'), r.cameras && count(r.cameras, 'camera')].filter(Boolean).join(', ');
+const facts = (r) => [r.clips && count(r.clips, 'clip'), r.takes && count(r.takes, 'take'), r.cameras && count(r.cameras, 'camera')].filter(Boolean).join(', ');
 
 const toSort = (data) => data.loose.filter((l) => !l.older && !l.aside);
 const isFilming = (data, project, part) => data.filming?.project === project.id && data.filming.part === part.id;
@@ -36,6 +36,7 @@ function progress(part, data, project) {
   if (!part.recordings.length) return { text: 'Still to film', quiet: true };
   const some = (...states) => part.recordings.some((r) => states.includes(r.status));
   if (some('stopped', 'cutoff', 'damaged')) return { text: 'Needs a look', warn: true };
+  if (some('footage')) return { text: 'Needs a timeline', warn: true };
   if (some('working', 'queued')) return { text: 'Being worked on', mark: 'var(--accent-text)' };
   return { text: `Filmed ${list([...new Set(part.recordings.map((r) => dayName(dayOf(r.started))))])}`, tick: part.recordings.every((r) => ['ready', 'check', 'upload'].includes(r.status)) };
 }
@@ -119,10 +120,12 @@ function editPage(project, data, ui, here) {
   const gaps = project.parts.filter((p) => !p.recordings.length), late = partsOf(project, (r) => r.new), e = project.edit, just = ui.made;
   const busy = partsOf(project, (r) => ['working', 'queued'].includes(r.status));
   const wait = busy.length ? `<p class="pj-warn">${icon.warn}<span>${esc(list(busy.map((p) => p.name)))} ${busy.length === 1 ? 'is' : 'are'} still being worked on. It’s best to wait for that.</span></p>` : '';
+  const bare = project.parts.flatMap((p) => p.recordings.filter((r) => r.status === 'footage').map((r) => ({ p, r })));
+  const make = bare.map(({ p, r }) => `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(p.name)} has no timeline yet</h2><p class="m">“${esc(r.name)}” was copied in by hand. AnySync can line up its clips and sound.</p></div><button class="b" data-do="pjtimeline" data-id="${esc(r.id)}">Make its timeline</button></section>`).join('');
   if (!e) {
     const missing = gaps.length ? `${count(gaps.length, 'part isn’t', 'parts aren’t')} filmed yet.` : 'Everything is filmed.';
     return back + title(missing, gaps.length ? esc(list(gaps.map((p) => p.name))) : '')
-      + `<p class="m pj-say">${gaps.length ? 'You can start the edit now. Each missing part gets a marked gap, ready to fill later.' : 'Your parts go on one timeline, in your order, whichever day you filmed them.'}</p>${strip(project, data)}${wait}<div class="pj-buttons"><button class="b p" data-do="pjmake">${gaps.length ? 'Start the edit now' : 'Make the edit'}</button><button class="b" data-do="pjedited">${gaps.length ? 'Keep filming' : 'Not yet'}</button></div>`;
+      + `<p class="m pj-say">${gaps.length ? 'You can start the edit now. Each missing part gets a marked gap, ready to fill later.' : 'Your parts go on one timeline, in your order, whichever day you filmed them.'}</p>${strip(project, data)}${wait}${make}<div class="pj-buttons"><button class="b p" data-do="pjmake">${gaps.length ? 'Start the edit now' : 'Make the edit'}</button><button class="b" data-do="pjedited">${gaps.length ? 'Keep filming' : 'Not yet'}</button></div>`;
   }
   const told = just ? [
     just.without.length && `${esc(list(just.without))}: at least one recording has no timeline on this machine yet, so it was left out. PiPrompter or AnySync makes one after filming.`,
@@ -130,7 +133,7 @@ function editPage(project, data, ui, here) {
   ].filter(Boolean).map((t) => `<p class="pj-warn">${icon.warn}<span>${t}</span></p>`).join('') : '';
   const where = e.folder ? ` It’s in ${esc(e.folder)}` : ' It’s in the Projects folder, beside your shoots';
   const more = late.length && !just ? `<section class="panel pj-bar"><div class="pj-words"><h2>Filmed since: ${esc(list(late.map((p) => p.name)))}</h2><p class="m">${late.length === 1 ? 'It comes as its own timeline, to put in its gap.' : 'Each comes as its own timeline, to put in its gap.'} The edit you’ve started isn’t touched.</p></div><button class="b p" data-do="pjmake">Add to my edit</button></section>` : '';
-  return back + title('Your edit is ready.', `Made ${esc(dayName(dayOf(e.at)))} at ${clock(e.at)}`) + told + wait + more
+  return back + title('Your edit is ready.', `Made ${esc(dayName(dayOf(e.at)))} at ${clock(e.at)}`) + told + wait + make + more
     + `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(e.file)}</h2><p class="m">In Premiere, choose File, then Import, and pick this file.${where}.</p></div>${here.here ? '<button class="b" data-do="pjshow">Show the folder</button>' : ''}</section>`
     + (gaps.length ? `<p class="m pj-say">Still to film: ${esc(list(gaps.map((p) => p.name)))}. Film ${gaps.length === 1 ? 'it' : 'them'} when you like, then come back here.</p>` : '')
     + `<div><button class="b q pj-fresh" data-do="pjmake" data-fresh="true">Make a new edit of the whole video</button></div>`;
@@ -264,6 +267,7 @@ export function projectActions({ ui, call, refresh, show, say, data, openPrompte
       const made = await act(`${post(ui.project)}/edit`, { fresh: d.fresh === 'true' });
       if (made) { ui.made = made; top(); }
     },
+    pjtimeline: async (d) => { if (await act(`/api/recordings/${encodeURIComponent(d.id)}/timeline`)) say('AnySync is making it. You can carry on.'); },
     pjshow: () => call(`${post(ui.project)}/edit/show`, {}).catch((e) => say(e.message)),
     pjsort: () => { Object.assign(ui, { sorting: true, older: false, picks: {} }); top(); },
     pjsorted: () => { ui.sorting = false; top(); },

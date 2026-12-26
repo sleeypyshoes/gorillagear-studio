@@ -5,6 +5,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -583,24 +584,44 @@ func (a asker) sync(ctx context.Context, args shootArgs) (any, error) {
 	case shoots.Newer, shoots.Damaged:
 		return nil, mcp.Refusal("That shoot can't be synced from here: " + told(s.Status) + ".")
 	}
-	app, ok := find(a.Apps(ctx), "anysync")
-	if !ok || !app.Installed || len(app.Launch) == 0 {
-		return nil, mcp.Refusal("AnySync isn't on this machine.")
-	}
-	a.syncMu.Lock()
-	defer a.syncMu.Unlock()
-	if time.Since(a.synced[s.Dir]) < syncAgain {
-		return nil, mcp.Refusal("AnySync was asked to do that one a few minutes ago. Look at the shoot to see how it went.")
-	}
-	if err = a.start(app.Launch[0], append(slices.Clone(app.Launch[1:]), "--sync", s.Dir)...); err != nil {
-		err = mcp.Refusal("AnySync couldn't be started.")
-	} else {
-		if a.synced == nil {
-			a.synced = map[string]time.Time{}
-		}
-		a.synced[s.Dir] = time.Now()
+	err = a.startSync(ctx, s)
+	if errors.Is(err, errNoAnySync) || errors.Is(err, errJustSynced) {
+		return nil, err
 	}
 	return a.did("Sync “"+short(s.Name, 60)+"”", object{"started": true, "next": "It works in the background and waits while anything records. Its timelines show in get_shoot when it's finished."}, err)
+}
+
+const (
+	errNoAnySync  = mcp.Refusal("AnySync isn't on this machine.")
+	errJustSynced = mcp.Refusal("AnySync was asked to do that one a few minutes ago. Look at the shoot to see how it went.")
+)
+
+// startSync has AnySync sync a folder, in the background.
+func (h *Hub) startSync(ctx context.Context, s shoots.Shoot) error {
+	app, ok := find(h.Apps(ctx), "anysync")
+	if !ok || !app.Installed || len(app.Launch) == 0 {
+		return errNoAnySync
+	}
+	h.syncMu.Lock()
+	defer h.syncMu.Unlock()
+	if time.Since(h.synced[s.Dir]) < syncAgain {
+		return errJustSynced
+	}
+	if h.start(app.Launch[0], append(slices.Clone(app.Launch[1:]), "--sync", s.Dir)...) != nil {
+		return mcp.Refusal("AnySync couldn't be started.")
+	}
+	if h.synced == nil {
+		h.synced = map[string]time.Time{}
+	}
+	h.synced[s.Dir] = time.Now()
+	return nil
+}
+
+// syncing says whether AnySync was asked to do a folder a short while ago.
+func (h *Hub) syncing(s shoots.Shoot) bool {
+	h.syncMu.Lock()
+	defer h.syncMu.Unlock()
+	return time.Since(h.synced[s.Dir]) < syncAgain
 }
 
 func (a asker) work(ctx context.Context, args struct {

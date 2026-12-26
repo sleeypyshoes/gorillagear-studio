@@ -155,7 +155,27 @@ async function walk(name, width, height, touch, port) {
     await page.waitForSelector('.pj-project');
     assert.match(await page.textContent('.pj-project'), /All 4 parts filmed/);
     await shot('projects');
+
+    // clips copied in by hand have no timeline, until AnySync is asked for one
     await page.click('.pj-project');
+    await page.click('[data-do=pjsort]');
+    await page.click('[data-do=pjolder]');
+    const helmet = page.locator('.pj-card', { hasText: 'Helmet camera' });
+    assert.match(await helmet.textContent(), /2 clips/);
+    await helmet.locator('select[id^=in-]').selectOption({ label: '3. First ride' });
+    await helmet.locator('[data-do=pjput]').click();
+    await says('Put in First ride');
+    await page.locator('.pj-back').click();
+    await page.waitForFunction(() => /Needs a timeline/.test(document.querySelectorAll('.pj-state')[2].textContent));
+    await press('Ready to edit');
+    await page.waitForFunction(() => /First ride has no timeline yet/.test(document.querySelector('main').textContent));
+    await page.waitForFunction(() => !document.querySelector('.note'), null, { timeout: 11000 });
+    await shot('by-hand');
+    await press('Make its timeline');
+    await says('AnySync is making it');
+    await page.waitForFunction(() => !/First ride has no timeline yet/.test(document.querySelector('main').textContent));
+    await page.locator('.pj-back').click();
+    await page.waitForFunction(() => /^Filmed/.test(document.querySelectorAll('.pj-state')[2].textContent.trim()), null, { timeout: 50000 });
     await press('Remove');
     await says('Removed');
     await page.waitForSelector('#pjnew');
