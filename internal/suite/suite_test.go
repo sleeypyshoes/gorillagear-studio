@@ -81,6 +81,25 @@ func TestRunningIsCheckedWithAPing(t *testing.T) {
 	}
 }
 
+func TestSlowAppIsStillOpen(t *testing.T) {
+	done := make(chan struct{})
+	slow := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { <-done }))
+	defer slow.Close()
+	defer close(done)
+	port := slow.URL[strings.LastIndex(slow.URL, ":")+1:]
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "apps", "multicam.json"), `{"id":"multicam","kind":"app","version":"1","launch":[],"serves":{"port":1,"page":"/"}}`)
+	run := filepath.Join(dir, "running", "multicam.json")
+	write(t, run, `{"port":`+port+`,"pid":`+strconv.Itoa(os.Getpid())+`}`)
+	if a := app(t, dir, "multicam"); !a.Running || a.Version != "1" {
+		t.Errorf("an app too busy to answer counts as closed: %+v", a)
+	}
+	write(t, run, `{"port":`+port+`,"pid":99999999}`)
+	if app(t, dir, "multicam").Running {
+		t.Error("a process that has gone counts as open")
+	}
+}
+
 func TestAppWithNoPage(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "apps", "anysync.json"), `{"id":"anysync","kind":"app","launch":[]}`)
