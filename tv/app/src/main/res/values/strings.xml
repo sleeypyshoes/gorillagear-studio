@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">GORILLAGEAR Studio</string>
+    <string name="title">Studio</string>
+    <string name="by">by GorillaGear</string>
+    <string name="looking">Looking for your PiPrompter on this network…</string>
+    <string name="none_found">No PiPrompter found. Check that it is on, and that this TV is on the same Wi-Fi. Or type its address.</string>
+    <string name="no_network">This TV isn\'t on a network. Join the same Wi-Fi as the PiPrompter, then look again.</string>
+    <string name="choose">Choose your PiPrompter</string>
+    <string name="connecting">Connecting to %1$s…</string>
+    <string name="no_answer">No answer from %1$s. Is the PiPrompter on? Still trying.</string>
+    <string name="not_prompter">%1$s answered, but it isn\'t a PiPrompter.</string>
+    <string name="too_old">The PiPrompter at %1$s is too old to show on a TV. Update it, then try again.</string>
+    <string name="bad_address">That address doesn\'t look right. It is like 192.168.1.20.</string>
+    <string name="address_hint">Its address, like 192.168.1.20</string>
+    <string name="connect">Connect</string>
+    <string name="look">Look again</string>
+    <string name="old_engine">This TV\'s web engine is old (version %1$d), so the cameras may not show. Look for a TV update.</string>
+</resources>
