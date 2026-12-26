@@ -1,12 +1,14 @@
 ## What's new in 0.13.0
 
 **Plug-ins can add your own kit**
-- **Cameras, lights, sliders and other devices** can now come from a plug-in. Cameras show with your cameras, lights with your lights, and everything else on a new Kit page in Cameras. A slider's main controls and a Stop button sit under the camera pictures.
-- **Make one with your own AI**, on the Plug-ins page: say what you have, paste back what it makes, and try it before anything is connected. A pretend slider comes with Studio, to see how it works.
+- **Cameras, lights, sliders, gimbals and other devices** can now come from a plug-in. Cameras show with your cameras, lights with your lights, and everything else on a new Kit page in Cameras. A slider's main controls and a Stop button sit under the camera pictures.
+- **Moves:** set the speed of each slider, save keyframes with their own time and pause, and play them once or there and back. One move can take several sliders and gimbals along together.
+- **The picture leaves before the turn:** say which camera is on a slider. If it is live, Multicam makes another one live just before the slider changes direction. Live switching has to be on.
+- **Make one with your own AI**, on the Plug-ins page: say what you have, paste back what it makes, and try it before anything is connected. A pretend slider and a pretend gimbal come with Studio, to see how it works.
 - **You stay in charge:** a plug-in reaches only the one device you pick, on your home network or by Bluetooth, never the internet. You see that and agree to it when you switch the plug-in on.
-- It is new, and tested with pretend devices only. No real slider, light or camera has been run through a plug-in yet. Stay beside anything that moves.
+- It is new, and tested with pretend devices only. No real slider, gimbal, light or camera has been run through a plug-in yet. Stay beside anything that moves.
 
-It has Multicam 0.25.0 inside.
+It has Multicam 0.26.0 inside.
 
 **New since 0.11.0:** links to hire kit from GORILLAGEAR, the people who make Studio, which you can switch off in Settings, About.
 

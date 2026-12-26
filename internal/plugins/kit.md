@@ -55,9 +55,11 @@ A camera's settings have no button to hold, so a `hold` there is a switch. Its c
 
 **The try-out.** I try the plug-in before anything is connected. Then `device.pretend` is `true` and every use of `link` fails. So when it is `true`, don't use `link`: act as the device would, so that the controls can be seen working.
 
-### A working example
+### Sliders, gimbals and anything else that moves
 
-**Sliders, gimbals and anything else that moves.** Give it `device.axes`, `device.at`, `move()` and `stop()`, and no controls for moving: {{name}} has the position, the speed, the buttons to hold, keyframes and moves with several devices together, the same for every one. A slider has one axis, `slide`, in % of its length. A gimbal has `pan`, `tilt` and `roll` in degrees, 0 in the middle, more to the right and up. If the device takes a speed and not a time, work the speed out from how far it has to go. If it only takes a speed for each axis, send it again and again and correct it by where the device says it is. A new `move()` replaces the one that is going on. If a message to the device can fail or come late, make sure that it can't be left moving.
+Give it `device.axes`, `device.at`, `move()` and `stop()`, and no controls for moving: {{name}} has the position, the speed, the buttons to hold, keyframes and moves with several devices together, the same for every one. A slider has one axis, `slide`, in % of its length. A gimbal has `pan`, `tilt` and `roll` in degrees, 0 in the middle, more to the right and up. If the device takes a speed and not a time, work the speed out from how far it has to go. If it only takes a speed for each axis, send it again and again and correct it by where the device says it is. A new `move()` replaces the one that is going on. If a message to the device can fail or come late, make sure that it can't be left moving.
+
+### A working example
 
 ```js
 {{example}}
