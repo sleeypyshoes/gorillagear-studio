@@ -54,6 +54,8 @@ func TestStatus(t *testing.T) {
 			`[{"name":"V-lock","percent":12,"charging":false,"level":"critical"},{"name":"Pi","percent":9,"charging":false,"level":"critical"}] null`},
 		{"a battery that went quiet", `{"available":true,"percent":70,"level":"missing"}`, `{"available":false}`, `{"available":false}`,
 			`[{"name":"V-lock","percent":null,"charging":false}] null`},
+		{"a good signal and no internet", `{"available":false}`, `{"available":false}`, `{"available":true,"connected":true,"band":"5","signal":92,"bars":4,"level":"low","note":"No internet"}`,
+			`[] {"connected":true,"hotspot":false,"band":"5","signal":92,"bars":4,"level":"low","note":"No internet"}`},
 		{"no batteries, as on a computer", `{"available":false}`, `not json`, ``, `[] null`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
