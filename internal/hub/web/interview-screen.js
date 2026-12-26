@@ -181,6 +181,7 @@ function draw() {
   $('say').hidden = !!live;
   $('say').textContent = now.lost ? 'Studio isn’t answering' : { knocking: `${name} is here`, talking: now.peer ? 'Connecting' : `Waiting for ${name}`, recording: now.peer ? 'Connecting' : `${name} has dropped out. Waiting for them.`, over: 'That’s a wrap' }[now.phase] || (now.phase ? 'Waiting for your guest' : 'Invite someone from Studio');
   const talk = now.phase && now.phase !== 'over';
+  $('note').textContent = talk ? now.message || '' : '';
   $('now').textContent = talk ? q[now.at] || '' : '';
   $('next').textContent = talk && q[now.at + 1] ? `Next: ${q[now.at + 1]}` : '';
   $('time').hidden = !rec;

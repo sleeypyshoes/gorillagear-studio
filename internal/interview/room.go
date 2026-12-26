@@ -42,6 +42,7 @@ const (
 	awayAfter    = 6 * time.Second    // a page that hasn't asked for this long isn't there
 	maxQuestions = 100
 	maxText      = 300
+	maxMessage   = 140 // it has to be read at a glance
 	maxTakes     = 50
 	maxMail      = 200
 	maxLetter    = 64 << 10
@@ -84,7 +85,8 @@ type Talk struct {
 	Takes      []Take   `json:"takes"`
 	Stopped    bool     `json:"stopped,omitempty"` // the guest stopped being recorded in this take
 	Questions  []string `json:"questions"`
-	At         int      `json:"at"` // the question that is on now
+	At         int      `json:"at"`                // the question that is on now
+	Message    string   `json:"message,omitempty"` // from the producer, on the call screen until it is dealt with
 	Consent    *Consent `json:"consent,omitempty"`
 	Folder     string   `json:"folder,omitempty"`
 	Pieces     []*Piece `json:"recordings"`
@@ -241,6 +243,7 @@ type Do struct {
 	Do        string   `json:"do"`
 	At        int      `json:"at"`
 	Questions []string `json:"questions"`
+	Text      string   `json:"text"`
 }
 
 func (r *Room) Do(d Do) error {
@@ -287,7 +290,7 @@ func (r *Room) Do(d Do) error {
 			return Problem("The call hasn’t begun.")
 		}
 		r.stop(now)
-		t.Phase, t.Used = Over, now.UnixMilli()
+		t.Phase, t.Used, t.Message = Over, now.UnixMilli(), ""
 	case "finish": // without what hasn't come
 		if t.Phase != Over {
 			return Problem("End the interview first.")
@@ -302,10 +305,17 @@ func (r *Room) Do(d Do) error {
 		}
 		r.talk, r.guest = nil, seat{}
 	case "question":
-		if d.At < 0 || d.At >= len(t.Questions) {
+		if d.At >= 0 && d.At < len(t.Questions) {
+			t.At = d.At
+		} else if t.Message == "" {
 			return nil // already at the first or the last
 		}
-		t.At = d.At
+		t.Message = "" // going on is how the host says it was read
+	case "message": // with no text it is taken off
+		if t.Phase != Talking && t.Phase != Recording {
+			return Problem("The call hasn’t begun.")
+		}
+		t.Message = tidy(d.Text, maxMessage)
 	case "questions":
 		on := ""
 		if t.At < len(t.Questions) {
@@ -527,6 +537,7 @@ type News struct {
 	// Only for the host's side.
 	Questions []string `json:"questions,omitempty"`
 	At        int      `json:"at"`
+	Message   string   `json:"message,omitempty"`
 	Sending   []*Piece `json:"sending,omitempty"`
 }
 
@@ -608,7 +619,7 @@ func (r *Room) tell(s Side, page string) News {
 		}
 	}
 	if s == HostSide {
-		n.Questions, n.At, n.Sending = t.Questions, t.At, copies(t.Pieces)
+		n.Questions, n.At, n.Message, n.Sending = t.Questions, t.At, t.Message, copies(t.Pieces)
 	}
 	return n
 }
@@ -648,6 +659,7 @@ type View struct {
 	Stopped    bool     `json:"stopped"`
 	Questions  []string `json:"questions"`
 	At         int      `json:"at"`
+	Message    string   `json:"message"`
 	Sending    []*Piece `json:"recordings"`
 	Waiting    int      `json:"waiting"` // recordings that haven't all come
 	Cameras    bool     `json:"cameras"`
@@ -668,7 +680,7 @@ func (r *Room) Look() *View {
 		return nil
 	}
 	return &View{Phase: t.Phase, Name: t.Name, Host: t.Host, Guest: t.Guest, Headphones: t.Headphones, Here: r.guest.here(now), Screen: r.host.here(now),
-		Takes: slices.Clone(t.Takes), Stopped: t.Stopped, Questions: slices.Clone(t.Questions), At: t.At, Sending: copies(t.Pieces), Waiting: r.waiting(),
+		Takes: slices.Clone(t.Takes), Stopped: t.Stopped, Questions: slices.Clone(t.Questions), At: t.At, Message: t.Message, Sending: copies(t.Pieces), Waiting: r.waiting(),
 		Cameras: t.Cameras, Synced: t.Synced, Now: now.UnixMilli(), Key: t.Key, Port: t.Port, Folder: t.Folder}
 }
 
