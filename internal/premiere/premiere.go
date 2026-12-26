@@ -23,7 +23,7 @@ import (
 
 // tools is everything Studio may ask it for.
 var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence",
-	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "add_title", "adjust_audio_levels", "mute_track",
+	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "list_stock_titles", "add_title", "adjust_audio_levels", "mute_track",
 	"inspect_operation_recovery", "acknowledge_operation_recovery"}
 
 const (
@@ -160,6 +160,10 @@ func (p *Program) start(ctx context.Context) error {
 	// Titles are prepared as files for Premiere to load. The usual folder won't
 	// do: under an app from the Microsoft Store, Windows hides it from Premiere.
 	cmd.Env = append(surroundings(os.Environ()), "PREMIERE_MCP_TITLE_DIR="+filepath.Join(p.Dir, "premiere titles"))
+	// So are the requests, in a folder that Studio's panel in Premiere works out the same way (premiere-panel/panel.js).
+	if home, err := os.UserHomeDir(); err == nil {
+		cmd.Env = append(cmd.Env, "PREMIERE_TEMP_DIR="+filepath.Join(home, ".gorillagear-premiere"))
+	}
 	suite.Quiet(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {
@@ -514,13 +518,45 @@ func (p *Program) AddTrack(ctx context.Context, at Place) error {
 	return p.ask(ctx, "add_track", at.with(map[string]any{"track_type": "video", "count": 1}), &got)
 }
 
-// Title puts words on a video track, in one of Premiere's own designs.
-func (p *Program) Title(ctx context.Context, at Place, design string, lines []string, track int, from, seconds float64) (clip string, err error) {
+// Template is one of Premiere's graphics templates on this machine, with the
+// places for words in it.
+type Template struct {
+	Name   string `json:"name"`
+	Group  string `json:"category"`
+	Fields []struct {
+		Label   string `json:"label"`
+		Example string `json:"defaultText"`
+	} `json:"textFields"`
+}
+
+// Templates are the ones that came with Premiere and the ones the person has
+// installed, as long as they have words in them. Premiere needn't be open.
+func (p *Program) Templates(ctx context.Context) ([]Template, error) {
 	var got struct {
-		ID string `json:"nodeId"`
+		Templates []Template `json:"templates"`
 	}
-	err = p.ask(ctx, "add_title", at.with(map[string]any{"template": design, "lines": lines, "track_index": track, "start_seconds": from, "duration_seconds": seconds}), &got)
-	return got.ID, err
+	return got.Templates, p.ask(ctx, "list_stock_titles", map[string]any{}, &got)
+}
+
+// Placed is a graphic that was put on a timeline.
+type Placed struct {
+	Clip string `json:"nodeId"`
+	Said string `json:"textVerification"`
+	Left []struct {
+		Example string `json:"defaultText"`
+	} `json:"untouchedFields"`
+	Length struct {
+		Status string `json:"status"`
+	} `json:"duration"`
+}
+
+// Worded says whether the words are known to be in it.
+func (p Placed) Worded() bool { return p.Said == "verified" || p.Said == "template_verified" }
+
+// Title puts a template with these words, in order, on a video track.
+func (p *Program) Title(ctx context.Context, at Place, template string, lines []string, track int, from, seconds float64) (Placed, error) {
+	var got Placed
+	return got, p.ask(ctx, "add_title", at.with(map[string]any{"template": template, "lines": lines, "track_index": track, "start_seconds": from, "duration_seconds": seconds}), &got)
 }
 
 // Level sets how loud one clip is, in decibels. 0 is as it was recorded.

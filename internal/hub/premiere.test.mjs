@@ -6,14 +6,25 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { gzipSync } from 'node:zlib';
 import vm from 'node:vm';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [hub, server, pictures = join(tmpdir(), 'premiere')] = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), 'hub-premiere-')), port = 8392, home = `http://127.0.0.1:${port}/`;
-const temp = join(dir, 'tmp');
-mkdirSync(temp); chmodSync(temp, 0o700); mkdirSync(pictures, { recursive: true });
-symlinkSync(resolve(server), join(dir, 'premiere'));
+const temp = join(dir, 'tmp'), own = join(dir, 'home');
+mkdirSync(temp); mkdirSync(own, { mode: 0o700 }); chmodSync(temp, 0o700); mkdirSync(pictures, { recursive: true });
+// Two templates in a folder of the test's own, told to the program by standing in for Node.js: one made in After Effects, whose words Premiere can write, and one made in Premiere, whose words have to go in its file
+const part = join(dir, 'premiere'), designs = join(dir, 'designs', 'Lower Thirds');
+mkdirSync(part); mkdirSync(designs, { recursive: true });
+for (const name of ['dist', 'node_modules', 'package.json']) symlinkSync(resolve(server, name), join(part, name));
+writeFileSync(join(part, 'node'), `#!/bin/sh\nPREMIERE_STOCK_MOGRT_DIRS='${join(dir, 'designs')}' exec '${process.execPath}' "$@"\n`, { mode: 0o755 });
+const { writeZip, readPremiereTitleText } = await import(resolve(server, 'dist/tools/mogrt-bake.js'));
+const words = (...list) => Buffer.from(JSON.stringify({ capsuleID: 'one', clientControls: list.map(([label, example]) => ({ type: 6, uiName: { strDB: [{ localeString: 'en_US', str: label }] }, value: { strDB: [{ localeString: 'en_US', str: example }] } })) }));
+const zipped = (files) => writeZip(Object.entries(files).map(([name, data]) => ({ name, data: Buffer.from(data) })));
+const layer = (said) => { const body = Buffer.from(JSON.stringify({ mTextParam: { mStyleSheet: { mText: said } } }), 'utf16le'), head = Buffer.alloc(8); head.writeUInt32LE(body.length); return `<StartKeyframeValue Encoding="base64" BinaryHash="x">${Buffer.concat([head, body]).toString('base64')}</StartKeyframeValue>`; };
+writeFileSync(join(designs, 'Bike Specs.mogrt'), zipped({ 'definition.json': words(['Bike', 'BIKE NAME'], ['Weight', '00 kg']), 'project.aegraphic': 'x' }));
+writeFileSync(join(designs, 'Basic Lower Third.mogrt'), zipped({ 'definition.json': words(['TextLayer', 'Name'], ['TextLayer', 'Role']), 'project.prgraphic': zipped({ 'a.prproj': gzipSync(`<a>${layer('Name')}${layer('Role')}</a>`) }) }));
 const file = join(dir, 'Lucy.prproj');
 writeFileSync(file, 'a project');
 
@@ -47,7 +58,7 @@ const time = (t) => ({ ticks: String(Math.round(t)), seconds: t / TICKS });
 const list = (from, count) => new Proxy({}, { get: (_, k) => (k === count ? from().length : from()[k]), has: (_, k) => k in from() });
 const clip = (track, path, start, end, inside) => {
   const c = { nodeId: `n${++ids}`, name: path.split('/').pop(), a: start, b: end, inside, path, level: 0.177827941, mediaType: 'x',
-    get start() { return time(c.a); }, get end() { return time(c.b); }, get duration() { return time(c.b - c.a); }, get inPoint() { return time(c.inside); }, get outPoint() { return time(c.inside + c.b - c.a); },
+    get start() { return time(c.a); }, get end() { return time(c.b); }, set end(t) { c.b = Number(t.ticks); }, get duration() { return time(c.b - c.a); }, get inPoint() { return time(c.inside); }, get outPoint() { return time(c.inside + c.b - c.a); },
     getSpeed: () => 1, isSpeedReversed: () => 0, isAdjustmentLayer: () => false, isSelected: () => false, setSelected() {}, getLinkedItems: () => null, disabled: false,
     projectItem: { nodeId: `p-${path}`, name: path, getMediaPath: () => path, isOffline: () => false },
     remove() { track.all.splice(track.all.indexOf(c), 1); }, move(by) { c.a += Number(by.ticks); c.b += Number(by.ticks); } };
@@ -55,12 +66,14 @@ const clip = (track, path, start, end, inside) => {
   c.components = { numItems: 1, 0: volume };
   return c;
 };
+const mgt = (c) => { c.words ??= ['BIKE NAME', '00 kg'].map((said) => JSON.stringify({ textEditValue: said })); return { properties: { numItems: 2, ...c.words.map((_, i) => ({ displayName: `t${i}`, getValue: () => c.words[i], setValue: (v) => { c.words[i] = v; } })) } }; };
 const track = (name) => { const t = { name, all: [], transitions: { numItems: 0 }, muted: false, isMuted: () => t.muted, setMute: (m) => { t.muted = !!m; }, isLocked: () => false, isTargeted: () => true }; t.clips = list(() => t.all, 'numItems'); return t; };
 const sequences = { numSequences: 0 };
 const captions = [];
 const add = (name, from) => {
   const s = { name, sequenceID: `id-${sequences.numSequences}`, zeroPoint: '0', timebase: String(FRAME), frameSizeHorizontal: 1920, frameSizeVertical: 1080, markers: { numMarkers: 0, getFirstMarker: () => null },
     v: [1, 2, 3].map((n) => track(`V${n}`)), s: [1, 2].map((n) => track(`A${n}`)),
+    importMGT(p, at, v) { const c = clip(s.v[v], p, Number(at), Number(at) + 10 * TICKS, 0); if (p.includes('Bike')) c.getMGTComponent = () => mgt(c); s.v[v].all.push(c); return c; },
     get end() { return String(Math.max(0, ...[...s.v, ...s.s].flatMap((t) => t.all.map((c) => c.b)))); },
     getSettings: () => ({ videoDisplayFormat: 101, videoFrameRate: time(FRAME) }), insertVideoTrackAt(at, n) { for (; n--;) s.v.splice(at, 0, track('new')); }, linkSelection() {},
     getCaptionTracks: () => captions.filter(([id]) => id === s.sequenceID), createCaptionTrack(item) { captions.push([s.sequenceID, readFileSync(item.getMediaPath(), 'utf8')]); return true; }, clone: () => { add(`${s.name} Copy`, s); return true; } };
@@ -84,21 +97,25 @@ const engine = vm.createContext({ app, qe, $, Sequence: { CAPTION_FORMAT_SUBTITL
 $.global = vm.runInContext('this', engine);
 const ran = [];
 let broken = false;
-const panel = setInterval(() => {
-  const find = (d) => (existsSync(d) ? readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? find(join(d, e.name)) : /^cmd_.*\.jsx$/.test(e.name) ? [[d, e.name]] : [])) : []);
-  for (const [d, name] of find(temp)) {
-    const script = readFileSync(join(d, name), 'utf8');
-    rmSync(join(d, name));
-    let said;
-    if (broken && /\.setMute\(/.test(script)) { broken = false; said = JSON.stringify({ success: false, error: 'it stopped half way' }); }
-    else try { said = vm.runInContext(script, engine); } catch (e) { said = JSON.stringify({ success: false, error: String(e) }); }
+// Studio's own panel, as Premiere runs it: once in its window and once without
+const real = createRequire(import.meta.url), panels = {};
+for (const kind of ['panel', 'quiet']) {
+  const state = { setAttribute: (_, v) => { panels[kind] = v; } };
+  const world = vm.createContext({ document: { getElementById: () => state }, setInterval: (f, t) => { const i = setInterval(f, t); i.unref(); return i; }, clearInterval, setTimeout,
+    require: (name) => (name === 'os' ? { ...real('os'), homedir: () => own } : real(name)) });
+  world.window = world;
+  world.__adobe_cep__ = { getExtensionId: () => `uk.gorillagear.studio.premiere.${kind}`, evalScript(script, back) {
     ran.push(script);
-    const out = join(d, name.replace(/^cmd_/, 'res_').replace(/\.jsx$/, '.json'));
-    writeFileSync(`${out}.part`, said); renameSync(`${out}.part`, out);
-  }
-}, 40);
+    if (broken && /\.setMute\(/.test(script)) { broken = false; back(JSON.stringify({ success: false, error: 'it stopped half way' })); return; }
+    let said;
+    try { said = vm.runInContext(script, engine); } catch (e) { said = `EvalScript error. ${e}`; console.error(String(e)); }
+    setTimeout(() => back(said), 5);
+  } };
+  for (const f of ['bridge-directory-security.cjs', 'panel.js']) vm.runInContext(readFileSync(new URL(`../../premiere-panel/${f}`, import.meta.url), 'utf8'), world);
+}
+assert.deepEqual(panels, { panel: 'ready', quiet: 'ready' });
 
-const service = spawn(hub, ['--service', '--port', String(port), '--dir', dir], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp, POSTHOG_API_KEY: 'never', PREMIERE_MCP_CAPABILITIES: 'unsafe-script' } });
+const service = spawn(hub, ['--service', '--port', String(port), '--dir', dir], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, HOME: own, USERPROFILE: own, TMPDIR: temp, TEMP: temp, TMP: temp, POSTHOG_API_KEY: 'never', PREMIERE_MCP_CAPABILITIES: 'unsafe-script' } });
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
@@ -121,8 +138,8 @@ try {
   await page.click('[data-do=premiere][data-on=true]');
   await page.waitForSelector('[data-do=premiere][aria-pressed=true]');
   await page.screenshot({ path: join(pictures, '1-switch.png') });
-  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_copy_timeline', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on']);
-  assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline', 'premiere_words'], 'one that may only look');
+  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_copy_timeline', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_template', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on']);
+  assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates'], 'one that may only look');
 
   const before = await call('premiere_project');
   assert.equal(before.file, file, JSON.stringify(before));
@@ -178,8 +195,22 @@ try {
   assert.match(captions[0][1], /00:00:00,200 --> 00:00:0[\d,]+\s+Hello this is right\s+2\s+00:00:02,600 --> [\d:,]+\s+And this is the end/);
   assert.match((await call('premiere_subtitles', { timeline: 'id-2' })).refused, /already added/);
 
-  // Premiere's own title designs aren't here: it says so, and nothing is touched
-  assert.ok((await call('premiere_title', { timeline: 'id-2', text: 'Lucy', design: 'name', at: 1 })).refused);
+  // Graphics, from the templates on this computer. Each goes on a track with nothing after it, as it comes in longer than asked
+  assert.deepEqual((await call('premiere_templates', { find: 'specs' })).templates, [{ template: 'Bike Specs', group: 'Lower Thirds', lines: [{ label: 'Bike', example: 'BIKE NAME' }, { label: 'Weight', example: '00 kg' }] }]);
+  assert.equal((await call('premiere_templates')).found, 2);
+  const copied = [...Array(sequences.numSequences).keys()].map((n) => sequences[n]).find((s) => s.sequenceID === 'id-2');
+  const graphic = await call('premiere_template', { timeline: 'id-2', template: 'bike specs', lines: ['Specialized "Tarmac"', '6.8 kg'], at: 1.6, seconds: 1 });
+  assert.ok(!graphic.check && graphic.seconds === 1, JSON.stringify(graphic));
+  const put = copied.v[graphic.video_track].all.find((c) => c.path.includes('Bike'));
+  assert.deepEqual([put.words.map((w) => JSON.parse(w).textEditValue), put.start.seconds, put.end.seconds], [['Specialized "Tarmac"', '6.8 kg'], 1.6, 2.6]);
+  assert.match((await call('premiere_template', { timeline: 'id-2', template: 'Bike Specs', lines: ['Tarmac'], at: 3 })).check, /example words are still in 1 .*00 kg/);
+  assert.match((await call('premiere_template', { timeline: 'id-2', template: 'Bike Specs', lines: ['a', 'b', 'c'], at: 3 })).refused, /room for 2/);
+  assert.match((await call('premiere_template', { timeline: 'id-2', template: 'Nothing', lines: ['a'], at: 3 })).refused, /no template of that name/);
+  assert.match((await call('premiere_template', { timeline: 'id-0', template: 'Bike Specs', lines: ['a', 'b'], at: 1 })).refused, /copy/);
+  const named = await call('premiere_title', { timeline: 'id-2', text: 'Lucy', second: 'Cyclist', design: 'name', at: 0.2 });
+  assert.ok(!named.refused && !named.check && named.video_track === graphic.video_track + 1, JSON.stringify(named));
+  assert.deepEqual(readPremiereTitleText(copied.v[named.video_track].all[0].path), ['Lucy', 'Cyclist']);
+  assert.ok((await call('premiere_title', { timeline: 'id-2', text: 'Lucy', at: 1 })).refused, 'a design that is not here');
   assert.equal(JSON.stringify([shape(sequences[0]), shape(sequences[1])]), others, "the person's own timelines");
 
   // A change that fails half way locks editing until the person says otherwise
@@ -236,7 +267,6 @@ try {
   assert.deepEqual(errors, []);
   console.log(`All right. ${ran.length} scripts reached the stand-in. Pictures: ${pictures}`);
 } finally {
-  clearInterval(panel);
   service.kill();
   await browser.close();
   rmSync(dir, { recursive: true, force: true });

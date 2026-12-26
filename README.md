@@ -121,17 +121,18 @@ What to know: anyone who may use the hub may answer yes, so without a PIN that i
 
 This part is early: it works in Premiere Pro 2027 on Windows, tried on a copy of one real project, and it isn't in the installers yet.
 
-With [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT) built in a folder called `premiere` in the shared Studio folder, and its panel installed in Premiere, Settings, AI has a switch, "Editing in Premiere". It is off until someone turns it on. Then a connected AI can look at the open project (`premiere_project`, `premiere_timeline`) and ask to work on a copy of a timeline (`premiere_copy_timeline`). After a yes, the project's file is backed up as last saved, and the timeline is copied. The original isn't edited. On its copy, the AI can then put the edit together without asking each time:
+With [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT) built in a folder called `premiere` in the shared Studio folder, and Studio's panel (`premiere-panel`) installed in Premiere, Settings, AI has a switch, "Editing in Premiere". It is off until someone turns it on. Then a connected AI can look at the open project (`premiere_project`, `premiere_timeline`) and ask to work on a copy of a timeline (`premiere_copy_timeline`). After a yes, the project's file is backed up as last saved, and the timeline is copied. The original isn't edited. On its copy, the AI can then put the edit together without asking each time:
 
 - `premiere_words` reads what is said, on the timeline's own time, from the notes PiPrompter leaves in the shoot folder. Nothing is sent away to be transcribed.
 - `premiere_listen` is for footage with no such notes: PiPrompter's speech recogniser listens to one sound track's files on this computer, and what it hears is kept in `heard` in the shared folder. It needs a PiPrompter that can (`hear.file` in its manifest). It hears English only. It uses PiPrompter's accurate engine if that has been downloaded on this computer, and otherwise the quick one, which has no punctuation and gets some words wrong. It never uses the online one.
 - `premiere_cut` keeps or removes pieces on every track at once and closes the gaps.
+- `premiere_templates` lists the graphics templates with words in them on this computer: the ones that come with Premiere and the ones installed in it (`Adobe/Common/Motion Graphics Templates`). `premiere_template` puts one above the pictures with the AI's words in it.
 - `premiere_title` adds a title above the pictures, `premiere_sound` sets a sound track's level or switches it off, and `premiere_subtitles` adds a subtitle track from what is said.
 - After a change that fails, nothing more is changed until the person has looked at the timeline and pressed Yes in Studio (`premiere_carry_on`).
 
 Studio tells that program to load the dozen tools it uses and no more, and takes away anything that would let it report on itself or send media away.
 
-The AI has to be connected to Studio on the computer Premiere is on. To check it (needs Node and Playwright): `node internal/hub/premiere.test.mjs /tmp/hub <premiere-pro-mcp, built>`.
+The AI has to be connected to Studio on the computer Premiere is on. `python packaging/premiere.py` makes both parts for Windows, with Node.js and the panel signed, which `packaging/try_premiere.mjs` tries. The program and the panel pass requests through `.gorillagear-premiere` in the person's home folder. To check it all (needs Node and Playwright): `node internal/hub/premiere.test.mjs /tmp/hub <premiere-pro-mcp, built>`.
 
 Another part of the suite can add tools: see `tools` in `internal/hub/tools.go`. Anything that can't be undone returns `wait` instead of doing it.
 

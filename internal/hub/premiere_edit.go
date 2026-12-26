@@ -45,6 +45,12 @@ func (a asker) premiereEdits() []mcp.Tool {
 			Input: object{"timeline": text(ownCopy), "text": text("The words, such as a person's name"), "second": text("A second line, for a name title only, such as what they do"),
 				"design": pick("title is large and in the middle, name sits at the bottom. title if left out", "title", "name"), "at": seconds("When it comes on"), "seconds": seconds("How long it stays. 5 if left out")},
 			Do: withArgs(a.premiereTitle)},
+		{Name: "premiere_template", Title: "Add a graphic", Required: []string{"timeline", "template", "lines", "at"},
+			Description: "Put one of the person's Premiere graphics templates on your copy, above the pictures, with your words in it. Read premiere_templates first. Do this after cutting, and in order of time: each one before another needs a track more. You can't see how it looks: ask the person to.",
+			Input: object{"timeline": text(ownCopy), "template": text("Its name, from premiere_templates"),
+				"lines": object{"type": "array", "minItems": 1, "maxItems": 40, "items": object{"type": "string", "maxLength": 1000}, "description": "What to write in each of its places for words, in their order. Give one for each: any left out keep the template's example words"},
+				"at":    seconds("When it comes on"), "seconds": seconds("How long it stays. 5 if left out")},
+			Do: withArgs(a.premiereTemplate)},
 		{Name: "premiere_sound", Title: "Set a sound track", Required: []string{"timeline", "track"},
 			Description: "On your copy, set how loud every clip on one sound track is, or switch the track off or on. You can't hear it: say what you set and ask the person to listen.",
 			Input: object{"timeline": text(ownCopy), "track": object{"type": "integer", "minimum": 0, "description": "The sound track's index, from premiere_timeline"},
@@ -563,19 +569,25 @@ func (a asker) premiereTitle(ctx context.Context, args struct {
 	case args.At < 0 || long < 0.5 || long > 600:
 		return nil, mcp.Refusal("A title stays on for between half a second and ten minutes.")
 	}
-	return a.change(ctx, args.Timeline, func(ctx context.Context, at premiere.Place, t premiere.Timeline) (any, error) {
-		if args.At >= t.Length {
+	return a.graphic(ctx, args.Timeline, design, lines, args.At, long)
+}
+
+// graphic puts a template with words in it on the AI's own copy, where it covers nothing.
+func (a asker) graphic(ctx context.Context, timeline, template string, lines []string, from, long float64) (any, error) {
+	return a.change(ctx, timeline, func(ctx context.Context, at premiere.Place, t premiere.Timeline) (any, error) {
+		if from >= t.Length {
 			return nil, mcp.Refusal("That's after the end of the timeline.")
 		}
-		long = min(long, t.Length-args.At)
+		long := min(long, t.Length-from)
 		track := 0
 		for added := false; ; added = true {
 			clips, video, _, err := a.premiere.Clips(ctx, t.ID)
 			if err != nil {
 				return nil, premiereSays(err)
 			}
-			// Nothing is ever put where a picture is: it would be cut away.
-			if track = above(clips, args.At, args.At+long); track < video {
+			// Nothing is ever put where a picture is: it would be cut away. Nor before one: a template
+			// goes in at its own length, which isn't known here, and is only then made as long as asked.
+			if track = above(clips, from, t.Length); track < video {
 				break
 			}
 			if added {
@@ -585,11 +597,84 @@ func (a asker) premiereTitle(ctx context.Context, args struct {
 				return nil, premiereSays(err)
 			}
 		}
-		if _, err := a.premiere.Title(ctx, at, design, lines, track, args.At, long); err != nil {
-			return a.did("add a title in Premiere", nil, premiereSays(err))
+		got, err := a.premiere.Title(ctx, at, template, lines, track, from, long)
+		if err != nil {
+			return a.did("add a graphic in Premiere", nil, premiereSays(err))
 		}
-		return a.did("add a title in Premiere", object{"timeline": t.ID, "at": round(args.At), "seconds": round(long), "video_track": track}, nil)
+		out := object{"timeline": t.ID, "at": round(from), "seconds": round(long), "video_track": track}
+		check := []string{}
+		if !got.Worded() {
+			check = append(check, "Premiere can't confirm the words in it.")
+		}
+		if got.Length.Status != "verified" {
+			check = append(check, "Premiere can't confirm how long it stays.")
+		}
+		if n := len(got.Left); n > 0 {
+			check = append(check, fmt.Sprintf("The template's example words are still in %d of its places, such as “%s”.", n, got.Left[0].Example))
+		}
+		if len(check) > 0 {
+			out["check"] = strings.Join(append(check, "Ask the person to look at it."), " ")
+		}
+		return a.did("add a graphic in Premiere", out, nil)
 	})
+}
+
+// mostTemplates is how many are shown in one answer.
+const mostTemplates = 60
+
+func (h *Hub) premiereTemplates(ctx context.Context, args struct {
+	Find string `json:"find"`
+}) (any, error) {
+	all, err := h.premiere.Templates(ctx)
+	if err != nil {
+		return nil, premiereSays(err)
+	}
+	find, list, found := strings.ToLower(strings.TrimSpace(args.Find)), []object{}, 0
+	for _, t := range all {
+		if !strings.Contains(strings.ToLower(t.Group+"/"+t.Name), find) {
+			continue
+		}
+		if found++; found > mostTemplates {
+			continue
+		}
+		places := []object{}
+		for _, f := range t.Fields {
+			places = append(places, object{"label": f.Label, "example": f.Example})
+		}
+		list = append(list, object{"template": t.Name, "group": t.Group, "lines": places})
+	}
+	out := object{"templates": list, "found": found}
+	if found > mostTemplates {
+		out["next"] = fmt.Sprintf("Only the first %d are here. Pass a word as find.", mostTemplates)
+	}
+	return out, nil
+}
+
+func (a asker) premiereTemplate(ctx context.Context, args struct {
+	Timeline string   `json:"timeline"`
+	Template string   `json:"template"`
+	Lines    []string `json:"lines"`
+	At       float64  `json:"at"`
+	Seconds  float64  `json:"seconds"`
+}) (any, error) {
+	long := cmp.Or(args.Seconds, 5)
+	if args.At < 0 || long < 0.5 || long > 600 {
+		return nil, mcp.Refusal("A graphic stays on for between half a second and ten minutes.")
+	}
+	all, err := a.premiere.Templates(ctx)
+	if err != nil {
+		return nil, premiereSays(err)
+	}
+	i := slices.IndexFunc(all, func(t premiere.Template) bool { return strings.EqualFold(t.Name, strings.TrimSpace(args.Template)) })
+	switch {
+	case i < 0:
+		return nil, mcp.Refusal("There's no template of that name. The names are in premiere_templates.")
+	case len(args.Lines) == 0:
+		return nil, mcp.Refusal("Say what to write in it.")
+	case len(args.Lines) > len(all[i].Fields):
+		return nil, mcp.Refusal(fmt.Sprintf("Too many lines: that template has room for %d.", len(all[i].Fields)))
+	}
+	return a.graphic(ctx, args.Timeline, all[i].Name, args.Lines, args.At, long)
 }
 
 func (a asker) premiereSound(ctx context.Context, args struct {
