@@ -86,6 +86,7 @@ type Manifest struct {
 	Window  *Window  `json:"window,omitempty"`
 	Serves  *Serves  `json:"serves,omitempty"`
 	Updates string   `json:"updates,omitempty"`
+	Holds   []string `json:"holds,omitempty"` // the hub: the parts that came with it, which it updates
 
 	Provides Provides `json:"provides,omitempty"`
 
@@ -117,6 +118,7 @@ type Feature struct {
 }
 
 type Window struct {
+	None       bool `json:"none,omitempty"` // it takes --no-window, and its page knows how to sit inside the hub's
 	Desktop    bool `json:"desktop"`
 	Fullscreen bool `json:"fullscreen"`
 }

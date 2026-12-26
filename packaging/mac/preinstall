@@ -1,0 +1,29 @@
+#!/bin/sh
+# Before anything is changed: Studio's parts close, unless one is in the middle of something. gorillagear-studio is beside this.
+user=$(stat -f %Su /dev/console)
+case "$user" in "" | root | loginwindow | _mbsetupuser) exit 0 ;; esac
+uid=$(id -u "$user")
+home=$(dscl . -read "/Users/$user" NFSHomeDirectory | sed 's/^NFSHomeDirectory: *//')
+as() { launchctl asuser "$uid" sudo -u "$user" HOME="$home" "$@"; }
+
+# the installer's own folder is closed to the person whose programs these are
+open=$(mktemp -d /tmp/studio-install.XXXXXX) && trap 'rm -rf "$open"' EXIT
+cp "$(dirname "$0")/gorillagear-studio" "$open/" && chmod -R a+rX "$open"
+
+closed() {
+  while :; do
+    said=$(as "$open/gorillagear-studio" --close-parts)
+    case $? in 3 | 4) ;; *) return 0 ;; esac
+    echo "$said"
+    as osascript -e 'on run argv' -e 'display dialog (item 1 of argv) with title "GORILLAGEAR Studio" buttons {"Stop", "Try again"} default button 2 cancel button 1 giving up after 600' \
+      -e 'if gave up of result then error number -128' -e 'end run' "$said" >/dev/null || return 1
+  done
+}
+closed || exit 1
+# Studio's own Update button is waiting for this one, and starts the new Studio itself. Otherwise an open one is ended, as it
+# would start its parts again.
+if ! [ -f "$home/Library/Application Support/GorillaGear/Studio/updating.json" ] && pkill -U "$uid" -x gorillagear-studio; then
+  sleep 1
+  closed || exit 1
+fi
+exit 0

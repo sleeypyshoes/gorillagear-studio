@@ -25,7 +25,7 @@ import (
 )
 
 const (
-	Version     = "0.8.0"
+	Version     = "0.9.0"
 	DefaultPort = 8070
 )
 
@@ -48,10 +48,11 @@ type Hub struct {
 	port     int
 	server   *http.Server
 
-	lister shoots.Lister
-	appsMu sync.Mutex
-	apps   []suite.App
-	appsAt time.Time
+	lister   shoots.Lister
+	appsMu   sync.Mutex
+	apps     []suite.App
+	appsAt   time.Time
+	starting sync.Mutex // held while an app is started for a section
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
@@ -62,6 +63,12 @@ type Hub struct {
 	subtitlesMu sync.Mutex // one correction at a time
 
 	stood statusNote // how the machine was doing, a moment ago
+
+	updating updating
+	seen     lastSeen
+	closed   chan struct{}
+	closing  sync.Once
+	Replaced chan struct{} // closed once an update has put another hub in this one's place
 
 	guesses  guesses
 	asked    requests     // what the connected AIs want a yes for
@@ -86,6 +93,7 @@ type Hub struct {
 	openPage  func(url string, fullscreen *bool) error // nil: as last time
 	openFile  func(path string) error
 	hasScreen func() bool
+	installer installer
 }
 
 func New(dir, kind, machine string) *Hub {
@@ -94,6 +102,8 @@ func New(dir, kind, machine string) *Hub {
 		start:   desktop.Start, openFile: desktop.File, hasScreen: desktop.HasScreen,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
+	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
+	h.installer = thisInstaller(kind)
 	h.premiere = &premiere.Program{Dir: dir}
 	h.hearing = &shoots.Hearing{Dir: dir}
 	h.signIns.now = time.Now
@@ -108,6 +118,7 @@ func New(dir, kind, machine string) *Hub {
 		}
 		f.Close()
 	}
+	h.afterUpdate()
 	h.server = &http.Server{Handler: h.routes(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 	return h
 }
@@ -137,7 +148,8 @@ func (h *Hub) openToNetwork(s Settings) bool {
 func (h *Hub) Manifest() suite.Manifest {
 	return suite.Manifest{Suite: 1, ID: "hub", Name: "GORILLAGEAR Studio", Kind: "hub", By: "GORILLAGEAR", Version: Version, API: 1,
 		Repo:   "https://github.com/sleeypyshoes/gorillagear-studio",
-		RunsOn: []string{}, // nothing is released yet
+		RunsOn: []string{suite.Pi, suite.Windows, suite.Mac},
+		Holds:  suite.Held(),
 		Window: &suite.Window{Desktop: true, Fullscreen: true},
 		Serves: &suite.Serves{Port: h.Port(), Page: "/"}}
 }
@@ -159,6 +171,7 @@ func (h *Hub) Listen(port int) error {
 			h.listener, h.port = l, l.Addr().(*net.TCPAddr).Port
 			h.mu.Unlock()
 			go h.serve(l)
+			go h.tend(h.closed)
 			if err := h.settleAway(); err != nil {
 				log.Print(err)
 			}
@@ -208,6 +221,7 @@ func (h *Hub) relisten(s Settings) error {
 }
 
 func (h *Hub) Close() {
+	h.closing.Do(func() { close(h.closed) })
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 	h.mu.Lock()

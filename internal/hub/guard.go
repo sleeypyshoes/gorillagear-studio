@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -14,7 +15,7 @@ const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inl
 // but other websites open in someone's browser never are.
 func (h *Hub) guard(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Security-Policy", csp)
+		w.Header().Set("Content-Security-Policy", withApps(r))
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 
@@ -52,6 +53,17 @@ func (h *Hub) guard(next http.Handler) http.Handler {
 		next.ServeHTTP(w, r)
 	})
 }
+
+// withApps lets the page show the apps in frames: they are this machine too, on ports of their own.
+func withApps(r *http.Request) string {
+	host := hostOnly(r)
+	if !frameHost.MatchString(host) {
+		return csp
+	}
+	return strings.Replace(csp, "frame-src 'self'", "frame-src 'self' http://"+host+":*", 1)
+}
+
+var frameHost = regexp.MustCompile(`^[A-Za-z0-9.-]+$`)
 
 func (h *Hub) ourName(host string) bool {
 	host = strings.ToLower(strings.TrimSuffix(host, "."))

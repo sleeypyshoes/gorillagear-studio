@@ -47,6 +47,10 @@ func (h *Hub) routes() http.Handler {
 		v, err := h.openApp(r)
 		answer(w, v, err)
 	})
+	mux.HandleFunc("POST /api/apps/{id}/section", func(w http.ResponseWriter, r *http.Request) {
+		v, err := h.section(r)
+		answer(w, v, err)
+	})
 	// The hub was started a second time: its window comes back, as asked.
 	mux.HandleFunc("POST /api/window/show", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
@@ -64,6 +68,7 @@ func (h *Hub) routes() http.Handler {
 	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, struct{}{}, h.change(r))
 	})
+	mux.HandleFunc("POST /api/update", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.update(r)) })
 	h.projectRoutes(mux)
 	h.pluginRoutes(mux)
 	h.pinRoutes(mux)
@@ -100,6 +105,7 @@ type State struct {
 	Open     bool           `json:"open_to_network"`
 	Requests []request      `json:"requests"` // what a connected AI wants a yes for
 	Status   Status         `json:"status"`
+	Update   *Update        `json:"update,omitempty"` // only for a page on this machine, where Studio updates itself
 }
 
 type ownSettings struct {
@@ -121,10 +127,12 @@ func (h *Hub) theme() string {
 }
 
 func (h *Hub) state(r *http.Request) State {
+	h.seen.page()
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
 	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Requests: h.asked.waiting(), Status: h.status(r.Context(), folders)}
 	if st.Here {
+		st.Update = h.updateNow()
 		st.Settings = &ownSettings{s.Link, []folder{}, h.pinState()}
 		for _, f := range folders {
 			st.Settings.Folders = append(st.Settings.Folders, folder{f, suite.Exists(f)})
@@ -150,7 +158,8 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	var ask struct {
 		Mode    string `json:"mode"`
 		Machine string `json:"machine"`
-		View    string `json:"view"` // "remote", "prompter", or nothing for the app as it opens itself
+		Screen  int    `json:"screen"` // for full screen on this machine: which of its screens, from 1
+		View    string `json:"view"`   // "remote", "prompter", or nothing for the app as it opens itself
 	}
 	if err := body(r, &ask); err != nil {
 		return Opened{}, err
@@ -181,7 +190,11 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	if onScreen && len(a.Launch) > 0 && (ask.View != "remote" || !a.HasPage) {
 		// An open app brings its own window forward when started again.
 		defer h.forgetApps()
-		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--"+ask.Mode)...); err != nil {
+		args := append(slices.Clone(a.Launch[1:]), "--"+ask.Mode)
+		if a.ID == "piprompter" && ask.Screen > 0 && ask.Screen < 10 {
+			args = append(args, "--display", strconv.Itoa(ask.Screen))
+		}
+		if err := h.start(a.Launch[0], args...); err != nil {
 			return Opened{}, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
 		}
 		return Opened{}, nil
@@ -196,7 +209,7 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--window")...); err != nil {
 			return Opened{}, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
 		}
-		if a, ok = h.waitFor(r.Context(), a.ID); !ok {
+		if a, ok = h.waitFor(r.Context(), a.ID, 20); !ok {
 			return Opened{}, problem(http.StatusGatewayTimeout, "%s is taking a while to start. Try again in a moment.", a.Name)
 		}
 	}
@@ -204,32 +217,83 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	if onScreen {
 		host = "127.0.0.1"
 	}
-	path := a.Page
-	switch {
-	case ask.View == "remote":
-		path = a.Remote
-	case ask.View == "prompter" && a.Screen != "" && !isLocal(r):
-		// Its own front page is for the machine's own screen. Anywhere else gets the
-		// one that only follows, so looking at it can't disturb a read.
-		path = a.Screen
-	}
-	page := (&url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(a.Port)), Path: path}).String()
+	page := pageOf(a, ask.View, host, isLocal(r))
 	if onScreen && h.openPage(page, &full) == nil {
 		return Opened{}, nil
 	}
 	return Opened{URL: page}, nil
 }
 
-func (h *Hub) waitFor(ctx context.Context, id string) (suite.App, bool) {
+// pageOf is the address of one of an app's pages.
+func pageOf(a suite.App, view, host string, local bool) string {
+	path := a.Page
+	switch {
+	case view == "remote":
+		path = a.Remote
+	case view == "prompter" && a.Screen != "" && !local:
+		// Its own front page is for the machine's own screen. Anywhere else gets the
+		// one that only follows, so looking at it can't disturb a read.
+		path = a.Screen
+	}
+	return (&url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(a.Port)), Path: path}).String()
+}
+
+// section gets an app ready to be shown inside the hub's own page, starting it without a window if it isn't open.
+func (h *Hub) section(r *http.Request) (Opened, error) {
+	var ask struct {
+		View string `json:"view"`
+	}
+	if err := body(r, &ask); err != nil {
+		return Opened{}, err
+	}
+	if h.updating.busy() {
+		return Opened{}, problem(http.StatusConflict, "Studio is being updated. It comes back by itself.")
+	}
+	h.starting.Lock() // two pages asking at once must not start it twice
+	defer h.starting.Unlock()
+	h.forgetApps()
+	a, ok := find(h.Apps(r.Context()), r.PathValue("id"))
+	if !ok || !a.Installed {
+		return Opened{}, problem(http.StatusNotFound, "That part isn't on this machine.")
+	}
+	if ask.View != "" && ask.View != "prompter" && (ask.View != "remote" || a.Remote == "") {
+		return Opened{}, problem(http.StatusBadRequest, "That part has no such page.")
+	}
+	if !a.Framed {
+		return Opened{}, problem(http.StatusConflict, "This version of %s only opens in its own window.", a.Name)
+	}
+	if !a.Running || !a.HasPage {
+		if len(a.Launch) == 0 {
+			return Opened{}, problem(http.StatusBadGateway, "%s isn't answering. Restarting the machine usually fixes that.", a.Name)
+		}
+		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--no-window")...); err != nil {
+			return Opened{}, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
+		}
+		if h.Kind != suite.Pi {
+			h.seen.started(a.ID)
+		}
+		if a, ok = h.waitFor(r.Context(), a.ID, 75); !ok {
+			return Opened{}, problem(http.StatusGatewayTimeout, "%s is taking a while to start.", a.Name)
+		}
+	}
+	if a.HereOnly && !isLocal(r) {
+		return Opened{}, problem(http.StatusConflict, "%s opens on the machine itself for now.", a.Name)
+	}
+	page := pageOf(a, ask.View, hostOnly(r), isLocal(r))
+	return Opened{URL: page + "?in=studio"}, nil
+}
+
+// waitFor looks every 0.4 seconds, as many times as said, until an app answers.
+func (h *Hub) waitFor(ctx context.Context, id string, times int) (suite.App, bool) {
 	var a suite.App
-	for range 20 {
+	for range times {
 		select {
 		case <-ctx.Done():
 			return a, false
 		case <-time.After(400 * time.Millisecond):
 		}
 		h.forgetApps()
-		if a, _ = find(h.Apps(ctx), id); a.Running {
+		if a, _ = find(h.Apps(ctx), id); a.Running && a.HasPage {
 			return a, true
 		}
 	}

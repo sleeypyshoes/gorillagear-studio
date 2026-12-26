@@ -1,6 +1,6 @@
 /* Show me how (show-me.js): the strip along the bottom of the practice, and the card. */
 .sm-short{display:none}
-.hub.practice{height:100vh;height:100dvh;min-height:0} .practice .top,.practice .low,.coach{flex:none} .practice .main{min-height:0;overflow:auto}
+.hub.practice{height:100vh;height:100dvh;min-height:0} .practice .top,.coach{flex:none} .practice .main{min-height:0;overflow:auto}
 .practice .note{bottom:auto;top:84px}
 .coach{display:flex;align-items:center;gap:20px;padding:12px 28px;background:var(--raised);border-top:1px solid var(--line)}
 .coach-words{flex:1;min-width:0;min-height:44px} .coach-words b{font-size:16px} .coach-buttons{display:flex;gap:8px;flex:none}
