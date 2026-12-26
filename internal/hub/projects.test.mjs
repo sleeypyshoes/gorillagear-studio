@@ -107,6 +107,17 @@ async function walk(name, width, height, touch, port) {
     assert.deepEqual(await parts(), ['Intro', 'The bike', 'First ride', 'Verdict'], 'undoing takes the new part away again');
     assert.match((await states())[2], /^Filmed /);
 
+    // a press while the page is still busy with the last one isn't lost
+    await page.route('**/api/projects', async (r) => { await new Promise((done) => setTimeout(done, 700)); await r.continue(); });
+    await page.click('[data-do=pjsort]');
+    await press('Put in Verdict');
+    await says('Put in Verdict');
+    await press('Undo');
+    await page.locator('.pj-back').click();
+    await page.waitForSelector('.pj-part', { timeout: 5000 });
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.waitForFunction(() => /^Still to film/.test(document.querySelector('.pj-part:last-child .pj-state').textContent.trim()));
+
     // editing with a part missing, then adding it
     await press('Ready to edit');
     await page.waitForFunction(() => /1 part isn’t filmed yet/.test(document.querySelector('.pj-title').textContent));
