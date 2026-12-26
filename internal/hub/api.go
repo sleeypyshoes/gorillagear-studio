@@ -68,6 +68,7 @@ func (h *Hub) routes() http.Handler {
 	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, struct{}{}, h.change(r))
 	})
+	mux.HandleFunc("POST /api/update", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.update(r)) })
 	h.projectRoutes(mux)
 	h.pluginRoutes(mux)
 	h.pinRoutes(mux)
@@ -104,6 +105,7 @@ type State struct {
 	Open     bool           `json:"open_to_network"`
 	Requests []request      `json:"requests"` // what a connected AI wants a yes for
 	Status   Status         `json:"status"`
+	Update   *Update        `json:"update,omitempty"` // only for a page on this machine, where Studio updates itself
 }
 
 type ownSettings struct {
@@ -125,10 +127,12 @@ func (h *Hub) theme() string {
 }
 
 func (h *Hub) state(r *http.Request) State {
+	h.seen.page()
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
 	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Requests: h.asked.waiting(), Status: h.status(r.Context(), folders)}
 	if st.Here {
+		st.Update = h.updateNow()
 		st.Settings = &ownSettings{s.Link, []folder{}, h.pinState()}
 		for _, f := range folders {
 			st.Settings.Folders = append(st.Settings.Folders, folder{f, suite.Exists(f)})
@@ -154,7 +158,8 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	var ask struct {
 		Mode    string `json:"mode"`
 		Machine string `json:"machine"`
-		View    string `json:"view"` // "remote", "prompter", or nothing for the app as it opens itself
+		Screen  int    `json:"screen"` // for full screen on this machine: which of its screens, from 1
+		View    string `json:"view"`   // "remote", "prompter", or nothing for the app as it opens itself
 	}
 	if err := body(r, &ask); err != nil {
 		return Opened{}, err
@@ -185,7 +190,11 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	if onScreen && len(a.Launch) > 0 && (ask.View != "remote" || !a.HasPage) {
 		// An open app brings its own window forward when started again.
 		defer h.forgetApps()
-		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--"+ask.Mode)...); err != nil {
+		args := append(slices.Clone(a.Launch[1:]), "--"+ask.Mode)
+		if a.ID == "piprompter" && ask.Screen > 0 && ask.Screen < 10 {
+			args = append(args, "--display", strconv.Itoa(ask.Screen))
+		}
+		if err := h.start(a.Launch[0], args...); err != nil {
 			return Opened{}, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
 		}
 		return Opened{}, nil
@@ -237,6 +246,9 @@ func (h *Hub) section(r *http.Request) (Opened, error) {
 	if err := body(r, &ask); err != nil {
 		return Opened{}, err
 	}
+	if h.updating.busy() {
+		return Opened{}, problem(http.StatusConflict, "Studio is being updated. It comes back by itself.")
+	}
 	h.starting.Lock() // two pages asking at once must not start it twice
 	defer h.starting.Unlock()
 	h.forgetApps()
@@ -256,6 +268,9 @@ func (h *Hub) section(r *http.Request) (Opened, error) {
 		}
 		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--no-window")...); err != nil {
 			return Opened{}, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
+		}
+		if h.Kind != suite.Pi {
+			h.seen.started(a.ID)
 		}
 		if a, ok = h.waitFor(r.Context(), a.ID, 75); !ok {
 			return Opened{}, problem(http.StatusGatewayTimeout, "%s is taking a while to start.", a.Name)

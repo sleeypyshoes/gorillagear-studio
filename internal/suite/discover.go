@@ -91,6 +91,7 @@ type App struct {
 	Provides Provides  `json:"-"`
 
 	Launch []string `json:"-"`
+	PID    int      `json:"-"` // while it runs, if it said
 	Port   int      `json:"-"`
 	Page   string   `json:"-"`
 	Screen string   `json:"-"` // the page that only shows what it is showing
@@ -113,10 +114,19 @@ func Discover(ctx context.Context, dir, kind string) []App {
 		}
 	}
 	for _, k := range catalogue {
-		if _, noted := entries[k.id]; !noted {
-			if e, there := atItsPlace(k, places(k.id)); there {
-				entries[k.id] = e
+		old, noted := entries[k.id]
+		held, came := heldPart(k.id)
+		if noted && (!came || Newer(old.Version, held.Version)) {
+			continue
+		}
+		if e, there := atItsPlace(k, places(k.id)); there {
+			if came {
+				e.Manifest = held
 			}
+			entries[k.id] = e
+		} else if noted && came {
+			old.Manifest = held
+			entries[k.id] = old
 		}
 	}
 
@@ -176,6 +186,7 @@ func look(ctx context.Context, dir, kind, id string, e Entry, installed bool) Ap
 				a.Version = p.Version
 			}
 			a.HereOnly = p.HereOnly
+			a.PID = p.PID
 			for _, b := range p.Busy {
 				if b == "recording" || b == "prompting" {
 					a.Busy = append(a.Busy, b)

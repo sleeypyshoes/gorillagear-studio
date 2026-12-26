@@ -77,6 +77,29 @@ if (process.argv[2] === 'stand-in') { // an app: it says how it was started, and
     for (let i = 0; pid('multicam') === was; i++) { assert.ok(i < 300, 'started again'); await new Promise((ok) => setTimeout(ok, 100)); }
     f = await frame(8399);
     assert.equal(pid('piprompter'), beside);
+
+    // the one Update button. What the hub says about updates is made up here: this one wasn't put in by an installer.
+    let version = '0.9.0', update = { version: '0.9.1', notes: 'https://example.test/new', back: '0.8.9' }, asked = null;
+    await page.route('**/api/state', async (route) => { const r = await route.fetch(); await route.fulfill({ json: { ...await r.json(), version, update } }); });
+    await page.route('**/api/update', (route) => { asked = route.request().postDataJSON(); update = { ...update, doing: 'getting', percent: 40 }; return route.fulfill({ json: {} }); });
+    await page.reload();
+    await page.getByText('Studio 0.9.1 is ready.').waitFor();
+    await page.screenshot({ path: join(pictures, '3-update.png') });
+    await page.click('.update [data-do=updatelater]');
+    assert.equal(await page.locator('.update').count(), 0, 'put off');
+    await go('settings');
+    await page.getByRole('button', { name: 'Go back to 0.8.9' }).waitFor();
+    await page.screenshot({ path: join(pictures, '4-settings.png') });
+    await page.getByRole('button', { name: 'Update to 0.9.1' }).click();
+    await page.getByText('40%').waitFor();
+    assert.deepEqual(asked, { version: '0.9.1' });
+    update = { ...update, doing: 'installing' };
+    await page.getByText('Updating Studio.').waitFor();
+    await page.screenshot({ path: join(pictures, '5-updating.png') });
+    await page.evaluate(() => { window.before = true; });
+    version = '0.9.1'; update = { done: '0.9.1' };
+    await page.getByText('Studio is now 0.9.1.').waitFor();
+    assert.equal(await page.evaluate(() => window.before), undefined, 'the page is the new one too');
     assert.deepEqual(errors, []);
     console.log('ok');
   } finally {

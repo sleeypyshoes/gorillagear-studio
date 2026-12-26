@@ -202,3 +202,38 @@ func TestAnAppNotOpenedYetIsFoundWhereItsInstallerPutIt(t *testing.T) {
 		}
 	}
 }
+
+func TestPartsThatCameWithStudio(t *testing.T) {
+	dir, parts := t.TempDir(), t.TempDir()
+	was := PartsFolders
+	PartsFolders = func() []string { return []string{parts} }
+	t.Cleanup(func() { PartsFolders = was })
+	exe, _ := os.Executable()
+	quoted, _ := json.Marshal(exe)
+	write(t, filepath.Join(parts, "multicam.json"), `{"id":"multicam","name":"Multicam Viewer","version":"0.24.0","runs_on":["pi"],"window":{"none":true}}`)
+	note := func(version string) {
+		write(t, filepath.Join(dir, "apps", "multicam.json"), `{"id":"multicam","name":"Multicam Viewer","kind":"app","version":"`+version+`","launch":[`+string(quoted)+`]}`)
+	}
+	note("0.9.0") // from before Studio brought a newer one, which hasn't been opened yet
+	if a := app(t, dir, "multicam"); a.Version != "0.24.0" || !a.Framed || a.Launch[0] != exe {
+		t.Errorf("got %+v", a)
+	}
+	note("0.25.0") // the person has put in a newer one
+	if a := app(t, dir, "multicam"); a.Version != "0.25.0" || a.Framed {
+		t.Errorf("got %+v", a)
+	}
+	if held := Held(); len(held) != 1 || held[0] != "multicam" {
+		t.Errorf("held %v", held)
+	}
+}
+
+func TestNewer(t *testing.T) {
+	for _, c := range []struct {
+		a, b string
+		want bool
+	}{{"0.10.0", "0.9.0", true}, {"0.9", "0.9.0", false}, {"0.9.0", "0.9", false}, {"0.15.1.1", "0.15.1", true}, {"", "0.1", false}, {"x", "0.1", false}} {
+		if Newer(c.a, c.b) != c.want {
+			t.Errorf("%q after %q", c.a, c.b)
+		}
+	}
+}

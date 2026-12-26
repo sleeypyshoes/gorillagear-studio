@@ -86,6 +86,7 @@ type Manifest struct {
 	Window  *Window  `json:"window,omitempty"`
 	Serves  *Serves  `json:"serves,omitempty"`
 	Updates string   `json:"updates,omitempty"`
+	Holds   []string `json:"holds,omitempty"` // the hub: the parts that came with it, which it updates
 
 	Provides Provides `json:"provides,omitempty"`
 

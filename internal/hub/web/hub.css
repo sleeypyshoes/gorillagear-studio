@@ -94,6 +94,7 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 .sec-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 12px;background:var(--panel)}
 .sec-bar .two-up{padding:3px;min-width:0} .sec-bar .two-up button,.sec-bar .b{position:relative;min-height:30px;font-size:13px;padding:0 14px;border-radius:15px} .sec-bar .two-up .thumb{top:3px;bottom:3px;left:3px;width:calc(50% - 3px)} .sec-bar .b svg{width:16px;height:16px}
 .sec-bar :is(.two-up button,.b)::after{content:"";position:absolute;inset:-8px 0} /* small to look at, still easy to press */
+.update{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:16px 24px}
 .sec-say{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:40px 24px;text-align:center} .sec-say h1{font-size:38px;text-wrap:balance} .sec-say p{max-width:46ch;font-size:16px} .sec-say .opts{justify-content:center;margin-top:8px}
 .sec-mark{width:84px;height:84px;border-radius:26px;background:var(--raised);display:grid;place-items:center} .sec-mark svg{width:42px;height:42px}
 .in-section .asks{border-radius:0} .go{justify-content:flex-start;gap:13px;min-height:54px;white-space:normal;text-align:left;border-radius:16px}

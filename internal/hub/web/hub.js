@@ -10,6 +10,7 @@ import { SECTIONS, appSection, sectionActions, sectionOf, sectionPage, sectionsD
 import { emptyPanel, shootPanel } from './shoot.js';
 import { showMe } from './show-me.js';
 import { statusBar } from './status.js';
+import { updateActions, updateRow, updateTile, updatingPage } from './update.js';
 
 const el = document.getElementById('hub');
 const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
@@ -41,7 +42,9 @@ async function call(path, send, signal) {
 
 async function refresh() {
   try {
-    here = await call('/api/state');
+    const now = await call('/api/state');
+    if (here && here.version !== now.version) { location.reload(); return; } // Studio was updated, and this page with it
+    here = now;
     lost = false;
     if (ui.page === 'projects') projects = await call('/api/projects').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
     if (ui.page === 'plugins') plugins = await call('/api/plugins');
@@ -200,7 +203,7 @@ function settings(list) {
     + pinRows(s.pin)
     + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}.` : 'Link it to see both machines here.', ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link'))
     + (other?.error?.includes('wants its PIN') ? row('The other machine’s PIN', 'You’ll find it in Settings there.', ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in')) : '') : '';
-  return heading('Settings', s ? 'For the hub on this machine.' : 'Folders and connections are set on the machine itself.') + tabs + `<div class="panel" style="padding:7px 0">${machine}${row('Which Premiere do you edit with?', 'On the computer you edit on. Your edits are then made to open in it.', premiere())}${row('Colours', 'The same in every app that follows them.', `<div class="seg" role="group" aria-label="Colours">${themes.map((t) => `<button class="b" data-do="theme" data-to="${t}" aria-pressed="${here.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)}</div>
+  return heading('Settings', s ? 'For the hub on this machine.' : 'Folders and connections are set on the machine itself.') + tabs + `<div class="panel" style="padding:7px 0">${updateRow(here, row)}${machine}${row('Which Premiere do you edit with?', 'On the computer you edit on. Your edits are then made to open in it.', premiere())}${row('Colours', 'The same in every app that follows them.', `<div class="seg" role="group" aria-label="Colours">${themes.map((t) => `<button class="b" data-do="theme" data-to="${t}" aria-pressed="${here.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)}</div>
 <p class="m" style="font-size:14px">GORILLAGEAR Studio ${esc(here.version)} is free and open source. Made by GORILLAGEAR, built with Claude.</p>`;
 }
 
@@ -208,7 +211,8 @@ function show() {
   if (!here) return;
   const list = machines();
   if (ui.picked === null || ui.picked >= list.length) ui.picked = list.findIndex((m) => m.own);
-  const section = sectionOf(ui.page);
+  const updating = updatingPage(here, lost);
+  const section = updating ? null : sectionOf(ui.page);
   const own = list.find((m) => m.own);
   const busy = (app, what) => own.apps.some((x) => x.id === app && x.busy.includes(what));
   const item = (id, name, drawing, live = '') => `<button class="ri${live ? ' live' : ''}" data-do="page" data-to="${id}"${ui.page === id ? ' aria-current="page"' : ''}>${drawing}<span>${name}</span>${live ? `<i role="img" aria-label="${live}"></i>` : ''}</button>`;
@@ -224,9 +228,9 @@ function show() {
   const tools = `${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button>`;
   el.classList.toggle('in-section', !!section);
   draw(el, `${rail}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}><div class="brand">${logo}<span class="j">Studio</span></div>${statusBar(list[0].status)}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${asking(here, other)}${section ? sectionPage(section, ui, here) : ui.page === 'home' ? home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : settings(list)}</main><div id="frames"${section ? '' : ' hidden'}></div>
+<main class="main" id="${section ? 'section' : ui.page}">${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : settings(list))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">Undo</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${card}`);
-  sectionsDrawn(ui, here, { call, show });
+  if (!updating) sectionsDrawn(ui, here, { call, show });
   nameFull();
   showMe.drawn(el, ui);
 }
@@ -290,6 +294,7 @@ const projectPages = projectActions({ ui, call, refresh, show, say, data: () => 
 
 const does = {
   ...projectPages.does,
+  ...updateActions({ ui, call, refresh, say, show }),
   undo: () => { const undo = ui.undo; ui.note = ''; ui.undo = null; return undo?.(); },
   settab: (d) => { ui.set = d.to; show(); refresh(); },
   toapps: () => { ui.page = 'settings'; ui.set = 'apps'; show(); scrollTo(0, 0); },

@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -31,6 +32,8 @@ func main() {
 		service   = flag.Bool("service", false, "run without opening a window")
 		window    = flag.Bool("window", false, "open in a window (the default)")
 		full      = flag.Bool("fullscreen", false, "open full screen")
+		closing   = flag.Bool("close-parts", false, "close the suite's apps on this machine for an installer: ends with 0 once they are, 3 if one is busy, 4 if one has to be closed by hand")
+		updated   = flag.Int("updated", 0, "started by an update, in place of the hub with this process number (-1 if that has gone)")
 		version   = flag.Bool("version", false, "print the version")
 	)
 	flag.Parse()
@@ -50,10 +53,17 @@ func main() {
 		*dir = d
 	}
 
+	if *closing {
+		os.Exit(closeParts(*dir, *kind))
+	}
+	if *updated > 0 {
+		suite.WaitUntilGone(*updated, 20*time.Second)
+	}
+
 	// Started again: show the hub that is already open instead of a second one.
-	if p, ok := alreadyOpen(*dir, *port); ok {
+	if p, ok := alreadyOpen(*dir, *port); ok && !(*installed && runtime.GOOS == "darwin" && replaced(p)) {
 		log.Print("The hub is already open")
-		if *service {
+		if *service || *updated != 0 {
 			return
 		}
 		if err := showOpen(p, asked); err != nil {
@@ -80,7 +90,8 @@ func main() {
 			defer done()
 		}
 	}
-	if !*service {
+	// After an update the window that asked for it is still there, and comes back by itself.
+	if !*service && (*updated == 0 || !h.SeenWithin(12*time.Second)) {
 		if err := h.Show(asked); err != nil {
 			log.Printf("Open %s/ in a browser", suite.LocalURL(h.Port()))
 		}
@@ -88,8 +99,25 @@ func main() {
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
-	<-stop
+	select {
+	case <-stop:
+	case <-h.Replaced: // an update has gone in, and the new one waits for this one to end
+	}
 	h.Close()
+}
+
+// closeParts tells an installer whether it can go on. What it prints is for the person.
+func closeParts(dir, kind string) int {
+	c := suite.CloseParts(context.Background(), dir, kind)
+	switch {
+	case len(c.Busy) > 0:
+		fmt.Println(hub.StillBusy(c))
+		return 3
+	case len(c.Open) > 0:
+		fmt.Println(hub.StillOpen(c))
+		return 4
+	}
+	return 0
 }
 
 // showOpen asks the hub that is already open to bring its window back.
@@ -105,6 +133,23 @@ func showOpen(port int, full *bool) error {
 		return errors.New(r.Status)
 	}
 	return nil
+}
+
+// replaced ends a hub of another version, so that this one takes its place. On a Mac an installer doesn't end the one that is
+// open; on Windows it does.
+func replaced(port int) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	p, err := suite.Ping(ctx, suite.LocalURL(port))
+	if err != nil || p.Version == hub.Version || p.PID <= 1 {
+		return false
+	}
+	process, err := os.FindProcess(p.PID)
+	if err != nil || process.Signal(syscall.SIGTERM) != nil {
+		return false
+	}
+	suite.WaitUntilGone(p.PID, 10*time.Second)
+	return true
 }
 
 func alreadyOpen(dir string, port int) (int, bool) {
