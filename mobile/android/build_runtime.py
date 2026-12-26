@@ -243,9 +243,10 @@ def shared(d: Downloads, apps: dict[str, Path], abi: str) -> None:
         copy(unpack(d.get(f"{name}-{abi}"), CACHE / "work" / abi / name), site)
     config = next((CACHE / "work/stdlib").glob("_sysconfigdata_*"), None)
     log("  sysconfig:", config.name if config else "none")
-    for f in ("sounddevice.py", "vosk.py", "find_parts.py", "sitecustomize.py", "phone.py"):
+    for f in ("sounddevice.py", "vosk.py", "find_parts.py", "sitecustomize.py", "phone.py", "door.py"):
         shutil.copy(HERE / "runtime" / f, site)
 
+    shutil.copy(HERE / "runtime/door.js", stage / "door.js")
     copy(apps["piprompter"] / "src/autocue", stage / "piprompter/autocue")
     shutil.copy(apps["piprompter"] / "packaging/start.py", stage / "piprompter/start.py")
     copy(apps["multicam"] / "multicam", stage / "multicam/multicam")

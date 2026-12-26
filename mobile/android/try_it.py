@@ -61,6 +61,16 @@ def wait(what, seconds: float):
         time.sleep(1)
 
 
+def asked(port: int, path: str, key: str = "") -> int:
+    """How one of its programs answers another app on the phone, which has no key, or one of its own."""
+    ask = urllib.request.Request(f"http://127.0.0.1:{10000 + port}{path}", headers={"X-Gorillagear-Door": key} if key else {})
+    try:
+        with urllib.request.urlopen(ask, timeout=10) as r:
+            return r.status
+    except urllib.error.HTTPError as e:
+        return e.code
+
+
 def ping(port: int) -> dict:
     with urllib.request.urlopen(f"http://127.0.0.1:{10000 + port}/api/ping", timeout=5) as r:
         return json.load(r)
@@ -160,6 +170,11 @@ def main() -> None:
     env = [e for e in inside(f"tr '\\0' '\\n' < /proc/{number}/environ").splitlines() if "=" in e] if number else []
     given = "".join(f"export {shlex.quote(e)}; " for e in env)
     say("its programs can be looked at", len(env) > 5, f"{len(env)} settings")
+
+    key = dict(e.split("=", 1) for e in env).get("GORILLAGEAR_DOOR_KEY", "")
+    for name, port in SERVERS.items():
+        without, with_it = asked(port, "/"), asked(port, "/", key)
+        say(f"{name} keeps other apps on the phone out", (without, with_it) == (403, 200), f"{without} without the key, {with_it} with it")
 
     print(inside(given + "for p in python3 node ffmpeg; do readlink $(command -v $p); done"))
     heard = inside(given + f"python3 -c {shlex.quote(HEAR)}", 60)

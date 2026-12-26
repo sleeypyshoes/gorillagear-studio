@@ -6,6 +6,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
 const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
@@ -18,6 +20,10 @@ func (h *Hub) guard(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
 
+		if !suite.DoorOpen(r) {
+			answer(w, nil, problem(http.StatusForbidden, "On a phone, Studio opens in its own app only."))
+			return
+		}
 		// A website can point its own name at this machine. It can't use an
 		// address or this machine's name.
 		if !h.ourName(hostOnly(r)) {

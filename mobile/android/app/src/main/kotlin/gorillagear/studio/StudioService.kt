@@ -74,10 +74,11 @@ class StudioService : Service() {
 
     private suspend fun run() {
         try {
-            runtime = Runtime(this)
+            runtime = Runtime(this, (application as App).key)
             if (!runtime.ready) state.value = State.Unpacking(0)
             runtime.prepare { state.value = State.Unpacking(it) }
             state.value = State.Starting
+            runInterruptible { runtime.clearTheWay() }
             sound = SoundDoor(this, runtime.soundDoor).also { it.open() }
             stayAwake()
             for (program in runtime.apps) scope.launch { keep(program) }

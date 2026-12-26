@@ -213,6 +213,9 @@ class MainActivity : ComponentActivity() {
     private fun load() {
         loaded = true
         clearBefore = true
+        for (host in OURS) {
+            CookieManager.getInstance().setCookie("http://$host", "gg_door=${(application as App).key}; Path=/; HttpOnly; SameSite=Strict")
+        }
         (page ?: newPage().also { page = it; pageBox.addView(it) }).loadUrl((if (where == HERE) StudioService.ADDRESS else where) + "/")
     }
 

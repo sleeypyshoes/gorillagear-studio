@@ -31,7 +31,7 @@ type Pong struct {
 // Client talks to other apps. It never uses a proxy or follows a redirect.
 var Client = &http.Client{
 	Timeout:       10 * time.Second,
-	Transport:     &http.Transport{Proxy: nil, MaxIdleConnsPerHost: 2, IdleConnTimeout: 20 * time.Second},
+	Transport:     withKey{&http.Transport{Proxy: nil, MaxIdleConnsPerHost: 2, IdleConnTimeout: 20 * time.Second}},
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }
 

@@ -55,6 +55,9 @@ jobs:
           path: ~/.cache/gorillagear-mobile
           key: phone-${{ hashFiles('studio/mobile/android/downloads.json', 'studio/mobile/android/build_runtime.py') }}
           restore-keys: phone-
+      - name: Check that other apps on the phone are kept out
+        working-directory: studio/mobile/android/runtime
+        run: pip install -q aiohttp && python3 -m unittest test_door
       - name: Gather what it runs
         working-directory: studio/mobile/android
         run: python3 build_runtime.py

@@ -10,6 +10,8 @@ import os
 import sys
 from pathlib import Path
 
+import door
+
 
 def piprompter() -> None:
     import start        # its installed app's own start
@@ -30,5 +32,6 @@ def multicam() -> None:
 
 if __name__ == "__main__":
     which, code = sys.argv[1:3]
+    door.install()
     sys.path[0] = code
     {"piprompter": piprompter, "multicam": multicam}[which]()
