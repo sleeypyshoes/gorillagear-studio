@@ -2,9 +2,9 @@
 
 GORILLAGEAR Studio: free teleprompter, multicam and footage sync for Raspberry Pi, Windows and Mac.
 
-This is the hub: one small program with a web page. It finds AnySync, PiPrompter and Multicam on your machine, opens them in a window or full screen, and shows how your latest shoot is getting on. Along the top it shows the machine's batteries and Wi-Fi (when PiPrompter is open, as it watches them), the free space and the time. The apps work without it.
+One app for filming: a prompter that follows your voice, your cameras and lights, and syncing it all up afterwards. This is its middle: one small program with a web page, called the hub, which shows PiPrompter, Multicam and AnySync as sections of that page, and how your latest shoot is getting on. Along the top it shows the machine's batteries and Wi-Fi (when PiPrompter is open, as it watches them), the free space and the time. Each part also works without it.
 
-This is an early version. It can't update apps yet, and the apps can't show plug-ins yet.
+This is an early version. Its parts can't show plug-ins yet.
 
 ## Install it
 
