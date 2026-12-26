@@ -24,6 +24,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -115,8 +116,16 @@ class Downloads:
             CACHE.mkdir(parents=True, exist_ok=True)
             log("fetching", d["url"])
             part = path.with_name(path.name + ".part")
-            with urllib.request.urlopen(d["url"], timeout=120) as r, open(part, "wb") as f:
-                shutil.copyfileobj(r, f)
+            for wait in (10, 30, 60, 0):
+                try:
+                    with urllib.request.urlopen(d["url"], timeout=120) as r, open(part, "wb") as f:
+                        shutil.copyfileobj(r, f)
+                    break
+                except OSError as e:        # a busy site says "too many requests" now and then
+                    if not wait or getattr(e, "code", 500) not in (408, 429, *range(500, 600)):
+                        raise
+                    log(f"  {name}: {e}, trying again in {wait} s")
+                    time.sleep(wait)
             part.replace(path)
         found = hashlib.sha256(path.read_bytes()).hexdigest()
         if self.pin:

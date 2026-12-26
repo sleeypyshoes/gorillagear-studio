@@ -3,6 +3,11 @@ name: Phone app
 # engines can share one iPhone program, on the iPhone simulator. Releases nothing, and signs nothing with anyone's key.
 on:
   workflow_dispatch:
+  push:         # what this keeps for next time can then be used by every pull request
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/phone.yml"
   pull_request:
     paths:
       - "mobile/**"
