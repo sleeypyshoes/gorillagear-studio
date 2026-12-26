@@ -102,6 +102,8 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, UIText
         l.adjustsFontForContentSizeCategory = true
         l.numberOfLines = 0
         l.textAlignment = .center
+        l.preferredMaxLayoutWidth = min(UIScreen.main.bounds.width - 56, 420)
+        l.setContentCompressionResistancePriority(.required, for: .vertical)
         return l
     }
 
@@ -120,7 +122,7 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, UIText
         page.stopLoading()
         fill([
             button("Run Studio on this iPhone", main: true) { [weak self] in self?.here() },
-            label("Nothing else needed. Your scripts and shoots stay on the phone.", 14, Look.muted),
+            label("Nothing else needed. Your scripts and shoots stay on it.", 14, Look.muted),
             button("Join a Raspberry Pi or computer") { [weak self] in self?.look() },
             label("Use this iPhone with a Studio that is already running.", 14, Look.muted),
         ])
@@ -227,6 +229,22 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, UIText
         page.isHidden = false
         stack.isHidden = true
     }
+
+    #if targetEnvironment(simulator)
+    /// For try_it.sh, which has no fingers: each section in turn, long enough for a picture.
+    func webView(_ v: WKWebView, didFinish navigation: WKNavigation!) {
+        guard let tour = ProcessInfo.processInfo.environment["GORILLAGEAR_TOUR"] else { return }
+        Task {
+            try? await Task.sleep(nanoseconds: 3_000_000_000)
+            for name in ["Skip"] + tour.split(separator: ",").map(String.init) {
+                let pressed = try? await v.evaluateJavaScript("(() => { const b = [...document.querySelectorAll('button, a')].find((e) => e.textContent.trim() === '\(name)' && e.offsetParent); if (b) b.click(); return !!b; })()")
+                try? await Task.sleep(nanoseconds: name == "Skip" ? 1_000_000_000 : 12_000_000_000)
+                print("TOUR \(name) \(pressed as? Bool == true ? "ok" : "not found")")
+                try? await Task.sleep(nanoseconds: 6_000_000_000)
+            }
+        }
+    }
+    #endif
 
     /// One of the apps is still starting, or the Pi is off or out of reach.
     func webView(_ v: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

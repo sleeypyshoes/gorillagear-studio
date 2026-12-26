@@ -1,12 +1,13 @@
 #!/bin/bash
-# Builds FFmpeg and ffprobe into one library for the iPhone simulator, on a Mac: build.sh <a folder of its own>
+# Builds FFmpeg and ffprobe into one library for the iPhone simulator, or with "real" for an iPhone. On a Mac: build.sh <a folder of its own> [real]
 # Under the LGPL: no x264 or x265 in it. It uses the iPhone's own video encoder instead. Not built again if nothing changed.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd) list=$here/../../android/downloads.json
 mkdir -p "$1" && cd "$1"
-SDK=$(xcrun --sdk iphonesimulator --show-sdk-path)
-CC=$(xcrun --sdk iphonesimulator -f clang)
-TARGET="-target arm64-apple-ios17.0-simulator -isysroot $SDK"
+if [ "${2:-}" = real ]; then sdk=iphoneos triple=arm64-apple-ios17.0; else sdk=iphonesimulator triple=arm64-apple-ios17.0-simulator; fi
+SDK=$(xcrun --sdk $sdk --show-sdk-path)
+CC=$(xcrun --sdk $sdk -f clang)
+TARGET="-target $triple -isysroot $SDK"
 now=$(cat "$here/build.sh" "$here"/inside.* "$list" | shasum -a 256) now="$now $SDK"
 if [ -f video.dylib ] && [ "$(cat made.txt)" = "$now" ]; then exit; fi
 

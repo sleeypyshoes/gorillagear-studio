@@ -33,7 +33,7 @@ Needs the Android SDK with NDK 28.2, Go, Java 21, CMake, Ninja and NASM, and PiP
 
 An iPhone app can't start other programs, so in `iphone/` everything is part of one: Studio (Go) and Node are libraries, and PiPrompter and Multicam are two threads in one Python (`engines/all_in_one.py`). They start once and stop with the app. `app/` is the app itself, in Swift.
 
-- `build.sh` builds it for the iPhone simulator, on a Mac. `try_it.sh` also starts it there and checks it.
+- `build.sh` builds it for the iPhone simulator, or with `real` for an iPhone (unsigned, and never yet run on one). On a Mac. `try_it.sh` also starts it there and checks it.
 - FFmpeg can't be a program there either, so `video/` makes ffmpeg and ffprobe a library, and `engines/video.js` and `video.py` stand in for starting them. AnySync and PiPrompter don't notice. Each run gets a freshly loaded copy to itself, up to four at once.
-- **Not there yet:** PiPrompter handing a finished shoot to AnySync, and AnySync's practice window, as both start a second AnySync. A build for a real iPhone, which needs Apple's signing. Carrying on after iOS has paused the app in the background.
+- **Not there yet:** PiPrompter handing a finished shoot to AnySync, and AnySync's practice window, as both start a second AnySync. Signing it for a real iPhone. For the App Store, each of Python's compiled modules has to be a framework of its own. Carrying on after iOS has paused the app in the background.
 - Shoots are in the app's folder in the Files app.

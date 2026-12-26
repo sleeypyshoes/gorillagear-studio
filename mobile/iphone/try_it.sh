@@ -24,14 +24,19 @@ xcrun simctl launch "$phone" $APP > /dev/null
 sleep 5
 picture i0-choose
 xcrun simctl terminate "$phone" $APP
-SIMCTL_CHILD_GORILLAGEAR_WHERE=here SIMCTL_CHILD_GORILLAGEAR_TRY=1 xcrun simctl launch --console-pty "$phone" $APP > said.txt 2>&1 &
+SIMCTL_CHILD_GORILLAGEAR_WHERE=here SIMCTL_CHILD_GORILLAGEAR_TRY=1 SIMCTL_CHILD_GORILLAGEAR_TOUR=Prompter,Cameras,Sync xcrun simctl launch --console-pty "$phone" $APP > said.txt 2>&1 &
 answers() { curl -fsS -m 5 "http://127.0.0.1:$1/api/ping" 2>/dev/null; }
 until=$((SECONDS + 90))
 for port in 8070 8000 8080 8060; do
   while [ $SECONDS -lt $until ]; do if answers $port; then echo "  <- $port"; break; fi; sleep 2; done
 done
+for name in Prompter Cameras Sync; do
+  for _ in $(seq 40); do if grep -q "TOUR $name" said.txt; then break; fi; sleep 1; done
+  grep -q "TOUR $name ok" said.txt && got=0 || got=1
+  say $got "Studio's bar has $name"
+  picture "i-$name"
+done
 for _ in $(seq 40); do if grep -q "TRIED sync" said.txt && grep -q "TRIED speaker" said.txt; then break; fi; sleep 3; done
-picture i1-studio
 for port in 8070 8000 8080 8060; do
   answers $port > /dev/null && got=0 || got=1
   say $got "$port answers"
@@ -42,5 +47,15 @@ for port in 8070 8000 8080 8060; do
 done
 for want in "speech ok" "video ok" "video in asyncio ok" "microphone ok" "speaker ok" "sync ok"; do grep -q "TRIED $want" said.txt && got=0 || got=1; say $got "$want"; done
 ps -axo rss,command | grep '[S]tudio.app/Studio' || say 1 "the app is still open"
-grep -v VoskAPI said.txt | tail -120 | cut -c1-400
+# Joining: another Studio, on this Mac, in place of the phone's own
+xcrun simctl terminate "$phone" $APP
+(cd "$here/../.." && go build -o "$OLDPWD/other-studio" .)
+./other-studio -service -kind computer -machine other-studio -dir "$PWD/other" > /dev/null 2>&1 &
+other=$!
+for _ in $(seq 20); do if answers 8070 | grep -q other-studio; then break; fi; sleep 1; done
+SIMCTL_CHILD_GORILLAGEAR_WHERE=http://127.0.0.1:8070 xcrun simctl launch "$phone" $APP > /dev/null
+sleep 12
+picture i-joined
+kill $other
+grep -v VoskAPI said.txt | grep -v aiohttp.access | tail -120 | cut -c1-400
 exit $failed

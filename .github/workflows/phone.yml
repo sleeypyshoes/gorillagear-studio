@@ -157,3 +157,25 @@ jobs:
           path: ${{ runner.temp }}/iphone/video
           key: ${{ steps.video.outputs.cache-primary-key }}
       - run: mobile/iphone/try_it.sh runtime.zip "$RUNNER_TEMP/iphone"
+
+  iphone-real:         # the same for an iPhone itself: builds, but nothing here can run it
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v4
+        with:
+          name: runtime
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/iphone/video
+          key: iphone-real-video-${{ hashFiles('mobile/iphone/video/build.sh', 'mobile/iphone/video/inside.*', 'mobile/android/downloads.json') }}
+      - run: mobile/iphone/build.sh runtime.zip "$RUNNER_TEMP/iphone" real
