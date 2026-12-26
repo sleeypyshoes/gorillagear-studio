@@ -46,6 +46,8 @@ The hub, and each app it opens, has one window of its own, in Chrome, Edge or Ch
 
 A project is one video: its parts in order, filmed on any day and in any order. Press **Film this** on a part, and every recording goes into it until you finish, or until four the next morning if you forget. Or record first and sort afterwards: **Sort them** lists the recordings with no part, with a guess where the name or the planned day settles it. Nothing moves until you say so, no footage is ever touched, and there is no AI in it.
 
+**Ready to edit** puts the timelines of every part into one new file, in `Projects` beside the shoots, with a timeline of the whole video. It works with parts missing: each gets a marked gap of ten seconds. A part filmed later comes as its own timeline, in a file of its own, and no file is ever written over. It uses the timeline PiPrompter or AnySync made for each recording, and finds footage that has moved with its shoot folder. The file is Final Cut Pro 7 XML, which Premiere and DaVinci Resolve bring in. It hasn't been tried in either yet.
+
 A recording here is a shoot folder with a `shoot.json`, which PiPrompter makes for each session. The running orders are in `running-orders.json` in the shared folder, on one machine for now: a linked machine keeps its own. A part can have one of PiPrompter's scripts, which goes on the prompter when you film it. Only the script's name and place are kept, never its words.
 
 ## Show me how
@@ -65,6 +67,7 @@ The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub
 | `internal/suite` | The suite contract: manifests, the shared folder, the ping, the PIN switch |
 | `internal/shoots` | Reads `shoot.json`, `jobs.json` and take logs. Never writes to a shoot |
 | `internal/projects` | The running orders, which recording goes where, and the guesses |
+| `internal/timeline` | Joins the timelines of a project's recordings into one file |
 | `internal/ai` | The person's AIs, their keys, and asking one of them |
 | `internal/connect` | Which AIs may use the connector. Keeps `connector.json`, with sums of the keys and never a key |
 | `internal/mcp` | The protocol the connector speaks (MCP), old and new versions |

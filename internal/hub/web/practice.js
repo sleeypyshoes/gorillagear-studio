@@ -73,6 +73,13 @@ function runningOrder(path, send) {
   }
   const p = projects.find((x) => x.id === id), i = p.parts.findIndex((x) => x.id === at);
   if (path.endsWith('/parts')) { p.parts.push(part(`n${made.ids}`, send.name, send.kind || 'camera')); return { id: `n${made.ids++}` }; }
+  if (at === undefined && path.includes('/edit')) {
+    if (path.endsWith('/show')) return {};
+    const all = p.parts.flatMap((x) => x.recordings);
+    all.forEach((r) => { r.new = false; });
+    p.edit = { at: Date.now(), folder: 'Practice shoots', file: `${p.name}.xml` };
+    return { gaps: p.parts.filter((x) => !x.recordings.length).map((x) => x.name), without: [], missing: 0 };
+  }
   if (at === undefined) {
     if (path.endsWith('/remove')) { out(p.parts.flatMap((x) => x.recordings)); projects.splice(projects.indexOf(p), 1); } else p.name = send.name;
   } else if (act === 'remove') { out(p.parts[i].recordings); p.parts.splice(i, 1); } else {
@@ -84,7 +91,8 @@ function runningOrder(path, send) {
 function place(id, { project, part: to, aside = false }) {
   const { projects, loose } = made.projects, homes = [loose, ...projects.flatMap((p) => p.parts.map((x) => x.recordings))];
   const from = homes.find((x) => x.some((r) => r.id === id)), [r] = from.splice(from.findIndex((x) => x.id === id), 1);
-  if (to) projects.find((p) => p.id === project).parts.find((x) => x.id === to).recordings.push(r);
+  const home = projects.find((p) => p.id === project);
+  if (to) home.parts.find((x) => x.id === to).recordings.push({ ...r, new: !!home.edit });
   else loose.push({ guess: null, ...r, older: false, aside });
   return {};
 }

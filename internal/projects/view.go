@@ -24,6 +24,7 @@ type Shown struct {
 	ID    string      `json:"id"`
 	Name  string      `json:"name"`
 	Parts []ShownPart `json:"parts"`
+	Edit  *Made       `json:"edit"` // the last one started, or null
 }
 
 type ShownPart struct {
@@ -42,6 +43,7 @@ type Recording struct {
 	Status  string `json:"status,omitempty"` // as a shoot's, or nothing if it isn't here
 	HasEdit bool   `json:"has_edit"`
 	Here    bool   `json:"here"` // its folder can be read right now
+	New     bool   `json:"new"`  // it came after the edit was started
 }
 
 type Loose struct {
@@ -107,12 +109,15 @@ func (b *book) view(list []shoots.Shoot, now time.Time) View {
 		}
 	}
 	for _, p := range b.projects {
-		shown := Shown{ID: p.ID, Name: p.Name, Parts: []ShownPart{}}
+		shown := Shown{ID: p.ID, Name: p.Name, Parts: []ShownPart{}, Edit: p.Edit}
 		for _, part := range p.Parts {
 			recs := append([]Recording{}, in[part.ID]...)
 			slices.SortFunc(recs, func(x, y Recording) int {
 				return cmp.Or(cmp.Compare(x.Started, y.Started), cmp.Compare(x.ID, y.ID))
 			})
+			for i := range recs {
+				recs[i].New = p.Edit != nil && !slices.Contains(p.Edit.Recordings, recs[i].ID)
+			}
 			shown.Parts = append(shown.Parts, ShownPart{part, recs})
 		}
 		v.Projects = append(v.Projects, shown)

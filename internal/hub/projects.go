@@ -34,7 +34,21 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.running().Look(h.lister.All(suite.ShootFolders(h.Dir)))
+		if !isLocal(r) { // where things are kept is for the machine itself
+			for i := range v.Projects {
+				if e := v.Projects[i].Edit; e != nil {
+					e.Folder = ""
+				}
+			}
+		}
 		answer(w, v, projectProblem(err))
+	})
+	mux.HandleFunc("POST /api/projects/{id}/edit", func(w http.ResponseWriter, r *http.Request) {
+		v, err := h.makeEdit(r)
+		answer(w, v, projectProblem(err))
+	})
+	mux.HandleFunc("POST /api/projects/{id}/edit/show", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, struct{}{}, h.showEdit(r))
 	})
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {

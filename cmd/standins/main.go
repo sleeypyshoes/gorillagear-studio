@@ -216,6 +216,11 @@ func days(folder, machine string) {
 		}
 		must(suite.WriteJSON(filepath.Join(dir, "shoot.json"), m{"format": "shoot", "version": 1, "id": fmt.Sprintf("days-%d", i), "name": d.name, "started": m{"ts": at.UnixMilli()},
 			"devices": []m{{"id": "a", "kind": "camera", "name": "Wide"}, {"id": "b", "kind": "camera", "name": "Close"}}, "takes": takes}))
+		if d.scene != "working" { // its timeline comes at the end
+			long := d.takes * 120 * 25
+			must(os.MkdirAll(filepath.Join(dir, "XML"), 0o755))
+			must(os.WriteFile(filepath.Join(dir, "XML", d.name+" synced.xml"), []byte(fmt.Sprintf(`<xmeml version="4"><project><children><sequence id="sequence-1"><name>%s</name><duration>%d</duration><rate><timebase>25</timebase><ntsc>FALSE</ntsc></rate><media><video><track/></video></media></sequence></children></project></xmeml>`, d.name, long)), 0o644))
+		}
 		jobs(dir, machine, d.scene, 0.4)
 	}
 }
