@@ -3,6 +3,11 @@ name: Phone app
 # engines can share one iPhone program, on the iPhone simulator. Releases nothing, and signs nothing with anyone's key.
 on:
   workflow_dispatch:
+  push:         # what this keeps for next time can then be used by every pull request
+    branches: [main]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/phone.yml"
   pull_request:
     paths:
       - "mobile/**"
@@ -135,4 +140,42 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: runtime
+      - name: Read the Swift
+        run: xcrun --sdk iphonesimulator swiftc -typecheck -swift-version 5 -target arm64-apple-ios17.0-simulator -import-objc-header mobile/iphone/app/Engines.h mobile/iphone/app/*.swift
+      - uses: actions/cache/restore@v4
+        if: ${{ !cancelled() }}       # so that one run tells of both
+        id: video
+        with:
+          path: ${{ runner.temp }}/iphone/video
+          key: iphone-video-${{ hashFiles('mobile/iphone/video/build.sh', 'mobile/iphone/video/inside.*', 'mobile/android/downloads.json') }}
+      - id: ffmpeg
+        run: mobile/iphone/video/build.sh "$RUNNER_TEMP/iphone/video"
+        if: ${{ !cancelled() }}
+      - uses: actions/cache/save@v4       # at once: the app failing its test is no reason to make it again
+        if: ${{ !cancelled() && steps.video.outputs.cache-hit != 'true' && steps.ffmpeg.outcome == 'success' }}
+        with:
+          path: ${{ runner.temp }}/iphone/video
+          key: ${{ steps.video.outputs.cache-primary-key }}
       - run: mobile/iphone/try_it.sh runtime.zip "$RUNNER_TEMP/iphone"
+
+  iphone-real:         # the same for an iPhone itself: builds, but nothing here can run it
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v4
+        with:
+          name: runtime
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/iphone/video
+          key: iphone-real-video-${{ hashFiles('mobile/iphone/video/build.sh', 'mobile/iphone/video/inside.*', 'mobile/android/downloads.json') }}
+      - run: mobile/iphone/build.sh runtime.zip "$RUNNER_TEMP/iphone" real
