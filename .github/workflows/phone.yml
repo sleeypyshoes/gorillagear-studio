@@ -166,7 +166,7 @@ jobs:
 
   iphone-real:         # the same for an iPhone itself: builds, but nothing here can run it
     needs: build
-    runs-on: macos-26
+    runs-on: macos-26-intel         # GitHub runs short of the others, which only the simulator needs
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -196,8 +196,9 @@ jobs:
 
   testflight:
     needs: [iphone, iphone-real]
-    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.testflight }}
-    runs-on: macos-26
+    # A failed try stops it. One that never began, for want of a Mac, doesn't: main has passed it in the pull request already
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.testflight && needs.iphone-real.result == 'success' && needs.iphone.result != 'failure' }}
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
