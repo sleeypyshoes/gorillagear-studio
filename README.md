@@ -132,6 +132,7 @@ With [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT)
 - `premiere_words` reads what is said, on the timeline's own time, from the notes PiPrompter leaves in the shoot folder. Nothing is sent away to be transcribed.
 - `premiere_listen` is for footage with no such notes: PiPrompter's speech recogniser listens to one sound track's files on this computer, and what it hears is kept in `heard` in the shared folder. It needs a PiPrompter that can (`hear.file` in its manifest). It hears English only. It uses PiPrompter's accurate engine if that has been downloaded on this computer, and otherwise the quick one, which has no punctuation and gets some words wrong. It never uses the online one.
 - `premiere_cut` keeps or removes pieces on every track at once and closes the gaps.
+- `premiere_templates` lists the graphics templates with words in them on this computer: the ones that come with Premiere and the ones installed in it (`Adobe/Common/Motion Graphics Templates`). `premiere_template` puts one above the pictures with the AI's words in it.
 - `premiere_title` adds a title above the pictures, `premiere_sound` sets a sound track's level or switches it off, and `premiere_subtitles` adds a subtitle track from what is said.
 - After a change that fails, nothing more is changed until the person has looked at the timeline and pressed Yes in Studio (`premiere_carry_on`).
 

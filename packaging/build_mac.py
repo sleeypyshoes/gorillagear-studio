@@ -7,6 +7,7 @@
 Run on a Mac. It makes dist/GORILLAGEAR-Studio-X-mac-apple.pkg (or -intel). Only Studio
 goes in Applications. The parts are programs of their own, in PARTS, and a copy of one in Applications from before is taken away.
 What an installer puts there isn't held back by macOS, so a person says yes to an unsigned program once, not once a part.
+With the certificates in MAC_SIGNING (sign_mac.py) it is signed and checked by Apple, and there is nothing to say yes to.
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
 import fetch
+from sign_mac import Signer
 
 ROOT = Path(__file__).resolve().parents[1]
 HUB_APP = "GORILLAGEAR Studio"
@@ -68,23 +70,22 @@ def hub_app(version: str, chip: str, into: Path) -> Path:
                        "CFBundleShortVersionString": version, "CFBundleVersion": version, "LSMinimumSystemVersion": "11.0",
                        "LSUIElement": True, "NSHighResolutionCapable": True,
                        "NSLocalNetworkUsageDescription": "GORILLAGEAR Studio finds your other machines on your network."}, f)
-    run("codesign", "--force", "--sign", "-", programs / "gorillagear-studio")
-    run("codesign", "--force", "--sign", "-", app)
     return app
 
 
-def package(app: Path, name: str, into: Path) -> tuple[str, str]:
+def package(app: Path, name: str, into: Path, signer: Signer) -> tuple[str, str]:
     """One app's own package: its identifier and version. The hub's goes in Applications, and any other is a part of it."""
     with (app / "Contents/Info.plist").open("rb") as f:
         info = plistlib.load(f)
     root = into / f"{name}-root"
     root.mkdir()
     run("ditto", app, root / app.name)
+    signer.app(root / app.name)
     scripts = into / f"{name}-scripts"
     scripts.mkdir()
     if name == "hub":
         shutil.copyfile(ROOT / "packaging/mac/preinstall", scripts / "preinstall")
-        shutil.copyfile(app / "Contents/MacOS/gorillagear-studio", scripts / "gorillagear-studio")
+        shutil.copyfile(root / app.name / "Contents/MacOS/gorillagear-studio", scripts / "gorillagear-studio")
     else:
         shutil.copyfile(ROOT / f"dist/parts/{name}.json", root / f"{name}.json")
         script = (ROOT / "packaging/mac/postinstall").read_text(encoding="utf-8")
@@ -117,7 +118,8 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
         fetch.parts(ROOT / "dist/parts")
-        made = {"hub": package(hub_app(hub, args.chip, work), "hub", work)}
+        signer = Signer(work)
+        made = {"hub": package(hub_app(hub, args.chip, work), "hub", work, signer)}
         for name, starts, *_ in APPS:
             found = [p for p in args.apps if p.name.startswith(f"{starts}-") and p.is_file()]
             if len(found) > 1:
@@ -128,7 +130,7 @@ def main() -> None:
             disk = work / f"{name}-disk"
             run("hdiutil", "attach", found[0], "-nobrowse", "-readonly", "-mountpoint", disk)
             try:
-                made[name] = package(next(disk.glob("*.app")), name, work)
+                made[name] = package(next(disk.glob("*.app")), name, work, signer)
             finally:
                 run("hdiutil", "detach", disk)
         titles = {"hub": f"{HUB_APP} {made['hub'][1]}", **{n: f"{part} ({t} {made[n][1]})" for n, t, part, _ in APPS if n in made}}
@@ -152,7 +154,9 @@ def main() -> None:
         pages.mkdir()
         (pages / "done.html").write_text(DONE, encoding="utf-8")
         out = ROOT / f"dist/GORILLAGEAR-Studio-{hub}-mac-{args.chip}.pkg"
-        run("productbuild", "--distribution", distribution, "--package-path", work, "--resources", pages, out)
+        run("productbuild", "--distribution", distribution, "--package-path", work, "--resources", pages, work / out.name)
+        signer.installer(work / out.name, out)
+        signer.close()
     digest = hashlib.sha256(out.read_bytes()).hexdigest()
     Path(f"{out}.sha256").write_text(f"{digest}  {out.name}\n", encoding="utf-8")
     print(out, f"{out.stat().st_size:,} bytes", digest)
