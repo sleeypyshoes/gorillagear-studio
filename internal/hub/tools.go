@@ -59,6 +59,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Multicam's takes, newest first: when each began and ended, and how many camera switches and marks it has.",
 			Do:          plainTool(h.toolTakes)},
 	}
+	list = append(list, h.premiereTools(who)...)
 	if !who.Does() {
 		return list
 	}

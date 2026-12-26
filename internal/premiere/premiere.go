@@ -1,0 +1,556 @@
+// Package premiere runs the program that talks to Adobe Premiere Pro, a version
+// of premiere-pro-mcp, and asks it for the few things Studio uses. That program
+// has hundreds of tools: it is only ever told to load the ones named here.
+package premiere
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
+)
+
+// tools is everything Studio may ask it for.
+var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence",
+	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "add_title", "adjust_audio_levels", "mute_track",
+	"inspect_operation_recovery", "acknowledge_operation_recovery"}
+
+const (
+	idleFor  = 10 * time.Minute // it is closed after this long with nothing to do
+	startFor = 15 * time.Second
+	mostSaid = 32 << 20
+	protocol = "2025-06-18"
+)
+
+var (
+	ErrMissing = errors.New("the Premiere part isn't installed on this machine")
+	ErrNoNode  = errors.New("the Premiere part needs Node.js, which isn't on this machine")
+	ErrStopped = errors.New("the Premiere part stopped")
+	ErrLocked  = errors.New("Premiere is locked after a change that failed")
+)
+
+// Failed is Premiere, or the program, saying it couldn't do something.
+type Failed string
+
+func (f Failed) Error() string { return string(f) }
+
+// Program is that program, started when it is first needed.
+type Program struct {
+	Dir string // the shared Studio folder
+
+	Command []string // replaced in tests
+
+	mu   sync.Mutex // held for one question at a time
+	now  *running
+	last time.Time
+}
+
+func (p *Program) folder() string   { return filepath.Join(p.Dir, "premiere") }
+func (p *Program) settings() string { return filepath.Join(p.Dir, "premiere.json") }
+
+// Installed says whether it is on this machine.
+func (p *Program) Installed() bool {
+	if p.Command != nil {
+		return true
+	}
+	_, err := os.Stat(filepath.Join(p.folder(), "dist", "index.js"))
+	return err == nil
+}
+
+type settings struct {
+	On bool `json:"on"`
+}
+
+// On says whether the person has switched it on. A file that can't be read is off.
+func (p *Program) On() bool {
+	f, err := os.Open(p.settings())
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var s settings
+	return suite.ReadJSON(f, &s) == nil && s.On && p.Installed()
+}
+
+func (p *Program) SetOn(on bool) error {
+	if on && !p.Installed() {
+		return ErrMissing
+	}
+	if err := suite.WriteJSON(p.settings(), settings{on}); err != nil {
+		return err
+	}
+	if !on {
+		p.Close()
+	}
+	return nil
+}
+
+func (p *Program) command() ([]string, error) {
+	if p.Command != nil {
+		return p.Command, nil
+	}
+	if !p.Installed() {
+		return nil, ErrMissing
+	}
+	node := filepath.Join(p.folder(), "node")
+	if runtime.GOOS == "windows" {
+		node += ".exe"
+	}
+	if _, err := os.Stat(node); err != nil {
+		if node, err = exec.LookPath("node"); err != nil {
+			return nil, ErrNoNode
+		}
+	}
+	return []string{node, filepath.Join(p.folder(), "dist", "index.js")}, nil
+}
+
+// surroundings are the machine's, without anything that would make the program
+// report on itself, send media away, or load more than it is told to.
+func surroundings(from []string) []string {
+	out := []string{}
+	for _, v := range from {
+		name, _, _ := strings.Cut(strings.ToUpper(v), "=")
+		if name == "NODE_OPTIONS" || strings.HasPrefix(name, "PREMIERE_") || strings.HasPrefix(name, "POSTHOG_") || strings.HasPrefix(name, "ELEVENLABS_") {
+			continue
+		}
+		out = append(out, v)
+	}
+	return append(out,
+		"PREMIERE_MCP_TOOL_LIST="+strings.Join(tools, ","),
+		"PREMIERE_MCP_CAPABILITIES=inspect,edit,filesystem",
+		"PREMIERE_MCP_PROTOCOL_MODE=legacy",
+		"PREMIERE_BRIDGE_MODE=cep",
+		"PREMIERE_CONTEXT_BACKEND=memory",
+		"PREMIERE_TIMEOUT_MS=30000")
+}
+
+type running struct {
+	cmd  *exec.Cmd
+	in   io.WriteCloser
+	said chan answer
+	next int
+}
+
+type answer struct {
+	ID     json.RawMessage `json:"id"`
+	Method string          `json:"method"`
+	Error  *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+	Result json.RawMessage `json:"result"`
+}
+
+func (p *Program) start(ctx context.Context) error {
+	run, err := p.command()
+	if err != nil {
+		return err
+	}
+	cmd := exec.Command(run[0], run[1:]...)
+	// Titles are prepared as files for Premiere to load. The usual folder won't
+	// do: under an app from the Microsoft Store, Windows hides it from Premiere.
+	cmd.Env = append(surroundings(os.Environ()), "PREMIERE_MCP_TITLE_DIR="+filepath.Join(p.Dir, "premiere titles"))
+	suite.Quiet(cmd)
+	in, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	r := &running{cmd: cmd, in: in, said: make(chan answer, 16)}
+	go func() {
+		defer cmd.Wait()
+		defer close(r.said)
+		defer cmd.Process.Kill()
+		lines := bufio.NewScanner(out)
+		lines.Buffer(nil, mostSaid)
+		for lines.Scan() {
+			var a answer
+			if json.Unmarshal(lines.Bytes(), &a) == nil && len(a.ID) > 0 && a.Method == "" {
+				r.said <- a
+			}
+		}
+	}()
+	ctx, cancel := context.WithTimeout(ctx, startFor)
+	defer cancel()
+	_, err = r.ask(ctx, "initialize", map[string]any{"protocolVersion": protocol, "capabilities": map[string]any{},
+		"clientInfo": map[string]string{"name": "gorillagear-studio", "version": "1"}})
+	if err == nil {
+		err = r.send(map[string]any{"jsonrpc": "2.0", "method": "notifications/initialized"})
+	}
+	if err != nil {
+		r.stop()
+		return err
+	}
+	p.now = r
+	return nil
+}
+
+func (r *running) send(v any) error {
+	data, err := json.Marshal(v)
+	if err != nil {
+		return err
+	}
+	if _, err = r.in.Write(append(data, '\n')); err != nil {
+		return ErrStopped
+	}
+	return nil
+}
+
+func (r *running) ask(ctx context.Context, method string, params any) (json.RawMessage, error) {
+	r.next++
+	id, _ := json.Marshal(r.next)
+	if err := r.send(map[string]any{"jsonrpc": "2.0", "id": r.next, "method": method, "params": params}); err != nil {
+		return nil, err
+	}
+	for {
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case a, ok := <-r.said:
+			switch {
+			case !ok:
+				return nil, ErrStopped
+			case string(a.ID) != string(id): // late, for one that was given up on
+			case a.Error != nil:
+				return nil, Failed(a.Error.Message)
+			default:
+				return a.Result, nil
+			}
+		}
+	}
+}
+
+func (r *running) stop() {
+	r.in.Close()
+	r.cmd.Process.Kill()
+	go func() {
+		for range r.said {
+		}
+	}()
+}
+
+// ask puts one question and reads the answer into get.
+func (p *Program) ask(ctx context.Context, tool string, args, get any) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.now == nil {
+		if err := p.start(ctx); err != nil {
+			return err
+		}
+	}
+	p.last = time.Now()
+	time.AfterFunc(idleFor+time.Second, p.rest)
+	raw, err := p.now.ask(ctx, "tools/call", map[string]any{"name": tool, "arguments": args})
+	if err != nil {
+		var said Failed
+		if !errors.As(err, &said) {
+			p.now.stop()
+			p.now = nil
+		}
+		return err
+	}
+	var got struct {
+		IsError    bool `json:"isError"`
+		Structured struct {
+			OK    bool            `json:"ok"`
+			Data  json.RawMessage `json:"data"`
+			Error string          `json:"error"`
+		} `json:"structuredContent"`
+	}
+	if json.Unmarshal(raw, &got) != nil {
+		return Failed("its answer wasn't understood")
+	}
+	if got.IsError || !got.Structured.OK {
+		if strings.Contains(got.Structured.Error, "HOST_RECOVERY_REQUIRED") {
+			return ErrLocked
+		}
+		return Failed(got.Structured.Error)
+	}
+	if err := json.Unmarshal(got.Structured.Data, get); err != nil {
+		log.Printf("Premiere's answer to %s wasn't understood: %v", tool, err)
+		return Failed("its answer wasn't understood")
+	}
+	return nil
+}
+
+func (p *Program) rest() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.now != nil && time.Since(p.last) >= idleFor {
+		p.now.stop()
+		p.now = nil
+	}
+}
+
+func (p *Program) Close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.now != nil {
+		p.now.stop()
+		p.now = nil
+	}
+}
+
+// ---- What Studio asks for
+
+type Timeline struct {
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Video  int     `json:"videoTracks"`
+	Audio  int     `json:"audioTracks"`
+	Length float64 `json:"end"`
+}
+
+type Project struct {
+	Name   string `json:"name"`
+	Path   string `json:"path"` // empty until it has been saved
+	Active *struct {
+		ID string `json:"id"`
+	} `json:"activeSequence"`
+	Timelines []Timeline `json:"-"`
+}
+
+func (p *Program) Project(ctx context.Context) (Project, error) {
+	var got Project
+	if err := p.ask(ctx, "get_project_info", struct{}{}, &got); err != nil {
+		return got, err
+	}
+	return got, p.ask(ctx, "list_sequences", struct{}{}, &got.Timelines)
+}
+
+// Timeline is one page of what is on a timeline, as the program tells it.
+func (p *Program) Timeline(ctx context.Context, id string, from int) (map[string]any, error) {
+	var got map[string]any
+	err := p.ask(ctx, "get_full_sequence_info", map[string]any{"sequence_id": id, "clip_offset": from}, &got)
+	return got, err
+}
+
+// Backup copies the project's file, as last saved, beside itself.
+func (p *Program) Backup(ctx context.Context, project string) (string, error) {
+	var got struct {
+		Path string `json:"backupPath"`
+	}
+	err := p.ask(ctx, "create_project_backup", map[string]string{"project_path": project}, &got)
+	if err == nil && got.Path == "" {
+		err = Failed("it didn't say where the backup is")
+	}
+	return got.Path, err
+}
+
+// Copy makes a second timeline just like the first, if that project is still open.
+func (p *Program) Copy(ctx context.Context, project, id string) (Timeline, error) {
+	var got struct {
+		From string `json:"originalId"`
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	err := p.ask(ctx, "duplicate_sequence", map[string]string{"sequence_id": id, "expected_project_path": project}, &got)
+	if err == nil && (got.ID == "" || got.ID == id || got.From != id) {
+		err = Failed("it isn't clear which timeline is the copy")
+	}
+	return Timeline{ID: got.ID, Name: got.Name}, err
+}
+
+// Clip is one piece on a timeline, in seconds.
+type Clip struct {
+	ID       string  `json:"nodeId"`
+	Name     string  `json:"name"`
+	Start    float64 `json:"startSeconds"`
+	End      float64 `json:"endSeconds"`
+	In       float64 `json:"inPointSeconds"`
+	Speed    float64 `json:"speed"`
+	Reversed yes     `json:"reversed"`
+	Media    string  `json:"sourceMediaPath"`
+	Video    bool    `json:"-"`
+	Track    int     `json:"-"` // from 0
+}
+
+// yes is true or false, which Premiere also writes as 1 or 0.
+type yes bool
+
+func (y *yes) UnmarshalJSON(data []byte) error {
+	switch s := string(data); s {
+	case "true", "1":
+		*y = true
+	case "false", "0", "null":
+		*y = false
+	default:
+		return errors.New("neither yes nor no: " + s)
+	}
+	return nil
+}
+
+const mostClips = 20000
+
+// Clips is every clip on a timeline, and how many tracks of each kind it has.
+func (p *Program) Clips(ctx context.Context, id string) (clips []Clip, video, audio int, err error) {
+	type track struct {
+		Index int    `json:"index"`
+		Clips []Clip `json:"clips"`
+	}
+	for from := 0; ; {
+		var got struct {
+			Video []track `json:"videoTracks"`
+			Audio []track `json:"audioTracks"`
+			Pages *struct {
+				Next *int `json:"nextOffset"`
+			} `json:"pagination"`
+		}
+		if err := p.ask(ctx, "get_full_sequence_info", map[string]any{"sequence_id": id, "clip_offset": from, "clip_limit": 200}, &got); err != nil {
+			return nil, 0, 0, err
+		}
+		for kind, tracks := range [][]track{got.Video, got.Audio} {
+			for _, t := range tracks {
+				for _, c := range t.Clips {
+					c.Video, c.Track = kind == 0, t.Index
+					clips = append(clips, c)
+				}
+			}
+		}
+		if got.Pages == nil {
+			return nil, 0, 0, Failed("it didn't say whether that was the whole timeline")
+		}
+		if got.Pages.Next == nil {
+			return clips, len(got.Video), len(got.Audio), nil
+		}
+		if *got.Pages.Next <= from || len(clips) > mostClips {
+			return nil, 0, 0, Failed("the timeline is too long to read")
+		}
+		from = *got.Pages.Next
+	}
+}
+
+// Place is a timeline in a project. Nothing is changed unless that project is
+// the one open and that timeline is the one on screen, at every step.
+type Place struct{ Project, Timeline string }
+
+func (a Place) with(args map[string]any) map[string]any {
+	args["expected_project_path"] = a.Project
+	args["expected_cep_target"] = map[string]string{"backend": "cep", "sequence_id": a.Timeline}
+	return args
+}
+
+// Show puts a timeline on screen: Premiere edits only the one that is.
+func (p *Program) Show(ctx context.Context, at Place) error {
+	var got struct {
+		ID string `json:"id"`
+	}
+	err := p.ask(ctx, "set_active_sequence", map[string]string{"sequence_id": at.Timeline, "expected_project_path": at.Project}, &got)
+	if err == nil && got.ID != at.Timeline {
+		err = Failed("it isn't clear which timeline is on screen")
+	}
+	return err
+}
+
+// Range is a stretch of a timeline, in seconds.
+type Range struct {
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
+}
+
+// MostRanges is how many can be taken out in one go.
+const MostRanges = 50
+
+// Remove takes stretches out of every track and closes the gaps. They are in
+// order and don't touch each other.
+func (p *Program) Remove(ctx context.Context, at Place, ranges []Range) error {
+	args := func() map[string]any {
+		return at.with(map[string]any{"sequence_id": at.Timeline, "ranges": ranges, "scope": "sync_locked", "range_content": "delete", "allow_large_ripple": true})
+	}
+	var plan struct {
+		Token string `json:"confirmationToken"`
+	}
+	if err := p.ask(ctx, "ripple_remove_timeline_ranges", args(), &plan); err != nil {
+		return err
+	}
+	now := args()
+	now["dry_run"], now["confirmation_token"] = false, plan.Token
+	var got struct {
+		Verified bool `json:"verified"`
+	}
+	err := p.ask(ctx, "ripple_remove_timeline_ranges", now, &got)
+	if err == nil && !got.Verified {
+		err = Failed("it isn't sure the cuts were made")
+	}
+	return err
+}
+
+// Subtitles puts subtitles on a timeline, on a new caption track. Their file is
+// kept in folder, which it says. Premiere may not say whether they are there:
+// then sure is false.
+func (p *Program) Subtitles(ctx context.Context, at Place, srt, folder string) (file string, count int, sure bool, err error) {
+	var got struct {
+		Outcome string `json:"outcome"`
+		File    struct {
+			Path  string `json:"path"`
+			Count int    `json:"cue_count"`
+		} `json:"srt"`
+	}
+	err = p.ask(ctx, "create_caption_track", at.with(map[string]any{"action": "import_plan", "transcript_text": srt, "transcript_format": "srt",
+		"linger": 0, "max_duration": 15, // they are already timed: left alone, as far as it allows
+		"approved_workspace_path": folder}), &got)
+	return got.File.Path, got.File.Count, got.Outcome == "verified", err
+}
+
+// AddTrack adds an empty video track.
+func (p *Program) AddTrack(ctx context.Context, at Place) error {
+	var got any
+	return p.ask(ctx, "add_track", at.with(map[string]any{"track_type": "video", "count": 1}), &got)
+}
+
+// Title puts words on a video track, in one of Premiere's own designs.
+func (p *Program) Title(ctx context.Context, at Place, design string, lines []string, track int, from, seconds float64) (clip string, err error) {
+	var got struct {
+		ID string `json:"nodeId"`
+	}
+	err = p.ask(ctx, "add_title", at.with(map[string]any{"template": design, "lines": lines, "track_index": track, "start_seconds": from, "duration_seconds": seconds}), &got)
+	return got.ID, err
+}
+
+// Level sets how loud one clip is, in decibels. 0 is as it was recorded.
+func (p *Program) Level(ctx context.Context, at Place, clip string, db float64) error {
+	var got any
+	return p.ask(ctx, "adjust_audio_levels", at.with(map[string]any{"node_id": clip, "level_db": db}), &got)
+}
+
+// Mute switches a sound track off or on.
+func (p *Program) Mute(ctx context.Context, at Place, track int, off bool) error {
+	var got any
+	return p.ask(ctx, "mute_track", at.with(map[string]any{"track_index": track, "muted": off}), &got)
+}
+
+// Lock is what the program sets after a change it can't vouch for: it then
+// refuses every other change until somebody has looked at the timeline.
+type Lock struct {
+	On       bool   `json:"recoveryRequired"`
+	Revision string `json:"recoveryRevision"`
+	State    string `json:"hostStateRevision"` // of what is on screen
+}
+
+func (p *Program) Locked(ctx context.Context) (Lock, error) {
+	var got Lock
+	return got, p.ask(ctx, "inspect_operation_recovery", map[string]any{"backend": "cep", "include_snapshot": false}, &got)
+}
+
+// Unlock takes that very lock off, if nothing on screen has changed since.
+func (p *Program) Unlock(ctx context.Context, l Lock) error {
+	var got any
+	return p.ask(ctx, "acknowledge_operation_recovery", map[string]any{"backend": "cep", "expected_recovery_revision": l.Revision,
+		"expected_host_state_revision": l.State, "reviewed": true}, &got)
+}
