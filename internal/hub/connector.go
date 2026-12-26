@@ -39,6 +39,8 @@ The person may be talking to you from in front of the camera, with no hands free
 
 Uploading waits for the person's yes in Studio, and so does recording unless they let you record without asking. When an answer says it is waiting, tell the person what for and where, then call check_request. Don't look for a way round a no. Nothing here can delete anything.
 
+If there are premiere_ tools, they work on the project open in Premiere Pro on this computer, and only ever edit a copy of a timeline.
+
 To carry on with an edit in Premiere Pro or another editor through a different connector, get_shoot gives the full paths of the footage folder and the timelines on the machine it names. They only open on that machine.`
 
 func (h *Hub) connections() connect.Store { return connect.Store{Dir: h.Dir} }
@@ -144,6 +146,7 @@ type connectorState struct {
 	Change   bool        `json:"can_change"`
 	Why      string      `json:"why,omitempty"` // why this device can't change it
 	Address  string      `json:"address"`
+	Premiere *bool       `json:"premiere,omitempty"` // nil: its part isn't installed here
 }
 
 func (h *Hub) connectorState(r *http.Request) (connectorState, error) {
@@ -159,6 +162,10 @@ func (h *Hub) connectorState(r *http.Request) (connectorState, error) {
 		st.Why = err.Error()
 	}
 	st.Change = st.Why == ""
+	if h.premiere.Installed() {
+		on := h.premiere.On()
+		st.Premiere = &on
+	}
 	return st, nil
 }
 
@@ -215,12 +222,17 @@ func (h *Hub) connectorRoutes(mux *http.ServeMux) {
 		return struct{}{}, gone(h.connections().SetCan(r.PathValue("id"), ask.Can))
 	})
 	change("/switch", func(r *http.Request) (any, error) {
-		var ask struct{ On, Away *bool }
+		var ask struct{ On, Away, Premiere *bool }
 		if err := body(r, &ask); err != nil {
 			return nil, err
 		}
 		if ask.On != nil {
 			if err := h.connections().SetOn(*ask.On); err != nil {
+				return nil, err
+			}
+		}
+		if ask.Premiere != nil {
+			if err := h.switchPremiere(*ask.Premiere); err != nil {
 				return nil, err
 			}
 		}
