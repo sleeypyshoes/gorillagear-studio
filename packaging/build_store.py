@@ -26,8 +26,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "dist/store"
 QUIET = ["/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/NOLAUNCH=1"]
 PARTS = {"PiPrompter": "PiPrompter-Setup-", "Multicam Viewer": "MulticamViewer-Setup-", "AnySync": "AnySync-Setup-"}
-# Windows removes and updates the package as a whole
-NOT_NEEDED = ("unins*.exe", "unins*.dat", "unins*.msg", "Uninstall *.exe", "resources/elevate.exe", "resources/app-update.yml")
+# Windows removes and updates the package as a whole. AnySync's uninstaller stays: without it AnySync takes itself for a copy that
+# was only unpacked, and doesn't tell Studio where it is
+NOT_NEEDED = ("unins*.exe", "unins*.dat", "unins*.msg", "resources/elevate.exe", "resources/app-update.yml")
 
 
 def store_version(version: str) -> str:
