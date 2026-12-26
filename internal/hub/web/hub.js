@@ -4,7 +4,7 @@ import { AIS, asking, connectPage } from './connect.js';
 import { openApps } from './open-apps.js';
 import { draw, esc } from './page.js';
 import { copy, play, pluginsPage } from './plugins.js';
-import { answer, practising } from './practice.js';
+import { answer, made, practising } from './practice.js';
 import { projectActions, projectsPage } from './projects.js';
 import { SECTIONS, appSection, sectionActions, sectionOf, sectionPage, sectionsDrawn } from './sections.js';
 import { emptyPanel, shootPanel } from './shoot.js';
@@ -331,7 +331,7 @@ const does = {
   fixadded: async (d) => say(await copy(plugins.plugins.find((p) => p.id === d.id).fix) ? 'Message copied. Give it to your AI' : 'This browser won’t copy. Try another one'),
   ...sectionActions({ ui, call, show, say, openApp }),
   more: () => { ui.more = !ui.more; show(); },
-  page: (d) => { ui.more = false; if (d.to === 'projects') projectPages.start(); ui.page = d.to; ui.step = 0; show(); refresh(); scrollTo(0, 0); },
+  page: (d) => { ui.more = false; if (practising && sectionOf(d.to)) made.opened = d.to; if (d.to === 'projects') projectPages.start(); ui.page = d.to; ui.step = 0; show(); refresh(); scrollTo(0, 0); },
   machine: (d) => { ui.picked = Number(d.to); show(); },
   open: (d) => openApp(d.app, d.mode, d.view),
   shoot: (d) => call(`/api/shoots/${d.key}/open`, { what: d.what }).catch((e) => say(e.message)),
