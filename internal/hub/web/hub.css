@@ -62,17 +62,21 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 .bars{display:flex;align-items:flex-end;gap:2px;height:13px} .bars i{width:3px;border-radius:1px;background:currentColor;opacity:.3} .bars .lit{opacity:1} .bars i:nth-child(1){height:4px} .bars i:nth-child(2){height:7px} .bars i:nth-child(3){height:10px} .bars i:nth-child(4){height:13px}
 /* The one app with two ways in: its name, then the ways. */
 .qrow.views{flex-direction:column;align-items:stretch} .views .n{display:flex;align-items:center;min-height:52px} .ways{display:flex;border-top:1px solid var(--line)} .ways button{flex:1;justify-content:center;font:600 15px/1.2 Inter,"Segoe UI",system-ui,sans-serif} .ways button+button{border-left:1px solid var(--line)} .ways .full{flex:0 0 54px}
-@container (min-width:1560px){.st-name{display:inline}}
-@container (min-width:1100px){.cell~.st-name{display:inline}}
+@container (min-width:1700px){.st-name{display:inline}}
+@container (min-width:1140px){.cell~.st-name{display:inline}}
 @container (max-width:1799px){.st-more{display:none}}
+/* Why the Wi-Fi is marked is longer than its signal: the gaps, then the clock, make room for it. */
+@container (max-width:1699px){.status:has(.why){gap:12px}}
+@container (max-width:1099px){.status:has(.why) time{display:none}}
+@container (max-width:900px) and (min-width:601px){.bars:has(~.why){display:none}}
 @container (min-width:1800px){.status{font-size:17px;gap:24px}}
 @container (max-width:1559px){.link-name{display:none}}
 @container (max-width:1400px){.status{gap:16px}}
 /* Four pages in the menu: it gives up its pictures first, then the free space. */
 @container (max-width:1400px){.top .nav .b{padding:0 13px}.top .nav .b svg{display:none}}
 @container (max-width:1240px){.top{gap:14px}.top .nav .b{padding:0 11px}.status{gap:12px}.st.room:not(.low){display:none}}
-@container (max-width:1099px){.top{gap:10px}.top .nav .b{padding:0 9px}.status{gap:10px}.bars~span{display:none}}
-@container (max-width:980px){.top{gap:8px}.top .brand{font-size:16px}.status{gap:7px;font-size:13px}.tools{gap:0}.tools .b{width:40px!important}.top .nav{gap:0}.top .nav .b{padding:0 7px;font-size:14px}.top .nav .b svg{display:none}.st.room:not(.low),.bars~span{display:none}.quick:has(.views){grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr)}.qrow.views{flex-direction:row}.quick:has(.views) .ai{display:none}.views .n{flex:none;padding:0 14px 0 16px}.ways{border-top:0;flex:1;border-left:1px solid var(--line)}.ways .full{flex:0 0 40px}}
+@container (max-width:1099px){.top{gap:10px}.top .nav .b{padding:0 9px}.status{gap:10px}.bars~span:not(.why){display:none}}
+@container (max-width:980px){.top{gap:8px}.top .brand{font-size:16px}.status{gap:7px;font-size:13px}.tools{gap:0}.tools .b{width:40px!important}.top .nav{gap:0}.top .nav .b{padding:0 7px;font-size:14px}.top .nav .b svg{display:none}.st.room:not(.low),.bars~span:not(.why){display:none}.quick:has(.views){grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr)}.qrow.views{flex-direction:row}.quick:has(.views) .ai{display:none}.views .n{flex:none;padding:0 14px 0 16px}.ways{border-top:0;flex:1;border-left:1px solid var(--line)}.ways .full{flex:0 0 40px}}
 @container (max-width:600px){.top{flex-wrap:wrap;row-gap:4px}.tools{margin-left:auto}.status{order:3;flex:1 1 100%;margin:0;justify-content:space-between}.status time{display:none}.cell~.st-name,.bars~span:not(.st-more):not(.st-name){display:inline}.quick:has(.views){grid-template-columns:repeat(2,minmax(0,1fr))}.qrow.views{grid-column:1/-1}}
 /* A phone mostly comes for the remote, so what opens the apps is at the top */
 @container (max-width:600px){.home>.quick{order:-1}}

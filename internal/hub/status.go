@@ -35,6 +35,7 @@ type Wifi struct {
 	Signal    *int   `json:"signal,omitempty"`
 	Bars      int    `json:"bars"`
 	Level     string `json:"level,omitempty"`
+	Note      string `json:"note,omitempty"` // why it has that level, in PiPrompter's words: "No internet"
 }
 
 type Space struct {

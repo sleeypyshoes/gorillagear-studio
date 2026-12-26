@@ -6,8 +6,8 @@ const GB = 1e9;
 const left = (m) => (m >= 60 ? `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m` : `${m}m`);
 const room = (n) => (n >= 1000 * GB ? `${(n / 1000 / GB).toFixed(1)} TB` : `${Math.floor(n / GB)} GB`);
 
-function part(name, text, drawing, level = '', more = '') {
-  return `<span class="st ${level}" title="${esc(`${name}: ${text}${more && `, ${more}`}`)}">${drawing}<span class="st-name">${esc(name)}</span><span>${esc(text)}</span>${more ? `<span class="st-more">${esc(more)}</span>` : ''}</span>`;
+function part(name, text, drawing, level = '', more = '', whole = '') {
+  return `<span class="st ${level}" title="${esc(`${name}: ${whole || text}${more && `, ${more}`}`)}">${drawing}<span class="st-name">${esc(name)}</span><span${whole && ' class="why"'}>${esc(text)}</span>${more ? `<span class="st-more">${esc(more)}</span>` : ''}</span>`;
 }
 
 function battery(b) {
@@ -19,8 +19,10 @@ function battery(b) {
 function wifi(w) {
   const lit = w.hotspot ? 4 : w.connected ? w.bars : 0;
   const bars = `<span class="bars" aria-hidden="true">${[1, 2, 3, 4].map((n) => `<i class="${n <= lit ? 'lit' : ''}"></i>`).join('')}</span>`;
-  const text = w.hotspot ? 'Hotspot' : !w.connected ? 'Off' : w.signal ? `${w.signal}%` : 'On';
-  return part('Wi-Fi', text, bars, w.level || '', w.connected && w.band ? `${w.band} GHz` : '');
+  // A good signal can still be marked, for lost packets or no internet, so the reason is said instead of the signal
+  const why = w.connected && w.level && w.note ? (w.note.startsWith('Losing') ? 'Unsteady' : w.note) : '';
+  const text = w.hotspot ? 'Hotspot' : !w.connected ? 'Off' : why || (w.signal ? `${w.signal}%` : 'On');
+  return part('Wi-Fi', text, bars, w.level || '', w.connected && w.band && !why ? `${w.band} GHz` : '', why ? w.note : '');
 }
 
 /** Nothing for what a machine doesn't know: an older hub says nothing at all. */

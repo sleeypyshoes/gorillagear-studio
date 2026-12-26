@@ -62,6 +62,8 @@ The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub
 
     go build -o /tmp/standins ./cmd/standins && node internal/hub/projects.test.mjs /tmp/hub /tmp/standins
 
+The batteries, Wi-Fi and time along the top, at every width: `node internal/hub/status.test.mjs /tmp/hub /tmp/standins`.
+
 ## Where things are
 
 | Folder | What's in it |
