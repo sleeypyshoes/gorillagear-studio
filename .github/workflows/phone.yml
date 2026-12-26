@@ -140,8 +140,15 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: runtime
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
+        id: video
         with:
           path: ${{ runner.temp }}/iphone/video
-          key: iphone-video-${{ hashFiles('mobile/iphone/video/*', 'mobile/android/downloads.json') }}
+          key: iphone-video-${{ hashFiles('mobile/iphone/video/build.sh', 'mobile/iphone/video/inside.*', 'mobile/android/downloads.json') }}
+      - run: mobile/iphone/video/build.sh "$RUNNER_TEMP/iphone/video"
+      - uses: actions/cache/save@v4       # at once: the app failing its test is no reason to make it again
+        if: steps.video.outputs.cache-hit != 'true'
+        with:
+          path: ${{ runner.temp }}/iphone/video
+          key: ${{ steps.video.outputs.cache-primary-key }}
       - run: mobile/iphone/try_it.sh runtime.zip "$RUNNER_TEMP/iphone"

@@ -27,7 +27,7 @@ cd ..
 
 # Its command-line files again, with inside.h read first, and ffprobe's names out of ffmpeg's way
 # shellcheck disable=SC2086
-compile() { "$CC" $TARGET -std=gnu17 -Os -fPIC -fvisibility=hidden -w -Isrc -Isrc/fftools -I"$here" "$@"; }
+compile() { "$CC" $TARGET -std=gnu17 -Os -fPIC -fvisibility=hidden -w -Isrc -Isrc/compat/stdbit -Isrc/fftools -I"$here" "$@"; }
 for f in cmdutils opt_common ffmpeg_dec ffmpeg_demux ffmpeg_enc ffmpeg_filter ffmpeg_hw ffmpeg_mux ffmpeg_mux_init ffmpeg_opt ffmpeg_sched objpool sync_queue thread_queue; do
   compile -include "$here/inside.h" -c src/fftools/$f.c -o o/$f.o
 done
