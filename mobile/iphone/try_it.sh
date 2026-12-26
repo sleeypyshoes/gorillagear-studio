@@ -33,7 +33,7 @@ done
 for name in Prompter Cameras Sync; do
   for _ in $(seq 40); do if grep -q "TOUR $name" said.txt; then break; fi; sleep 1; done
   grep -q "TOUR $name ok" said.txt && got=0 || got=1
-  say $got "Studio's bar has $name"
+  say $got "$name opens as a section"
   picture "i-$name"
 done
 for _ in $(seq 40); do if grep -q "TRIED sync" said.txt && grep -q "TRIED speaker" said.txt; then break; fi; sleep 3; done

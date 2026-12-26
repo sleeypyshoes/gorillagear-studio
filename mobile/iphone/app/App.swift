@@ -239,7 +239,9 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, UIText
             for name in ["Skip"] + tour.split(separator: ",").map(String.init) {
                 let pressed = try? await v.evaluateJavaScript("(() => { const b = [...document.querySelectorAll('button, a')].find((e) => e.textContent.trim() === '\(name)' && e.offsetParent); if (b) b.click(); return !!b; })()")
                 try? await Task.sleep(nanoseconds: name == "Skip" ? 1_000_000_000 : 12_000_000_000)
-                print("TOUR \(name) \(pressed as? Bool == true ? "ok" : "not found")")
+                // A section that opened has the app's own page in a frame. One that didn't says why, and has none
+                let shown = try? await v.evaluateJavaScript("([...document.querySelectorAll('iframe')].find((f) => !f.hidden && f.src) || {}).src || ''") as? String
+                print("TOUR \(name) \(pressed as? Bool == true && shown?.isEmpty == false ? "ok" : "didn't open") \(shown ?? "")")
                 try? await Task.sleep(nanoseconds: 6_000_000_000)
             }
         }

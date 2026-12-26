@@ -63,6 +63,8 @@ for part in runtime/python/lib/python3.14/site-packages/*; do
   case $(basename "$part") in numpy|aiohttp|multidict|PIL|sitecustomize.py|find_parts.py|phone.py) ;; *) cp -R "$part" "$site/" ;; esac
 done
 for w in wheels/*.whl; do unzip -qo "$w" -d "$site"; done
+(cd "$app/python/lib/python3.15" && rm -rf test idlelib ensurepip turtledemo tkinter pydoc_data config-*)
+find "$app/python" -depth -type d \( -name __pycache__ -o -path '*/site-packages/*/tests' \) -exec rm -rf {} +
 find "$app/python" -name '*.so' -exec codesign --force -s - {} +
 codesign --force -s - "$app"/Frameworks/*.framework "$app"      # "-" is nobody: the simulator only wants it sealed
 wrong=$(find "$app" -type f \( -name '*.so' -o -name Studio -o -perm +111 \) -exec sh -c 'file "$1" | grep -q Mach-O && ! lipo -archs "$1" | grep -qw arm64 && echo "$1"' _ {} \;)

@@ -18,7 +18,8 @@ enum OnThisPhone {
         let files = FileManager.default
         let code = Bundle.main.resourceURL!.appendingPathComponent("code")
         let own = try files.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
-        let home = own.appendingPathComponent("home"), studio = own.appendingPathComponent("studio"), parts = own.appendingPathComponent("parts")
+        let home = own.appendingPathComponent("home"), studio = home.appendingPathComponent(".local/share/gorillagear/studio"),       // as suite.DefaultDir has it
+            parts = own.appendingPathComponent("parts")
         // The shoots are in Documents, so that they can be seen in the Files app
         let shoots = try files.url(for: .documentDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
         try files.createDirectory(at: shoots.appendingPathComponent("Shoots"), withIntermediateDirectories: true)
