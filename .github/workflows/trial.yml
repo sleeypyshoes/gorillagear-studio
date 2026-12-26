@@ -1,0 +1,29 @@
+name: Signing trial
+on:
+  push:
+    branches: [claude/project-thread-2fecrh]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          bash trial/fake_apple.sh
+          sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain trial/ca.pem || true
+          python3 trial/mac.py
+  store:
+    runs-on: windows-latest
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: stable, cache: false}
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.12"}
+      - run: python packaging/fetch.py windows
+      - run: go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/gorillagear-studio.exe .
+      - shell: pwsh
+        run: ./trial/store.ps1
