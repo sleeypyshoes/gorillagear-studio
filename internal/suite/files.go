@@ -133,6 +133,8 @@ type Entry struct {
 	Manifest
 	InstalledAt string   `json:"installed_at,omitempty"`
 	Launch      []string `json:"launch"`
+	// The hub: the program and arguments that run one kit plug-in, closed off (internal/kit). Multicam starts it.
+	KitRunner []string `json:"kit_runner,omitempty"`
 }
 
 // Running is running/<id>.json.

@@ -18,11 +18,19 @@ import (
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/hub"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/kit"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
 func main() {
 	log.SetFlags(log.Ltime)
+	// Before anything else: the closed-off runner of one kit plug-in, which must not find the hub's folder or its settings
+	if len(os.Args) == 2 && os.Args[1] == kit.Option {
+		if kit.Run(os.Stdin, os.Stdout) != nil {
+			os.Exit(1)
+		}
+		return
+	}
 	var (
 		dir       = flag.String("dir", "", "shared Studio folder, instead of the usual one")
 		port      = flag.Int("port", hub.DefaultPort, "first port to try")
@@ -82,7 +90,7 @@ func main() {
 		if exe, err := os.Executable(); err == nil && !*service {
 			launch = []string{exe, "-installed"}
 		}
-		done, err := suite.Register(*dir, suite.Entry{Manifest: h.Manifest(), InstalledAt: time.Now().Format(time.RFC3339), Launch: launch},
+		done, err := suite.Register(*dir, suite.Entry{Manifest: h.Manifest(), InstalledAt: time.Now().Format(time.RFC3339), Launch: launch, KitRunner: h.KitRunner()},
 			suite.Running{Port: h.Port(), PID: os.Getpid()})
 		if err != nil {
 			log.Printf("Other apps can't find the hub: %v", err)

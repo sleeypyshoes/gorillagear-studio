@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/kit"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
@@ -25,12 +26,13 @@ type Plugin struct {
 	Name    string         `json:"name"`
 	What    string         `json:"what,omitempty"`
 	Kind    string         `json:"kind"`
-	Type    string         `json:"type"` // pack or page here; steps and services are installed by hand
+	Type    string         `json:"type"` // pack, page or kit here; steps and services are installed by hand
 	By      string         `json:"by,omitempty"`
 	Version string         `json:"version"`
 	For     []string       `json:"for"`
 	Uses    map[string]int `json:"uses,omitempty"`
 	Pack    map[string]any `json:"pack,omitempty"`
+	Kit     *Kit           `json:"kit,omitempty"`
 }
 
 // Added is a plug-in on this machine.
@@ -122,7 +124,15 @@ type entry struct {
 	value           any
 }
 
-func (p Plugin) uses() []string { return append([]string{}, slices.Sorted(maps.Keys(p.Uses))...) }
+// uses is what the person agrees to. For kit it is worked out from what the plug-in says it controls and how it is reached, so
+// that a change to either asks again. Multicam works out the same words, and connects nothing that isn't agreed to.
+func (p Plugin) uses() []string {
+	list := append([]string{}, slices.Sorted(maps.Keys(p.Uses))...)
+	if p.Kit != nil {
+		list = append(list, p.Kit.uses()...)
+	}
+	return list
+}
 
 // Folder is where plug-ins are kept.
 func (s Store) Folder() string { return filepath.Join(s.Dir, "plugins") }
@@ -138,20 +148,34 @@ func (s Store) open(id string) (d Draft, err error) {
 	case d.ID != id:
 		return d, fmt.Errorf("the id in its suite-app.json must be the same as its folder's name, %s", id)
 	}
-	if err := d.Check(); err != nil || d.Type != "page" {
+	if err := d.Check(); err != nil || d.Type == "pack" {
 		return d, err
 	}
-	f, err := os.Open(filepath.Join(s.folder(id), "index.html"))
+	if d.Type == "kit" {
+		code, err := readText(filepath.Join(s.folder(id), codeFile))
+		if err != nil {
+			return d, err
+		}
+		d.Code = code
+		return d, kit.Check(code)
+	}
+	if d.HTML, err = readText(filepath.Join(s.folder(id), "index.html")); err != nil {
+		return d, err
+	}
+	return d, checkPage(d.HTML)
+}
+
+func readText(path string) (string, error) {
+	f, err := os.Open(path)
 	if err != nil {
-		return d, errors.New("its index.html is missing")
+		return "", errors.New("its " + filepath.Base(path) + " is missing")
 	}
 	defer f.Close()
-	page, err := io.ReadAll(io.LimitReader(f, maxAnswer+1))
-	if err != nil || len(page) > maxAnswer {
-		return d, errors.New("its index.html is larger than 1 MB")
+	data, err := io.ReadAll(io.LimitReader(f, maxAnswer+1))
+	if err != nil || len(data) > maxAnswer {
+		return "", errors.New("its " + filepath.Base(path) + " is larger than 1 MB")
 	}
-	d.HTML = string(page)
-	return d, checkPage(d.HTML)
+	return string(data), nil
 }
 
 // Draft gives one that is already here, to try it.
@@ -254,13 +278,11 @@ func (s Store) Save(d Draft) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	if d.Type == "page" {
-		tmp := filepath.Join(dir, ".index.html")
-		if err := os.WriteFile(tmp, []byte(d.HTML), 0o644); err != nil {
-			return err
-		}
-		if err := os.Rename(tmp, filepath.Join(dir, "index.html")); err != nil {
-			return err
+	for name, text := range map[string]string{"index.html": d.HTML, codeFile: d.Code} {
+		if text != "" {
+			if err := suite.WriteFile(filepath.Join(dir, name), []byte(text)); err != nil {
+				return err
+			}
 		}
 	}
 	if err := suite.WriteJSON(filepath.Join(dir, "suite-app.json"), d.Plugin); err != nil {
