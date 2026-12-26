@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:insetLeft="4dp" android:insetTop="4dp" android:insetRight="4dp" android:insetBottom="4dp">
+    <ripple android:color="?attr/ggLine">
+        <item>
+            <selector>
+                <item android:state_focused="true">
+                    <shape>
+                        <solid android:color="?attr/ggRaised" />
+                        <stroke android:width="3dp" android:color="?attr/ggFocus" />
+                        <corners android:radius="@dimen/gg_radius_sm" />
+                    </shape>
+                </item>
+                <item>
+                    <shape>
+                        <solid android:color="?attr/ggRaised" />
+                        <corners android:radius="@dimen/gg_radius_sm" />
+                    </shape>
+                </item>
+            </selector>
+        </item>
+    </ripple>
+</inset>

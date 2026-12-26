@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="?attr/ggLine">
+    <item>
+        <selector>
+        <item android:state_focused="true" android:state_activated="true">
+            <shape>
+                <solid android:color="?attr/ggAccent" />
+                <stroke android:width="3dp" android:color="@color/gg_midnight_focus" />
+                <corners android:radius="28dp" />
+            </shape>
+        </item>
+        <item android:state_focused="true">
+            <shape>
+                <solid android:color="?attr/ggPanel" />
+                <stroke android:width="3dp" android:color="@color/gg_midnight_focus" />
+                <corners android:radius="28dp" />
+            </shape>
+        </item>
+        <item android:state_activated="true">
+            <shape>
+                <solid android:color="?attr/ggAccent" />
+                <corners android:radius="28dp" />
+            </shape>
+        </item>
+        <item>
+            <shape>
+                <solid android:color="?attr/ggPanel" />
+                <corners android:radius="28dp" />
+            </shape>
+        </item>
+        </selector>
+    </item>
+</ripple>

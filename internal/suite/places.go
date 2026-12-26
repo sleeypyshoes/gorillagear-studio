@@ -54,6 +54,9 @@ var PartsFolders = func() []string {
 		}
 		found = append(found, filepath.Join(filepath.Dir(exe), "Parts"))
 	}
+	if at := os.Getenv("GORILLAGEAR_PARTS"); at != "" { // the phone app says where
+		found = append(found, at)
+	}
 	if runtime.GOOS == "darwin" {
 		found = append(found, "/Library/Application Support/GORILLAGEAR Studio/Parts")
 	}

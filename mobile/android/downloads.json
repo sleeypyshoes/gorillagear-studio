@@ -1,0 +1,169 @@
+{
+  "python-arm64-v8a": {
+    "url": "https://repo1.maven.org/maven2/com/chaquo/python/target/3.14.8-0/target-3.14.8-0-arm64-v8a.zip",
+    "sha256": "13e1b17b2bd52983e13bf830a47317109f51a00ed23ecd91e8bc7d007c3f9033"
+  },
+  "python-x86_64": {
+    "url": "https://repo1.maven.org/maven2/com/chaquo/python/target/3.14.8-0/target-3.14.8-0-x86_64.zip",
+    "sha256": "1708385fd325d69efd95b97c2c0006840d2f6a756426e6c20b0dd6fa1bdcfe0f"
+  },
+  "python-stdlib": {
+    "url": "https://repo1.maven.org/maven2/com/chaquo/python/target/3.14.8-0/target-3.14.8-0-stdlib.zip",
+    "sha256": "ee75692740405f62f4d0ca54e3838d17cf663b76d7f617edaf392d7f0afe1faf"
+  },
+  "node": {
+    "url": "https://registry.npmjs.org/nodejs-mobile-react-native/-/nodejs-mobile-react-native-18.20.4.tgz",
+    "sha256": "abd4b954dc69ddedb57c1e44906e84ffe7cbb21674faf43c85fa60257122bd12"
+  },
+  "vosk": {
+    "url": "https://repo1.maven.org/maven2/com/alphacephei/vosk-android/0.3.75/vosk-android-0.3.75.aar",
+    "sha256": "ab2f8b91ac8051561aa325546b35fed9a68b36b8121bac5c6fb927525c4adfad"
+  },
+  "speech-model": {
+    "url": "https://alphacephei.com/vosk/models/vosk-model-small-en-gb-0.15.zip",
+    "sha256": "eab539cf040c1dc907c9f10102cadd3011f17eb24c1c5f74b0460cc3e7e2804a"
+  },
+  "ffmpeg": {
+    "url": "https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/refs/tags/n7.1.2",
+    "as": "ffmpeg-7.1.2.tar.gz",
+    "sha256": "8cb1bb8cfa9aeae13279b4da42ae8307ae6777456d4270f2e603c95aa08ca8ef"
+  },
+  "jpeg": {
+    "url": "https://codeload.github.com/libjpeg-turbo/libjpeg-turbo/tar.gz/refs/tags/3.1.0",
+    "as": "libjpeg-turbo-3.1.0.tar.gz",
+    "sha256": "35fec2e1ddfb05ecf6d93e50bc57c1e54bc81c16d611ddf6eff73fff266d8285"
+  },
+  "numpy-arm64-v8a": {
+    "url": "https://files.pythonhosted.org/packages/e9/38/f7abab5f5a48866da203ab54b8426da301446899eb43068c2fb00d7321c6/numpy-2.6.0rc1-cp314-cp314-android_24_arm64_v8a.whl",
+    "sha256": "99dbf744bb76b49722dd50f2b8b7137e5f683a37a4653c3e6771ae4a8e93a104"
+  },
+  "aiohttp-arm64-v8a": {
+    "url": "https://files.pythonhosted.org/packages/43/be/3184a1d34a8be665569eadb7e9e764b4629e4f3413e241cb2e4d6fecf3b3/aiohttp-3.14.5-cp314-cp314-android_24_arm64_v8a.whl",
+    "sha256": "939042d5cda21d41a6f512e7cc8b8e33a2aebff863352251da495fbd91b673b5"
+  },
+  "numpy-x86_64": {
+    "url": "https://files.pythonhosted.org/packages/7e/81/cb10e05998c953f04ae620f48082d0d28400d5358032bd1e48d42ef48503/numpy-2.6.0rc1-cp314-cp314-android_24_x86_64.whl",
+    "sha256": "d6a575413ed77e682fb75c25d70d8c9fc6e1fd7959de9397c553319914f2e0d0"
+  },
+  "aiohttp-x86_64": {
+    "url": "https://files.pythonhosted.org/packages/60/2a/d35f3ba4cf157b072e3b674bf9983047ca5ea5173c995d32d877e1191d36/aiohttp-3.14.5-cp314-cp314-android_24_x86_64.whl",
+    "sha256": "6da32b5ff3fd78d244e37300463434c7145162bfd2b6e9e915ab164da37f7343"
+  },
+  "multidict-x86_64": {
+    "url": "https://files.pythonhosted.org/packages/59/bf/1dcfbd0e472893ac3ee49c8160d62a8b9e1d9bbc82bbd28ea2d76a63e571/multidict-7.3.0-cp314-cp314-android_24_x86_64.whl",
+    "sha256": "71b928f6c97511b2aa9218e49c2458996859a56c8714544c3f2c2a2a179dfedf"
+  },
+  "multidict": {
+    "url": "https://files.pythonhosted.org/packages/ec/38/b3f8b95b76e9d02532d6fffce4ff475ab2e0968b9d25fbcb1041424f5fac/multidict-7.3.0-py3-none-any.whl",
+    "pure": "",
+    "sha256": "d1d864bdcc5bc0e1cbd1d0c2a4ade7ce7e5474955440a60fb1fd6d0196657fdb"
+  },
+  "yarl": {
+    "url": "https://files.pythonhosted.org/packages/54/22/318c7980066769c6bcd9221ed2248294f5698811da099013098c670565ed/yarl-1.25.1-py3-none-any.whl",
+    "pure": "",
+    "sha256": "681c758b0490f9e96b78e5fa8e8dc6e648e9185bb6eaebe73183c33ea0c445f3"
+  },
+  "propcache": {
+    "url": "https://files.pythonhosted.org/packages/f5/cd/785c64ed382f3f04201870267b02783f63b4678c2acfddc177a3ebcc2727/propcache-0.5.4-py3-none-any.whl",
+    "pure": "",
+    "sha256": "62c60aec739ed00124573cce1178138fd690c7676352d67a37328c1cf51d7468"
+  },
+  "frozenlist": {
+    "url": "https://files.pythonhosted.org/packages/9a/9a/e35b4a917281c0b8419d4207f4334c8e8c5dbf4f3f5f9ada73958d937dcc/frozenlist-1.8.0-py3-none-any.whl",
+    "pure": "",
+    "sha256": "0c18a16eab41e82c295618a77502e17b195883241c563b00f0aa5106fc4eaa0d"
+  },
+  "aiohappyeyeballs": {
+    "url": "https://files.pythonhosted.org/packages/71/43/1947f06babed6b3f1d7f38b0c767f52df66bfb2bc10b468c4a7de9eceff2/aiohappyeyeballs-2.7.1-py3-none-any.whl",
+    "pure": "",
+    "sha256": "9243213661e29250eb41368e5daa826fc017156c3b8a11440826b2e3ed376472"
+  },
+  "aiosignal": {
+    "url": "https://files.pythonhosted.org/packages/fb/76/641ae371508676492379f16e2fa48f4e2c11741bd63c48be4b12a6b09cba/aiosignal-1.4.0-py3-none-any.whl",
+    "pure": "",
+    "sha256": "053243f8b92b990551949e63930a839ff0cf0b0ebbe0597b0f3fb19e1a0fe82e"
+  },
+  "attrs": {
+    "url": "https://files.pythonhosted.org/packages/64/b4/17d4b0b2a2dc85a6df63d1157e028ed19f90d4cd97c36717afef2bc2f395/attrs-26.1.0-py3-none-any.whl",
+    "pure": "",
+    "sha256": "c647aa4a12dfbad9333ca4e71fe62ddc36f4e63b2d260a37a8b83d2f043ac309"
+  },
+  "idna": {
+    "url": "https://files.pythonhosted.org/packages/30/a7/caf58945e4b58d65a2e1600a58874c054186ed409c4ea39de423a0862dcb/idna-3.22-py3-none-any.whl",
+    "pure": "",
+    "sha256": "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4"
+  },
+  "markdown": {
+    "url": "https://files.pythonhosted.org/packages/90/c6/a60b9c563fac91489ec9c90b325ae2c375716dc84b84702bfad71c35d85a/markdown-3.11.5-py3-none-any.whl",
+    "pure": "",
+    "sha256": "4bf779938bcae68e41a4dafe94d1162e15ceb29ef2812d2507642c82bc608151"
+  },
+  "num2words": {
+    "url": "https://files.pythonhosted.org/packages/d6/5b/545e9267a1cc080c8a1be2746113a063e34bcdd0f5173fd665a5c13cb234/num2words-0.5.14-py3-none-any.whl",
+    "pure": "",
+    "sha256": "1c8e5b00142fc2966fd8d685001e36c4a9911e070d1b120e1beb721fa1edb33d"
+  },
+  "typing_extensions": {
+    "url": "https://files.pythonhosted.org/packages/49/d3/b8441a820a491ddfc024b0b0cf0393375b75ea13866d9c66727e54c2fc80/typing_extensions-4.16.0-py3-none-any.whl",
+    "pure": "",
+    "sha256": "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8"
+  },
+  "docopt": {
+    "url": "https://files.pythonhosted.org/packages/a2/55/8f8cab2afd404cf578136ef2cc5dfb50baa1761b68c9da1fb1e4eed343c9/docopt-0.6.2.tar.gz",
+    "pure": "",
+    "only": [
+      "docopt.py"
+    ],
+    "sha256": "49b3a825280bd66b3aa83585ef59c4a8c82f2c8a522dbe754a8bc8d08c85c491"
+  },
+  "rapidfuzz": {
+    "url": "https://files.pythonhosted.org/packages/6a/17/033148c9d1e6564ddd13b942ede94ce389ec21c6034bfcdcc4589e6d3b81/rapidfuzz-4.0.1.tar.gz",
+    "pure": "src",
+    "only": [
+      "rapidfuzz"
+    ],
+    "sha256": "e8605966c19d216f498e28e8f52ff9f9446dfb2df75666869bf5a8140d50216a"
+  },
+  "pyyaml": {
+    "url": "https://files.pythonhosted.org/packages/e8/84/61687654a726c5a28b92f74c70745ee9bf769167e0222135399fe183abbe/pyyaml-6.0.5.tar.gz",
+    "pure": "lib",
+    "only": [
+      "yaml"
+    ],
+    "sha256": "0a4ff1cc504d5eb9d6b29df2b701379809d9a98a6d30c09a0ae135feb9b3b5f4"
+  },
+  "websockets": {
+    "url": "https://files.pythonhosted.org/packages/75/79/590c5f0cc7d1661195aeefccb0e342b79f4c77d368d526d028821a390332/websockets-17.4.tar.gz",
+    "pure": "src",
+    "only": [
+      "websockets"
+    ],
+    "sha256": "09d3939b70df0c8ad2da145ebd50978bccaee1d565e838b0e7921a34d38571eb"
+  },
+  "pyftpdlib": {
+    "url": "https://files.pythonhosted.org/packages/f9/42/8751c5f58ae59b09e070da4fa322ae9693a340d2cc456b5a380b2c1ee47a/pyftpdlib-2.2.0.tar.gz",
+    "pure": "",
+    "only": [
+      "pyftpdlib"
+    ],
+    "sha256": "4ba0642078792df63dd3b2e9c8f838f2a3ecf428c7518d5921c0530d53512acf"
+  },
+  "pillow": {
+    "url": "https://files.pythonhosted.org/packages/ce/a4/9cc30690a394a8305e8be4c9036aa16d0dfddadd09079860b582f562496d/pillow-13.0.0.tar.gz",
+    "pure": "src",
+    "only": [
+      "PIL"
+    ],
+    "sha256": "cdcd1ba258178f7356d74170c9a81ba4eab6a5d55748bc402a5a2a6fe6be3510"
+  },
+  "pyasyncore": {
+    "url": "https://files.pythonhosted.org/packages/1f/ab/b10cee56269ae150763f3f83b3e9305a11f42f50b3dcd58eeb8f7988f0bb/pyasyncore-1.0.5-py3-none-any.whl",
+    "pure": "",
+    "sha256": "269bbc5252671827387636822841a1fb721ec6e858b23a3e12cf92eb1f97da2a"
+  },
+  "pyasynchat": {
+    "url": "https://files.pythonhosted.org/packages/48/e8/e5ad498cb6a834c16af910e259926fd545dd7873a2da451f3a2bb228d7ee/pyasynchat-1.0.5-py3-none-any.whl",
+    "pure": "",
+    "sha256": "35b7859515693e479e8d95ebe9f32cbf4d6312ab7599ced39fc24699e51de46f"
+  }
+}

@@ -1,31 +1,33 @@
-## What's new in 0.9.0
+## What's new in 0.11.0
 
-**Studio is one app now**
-- **Prompter, Cameras, Lights and Sync open inside Studio's window**, in a menu down the side, or along the bottom on a phone. No more separate icons and windows.
-- **One install.** Run it over what you have: PiPrompter, Multicam and AnySync become part of Studio, and their own icons go. Your scripts, recordings, lights, PIN and settings stay.
-- **One Update button**, on Home when there's a new version, and in Settings. It updates every part together. It won't start while something is recording, running a script, copying or uploading.
-- **A way back:** from the next version on, Settings can also go back to the version before, if something isn't right. It can't go back to 0.8.0.
-- **The script on its own screen:** in Prompter, press **Script full screen**, or pick the other screen if you have two. The remote takes its place in Studio.
-- Each part is still a program of its own underneath, so if one stops, the others carry on, and Studio starts it again.
+**One Studio on the Raspberry Pi too**
+- **One install** puts Studio, PiPrompter, Multicam and AnySync on a Raspberry Pi, and starts them with it.
+- **It takes over what is there.** If the Pi has them already, each on its own, they keep their settings, scripts, recordings and addresses. `install.sh remove` gives back what was there before.
+- **One Update button**, in Settings and on Home. It updates every part together, needs no password, and won't start while something is recording, running a script, copying or uploading. A phone or tablet that is signed in with the PIN can press it too.
+- **A way back:** if a part doesn't start after an update, the Pi goes back to the version before by itself, and says so.
+- **Sync opens inside Studio** on the Pi's own screen.
+
+On Windows and a Mac, nothing changes but AnySync, which is a little newer.
+
+**New since 0.8.0: Studio is one app.** Prompter, Cameras, Lights and Sync open inside Studio's window, with one install and one Update button. If you come from 0.8.0 or older, close PiPrompter, Multicam and AnySync before you install. Your scripts, recordings, lights, PIN and settings stay. If you pinned one of them to the taskbar or the Dock, unpin it yourself.
 
 **Good to know**
-- The first time, close PiPrompter, Multicam and AnySync before you install. After that Studio does it for you.
-- If you pinned one of them to the taskbar or the Dock, unpin it yourself.
 - Sync opens on the computer itself for now, not from a phone or tablet.
-- A Raspberry Pi keeps its separate parts for now. They still show inside Studio, once each one there is updated.
+- Settings can go back to the version before, if something isn't right. On Windows and a Mac that reaches 0.9.0, on a Raspberry Pi 0.11.0.
+- **Editing in Premiere Pro** came in 0.10.0. It is a tick in the Windows installer, off unless you tick it.
 
 The separate downloads are still there for anyone who only wants a prompter, or only the cameras. Studio is the easiest way to have them all.
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.9.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.11.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.9.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.9.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.11.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.11.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS): **GORILLAGEAR-Studio-0.9.0-pi.tar.gz** has Studio alone. Each part's own page says how to put it on a Pi. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.9.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.9.0-pi/install.sh`. It starts with the Pi, and it says which address to open. The same updates it, and `install.sh remove` takes it off.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.11.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.11.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.11.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
-It is tested on GitHub's Windows and Mac machines: it installs over 0.8.0 with its separate apps, every part opens inside it, and it installs again over itself while they are open. The Pi file is tested on a computer with the same kind of processor, not on a Pi. It has not been tried there with a real camera, microphone or shoot.
+It is tested on GitHub's Windows and Mac machines: it installs over 0.8.0 with its separate apps, every part opens inside it, and it installs again over itself while they are open. The Pi file is tested on a computer with the same kind of processor, clean and with the separate apps there already, with updates, going back and removing. It has not been tried on a Pi itself. None of it has been tried there with a real camera, microphone or shoot.
 
 You don't need the two **ffmpeg-source** files: they are the source of the FFmpeg inside PiPrompter and Multicam.
