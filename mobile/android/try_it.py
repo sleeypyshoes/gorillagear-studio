@@ -75,6 +75,17 @@ def program(name: str) -> str:
     return ""
 
 
+def keep_logs(out: Path) -> None:
+    for name in SERVERS:
+        (out / f"{name}.log").write_text(inside(f"cat files/home/logs/{name}.log"))
+    (out / "logcat.txt").write_bytes(adb("logcat", "-d", check=False).stdout)
+
+
+def finish() -> None:
+    print(f"\n{len(failed)} failed" + "".join(f"\n  {f}" for f in failed) if failed else "\nAll of it works")
+    sys.exit(bool(failed))
+
+
 HEAR = """
 import json, time, sounddevice as s
 got = []
@@ -105,11 +116,18 @@ def main() -> None:
         adb("forward", f"tcp:{10000 + port}", f"tcp:{port}")
     time.sleep(3)
     picture(a.out, "1-starting")
+    until = began + 240
     for name, port in SERVERS.items():
-        got = wait(lambda port=port: ping(port), 240)
+        got = wait(lambda port=port: ping(port), max(5, until - time.monotonic()))
         say(f"{name} answers", bool(got), f"{got.get('version')}, {time.monotonic() - began:.0f} s after opening the app" if got else "no answer")
     time.sleep(10)
     picture(a.out, "2-studio")
+    if failed:              # nothing after this would say more than the logs do
+        keep_logs(a.out)
+        print(shell(f"logcat -d -t 2000 | grep -E 'Studio|AndroidRuntime|DEBUG|gorillagear' | tail -60", check=False))
+        for name in SERVERS:
+            print(f"--- {name}\n" + (a.out / f"{name}.log").read_text()[-2500:])
+        finish()
     say("the service stays in front", "isForeground=true" in shell(f"dumpsys activity services {APP}"))
 
     # The surroundings the app gives its programs, borrowed from one of them
@@ -168,11 +186,8 @@ def main() -> None:
             print(e)
         say("the phone's camera answers", bool(answer), answer)
 
-    for name in SERVERS:
-        (a.out / f"{name}.log").write_text(inside(f"cat files/home/logs/{name}.log"))
-    (a.out / "logcat.txt").write_bytes(adb("logcat", "-d", check=False).stdout)
-    print(f"\n{len(failed)} failed" + "".join(f"\n  {f}" for f in failed) if failed else "\nAll of it works")
-    sys.exit(bool(failed))
+    keep_logs(a.out)
+    finish()
 
 
 if __name__ == "__main__":
