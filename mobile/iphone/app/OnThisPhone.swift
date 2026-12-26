@@ -13,7 +13,7 @@ enum OnThisPhone {
         return bytes.map { String(format: "%02x", $0) }.joined()
     }()
 
-    static func start() throws {
+    @MainActor static func start() throws {
         if started { return }
         let files = FileManager.default
         let code = Bundle.main.resourceURL!.appendingPathComponent("code")
