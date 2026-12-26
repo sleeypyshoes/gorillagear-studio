@@ -61,8 +61,8 @@
     <string name="cam_joined">Multicam</string>
     <string name="cam_not_joined">Not joined</string>
     <string name="cam_no_wifi">No Wi-Fi</string>
-    <string name="cam_join_title">Add this phone to multicam</string>
-    <string name="cam_join">In multicam, choose Cameras, Add, Relay box, and type this address:</string>
+    <string name="cam_join_title">Add this phone to Studio</string>
+    <string name="cam_join">In Studio, open Cameras, choose Add, Relay box, and type this address:</string>
     <string name="cam_no_wifi_title">Join multicam\'s Wi-Fi</string>
     <string name="cam_no_wifi_help">The phone has to be on the same Wi-Fi as multicam. You can still record without it.</string>
     <string name="cam_port_title">Multicam can\'t reach this phone</string>
