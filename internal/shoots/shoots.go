@@ -110,8 +110,14 @@ type cached struct {
 	ok    bool
 }
 
-// List returns the shoots in the given folders, newest first.
+// List returns the latest shoots in the given folders, newest first.
 func (l *Lister) List(roots []string) []Shoot {
+	found := l.All(roots)
+	return found[:min(len(found), maxShoots)]
+}
+
+// All returns every shoot in the given folders, newest first.
+func (l *Lister) All(roots []string) []Shoot {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	found, seen := []Shoot{}, map[string]cached{}
@@ -136,7 +142,6 @@ func (l *Lister) List(roots []string) []Shoot {
 	}
 	l.seen = seen
 	slices.SortStableFunc(found, func(a, b Shoot) int { return cmp.Compare(b.Started, a.Started) })
-	found = found[:min(len(found), maxShoots)]
 	for i := range found {
 		l.watch(&found[i], l.now())
 	}

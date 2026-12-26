@@ -1,0 +1,162 @@
+// Projects in a real browser, at four sizes: start one, film a part, sort what was filmed, and undo it.
+//   node internal/hub/projects.test.mjs <the hub, built> <the stand-ins, built> [folder for pictures]
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [hub, standins, pictures = join(tmpdir(), 'projects')] = process.argv.slice(2);
+mkdirSync(pictures, { recursive: true });
+const browser = await chromium.launch();
+
+async function walk(name, width, height, touch, port) {
+  const dir = mkdtempSync(join(tmpdir(), 'hub-projects-')), home = `http://127.0.0.1:${port}/`;
+  const running = [spawn(standins, ['-dir', dir, '-scene', 'days'], { stdio: 'ignore' }), spawn(hub, ['--service', '--port', String(port), '--dir', join(dir, 'studio')], { stdio: 'ignore' })];
+  const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch && width < 600 });
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  let shots = 0;
+  const shot = async (what) => {
+    await page.waitForTimeout(150);
+    const wide = await page.evaluate(() => [...document.querySelectorAll('main *, .top *, .nav *')].filter((x) => { const r = x.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); }).map((x) => x.className || x.tagName));
+    assert.deepEqual(wide, [], `${name}, ${what}: something runs off the side`);
+    const top = await page.evaluate(() => [...document.querySelectorAll('.top .brand, .top .nav .b, .status > *, .tools .b')].map((x) => [x.textContent.trim() || x.className, x.getBoundingClientRect()]).filter(([, r]) => r.width).flatMap(([a, r], i, all) => all.slice(i + 1).filter(([, q]) => r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1).map(([b]) => `${a} / ${b}`)));
+    assert.deepEqual(top, [], `${name}, ${what}: things along the top overlap`);
+    await page.screenshot({ path: join(pictures, `${name}-${++shots}-${what}.png`) });
+  };
+  const press = (text) => page.locator('button:visible', { hasText: text }).first().click();
+  const says = (text) => page.waitForFunction((t) => document.querySelector('.note')?.textContent.includes(t), text, { timeout: 8000 });
+  const parts = () => page.locator('.pj-name strong').allTextContents();
+  const states = async () => (await page.locator('.pj-state').allTextContents()).map((s) => s.trim());
+  const add = async (part) => { const n = await page.locator('.pj-part').count(); await page.fill('#pjadd', part); await page.keyboard.press('Enter'); await page.waitForFunction((x) => document.querySelectorAll('.pj-part').length === x, n + 1); };
+  try {
+    for (let i = 0; ; i++) { try { if ((await (await fetch(`${home}api/state`)).json()).shoots.length > 5) break; } catch (e) { if (i > 80) throw e; } await new Promise((r) => setTimeout(r, 100)); }
+    await page.goto(home);
+    await page.locator('.nav [data-to=projects]:visible').click();
+    await page.waitForSelector('#pjnew');
+    await shot('none-yet');
+    await page.fill('#pjnew', 'Bike review');
+    await page.keyboard.press('Enter');
+    await page.waitForSelector('#pjadd');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'pjadd', 'the keyboard goes on to the first part');
+    for (const p of ['Intro', 'First ride', 'The bike', 'Verdict']) await add(p);
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'pjadd', 'and stays there for the next');
+
+    // the order
+    await page.click('.pj-name:has-text("The bike")');
+    await page.waitForSelector('.pj-open');
+    const up = page.locator('[data-do=pjmove][data-by="-1"]');
+    await up.click();
+    await page.waitForFunction(() => document.querySelectorAll('.pj-name strong')[1].textContent === 'The bike');
+    assert.deepEqual(await parts(), ['Intro', 'The bike', 'First ride', 'Verdict']);
+    assert.equal(await page.evaluate(() => document.activeElement.dataset.by), '-1', 'the keyboard stays on Move up');
+    await page.waitForSelector('.pj-open select[id^=script]');
+    await page.selectOption('.pj-open select[id^=script]', { label: 'Why I bought it' });
+    await page.waitForFunction(() => /with a script/.test(document.querySelectorAll('.pj-name')[1].textContent));
+    await shot('a-part');
+    await page.click('.pj-name:has-text("The bike")');
+    // a planned day, and typing that isn't lost to the page looking again
+    await page.click('.pj-name:has-text("First ride")');
+    const day = await page.evaluate(() => { const d = new Date(Date.now() - 2 * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; });
+    await page.selectOption('.pj-open select[id^=kind]', 'freestyle');
+    await page.fill('.pj-open input[type=date]', day);
+    await page.locator('.pj-open input[type=date]').blur();
+    await page.fill('.pj-open input[id^=name]', 'Out on the ro');
+    await page.waitForTimeout(2300);
+    assert.equal(await page.inputValue('.pj-open input[id^=name]'), 'Out on the ro');
+    await page.fill('.pj-open input[id^=name]', 'First ride');
+    await page.locator('.pj-open input[id^=name]').blur();
+    await page.waitForFunction(() => /Freestyle, planned for/.test(document.querySelectorAll('.pj-name')[2].textContent));
+    await page.click('.pj-name:has-text("First ride")');
+
+    // sorting: older recordings show too when their name fits a part; the holiday isn't asked about
+    await page.click('[data-do=pjsort]');
+    await page.waitForSelector('.pj-card');
+    await shot('sorting');
+    const cards = await page.locator('.pj-card').allTextContents();
+    assert.ok(cards.some((c) => /Looks like First ride\. You planned it for/.test(c)), cards.join('\n'));
+    assert.ok(cards.some((c) => /Looks like Intro\. It’s called “Intro”/.test(c)));
+    assert.ok(!cards.some((c) => /Holiday/.test(c)));
+    for (const p of ['Intro', 'First ride', 'The bike']) {
+      const n = await page.locator('.pj-card').count();
+      await press(`Put in ${p}`);
+      await says(`Put in ${p}`);
+      await page.waitForFunction((x) => document.querySelectorAll('.pj-card').length === x, n - 1);
+    }
+    await shot('undo');
+    assert.ok(await page.evaluate(() => { const r = document.querySelector('.note').getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; }), 'Undo can be seen');
+    const n = await page.locator('.pj-card').count();
+    await press('Undo');
+    await page.waitForFunction((x) => document.querySelectorAll('.pj-card').length === x, n + 1);
+    await press('Put in The bike');
+    await page.waitForFunction((x) => document.querySelectorAll('.pj-card').length === x, n);
+    await page.click('[data-do=pjolder]');
+    // a new part, made from the recording's own name
+    const holiday = page.locator('.pj-card', { hasText: 'Holiday' });
+    await holiday.locator('select[id^=in-]').selectOption('new');
+    await holiday.locator('[data-do=pjput]').click();
+    await says('Put in Holiday');
+    await press('Undo');
+    await page.waitForFunction(() => /Holiday/.test(document.querySelector('.pj-cards:last-child')?.textContent));
+    await page.locator('.pj-back').click();
+    await page.waitForSelector('.pj-part');
+    assert.deepEqual(await parts(), ['Intro', 'The bike', 'First ride', 'Verdict'], 'undoing takes the new part away again');
+    assert.match((await states())[2], /^Filmed /);
+
+    // filming
+    await page.click('.pj-part:last-child .pj-film');
+    await says('Filming Verdict');
+    await page.waitForFunction(() => /Filming today: Verdict/.test(document.querySelector('.pj-bar').textContent));
+    assert.equal((await states())[3], 'Filming now');
+    await page.waitForFunction(() => !document.querySelector('.note'), null, { timeout: 9000 });
+    await shot('filming');
+    await press('Finish filming');
+    await says('Finished');
+    await page.click('.pj-back');
+    await page.waitForSelector('.pj-project');
+    assert.match(await page.textContent('.pj-project'), /3 of 4 parts filmed/);
+    await shot('projects');
+    await page.click('.pj-project');
+    await press('Remove');
+    await says('Removed');
+    await page.waitForSelector('#pjnew');
+    assert.equal((await (await fetch(`${home}api/state`)).json()).shoots.length, 7, 'every recording is still there');
+
+    // the practice does it all without the hub
+    await page.goto(`${home}?practice=midnight`);
+    const calls = [];
+    page.on('request', (r) => { if (/\/api\//.test(r.url())) calls.push(r.url()); });
+    await page.locator('.nav [data-to=projects]:visible').click();
+    await page.click('.pj-project');
+    await page.click('[data-do=pjsort]');
+    await press('Put in First ride');
+    await says('Put in First ride');
+    await page.locator('.pj-back').click();
+    await add('Outtakes');
+    await page.click('.pj-part:last-child .pj-film');
+    await page.waitForFunction(() => /Filming today: Outtakes/.test(document.querySelector('.pj-bar').textContent));
+    assert.deepEqual(calls, []);
+    assert.deepEqual(errors, []);
+    console.log('ok  ', name);
+  } catch (e) {
+    await page.screenshot({ path: join(pictures, `${name}-failed.png`), fullPage: true });
+    throw new Error(`${name}: ${e.message}`);
+  } finally {
+    await page.close();
+    running.forEach((p) => p.kill());
+    await new Promise((r) => setTimeout(r, 300));
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+try {
+  const done = await Promise.allSettled([walk('laptop', 1280, 800, false, 8410), walk('pi', 800, 480, true, 8430), walk('phone', 390, 780, true, 8450), walk('small-window', 1000, 640, false, 8470)]);
+  const wrong = done.filter((d) => d.reason).map((d) => d.reason.message);
+  if (wrong.length) { console.error(wrong.join('\n\n')); process.exitCode = 1; }
+} finally {
+  await browser.close();
+}

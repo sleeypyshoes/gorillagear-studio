@@ -7,6 +7,10 @@ export const logo = `<svg class="wordmark" viewBox="0 31.48 835.98 99.98" fill="
 export const icon = {
   home: line(20, '<path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/>'),
   apps: line(20, '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
+  projects: line(20, '<rect x="3" y="4" width="11" height="4" rx="1.5"/><rect x="7" y="10" width="14" height="4" rx="1.5"/><rect x="3" y="16" width="8" height="4" rx="1.5"/>'),
+  up: line(20, '<path d="M6 14l6-6 6 6"/>'),
+  down: line(20, '<path d="M6 10l6 6 6-6"/>'),
+  back: line(20, '<path d="M15 5l-7 7 7 7"/>'),
   plugins: line(20, '<path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/>'),
   settings: line(20, '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   full: line(18, '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>'),

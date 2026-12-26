@@ -5,6 +5,7 @@ import { openApps } from './open-apps.js';
 import { draw, esc } from './page.js';
 import { copy, play, pluginsPage } from './plugins.js';
 import { answer, practising } from './practice.js';
+import { projectActions, projectsPage } from './projects.js';
 import { emptyPanel, shootPanel } from './shoot.js';
 import { showMe } from './show-me.js';
 import { statusBar } from './status.js';
@@ -15,6 +16,7 @@ const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
   set: 'machine', kind: 'claude', addAI: false, adding: false, firstAI: null, models: {}, making: null, said: '',
   newKey: null, which: 'claude', how: 'desktop', connecting: false, keys: false };
 let plugins = null;
+let projects = null; // the running orders on this machine
 let ai = null; // the AIs, without their keys
 let connector = null; // the AIs that may use the suite, without their keys
 let here = null; // the hub that served this page
@@ -40,6 +42,7 @@ async function refresh() {
   try {
     here = await call('/api/state');
     lost = false;
+    if (ui.page === 'projects') projects = await call('/api/projects').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
     if (ui.page === 'plugins') plugins = await call('/api/plugins');
     if (ui.page === 'plugins' || ui.page === 'settings') ai = await call('/api/ai').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
     if (ui.page === 'settings' && ui.set === 'ai') connector = await call('/api/connector').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
@@ -72,10 +75,11 @@ async function watch() {
 document.addEventListener('visibilitychange', watch);
 
 let noteTimer;
-function say(text) {
+function say(text, undo = null) {
   clearTimeout(noteTimer);
   ui.note = text;
-  noteTimer = setTimeout(() => { ui.note = ''; show(); }, 5000);
+  ui.undo = undo; // what puts it back, if anything does
+  noteTimer = setTimeout(() => { ui.note = ''; ui.undo = null; show(); }, undo ? 9000 : 5000);
   show();
 }
 
@@ -202,14 +206,14 @@ function show() {
   if (!here) return;
   const list = machines();
   if (ui.picked === null || ui.picked >= list.length) ui.picked = list.findIndex((m) => m.own);
-  const nav = ['home', 'plugins', 'settings'].map((p) => `<button class="b q" data-do="page" data-to="${p}"${ui.page === p ? ' aria-current="page"' : ''}>${icon[p]}<span>${p === 'plugins' ? 'Plug-ins' : p[0].toUpperCase() + p.slice(1)}</span></button>`).join('');
+  const nav = ['home', 'projects', 'plugins', 'settings'].map((p) => `<button class="b q" data-do="page" data-to="${p}"${ui.page === p ? ' aria-current="page"' : ''}>${icon[p]}<span>${p === 'plugins' ? 'Plug-ins' : p[0].toUpperCase() + p.slice(1)}</span></button>`).join('');
   const link = lost ? ['var(--error-text)', 'Hub not answering'] : other?.machine ? ['var(--ok)', `${other.machine.kind === 'pi' ? 'Pi' : other.machine.name} connected`] : other ? ['var(--warn)', 'Other machine not answering'] : null;
   el.dataset.ggTheme = here.theme;
   showMe.check();
   const { strip, card } = showMe.html(ui);
   draw(el, `<header class="top" style="flex:none"><div class="brand">${logo}<span class="j">Studio</span></div><nav class="nav wide" aria-label="Hub">${nav}</nav>${statusBar(list[0].status)}<div class="tools">${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button></div></header>
-<main class="main" id="${ui.page}">${asking(here, other)}${ui.page === 'home' ? home(list) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : settings(list)}</main>
-${strip}<nav class="nav low" aria-label="Hub">${nav}</nav><div aria-live="polite">${ui.note ? `<div class="note">${esc(ui.note)}</div>` : ''}</div>${card}`);
+<main class="main" id="${ui.page}">${asking(here, other)}${ui.page === 'home' ? home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : settings(list)}</main>
+${strip}<nav class="nav low" aria-label="Hub">${nav}</nav><div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">Undo</button>` : esc(ui.note)}</div>` : ''}</div>${card}`);
   nameFull();
   showMe.drawn(el, ui);
 }
@@ -268,7 +272,12 @@ async function make() {
   show();
 }
 
+const projectPages = projectActions({ ui, call, refresh, show, say, data: () => projects,
+  openPrompter: () => { ui.picked = machines().findIndex((m) => m.own); return openApp('piprompter', 'window', 'prompter'); } });
+
 const does = {
+  ...projectPages.does,
+  undo: () => { const undo = ui.undo; ui.note = ''; ui.undo = null; return undo?.(); },
   settab: (d) => { ui.set = d.to; show(); refresh(); },
   toapps: () => { ui.page = 'settings'; ui.set = 'apps'; show(); scrollTo(0, 0); },
   toai: () => { ui.page = 'settings'; ui.set = 'ai'; ui.keys = true; show(); refresh(); scrollTo(0, 0); },
@@ -307,7 +316,7 @@ const does = {
     try { ui.tried = await call(`/api/plugins/${d.id}/try`, {}); ui.step = 3; show(); } catch (e) { say(e.message); }
   },
   fixadded: async (d) => say(await copy(plugins.plugins.find((p) => p.id === d.id).fix) ? 'Message copied. Give it to your AI' : 'This browser won’t copy. Try another one'),
-  page: (d) => { ui.page = d.to; ui.step = 0; show(); refresh(); scrollTo(0, 0); },
+  page: (d) => { if (d.to === 'projects') projectPages.start(); ui.page = d.to; ui.step = 0; show(); refresh(); scrollTo(0, 0); },
   machine: (d) => { ui.picked = Number(d.to); show(); },
   open: (d) => openApp(d.app, d.mode, d.view),
   shoot: (d) => call(`/api/shoots/${d.key}/open`, { what: d.what }).catch((e) => say(e.message)),
@@ -425,6 +434,7 @@ el.addEventListener('click', async (e) => {
 });
 el.addEventListener('change', (e) => {
   const { value, dataset: d } = e.target;
+  projectPages.changed(e.target);
   if (e.target.id === 'pickshoot') { ui.shoot = value; show(); }
   if (e.target.id === 'premiere') save({ premiere: Number(value) });
   if (d.can) change(`/api/connector/ais/${d.can}/can`, { can: value });
@@ -443,6 +453,7 @@ el.addEventListener('submit', (e) => {
   const id = e.target.dataset.ask;
   if (id === 'ai') { addAI(e.target); return; }
   if (id === 'connect') { connect(e.target); return; }
+  if (projectPages.sent(id, e.target)) return;
   const value = e.target.elements[id].value.trim();
   if (id === 'pin') {
     call('/api/login', { pin: value }).then(refresh, (err) => { e.target.reset(); askPin(err.message); });

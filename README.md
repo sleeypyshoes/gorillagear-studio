@@ -17,7 +17,7 @@ You need [Go](https://go.dev/dl/) 1.24 or newer.
     go run ./cmd/standins -dir try -scene moving
     go run . -dir try/studio
 
-The first line pretends to be the three apps and a shoot being synced. Other scenes: `working`, `recording`, `queued`, `ready`, `check`, `stopped`, `cutoff`, `filmed`, `empty`.
+The first line pretends to be the three apps and a shoot being synced. Other scenes: `working`, `recording`, `queued`, `ready`, `check`, `stopped`, `cutoff`, `filmed`, `days` (several shoots over a week), `empty`.
 
 ## Build it
 
@@ -42,13 +42,21 @@ The first line pretends to be the three apps and a shoot being synced. Other sce
 
 The hub, and each app it opens, has one window of its own, in Chrome, Edge or Chromium. F11 or the button switches between a window and full screen. On a Mac, F11 belongs to the Mac: use the button, or Ctrl+Cmd+F.
 
+## Projects
+
+A project is one video: its parts in order, filmed on any day and in any order. Press **Film this** on a part, and every recording goes into it until you finish, or until four the next morning if you forget. Or record first and sort afterwards: **Sort them** lists the recordings with no part, with a guess where the name or the planned day settles it. Nothing moves until you say so, no footage is ever touched, and there is no AI in it.
+
+A recording here is a shoot folder with a `shoot.json`, which PiPrompter makes for each session. The running orders are in `running-orders.json` in the shared folder, on one machine for now: a linked machine keeps its own. A part can have one of PiPrompter's scripts, which goes on the prompter when you film it. Only the script's name and place are kept, never its words.
+
 ## Show me how
 
 **Show me how** goes through the hub on a made-up shoot. It is offered the first time, while there are no shoots. In the practice the page never calls the hub: `web/practice.js` answers everything from memory and refuses the rest. The steps and their words are in `web/show-me.js`. To check it in a browser (needs Node and Playwright):
 
     go build -o /tmp/hub . && node internal/hub/show-me.test.mjs /tmp/hub
 
-The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub`.
+The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub`. For projects, with the stand-ins as well:
+
+    go build -o /tmp/standins ./cmd/standins && node internal/hub/projects.test.mjs /tmp/hub /tmp/standins
 
 ## Where things are
 
@@ -56,6 +64,7 @@ The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub
 |---|---|
 | `internal/suite` | The suite contract: manifests, the shared folder, the ping, the PIN switch |
 | `internal/shoots` | Reads `shoot.json`, `jobs.json` and take logs. Never writes to a shoot |
+| `internal/projects` | The running orders, which recording goes where, and the guesses |
 | `internal/ai` | The person's AIs, their keys, and asking one of them |
 | `internal/connect` | Which AIs may use the connector. Keeps `connector.json`, with sums of the keys and never a key |
 | `internal/mcp` | The protocol the connector speaks (MCP), old and new versions |

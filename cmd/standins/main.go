@@ -30,7 +30,7 @@ func main() {
 		return
 	}
 	dir := flag.String("dir", "", "folder to make everything in (needed)")
-	scene := flag.String("scene", "working", "working, moving, recording, queued, start, upload, ready, check, stopped, cutoff, filmed or empty")
+	scene := flag.String("scene", "working", "working, moving, recording, queued, start, upload, ready, check, stopped, cutoff, filmed, days or empty")
 	name := flag.String("machine", suite.MachineName(), "the machine doing the work")
 	apps := flag.String("apps", "piprompter,multicam,anysync", "which apps to pretend to be")
 	ai := flag.String("ai", "", "also pretend to be a local AI at this address, such as 127.0.0.1:11499")
@@ -57,6 +57,9 @@ func main() {
 	if *scene != "empty" {
 		film(shoot)
 		jobs(shoot, *name, *scene, 0.58)
+	}
+	if *scene == "days" {
+		days(filepath.Join(root, "shoots"), *name)
 	}
 	log.Printf("Ready. Try: go run . -dir %q -machine %s", studio, *name)
 
@@ -135,6 +138,16 @@ func pretend(studio, root, id, machine string, busy bool) func() {
 			mux.HandleFunc("GET "+path, func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(says) })
 		}
 	}
+	if id == "piprompter" {
+		mux.HandleFunc("GET /scripts", func(w http.ResponseWriter, r *http.Request) {
+			scripts := []m{}
+			for _, name := range []string{"Intro", "Why I bought it", "Verdict"} {
+				scripts = append(scripts, m{"title": name, "filename": name + ".md", "source": "saved"})
+			}
+			json.NewEncoder(w).Encode(m{"scripts": scripts})
+		})
+		mux.HandleFunc("POST /scripts/open", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "{}") })
+	}
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<!doctype html><title>%s</title><body style='font:40px sans-serif;background:#0C0B14;color:#fff'><p>This is a stand-in for %s.", e.Name, e.Name)
 	})
@@ -176,6 +189,35 @@ func film(dir string) {
 	}
 	must(suite.WriteJSON(filepath.Join(dir, "shoot.json"), m{"format": "shoot", "version": 1, "id": "5f0c1b7e-2f0a-4a53-9a51-0a9f6f1f8f11", "name": "Camera bag review",
 		"started": stamp(at), "fps": 25, "made_by": m{"app": "piprompter", "version": "1.1.0"}, "devices": devices, "takes": takes}))
+}
+
+// days films a bike review over a week: some parts have names that give them away, and some don't.
+func days(folder, machine string) {
+	now := time.Now()
+	for i, d := range []struct {
+		name  string
+		ago   int
+		hour  int
+		takes int
+		scene string
+	}{{"Intro", 5, 10, 2, "ready"}, {"The bike", 5, 11, 3, "ready"}, {"Untitled", 2, 14, 4, "ready"}, {"Untitled", 1, 18, 1, "check"}, {"Verdict", 0, 0, 2, "working"}, {"Holiday", 60, 12, 3, "ready"}} {
+		at := time.Date(now.Year(), now.Month(), now.Day()-d.ago, d.hour, 12, 0, 0, time.Local)
+		if d.ago == 0 {
+			at = now.Add(-10 * time.Minute)
+		}
+		dir := filepath.Join(folder, fmt.Sprintf("%s %s", at.Format("2006-01-02 1504"), d.name))
+		take := func(k int) (string, int64) { return fmt.Sprintf("%d-%d", i, k), at.UnixMilli() + int64(k)*150000 }
+		takes := []m{}
+		for k := range d.takes {
+			id, start := take(k)
+			log := "Misc/Session/takes/" + id + ".json"
+			must(suite.WriteJSON(filepath.Join(dir, filepath.FromSlash(log)), m{"format": "take", "version": 1, "id": id, "started": m{"ts": start}, "ended": m{"ts": start + 120000}, "cameras": []m{{"id": "a", "name": "Wide"}}, "events": []m{}}))
+			takes = append(takes, m{"id": id, "log": log})
+		}
+		must(suite.WriteJSON(filepath.Join(dir, "shoot.json"), m{"format": "shoot", "version": 1, "id": fmt.Sprintf("days-%d", i), "name": d.name, "started": m{"ts": at.UnixMilli()},
+			"devices": []m{{"id": "a", "kind": "camera", "name": "Wide"}, {"id": "b", "kind": "camera", "name": "Close"}}, "takes": takes}))
+		jobs(dir, machine, d.scene, 0.4)
+	}
 }
 
 func jobs(dir, machine, scene string, progress float64) {

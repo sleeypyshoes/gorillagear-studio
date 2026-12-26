@@ -64,6 +64,7 @@ func (h *Hub) routes() http.Handler {
 	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, struct{}{}, h.change(r))
 	})
+	h.projectRoutes(mux)
 	h.pluginRoutes(mux)
 	h.pinRoutes(mux)
 	h.aiRoutes(mux)

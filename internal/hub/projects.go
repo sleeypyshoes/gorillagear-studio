@@ -1,0 +1,162 @@
+package hub
+
+import (
+	"errors"
+	"net/http"
+
+	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
+)
+
+func (h *Hub) running() projects.Store { return projects.Store{Dir: h.Dir} }
+
+// projectProblem puts an error in words for the page.
+func projectProblem(err error) error {
+	switch {
+	case errors.Is(err, projects.ErrGone):
+		return problem(http.StatusNotFound, "That isn't in the running order any more.")
+	case errors.Is(err, projects.ErrName):
+		return problem(http.StatusBadRequest, "Give it a name first.")
+	case errors.Is(err, projects.ErrKind), errors.Is(err, projects.ErrDay):
+		return problem(http.StatusBadRequest, "That wasn't understood.")
+	case errors.Is(err, projects.ErrFull):
+		return problem(http.StatusConflict, "That's as many as it can hold.")
+	}
+	return saved(err)
+}
+
+func (h *Hub) projectRoutes(mux *http.ServeMux) {
+	made := func(w http.ResponseWriter, id string, err error) {
+		answer(w, map[string]string{"id": id}, projectProblem(err))
+	}
+	done := func(w http.ResponseWriter, err error) { answer(w, struct{}{}, projectProblem(err)) }
+
+	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
+		v, err := h.running().Look(h.lister.All(suite.ShootFolders(h.Dir)))
+		answer(w, v, projectProblem(err))
+	})
+	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
+		var ask struct {
+			Name string `json:"name"`
+		}
+		id, err := "", body(r, &ask)
+		if err == nil {
+			id, err = h.running().Add(ask.Name)
+		}
+		made(w, id, err)
+	})
+	mux.HandleFunc("POST /api/projects/{id}", func(w http.ResponseWriter, r *http.Request) {
+		var ask struct {
+			Name string `json:"name"`
+		}
+		err := body(r, &ask)
+		if err == nil {
+			err = h.running().Rename(r.PathValue("id"), ask.Name)
+		}
+		done(w, err)
+	})
+	mux.HandleFunc("POST /api/projects/{id}/remove", func(w http.ResponseWriter, r *http.Request) {
+		done(w, h.running().Remove(r.PathValue("id")))
+	})
+	mux.HandleFunc("POST /api/projects/{id}/parts", func(w http.ResponseWriter, r *http.Request) {
+		var ask struct {
+			Name string `json:"name"`
+			Kind string `json:"kind"`
+		}
+		id, err := "", body(r, &ask)
+		if err == nil {
+			id, err = h.running().AddPart(r.PathValue("id"), ask.Name, ask.Kind)
+		}
+		made(w, id, err)
+	})
+	mux.HandleFunc("POST /api/projects/{id}/parts/{part}", func(w http.ResponseWriter, r *http.Request) {
+		var ask projects.Edit
+		err := body(r, &ask)
+		if err == nil {
+			err = h.running().EditPart(r.PathValue("id"), r.PathValue("part"), ask)
+		}
+		done(w, err)
+	})
+	mux.HandleFunc("POST /api/projects/{id}/parts/{part}/remove", func(w http.ResponseWriter, r *http.Request) {
+		done(w, h.running().RemovePart(r.PathValue("id"), r.PathValue("part")))
+	})
+
+	mux.HandleFunc("POST /api/filming", func(w http.ResponseWriter, r *http.Request) {
+		v, err := h.film(r)
+		answer(w, v, projectProblem(err))
+	})
+	mux.HandleFunc("POST /api/recordings/{id}/place", func(w http.ResponseWriter, r *http.Request) {
+		done(w, h.place(r))
+	})
+	mux.HandleFunc("GET /api/scripts", func(w http.ResponseWriter, r *http.Request) {
+		var got struct {
+			Scripts []projects.Script `json:"scripts"`
+		}
+		err := h.app(r.Context(), "piprompter", "GET", "/scripts", nil, &got)
+		if got.Scripts == nil {
+			got.Scripts = []projects.Script{}
+		}
+		answer(w, got, plainRefusal(err))
+	})
+}
+
+// plainRefusal is for the page: what an app said, in the words it used.
+func plainRefusal(err error) error {
+	var said mcp.Refusal
+	if errors.As(err, &said) {
+		return problem(http.StatusConflict, "%s", string(said))
+	}
+	return err
+}
+
+// Filmed tells the page how the script got on, if the part has one.
+type Filmed struct {
+	Script string `json:"script,omitempty"` // "ready", or "not"
+	Why    string `json:"why,omitempty"`
+}
+
+// film starts filming a part, or finishes if there isn't one. Its script goes
+// on the prompter, but filming doesn't depend on that.
+func (h *Hub) film(r *http.Request) (Filmed, error) {
+	var ask struct {
+		Project string `json:"project"`
+		Part    string `json:"part"`
+	}
+	if err := body(r, &ask); err != nil {
+		return Filmed{}, err
+	}
+	if ask.Part == "" {
+		return Filmed{}, h.running().Finish()
+	}
+	part, err := h.running().Film(ask.Project, ask.Part)
+	if err != nil || part.Script == nil {
+		return Filmed{}, err
+	}
+	err = h.quiet(r.Context())
+	if err == nil {
+		err = h.app(r.Context(), "piprompter", "POST", "/scripts/open", scriptArgs{part.Script.Filename, part.Script.Source}, nil)
+	}
+	if err != nil {
+		return Filmed{"not", plainRefusal(err).Error()}, nil
+	}
+	return Filmed{Script: "ready"}, nil
+}
+
+func (h *Hub) place(r *http.Request) error {
+	var ask struct {
+		Project string `json:"project"`
+		Part    string `json:"part"`
+		Aside   bool   `json:"aside"`
+	}
+	if err := body(r, &ask); err != nil {
+		return err
+	}
+	for _, s := range h.lister.All(suite.ShootFolders(h.Dir)) {
+		if projects.ID(s) == r.PathValue("id") {
+			return h.running().Put(s, ask.Project, ask.Part, ask.Aside)
+		}
+	}
+	// Its drive may be unplugged. It can still be taken out, or put back.
+	return h.running().Move(r.PathValue("id"), ask.Project, ask.Part, ask.Aside)
+}
