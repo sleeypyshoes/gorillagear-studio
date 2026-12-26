@@ -4,8 +4,9 @@ foreach ($s in Get-ChildItem dist/apps/*.exe) {
   $a = if ($s.Name -like "AnySync*") { @("/S") } else { @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/NOLAUNCH=1") }
   Start-Process $s.FullName $a -Wait
 }
-Start-Sleep 5
 $progs = "$env:LOCALAPPDATA\Programs"
+for ($i=0; $i -lt 120 -and -not (Test-Path "$progs\anysync\Uninstall AnySync.exe"); $i++) { Start-Sleep 1 }
+Start-Sleep 10
 Get-ChildItem $progs
 foreach ($d in "PiPrompter","Multicam Viewer","anysync") { Get-Process | Where-Object { $_.Path -like "$progs\$d\*" } | Stop-Process -Force; Copy-Item "$progs\$d" "$pkg\Parts\$d" -Recurse }
 # gone from the ordinary place, so only the package can be what runs
