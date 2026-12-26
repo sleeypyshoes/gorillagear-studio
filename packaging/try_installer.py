@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Try the one installer as a person would: over the last Studio with separate apps, and open each part inside it. Then install it
-again while everything is open, as the Update button does. On Windows, remove it all too.
+"""Try the one installer as a person would: over an older Studio, with separate apps (before 0.9.0) or with its parts open, and open
+each part inside it. Then install it again while everything is open, as the Update button does. On Windows, remove it all too.
 
     python packaging/try_installer.py dist/GORILLAGEAR-Studio-Setup-X.exe [an older Studio's Setup]        (or the .pkgs, on a Mac)
 
@@ -12,6 +12,7 @@ from __future__ import annotations
 import filecmp
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -116,6 +117,7 @@ def end(name: str) -> None:
 def main() -> None:
     installer = Path(sys.argv[1]).resolve()
     before = Path(sys.argv[2]).resolve() if len(sys.argv) > 2 else None
+    whole = before is not None and not re.search(r"-0\.[0-8]\.", before.name)       # one app already
     listed = json.loads((Path(__file__).with_name("apps.json")).read_text(encoding="utf-8"))
     kind = "windows" if WINDOWS else "mac-intel" if "intel" in installer.name else "mac-apple"
     versions = {name: a["version"] for name, a in listed.items() if kind in a["files"]}
@@ -125,7 +127,7 @@ def main() -> None:
     if WINDOWS:
         program, panel = Path(os.environ["LOCALAPPDATA"]) / "GorillaGear/Studio/premiere", Path(os.environ["APPDATA"]) / "Adobe/CEP/extensions/uk.gorillagear.studio.premiere"
         others = panel.with_name("somebody.elses")
-        others.mkdir(parents=True)
+        others.mkdir(parents=True, exist_ok=True)
         settings = adobe("LogLevel", "3")
 
     def start() -> None:
@@ -134,16 +136,17 @@ def main() -> None:
 
     if before:
         install(before)
-        need(icons(), "the separate apps have icons")
+        need(whole != bool(icons()), "Studio is the only icon" if whole else "the separate apps have icons", str(icons()))
         start()
         ask("/api/settings", {"theme": "blue"})
         for name in versions:
-            ask(f"/api/apps/{name}/open", {"mode": "window"})
+            ask(f"/api/apps/{name}/" + ("section" if whole else "open"), {"view": ""} if whole else {"mode": "window"})
             need(waited(lambda name=name: apps()[name]["running"]), f"the old {name} opens")
-        for name in PROGRAMS.values():
-            end(name)
-        time.sleep(3)
-    install(installer)
+        if not whole:
+            for name in PROGRAMS.values():
+                end(name)
+            time.sleep(3)
+    install(installer, *(["/RELAUNCH=1"] if whole else []))
     need(hub.exists() and not icons(), "Studio is the only icon", str(icons()))
     start()
     there = apps()
