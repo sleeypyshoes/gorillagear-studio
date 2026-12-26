@@ -105,7 +105,7 @@ def send(made: Path, team: str, into: Path) -> None:
     key.write_text(os.environ["APPLE_KEY"].strip() + "\n")
     wishes = into / "wishes.plist"
     wishes.write_bytes(plistlib.dumps({"method": "app-store-connect", "destination": "upload", "signingStyle": "automatic", "teamID": team,
-                                       "testFlightInternalTestingOnly": True, "manageAppVersionAndBuildNumber": False}))
+                                       "testFlightInternalTestingOnly": True, "uploadSymbols": False, "manageAppVersionAndBuildNumber": False}))
     try:
         done = subprocess.run(["xcodebuild", "-exportArchive", "-archivePath", made, "-exportPath", into / "out", "-exportOptionsPlist", wishes, "-allowProvisioningUpdates",
                                "-authenticationKeyPath", key, "-authenticationKeyID", os.environ["APPLE_KEY_ID"].strip(), "-authenticationKeyIssuerID", os.environ["APPLE_ISSUER_ID"].strip()],
