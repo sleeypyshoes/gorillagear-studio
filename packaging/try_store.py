@@ -44,6 +44,18 @@ def signed(package: Path) -> Path:
     return copy
 
 
+def around() -> str:
+    """What there is to go on when a part doesn't open."""
+    found = [subprocess.run(["pwsh", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object CommandLine -match 'WindowsApps|AnySync|PiPrompter|Multicam' | "
+                             "Format-List ProcessId,CreationDate,CommandLine; Get-WinEvent -FilterHashtable @{LogName='Application';Level=2} -MaxEvents 5 | Format-List TimeCreated,Message"],
+                            capture_output=True, text=True).stdout]
+    for folder in (SHARED / "running", SHARED / "apps", Path(os.environ["APPDATA"]) / "AnySync"):
+        for file in sorted(folder.glob("*")):
+            if file.is_file():
+                found.append(f"{file} {file.stat().st_size}" + (f"\n{file.read_text(encoding='utf-8', errors='replace')[-1500:]}" if file.suffix in (".json", ".log", ".txt") else ""))
+    return "\n".join(found)
+
+
 def microsofts_check(package: Path) -> None:
     said = ROOT / "dist/store-check.xml"
     said.unlink(missing_ok=True)
@@ -75,7 +87,10 @@ def main() -> None:
     ask("/api/settings", {"theme": "blue"})
     for go in range(2):
         for name, version in versions.items():
-            page = ask(f"/api/apps/{name}/section", {"view": ""})["url"]
+            try:
+                page = ask(f"/api/apps/{name}/section", {"view": ""})["url"]
+            except OSError as e:
+                need(False, f"{name} opens inside Studio", f"{e}\n{around()}")
             need(page and waited(lambda name=name: apps()[name]["running"]), f"{name} opens inside Studio")
             need(apps()[name]["version"] == version, f"it is {version}", json.dumps(apps()[name]))
         time.sleep(10)
