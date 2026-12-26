@@ -123,10 +123,15 @@ def finish(out: Path) -> None:
 
 
 def tap(words: str) -> bool:
-    """Presses what has these words on it."""
-    shell("uiautomator dump /sdcard/screen.xml", check=False)
-    found = re.search(rf'(?:text|content-desc)="{re.escape(words)}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/screen.xml", check=False))
-    if not found:
+    """Presses what has these words on it. A web page gives its words only once it has been asked, so it is asked again."""
+    for _ in range(5):
+        said = shell("rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml 2>&1", check=False)
+        found = re.search(rf'(?:text|content-desc)="{re.escape(words)}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/screen.xml", check=False))
+        if found:
+            break
+        time.sleep(2)
+    else:
+        print(said, re.findall(r'(?:text|content-desc)="([^"]+)"', shell("cat /sdcard/screen.xml 2>&1", check=False))[:40])
         return False
     left, top, right, bottom = map(int, found.groups())
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")

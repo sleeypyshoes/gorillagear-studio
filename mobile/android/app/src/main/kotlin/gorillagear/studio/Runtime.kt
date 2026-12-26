@@ -42,7 +42,7 @@ class Runtime(private val context: Context, private val key: String) {
             Os.symlink("$libs/lib${file}_run.so", link.path)
         }
         for (folder in listOf("tmp", "Videos/Shoots")) File(home, folder).mkdirs()
-        tellAboutAnySync()
+        tellAboutApps()
     }
 
     private fun unpack(progress: (Int) -> Unit) {
@@ -67,15 +67,22 @@ class Runtime(private val context: Context, private val key: String) {
         if (!part.renameTo(root)) throw IOException("There is no room to unpack Studio")
     }
 
-    /** AnySync isn't kept running: Studio and PiPrompter start it for a shoot, and Studio for its section. This is how they find it. */
-    private fun tellAboutAnySync() {
-        val manifest = JSONObject(File(root, "anysync/suite-app.json").readText())
+    /**
+     * The notes Studio goes by. PiPrompter and Multicam are kept running, so there is nothing for it to start. AnySync isn't:
+     * Studio and PiPrompter start it for a shoot, and Studio for its section.
+     */
+    private fun tellAboutApps() {
+        note("piprompter/autocue/suite-app.json", emptyList())
+        note("multicam/multicam/suite-app.json", emptyList())
+        note("anysync/suite-app.json", listOf(File(bin, "node").path, File(root, "anysync/src/cli.js").path))
+    }
+
+    private fun note(from: String, launch: List<String>) {
+        val manifest = JSONObject(File(root, from).readText())
         manifest.put("runs_on", JSONArray(listOf("android")))
-        manifest.put("version", JSONObject(File(root, "anysync/package.json").readText()).getString("version"))
         manifest.put("installed_at", java.time.OffsetDateTime.now().toString())
-        manifest.put("launch", JSONArray(listOf(File(bin, "node").path, File(root, "anysync/src/cli.js").path)))
-        manifest.put("window", JSONObject().put("none", true))
-        val note = File(studio, "apps/anysync.json")
+        manifest.put("launch", JSONArray(launch))
+        val note = File(studio, "apps/${manifest.getString("id")}.json")
         note.parentFile?.mkdirs()
         val part = File(note.path + ".new")
         part.writeText(manifest.toString(2))
