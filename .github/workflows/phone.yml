@@ -135,4 +135,8 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: runtime
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/iphone/video
+          key: iphone-video-${{ hashFiles('mobile/iphone/video/*', 'mobile/android/downloads.json') }}
       - run: mobile/iphone/try_it.sh runtime.zip "$RUNNER_TEMP/iphone"

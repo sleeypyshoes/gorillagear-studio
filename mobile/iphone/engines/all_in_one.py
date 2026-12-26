@@ -16,6 +16,7 @@ import traceback
 from pathlib import Path
 
 import door
+import video
 
 code = Path(sys.argv[1])
 words: dict[int, list[str]] = {}         # each one's own command line, by thread
@@ -66,6 +67,20 @@ def tried() -> None:
     try:
         vosk.Model(str(next(p for p in Path(os.environ["AUTOCUE_MODELS"]).iterdir() if p.is_dir())))
         print("TRIED speech ok", flush=True)
+        import subprocess
+        made = str(Path.home() / "tried.mp4")
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=d=2", "-f", "lavfi", "-i", "sine=d=2", "-c:v", "h264_videotoolbox",
+                        "-allow_sw", "1", "-b:v", "1M", "-pix_fmt", "yuv420p", made], check=True)
+        said = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=codec_name,nb_read_frames", "-of", "csv=p=0", made],
+                              capture_output=True, text=True, check=True).stdout.split()
+        print("TRIED video", "ok" if "h264,50" in said and len(said) == 2 else "gave", said, flush=True)
+
+        async def heard() -> int:
+            tool = await asyncio.create_subprocess_exec("ffmpeg", "-v", "error", "-i", made, "-map", "0:a", "-ar", "8000", "-f", "s16le", "-", stdout=subprocess.PIPE)
+            return len((await tool.communicate())[0]) if not tool.returncode else 0
+
+        size = asyncio.run(heard())
+        print("TRIED video in asyncio", "ok" if 31000 < size < 33000 else "gave", size, flush=True)
         print("TRIED sound", [d["name"] for d in sounddevice.query_devices()], flush=True)
         got: list[int] = []
         microphone = sounddevice.RawInputStream(16000, 1600, channels=1, callback=lambda data, *_: got.append(len(data)))
@@ -87,6 +102,7 @@ sys.argv = ["studio"]
 sys.path[:0] = [str(code / "piprompter"), str(code / "multicam")]
 alone()
 door.install()
+video.install()
 threads = [threading.Thread(target=run, args=(what,), name=what.__name__, daemon=True) for what in (piprompter, multicam)]
 for t in threads:
     t.start()

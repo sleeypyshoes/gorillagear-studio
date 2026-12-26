@@ -18,6 +18,8 @@ for p in python node vosk; do mkdir $p; tar xzf $p.tgz -C $p; done
 python3 -m pip download -q --no-deps --only-binary :all: --python-version 3.15 --implementation cp --abi cp315 --platform ios_17_0_arm64_iphonesimulator --platform ios_13_0_arm64_iphonesimulator \
   -d wheels numpy==2.6.0rc1 aiohttp==3.14.5 multidict==7.3.0 pillow==13.0.0
 
+"$here/video/build.sh" "$work/video"
+
 echo "== studio"
 echo "{\"Replace\": {\"$studio/on_iphone.go\": \"$here/_studio.go\"}}" > overlay.json
 (cd "$studio" && CGO_ENABLED=1 GOOS=ios GOARCH=arm64 CC="$(xcrun --sdk iphonesimulator -f clang)" CGO_CFLAGS="$TARGET" CGO_LDFLAGS="$TARGET" \
@@ -36,6 +38,16 @@ xcrun --sdk iphonesimulator swiftc -swift-version 5 -O -target arm64-apple-ios17
   -framework Security -lresolv -lc++ -Xlinker -export_dynamic -Xlinker -rpath -Xlinker @executable_path/Frameworks -o "$app/Studio"
 cp "$here/Info.plist" "$app/"
 cp -R "$PY/Python.framework" "$ND/NodeMobile.framework" "$app/Frameworks/"
+framework() {      # framework <name> <library>: how an iPhone app carries a library
+  mkdir -p "$app/Frameworks/$1.framework"
+  cp "$2" "$app/Frameworks/$1.framework/$1"
+  install_name_tool -id "@rpath/$1.framework/$1" "$app/Frameworks/$1.framework/$1"
+  sed -E -e "s/>Studio</>$1</g" -e "s/studio\.test/studio.test.$(echo "$1" | tr '[:upper:]' '[:lower:]')/" -e 's/APPL/FMWK/' -e '/UI|NS|LS/d' "$here/Info.plist" > "$app/Frameworks/$1.framework/Info.plist"
+}
+# shellcheck disable=SC2086
+xcrun clang $TARGET -O2 -dynamiclib -fvisibility=hidden -Wall -I "$work/node/package/ios/libnode/include/node" -F "$ND" -framework NodeMobile "$here/video/runner.c" -o runner.dylib
+framework StudioVideo runner.dylib
+for copy in 0 1 2 3; do framework Video$copy "$work/video/video.dylib"; done       # as many as COPIES in video/runner.c
 unzip -q "$runtime" -d runtime
 for part in piprompter multicam anysync models door.js; do cp -R "runtime/$part" "$app/code/"; done
 cp "$here"/engines/* "$app/code/"

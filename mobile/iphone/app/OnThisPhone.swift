@@ -49,6 +49,7 @@ enum OnThisPhone {
             "GORILLAGEAR_DOOR_KEY": key,
             "GORILLAGEAR_SOUND": "program",
             "GORILLAGEAR_VOSK": "",
+            "GORILLAGEAR_VIDEO": Bundle.main.privateFrameworksPath! + "/StudioVideo.framework/StudioVideo",
             "AUTOCUE_MODELS": code.appendingPathComponent("models").path,
             "PIPROMPTER_HOME": home.appendingPathComponent("PiPrompter").path,
         ]
