@@ -26,7 +26,7 @@ jobs:
         run: |
           set -euo pipefail
           [ "$GITHUB_REF" = refs/heads/main ] || { echo "Releases are made from main only"; exit 1; }
-          v=$(sed -n 's/^\tVersion *= "\(.*\)"/\1/p' internal/hub/hub.go)
+          v=$(sed -n 's/^\tVersion *= "\([^"]*\)".*/\1/p' internal/hub/hub.go)
           tags=$(gh api "repos/$GITHUB_REPOSITORY/tags?per_page=100" --jq '.[].name')
           if grep -qx "v$v" <<< "$tags"; then echo "v$v is out already"; exit 1; fi
           grep -q "new in $v\$" packaging/release-notes.md || { echo "packaging/release-notes.md isn't about $v"; exit 1; }
@@ -185,7 +185,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          v=$(sed -n 's/^\tVersion *= "\(.*\)"/\1/p' internal/hub/hub.go)
+          v=$(sed -n 's/^\tVersion *= "\([^"]*\)".*/\1/p' internal/hub/hub.go)
           (cd files && for f in *.sha256; do tr -d '\r' < "$f" | sha256sum -c; done)
           test "$(ls files/*.exe files/*.pkg files/*-pi.tar.gz | wc -l)" = 4
           python3 packaging/fetch.py source --into files

@@ -27,7 +27,8 @@ import (
 const DefaultPort = 8070
 
 var (
-	Version = "0.11.0" // packaging/try_pi.sh builds others, to update between
+	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
+	Version = "0.11.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
