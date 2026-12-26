@@ -87,11 +87,13 @@ def main() -> None:
     ask("/api/settings", {"theme": "blue"})
     for go in range(2):
         for name, version in versions.items():
+            started = time.monotonic()
             try:
                 page = ask(f"/api/apps/{name}/section", {"view": ""})["url"]
             except OSError as e:
                 need(False, f"{name} opens inside Studio", f"{e}\n{around()}")
             need(page and waited(lambda name=name: apps()[name]["running"]), f"{name} opens inside Studio")
+            print(f"     in {time.monotonic() - started:.1f} seconds", flush=True)
             need(apps()[name]["version"] == version, f"it is {version}", json.dumps(apps()[name]))
         time.sleep(10)
         need(all(apps()[name]["running"] for name in versions), "all are still open a while after", json.dumps(apps(), indent=1))
