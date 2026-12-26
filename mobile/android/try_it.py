@@ -10,7 +10,10 @@ It needs the test version (a debug build): only that lets adb look inside the ap
 from __future__ import annotations
 
 import argparse
+import base64
+import io
 import json
+import os
 import shlex
 import subprocess
 import sys
@@ -81,7 +84,15 @@ def keep_logs(out: Path) -> None:
     (out / "logcat.txt").write_bytes(adb("logcat", "-d", check=False).stdout)
 
 
-def finish() -> None:
+def finish(out: Path) -> None:
+    if os.environ.get("GITHUB_ACTIONS"):        # small copies in the log itself, for whoever can read only that
+        from PIL import Image
+        for f in sorted(out.glob("*.png")):
+            small = io.BytesIO()
+            picture = Image.open(f).convert("RGB")
+            picture.thumbnail((900, 900))
+            picture.save(small, "JPEG", quality=60)
+            print("PICTURE", f.stem, base64.b64encode(small.getvalue()).decode())
     print(f"\n{len(failed)} failed" + "".join(f"\n  {f}" for f in failed) if failed else "\nAll of it works")
     sys.exit(bool(failed))
 
@@ -127,7 +138,7 @@ def main() -> None:
         print(shell(f"logcat -d -t 2000 | grep -E 'Studio|AndroidRuntime|DEBUG|gorillagear' | tail -60", check=False))
         for name in SERVERS:
             print(f"--- {name}\n" + (a.out / f"{name}.log").read_text()[-2500:])
-        finish()
+        finish(a.out)
     say("the service stays in front", "isForeground=true" in shell(f"dumpsys activity services {APP}"))
 
     # The surroundings the app gives its programs, borrowed from one of them
@@ -187,7 +198,7 @@ def main() -> None:
         say("the phone's camera answers", bool(answer), answer)
 
     keep_logs(a.out)
-    finish()
+    finish(a.out)
 
 
 if __name__ == "__main__":

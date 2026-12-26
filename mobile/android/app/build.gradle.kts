@@ -47,6 +47,8 @@ android {
         }
     }
 
+    androidResources { noCompress += "zip" }        // squeezed already, and its size is only known if it isn't again
+
     buildFeatures { buildConfig = true }
 
     compileOptions {
