@@ -17,6 +17,7 @@ import secrets
 import shutil
 import subprocess
 import tempfile
+import time
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -47,8 +48,16 @@ def run(*command: str | Path, cwd: Path | None = None) -> str:
 def fetch(name: str, into: Path) -> Path:
     url, expected = FILES[name]
     path = into / name
-    with urllib.request.urlopen(url, timeout=120) as r, path.open("wb") as f:
-        shutil.copyfileobj(r, f)
+    for wait in (5, 20, 60, None):   # a busy server often answers a moment later
+        try:
+            with urllib.request.urlopen(url, timeout=120) as r, path.open("wb") as f:
+                shutil.copyfileobj(r, f)
+            break
+        except OSError as e:
+            if wait is None or getattr(e, "code", 500) < 500:
+                raise
+            print(f"{name}: {e}. Trying again in {wait} seconds", flush=True)
+            time.sleep(wait)
     with path.open("rb") as f:
         digest = hashlib.file_digest(f, "sha256").hexdigest()
     if digest != expected:
