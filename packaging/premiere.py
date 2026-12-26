@@ -29,8 +29,9 @@ FILES = {   # each with the checksum its makers give, or, for Adobe's, the one i
     "ZXPSignCmd.exe": ("https://raw.githubusercontent.com/Adobe-CEP/CEP-Resources/ab5e4e3e53a42fad08e1225a22a991bb1ffe73f6/ZXPSignCMD/4.1.103/win64/ZXPSignCmd.exe",
                        "dc2e711a46504830062ac1afede1f8ee08c1e21399b6c30d7d38cf907c35bcf5"),
 }
-# Without the time from one of these, the panel would stop loading when the certificate runs out
-CLOCKS = ("http://timestamp.digicert.com", "http://time.certum.pl/", "http://timestamp.sectigo.com")
+# Adobe's tool often can't use the servers that put the time on a signature, so there is none, and the panel loads for as long as the
+# certificate lasts. Each version of Studio has a new one.
+DAYS = "3650"
 PANEL = ("CSXS/manifest.xml", "index.html", "panel.js", "bridge-directory-security.cjs", "LICENSE.txt")
 
 
@@ -39,7 +40,7 @@ def run(*command: str | Path, cwd: Path | None = None) -> str:
     first = shutil.which(str(command[0])) or str(command[0])
     done = subprocess.run([first, *map(str, command[1:])], cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
     if done.returncode:
-        raise SystemExit(f"{Path(first).name} {command[1]} failed:\n{done.stdout}")
+        raise SystemExit(f"{Path(first).name} {command[1]} failed ({done.returncode}):\n{done.stdout}")
     return done.stdout
 
 
@@ -89,19 +90,11 @@ def panel(work: Path, out: Path, signed: bool) -> None:
     if not signed:
         return
     tool, certificate, made, word = fetch("ZXPSignCmd.exe", work), work / "certificate.p12", work / "panel.zxp", secrets.token_hex(16)
-    run(tool, "-selfSignedCert", "GB", "England", "GORILLAGEAR", "GORILLAGEAR Studio", word, certificate)
-    for clock in CLOCKS:
-        made.unlink(missing_ok=True)
-        try:
-            run(tool, "-sign", plain, made, certificate, word, "-tsa", clock)
-            break
-        except SystemExit as e:
-            print(str(e).replace(word, "…"))
-    else:
-        raise SystemExit("The panel couldn't be signed with the time")
-    said = run(tool, "-verify", made, "-certinfo")
+    run(tool, "-selfSignedCert", "GB", "England", "GORILLAGEAR", "GORILLAGEAR Studio", word, certificate, "-validityDays", DAYS)
+    run(tool, "-sign", plain, made, certificate, word)
+    said = run(tool, "-verify", made, "-certInfo")
     print(said)
-    if "verified successfully" not in said or not re.search(r"Timestamp:\s*Valid", said):
+    if "verified successfully" not in said or "Signing Certificate: Valid" not in said:
         raise SystemExit("The panel's signature isn't right")
     with zipfile.ZipFile(made) as z:
         z.extractall(out)
