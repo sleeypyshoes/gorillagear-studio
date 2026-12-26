@@ -288,6 +288,7 @@ const does = {
   keydone: () => { ui.newKey = null; show(); },
   copytext: async (d) => say(await copy(d.text) ? 'Copied' : 'This browser won’t copy. Select it and copy it yourself'),
   connector: (d) => change('/api/connector/switch', { on: d.on === 'true' }),
+  premiere: (d) => change('/api/connector/switch', { premiere: d.on === 'true' }),
   away: (d) => change('/api/connector/switch', { away: d.on === 'true' }),
   unconnect: (d) => { if (confirm('Remove this connection? Its key stops working straight away.')) return change(`/api/connector/ais/${d.id}/remove`, {}); },
   reply: async (d) => {
