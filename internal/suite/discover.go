@@ -15,17 +15,18 @@ import (
 
 // Pong is the answer to GET /api/ping.
 type Pong struct {
-	App     string   `json:"app"`
-	ID      string   `json:"id"`
-	Suite   int      `json:"suite"`
-	Version string   `json:"version"`
-	API     int      `json:"api"`
-	Machine string   `json:"machine"`
-	Kind    string   `json:"machine_kind,omitempty"`
-	TS      int64    `json:"ts"`
-	PID     int      `json:"pid,omitempty"`
-	Busy    []string `json:"busy"`
-	Open    bool     `json:"open"` // the hub: other devices may use it, so an app can point them to it
+	App      string   `json:"app"`
+	ID       string   `json:"id"`
+	Suite    int      `json:"suite"`
+	Version  string   `json:"version"`
+	API      int      `json:"api"`
+	Machine  string   `json:"machine"`
+	Kind     string   `json:"machine_kind,omitempty"`
+	TS       int64    `json:"ts"`
+	PID      int      `json:"pid,omitempty"`
+	Busy     []string `json:"busy"`
+	HereOnly bool     `json:"here_only,omitempty"` // it answers this machine only
+	Open     bool     `json:"open"`                // the hub: other devices may use it, so an app can point them to it
 }
 
 // Client talks to other apps. It never uses a proxy or follows a redirect.
@@ -81,13 +82,16 @@ type App struct {
 	Available  bool     `json:"available"` // released for this kind of machine
 	HasPage    bool     `json:"has_page"`
 	Fullscreen bool     `json:"fullscreen"`
-	Remote     string   `json:"remote,omitempty"` // the page that runs it from another device
+	Remote     string   `json:"remote,omitempty"`    // the page that runs it from another device
+	Framed     bool     `json:"framed"`              // its page can be shown inside the hub's
+	HereOnly   bool     `json:"here_only,omitempty"` // but only on the machine itself
 	Busy       []string `json:"busy"`
 
 	Features []Feature `json:"-"`
 	Provides Provides  `json:"-"`
 
 	Launch []string `json:"-"`
+	PID    int      `json:"-"` // while it runs, if it said
 	Port   int      `json:"-"`
 	Page   string   `json:"-"`
 	Screen string   `json:"-"` // the page that only shows what it is showing
@@ -110,10 +114,19 @@ func Discover(ctx context.Context, dir, kind string) []App {
 		}
 	}
 	for _, k := range catalogue {
-		if _, noted := entries[k.id]; !noted {
-			if e, there := atItsPlace(k, places(k.id)); there {
-				entries[k.id] = e
+		old, noted := entries[k.id]
+		held, came := heldPart(k.id)
+		if noted && (!came || Newer(old.Version, held.Version)) {
+			continue
+		}
+		if e, there := atItsPlace(k, places(k.id)); there {
+			if came {
+				e.Manifest = held
 			}
+			entries[k.id] = e
+		} else if noted && came {
+			old.Manifest = held
+			entries[k.id] = old
 		}
 	}
 
@@ -151,6 +164,7 @@ func look(ctx context.Context, dir, kind, id string, e Entry, installed bool) Ap
 	}
 	a.Available = slices.Contains(runsOn, kind)
 	a.Fullscreen = e.Window == nil || e.Window.Fullscreen
+	a.Framed = installed && e.Window != nil && e.Window.None
 	a.Page = "/"
 	if e.Serves != nil {
 		a.Port = e.Serves.Port
@@ -171,6 +185,8 @@ func look(ctx context.Context, dir, kind, id string, e Entry, installed bool) Ap
 			if p.Version != "" {
 				a.Version = p.Version
 			}
+			a.HereOnly = p.HereOnly
+			a.PID = p.PID
 			for _, b := range p.Busy {
 				if b == "recording" || b == "prompting" {
 					a.Busy = append(a.Busy, b)

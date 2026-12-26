@@ -15,6 +15,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import fetch
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -25,6 +27,7 @@ def main() -> None:
     args = ap.parse_args()
     here = lambda p: str(p.resolve()) if sys.platform == "win32" else "Z:" + str(p.resolve()).replace("/", "\\")     # noqa: E731 - as Wine names it
     hub = re.search(r'Version\s+= "(.+)"', (ROOT / "internal/hub/hub.go").read_text(encoding="utf-8"))[1]
+    fetch.parts(ROOT / "dist/parts")
     told = [f"/DHubVersion={hub}"]
     for key, start in (("PiPrompter", "PiPrompter-Setup-"), ("Multicam", "MulticamViewer-Setup-"), ("AnySync", "AnySync-Setup-")):
         found = [p for p in args.setups if p.name.startswith(start) and p.suffix == ".exe" and p.is_file()]

@@ -4,11 +4,17 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 )
 
 // places is where each app's own installer puts it, so that one that hasn't
 // been opened yet, and so has left no note, is found too.
 func places(id string) []string {
+	return append(besideParts(id), ownPlaces(id)...)
+}
+
+func ownPlaces(id string) []string {
 	switch runtime.GOOS {
 	case "windows":
 		base := os.Getenv("LOCALAPPDATA")
@@ -25,7 +31,7 @@ func places(id string) []string {
 			return []string{filepath.Join(programs, "anysync", "AnySync.exe"), filepath.Join(programs, "AnySync", "AnySync.exe")}
 		}
 	case "darwin":
-		program := map[string]string{"piprompter": "PiPrompter", "multicam": "Multicam Viewer", "anysync": "AnySync"}[id]
+		program := programs[id]
 		if program == "" {
 			return nil
 		}
@@ -34,6 +40,94 @@ func places(id string) []string {
 		return []string{filepath.Join("/", inside), filepath.Join(home, inside)}
 	}
 	return nil
+}
+
+var programs = map[string]string{"piprompter": "PiPrompter", "multicam": "Multicam Viewer", "anysync": "AnySync"}
+
+// PartsFolders are where the parts that came with Studio are, or only what they say about themselves (<id>.json).
+// Replaced in tests.
+var PartsFolders = func() []string {
+	var found []string
+	if exe, err := os.Executable(); err == nil {
+		if real, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = real
+		}
+		found = append(found, filepath.Join(filepath.Dir(exe), "Parts"))
+	}
+	if runtime.GOOS == "darwin" {
+		found = append(found, "/Library/Application Support/GORILLAGEAR Studio/Parts")
+	}
+	return found
+}
+
+func besideParts(id string) []string {
+	program := programs[id]
+	if program == "" {
+		return nil
+	}
+	var found []string
+	for _, folder := range PartsFolders() {
+		switch runtime.GOOS {
+		case "windows":
+			found = append(found, filepath.Join(folder, program, program+".exe"))
+		case "darwin":
+			found = append(found, filepath.Join(folder, program+".app", "Contents", "MacOS", program))
+		}
+	}
+	return found
+}
+
+// heldPart is what a part that came with Studio says about itself. Its own note comes with its first start, and an older one of
+// that may still be there.
+func heldPart(id string) (Manifest, bool) {
+	for _, folder := range PartsFolders() {
+		var m Manifest
+		if readFile(filepath.Join(folder, id+".json"), &m) == nil && m.ID == id {
+			return m, true
+		}
+	}
+	return Manifest{}, false
+}
+
+// Held are the parts that came with Studio, which it updates together.
+func Held() []string {
+	found := []string{}
+	for _, k := range catalogue {
+		if _, ok := heldPart(k.id); ok {
+			found = append(found, k.id)
+		}
+	}
+	return found
+}
+
+// Newer says whether version a comes after b. Anything that isn't numbers and dots counts as oldest.
+func Newer(a, b string) bool {
+	x, y := numbers(a), numbers(b)
+	for i := range max(len(x), len(y)) {
+		var p, q int
+		if i < len(x) {
+			p = x[i]
+		}
+		if i < len(y) {
+			q = y[i]
+		}
+		if p != q {
+			return p > q
+		}
+	}
+	return false
+}
+
+func numbers(version string) []int {
+	var found []int
+	for _, part := range strings.Split(version, ".") {
+		n, err := strconv.Atoi(part)
+		if err != nil {
+			return nil
+		}
+		found = append(found, n)
+	}
+	return found
 }
 
 // atItsPlace is an entry for an app found that way. Its version and what else

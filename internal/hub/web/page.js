@@ -23,6 +23,7 @@ function children(from, to) {
 }
 
 function same(old, node) {
+  if (old.id === 'frames') { old.hidden = node.hidden; return; } // sections.js fills it, and a frame that is moved starts again
   for (const { name } of [...old.attributes]) if (!node.hasAttribute(name)) old.removeAttribute(name);
   for (const { name, value } of node.attributes) if (old.getAttribute(name) !== value) old.setAttribute(name, value);
   const picked = old.value;

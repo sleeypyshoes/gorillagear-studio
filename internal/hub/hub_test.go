@@ -488,3 +488,64 @@ func TestPluginsAreKeptFromTheMachineOrWithThePIN(t *testing.T) {
 		t.Errorf("a signed-in phone couldn't add one: %d %s", code, text)
 	}
 }
+
+func TestASectionOfThePage(t *testing.T) {
+	h, d := newHub(t, suite.Pi)
+	write(t, filepath.Join(h.Dir, "security.json"), `{"version":1,"pin_required":false}`)
+	exe, _ := os.Executable()
+	quoted, _ := json.Marshal(exe)
+	// an app that isn't open until it is started
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := strconv.Itoa(l.Addr().(*net.TCPAddr).Port)
+	l.Close()
+	hereOnly := ""
+	h.start = func(name string, args ...string) error {
+		d.started = append(d.started, strings.Join(args, " "))
+		l, err := net.Listen("tcp", "127.0.0.1:"+port)
+		if err != nil {
+			return err
+		}
+		s := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{"id":"multicam"` + hereOnly + `}`))
+		})}
+		t.Cleanup(func() { s.Close() })
+		go s.Serve(l)
+		return nil
+	}
+	note := func(window string) {
+		write(t, filepath.Join(h.Dir, "apps", "multicam.json"), `{"id":"multicam","name":"Multicam","kind":"app","launch":[`+string(quoted)+`,"x"],"serves":{"port":`+port+`,"page":"/"},"window":`+window+`}`)
+	}
+	section := func(from string) (int, string) { return ask(h, from, "POST", "/api/apps/multicam/section", `{}`) }
+
+	note(`{"desktop":true}`)
+	if code, text := section(here); code != 409 || len(d.started) != 0 {
+		t.Errorf("a version that can't be in a page: %d %s", code, text)
+	}
+	note(`{"desktop":true,"none":true}`)
+	if code, text := section(here); code != 200 || len(d.started) != 1 || d.started[0] != "x --no-window" || !strings.Contains(text, "http://192.168.1.5:"+port+"/?in=studio") {
+		t.Errorf("started with no window: %d %s %v", code, text, d.started)
+	}
+	if code, _ := section(phone); code != 200 || len(d.started) != 1 {
+		t.Errorf("open already: %d %v", code, d.started)
+	}
+	hereOnly = `,"here_only":true`
+	if code, _ := section(phone); code != 409 {
+		t.Errorf("only on the machine itself: %d", code)
+	}
+	if code, _ := ask(h, here, "POST", "/api/apps/piprompter/section", `{"view":"remote"}`); code != 404 {
+		t.Errorf("not installed: %d", code)
+	}
+
+	// the page may hold frames of this machine's apps, and of nothing else
+	r := httptest.NewRequest("GET", "http://192.168.1.5:8070/", nil)
+	if got := withApps(r); !strings.Contains(got, "frame-src 'self' http://192.168.1.5:*;") {
+		t.Error(got)
+	}
+	r.Host = "x; script-src *"
+	if got := withApps(r); got != csp {
+		t.Error(got)
+	}
+}

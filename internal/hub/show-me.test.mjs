@@ -47,14 +47,17 @@ async function practise(name, width, height, touch) {
     assert.ok(await b.evaluate((x) => { const r = x.getBoundingClientRect(), hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return x.contains(hit); }), `${name}: ${what} can be seen without scrolling`);
     await b.click();
   };
+  // on a phone it is behind More
+  const toPage = async (page) => { await press(`[data-to=${page}], [data-do=more]`); if (!(await page_is(page))) await press(`.more [data-to=${page}]`); };
+  const page_is = (id) => page.evaluate((x) => !!document.getElementById(x), id);
   const fits = async () => assert.deepEqual(await page.evaluate(() => { const c = document.querySelector('#coach').getBoundingClientRect(); return [document.documentElement.scrollWidth <= innerWidth, c.bottom <= innerHeight + 1, [...document.querySelectorAll('#coach *')].every((x) => x.getBoundingClientRect().right <= innerWidth + 1)]; }), [true, true, true], `${name}: the strip fits`);
   await count(1); await page.waitForTimeout(700); await fits(); await shot('2-working');
   await press('[data-what=edit]');
   await count(2); await fits(); await shot('3-app');
-  await press('[data-app=piprompter]');
-  await count(3); await press('[data-to=plugins]'); await page.waitForSelector('[data-do=switch].sm-want'); await fits(); await shot('4-plugin');
+  await press('[data-to=prompter]');
+  await count(3); await toPage('plugins'); await page.waitForSelector('[data-do=switch].sm-want'); await fits(); await shot('4-plugin');
   await press('[data-do=switch]');
-  await count(4); await press('[data-to=settings]'); await page.waitForSelector('[data-do=net].sm-want'); await fits(); await shot('5-phone');
+  await count(4); await toPage('settings'); await page.waitForSelector('[data-do=net].sm-want'); await fits(); await shot('5-phone');
   await press('[data-do=net]');
   await page.waitForSelector('#showme .sm-card'); await page.waitForTimeout(200); await shot('6-end');
   // looking around: colours change here only, and what would reach outside is refused

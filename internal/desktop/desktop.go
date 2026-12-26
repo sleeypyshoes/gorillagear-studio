@@ -33,6 +33,14 @@ func Start(name string, args ...string) error {
 	return nil
 }
 
+// Run runs a program that may end this one, and waits for it otherwise.
+func Run(name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = filepath.Dir(name)
+	detach(cmd)
+	return cmd.Run()
+}
+
 // File opens a file or folder with whatever the system uses for it.
 func File(path string) error {
 	if !HasScreen() {

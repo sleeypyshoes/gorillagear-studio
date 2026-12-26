@@ -2,13 +2,13 @@
 
 GORILLAGEAR Studio: free teleprompter, multicam and footage sync for Raspberry Pi, Windows and Mac.
 
-This is the hub: one small program with a web page. It finds AnySync, PiPrompter and Multicam on your machine, opens them in a window or full screen, and shows how your latest shoot is getting on. Along the top it shows the machine's batteries and Wi-Fi (when PiPrompter is open, as it watches them), the free space and the time. The apps work without it.
+One app for filming: a prompter that follows your voice, your cameras and lights, and syncing it all up afterwards. This is its middle: one small program with a web page, called the hub, which shows PiPrompter, Multicam and AnySync as sections of that page, and how your latest shoot is getting on. Along the top it shows the machine's batteries and Wi-Fi (when PiPrompter is open, as it watches them), the free space and the time. Each part also works without it.
 
-This is an early version. It can't update apps yet, and the apps can't show plug-ins yet.
+This is an early version. Its parts can't show plug-ins yet.
 
 ## Install it
 
-[Download the newest one](https://github.com/sleeypyshoes/gorillagear-studio/releases/latest): one installer for Windows or Mac, where you tick the apps you want, and a file with the hub alone for a Raspberry Pi. The page there says how to open it the first time.
+[Download the newest one](https://github.com/sleeypyshoes/gorillagear-studio/releases/latest): one app for Windows or Mac, with a prompter, cameras, lights and syncing in it, and a file with the hub alone for a Raspberry Pi. The page there says how to open it the first time.
 
 ## Try it with made-up apps
 
@@ -26,7 +26,11 @@ The first line pretends to be the three apps and a shoot being synced. Other sce
 
 `build.sh` makes one file for each of Raspberry Pi (64-bit), Windows and Mac.
 
-`packaging/build.py` puts the Windows hub and the three apps' own Setup files into one Setup, where a person ticks the apps they want. Each app keeps its own entry in Windows Settings, Apps, and its own updates. `packaging/build_mac.py` makes the same for a Mac, as a .pkg.
+`packaging/build.py` puts the Windows hub and its parts' own Setup files into one Setup, where a person ticks the parts they want. `packaging/build_mac.py` makes the same for a Mac, as a .pkg.
+
+The person sees one app. Each part is still a program of its own, started without a window and shown in a frame of Studio's page (`internal/hub/web/sections.js`). It gets no icon, and no line in the list of apps. What each says about itself is copied to a `Parts` folder: beside the hub on Windows, and in `/Library/Application Support/GORILLAGEAR Studio` on a Mac, where the parts are too. A part named there leaves updating to Studio.
+
+The Update button (`internal/hub/update.go`) gets the newest release's installer, checks it, asks every part to close, and runs it. A part refuses while it is in the middle of something, and then nothing is changed. The installers ask the same way, with `gorillagear-studio --close-parts`. Going back runs the installer of the release before.
 
 `packaging/build_pi.sh` packs the hub for a Pi, with an `install.sh` that starts it with the Pi.
 
@@ -63,6 +67,8 @@ A linked machine keeps the same running orders, so either works alone. They are 
 The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub`. For projects, with the stand-ins as well:
 
     go build -o /tmp/standins ./cmd/standins && node internal/hub/projects.test.mjs /tmp/hub /tmp/standins
+
+The parts as sections of the page, and the Update button: `node internal/hub/sections.test.mjs /tmp/hub`.
 
 The batteries, Wi-Fi and time along the top, at every width: `node internal/hub/status.test.mjs /tmp/hub /tmp/standins`.
 

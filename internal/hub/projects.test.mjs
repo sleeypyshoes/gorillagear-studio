@@ -36,6 +36,7 @@ async function walk(name, width, height, touch, port) {
   try {
     for (let i = 0; ; i++) { try { if ((await (await fetch(`${home}api/state`)).json()).shoots.length > 5) break; } catch (e) { if (i > 80) throw e; } await new Promise((r) => setTimeout(r, 100)); }
     await page.goto(home);
+    if (width < 600) await page.click('[data-do=more]');
     await page.locator('.nav [data-to=projects]:visible').click();
     await page.waitForSelector('#pjnew');
     await shot('none-yet');
@@ -207,6 +208,7 @@ async function walk(name, width, height, touch, port) {
     await page.goto(`${home}?practice=midnight`);
     const calls = [];
     page.on('request', (r) => { if (/\/api\//.test(r.url())) calls.push(r.url()); });
+    if (width < 600) await page.click('[data-do=more]');
     await page.locator('.nav [data-to=projects]:visible').click();
     await page.click('.pj-project');
     await page.click('[data-do=pjsort]');

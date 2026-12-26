@@ -39,9 +39,23 @@ def newest() -> None:
         for kind, name in kinds.items():
             asset, = [a for a in release["assets"] if re.fullmatch(name, a["name"])]
             files[kind] = {"url": asset["browser_download_url"], "sha256": asset["digest"].removeprefix("sha256:")}
-        found[app] = {"version": release["tag_name"].removeprefix("v"), "files": files}
+        version = release["tag_name"].removeprefix("v")
+        with urllib.request.urlopen(f"https://raw.githubusercontent.com/sleeypyshoes/{repo}/{release['tag_name']}/suite-app.json", timeout=60) as r:
+            says = json.load(r)
+        found[app] = {"version": version, "files": files, "says": {**says, "version": version}}
         print(app, found[app]["version"])
     LIST.write_text(json.dumps(found, indent=2) + "\n", encoding="utf-8")
+
+
+def parts(into: Path) -> dict[str, Path]:
+    """What each part says about itself, as files to put beside Studio. That tells it which parts came with it, before each has been
+    started for the first time."""
+    into.mkdir(parents=True, exist_ok=True)
+    made = {}
+    for app, a in json.loads(LIST.read_text(encoding="utf-8")).items():
+        made[app] = into / f"{app}.json"
+        made[app].write_text(json.dumps(a["says"], indent=2) + "\n", encoding="utf-8")
+    return made
 
 
 def fetch(kind: str, into: Path) -> list[Path]:

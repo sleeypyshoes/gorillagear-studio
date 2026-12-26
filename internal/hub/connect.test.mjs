@@ -41,6 +41,7 @@ try {
     }
     await page.waitForSelector('#showme .sm-card');
     await page.keyboard.press('Escape');
+    if (name === 'phone') await page.click('[data-do=more]');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('button', { name: 'AI', exact: true }).click();
     if (name === 'phone') await page.click('[data-do=connecting]');
