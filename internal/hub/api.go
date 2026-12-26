@@ -131,8 +131,10 @@ func (h *Hub) state(r *http.Request) State {
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
 	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Requests: h.asked.waiting(), Status: h.status(r.Context(), folders)}
-	if st.Here {
+	if h.mayUpdate(r) {
 		st.Update = h.updateNow()
+	}
+	if st.Here {
 		st.Settings = &ownSettings{s.Link, []folder{}, h.pinState()}
 		for _, f := range folders {
 			st.Settings.Folders = append(st.Settings.Folders, folder{f, suite.Exists(f)})

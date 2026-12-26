@@ -26,12 +26,13 @@ import (
 // installer of the release before.
 
 const (
-	releasesPage = "https://api.github.com/repos/sleeypyshoes/gorillagear-studio/releases?per_page=20"
-	firstWhole   = "0.9.0" // the installers before this one can't be run over a newer Studio
-	lookEvery    = 12 * time.Hour
-	lookAgain    = time.Hour // after one that failed
-	mostToGet    = 3 << 30
+	firstWhole = "0.9.0" // the installers before this one can't be run over a newer Studio
+	lookEvery  = 12 * time.Hour
+	lookAgain  = time.Hour // after one that failed
+	mostToGet  = 3 << 30
 )
+
+var releasesPage = "https://api.github.com/repos/sleeypyshoes/gorillagear-studio/releases?per_page=20"
 
 // Update is what the page shows of it.
 type Update struct {
@@ -55,6 +56,7 @@ type updating struct {
 	releases []release
 	next     time.Time // when to look again
 	until    time.Time // when to stop saying it is done
+	settling bool      // the last one hasn't proved itself yet
 }
 
 func (u *updating) busy() bool {
@@ -75,6 +77,11 @@ type installer struct {
 	ending   string // of the installer's name
 	releases string // where they are listed
 	run      func(file string, back bool) error
+	first    string // the oldest it can go back to
+
+	// Only on a Raspberry Pi (update_pi.go), which has no run
+	folder  string // where the versions are
+	prepare func(file string) error
 }
 
 func thisInstaller(kind string) installer {
@@ -82,7 +89,10 @@ func thisInstaller(kind string) installer {
 	if err != nil {
 		return installer{}
 	}
-	in := installer{releases: releasesPage}
+	in := installer{releases: releasesPage, first: firstWhole}
+	if pi, ok := onPi(exe); ok {
+		return pi
+	}
 	switch {
 	case runtime.GOOS == "windows" && kind == suite.Windows:
 		if _, err := os.Stat(filepath.Join(filepath.Dir(exe), "unins000.exe")); err != nil {
@@ -144,7 +154,7 @@ func runPackage(file string, _ bool) error {
 	return nil
 }
 
-// updateNow is the update as it stands, for a page on this machine. It looks for a new one now and then, while someone is there.
+// updateNow is the update as it stands, for a page that may start it. It looks for a new one now and then, while someone is there.
 func (h *Hub) updateNow() *Update {
 	if h.installer.ending == "" {
 		return nil
@@ -178,7 +188,7 @@ func (h *Hub) look() {
 		switch {
 		case suite.Newer(r.version, Version) && u.now.Version == "":
 			u.now.Version, u.now.Notes = r.version, r.page
-		case suite.Newer(Version, r.version) && !suite.Newer(firstWhole, r.version) && u.now.Back == "":
+		case suite.Newer(Version, r.version) && !suite.Newer(h.installer.first, r.version) && u.now.Back == "":
 			u.now.Back = r.version
 		}
 	}
@@ -246,13 +256,13 @@ func (h *Hub) update(r *http.Request) error {
 	if err := body(r, &ask); err != nil {
 		return err
 	}
-	if !isLocal(r) || h.installer.ending == "" {
+	if !h.mayUpdate(r) || h.installer.ending == "" {
 		return problem(http.StatusForbidden, "Update Studio on the machine itself.")
 	}
 	u := &h.updating
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.now.Doing != "" {
+	if u.now.Doing != "" || u.settling {
 		return problem(http.StatusConflict, "An update is going in already.")
 	}
 	for _, to := range u.releases {
@@ -282,6 +292,9 @@ func (h *Hub) getAndRun(to release) error {
 	} else if len(c.Open) > 0 {
 		return errors.New(StillOpen(c))
 	}
+	if h.installer.folder != "" && h.installer.isReady(to.version) { // the way back, as a rule
+		return h.swap(to.version)
+	}
 	folder := filepath.Join(h.Dir, "update")
 	file := filepath.Join(folder, "GORILLAGEAR-Studio-"+to.version+h.installer.ending)
 	if !isFile(file, to.sum) {
@@ -290,6 +303,12 @@ func (h *Hub) getAndRun(to release) error {
 			os.Remove(file)
 			return err
 		}
+	}
+	if h.installer.folder != "" {
+		if err := h.installer.prepare(file); err != nil {
+			return err
+		}
+		return h.swap(to.version)
 	}
 	if !h.editing.TryLock() { // nothing is begun in Premiere from here on, either
 		return errors.New("An AI is changing a timeline in Premiere. Try again once it has finished.")
@@ -304,7 +323,7 @@ func (h *Hub) getAndRun(to release) error {
 	}
 	h.updating.set(func(u *Update) { u.Doing = "installing" })
 	note := h.updateNote()
-	suite.WriteJSON(note, map[string]string{"to": to.version})
+	suite.WriteJSON(note, updateNote{To: to.version})
 	if err := h.installer.run(file, suite.Newer(Version, to.version)); err != nil {
 		os.Remove(note)
 		return err
@@ -383,15 +402,20 @@ func (h *Hub) updateNote() string { return filepath.Join(h.Dir, "updating.json")
 
 // afterUpdate says how the last one went, if this hub was started by it.
 func (h *Hub) afterUpdate() {
-	var was struct {
-		To string `json:"to"`
-	}
+	var was updateNote
 	f, err := os.Open(h.updateNote())
 	if err != nil {
 		return
 	}
 	suite.ReadJSON(f, &was)
 	f.Close()
+	if was.From != "" && was.To == Version && h.installer.folder != "" {
+		was.Tries++
+		suite.WriteJSON(h.updateNote(), was)
+		h.updating.settling = true
+		go h.settle(was, settleFor)
+		return
+	}
 	os.Remove(h.updateNote())
 	if was.To == Version {
 		os.RemoveAll(filepath.Join(h.Dir, "update"))

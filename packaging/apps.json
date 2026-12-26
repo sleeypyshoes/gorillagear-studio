@@ -1,6 +1,7 @@
 {
   "piprompter": {
     "version": "0.26.0",
+    "commit": "efcd7aa8c4621bf9746b52c520ed4d131d83e687",
     "files": {
       "windows": {
         "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.26.0/PiPrompter-Setup-0.26.0.exe",
@@ -65,6 +66,7 @@
   },
   "multicam": {
     "version": "0.24.0",
+    "commit": "d17587108bb925c539c9500e9b095e94474f4b1c",
     "files": {
       "windows": {
         "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.24.0/MulticamViewer-Setup-0.24.0.exe",
@@ -115,15 +117,20 @@
     }
   },
   "anysync": {
-    "version": "0.19.0",
+    "version": "0.19.1",
+    "commit": "d5d6cc8c8e075aded21c864cc0e133deb70f13dc",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.19.0/AnySync-Setup-0.19.0.exe",
-        "sha256": "5000d7a5733279930c25653ebba7ad2fa0285c16da6fc67f74bf41cd9a8543f2"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.19.1/AnySync-Setup-0.19.1.exe",
+        "sha256": "51224fd3ae25b04e5caf635e350089d885ce523323a22abae351a0a8566a014f"
       },
       "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.19.0/AnySync-0.19.0-mac.dmg",
-        "sha256": "c8d426e4b249f7f10b85bb68c114f41b885afb11d64f233e5fc671319f92072b"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.19.1/AnySync-0.19.1-mac.dmg",
+        "sha256": "bb37a3c2f87f08ce98f58cba07c30ab842544aea43b16d52badd1f4bfb8f0ea9"
+      },
+      "pi": {
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.19.1/AnySync-0.19.1-pi.tar.gz",
+        "sha256": "b4d050f0d08b6617ae195cafca8ff53f65a2cc156f217d9a14bb4f8ebd8b6064"
       }
     },
     "says": {
@@ -132,7 +139,7 @@
       "name": "AnySync",
       "kind": "app",
       "by": "GORILLAGEAR",
-      "version": "0.19.0",
+      "version": "0.19.1",
       "api": 1,
       "repo": "https://github.com/sleeypyshoes/anysync",
       "runs_on": [
