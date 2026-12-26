@@ -270,6 +270,9 @@ func (h *Hub) section(r *http.Request) (Opened, error) {
 	if err != nil {
 		return Opened{}, err
 	}
+	if a.ID == thePrompter {
+		h.tellPrompter(r.Context())
+	}
 	if a.HereOnly && !isLocal(r) {
 		return Opened{}, problem(http.StatusConflict, "%s opens on the machine itself for now.", a.Name)
 	}

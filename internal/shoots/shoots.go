@@ -52,9 +52,16 @@ type Shoot struct {
 	Takes   []Take   `json:"takes"`
 	HasEdit bool     `json:"has_edit"`
 	Clips   int      `json:"clips,omitempty"` // only for footage nobody made a shoot.json for
+	For     For      `json:"-"`               // the part of a running order it was filmed for, if it says
 
 	Dir  string `json:"-"`
 	Edit string `json:"-"`
+}
+
+// For is a part of a running order, by the ids it has there.
+type For struct {
+	Project string `json:"project"`
+	Part    string `json:"part"`
 }
 
 type Step struct {
@@ -188,6 +195,7 @@ func read(dir string) (Shoot, bool) {
 		ID      string   `json:"id"`
 		Name    string   `json:"name"`
 		Started stamp    `json:"started"`
+		For     For      `json:"for"`
 		Devices []Device `json:"devices"`
 		Takes   []struct {
 			ID  string `json:"id"`
@@ -198,7 +206,7 @@ func read(dir string) (Shoot, bool) {
 		return Shoot{}, false
 	}
 	sum := sha256.Sum256([]byte(dir))
-	s := Shoot{Key: hex.EncodeToString(sum[:8]), ID: file.ID, Name: file.Name, Started: file.Started.TS, Dir: dir,
+	s := Shoot{Key: hex.EncodeToString(sum[:8]), ID: file.ID, Name: file.Name, Started: file.Started.TS, For: file.For, Dir: dir,
 		Steps: []Step{}, Notes: []string{}, Devices: []Device{}, Takes: []Take{}}
 	if s.Name == "" {
 		s.Name = filepath.Base(dir)

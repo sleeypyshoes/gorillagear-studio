@@ -143,12 +143,13 @@ func (h *Hub) setScene(ctx context.Context, project, part string) (string, error
 	return "ready", nil
 }
 
-// orderChanged tells Multicam again, in its own time, if the running order it has may be out of date.
+// orderChanged tells PiPrompter, in its own time, and Multicam again if the running order it has may be out of date.
 // With an error, nothing changed.
 func (h *Hub) orderChanged(err error) {
 	if err != nil {
 		return
 	}
+	go h.tellPrompter(context.Background())
 	go func() {
 		ctx, stop := context.WithTimeout(context.Background(), 10*time.Second)
 		defer stop()
