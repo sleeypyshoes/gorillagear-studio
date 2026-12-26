@@ -160,6 +160,10 @@ func (p *Program) start(ctx context.Context) error {
 	// Titles are prepared as files for Premiere to load. The usual folder won't
 	// do: under an app from the Microsoft Store, Windows hides it from Premiere.
 	cmd.Env = append(surroundings(os.Environ()), "PREMIERE_MCP_TITLE_DIR="+filepath.Join(p.Dir, "premiere titles"))
+	// So are the requests, in a folder that Studio's panel in Premiere works out the same way (premiere-panel/panel.js).
+	if home, err := os.UserHomeDir(); err == nil {
+		cmd.Env = append(cmd.Env, "PREMIERE_TEMP_DIR="+filepath.Join(home, ".gorillagear-premiere"))
+	}
 	suite.Quiet(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {
