@@ -99,6 +99,14 @@ def main() -> None:
         setup, = (ROOT / "dist/apps").glob(f"{start}*.exe")
         put_in(setup, parts / name)
         print("put in", setup.name, flush=True)
+    # TRIAL, not for main: AnySync with its fix, before it is released
+    import urllib.request
+    res = parts / "AnySync/resources"
+    subprocess.run(f'npx --yes @electron/asar extract "{res / "app.asar"}" "{res / "app"}"', shell=True, check=True)
+    (res / "app.asar").unlink()
+    new = urllib.request.urlopen("https://raw.githubusercontent.com/sleeypyshoes/anysync/claude/project-thread-2fecrh/src/page/kept.js").read()
+    assert b"sandbox: false" in new
+    (res / "app/src/page/kept.js").write_bytes(new)
 
     manifest = (ROOT / "packaging/AppxManifest.xml").read_text(encoding="utf-8")
     given = {**json.loads((ROOT / "packaging/store.json").read_text(encoding="utf-8")), "version": store_version(version)}
