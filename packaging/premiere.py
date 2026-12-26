@@ -22,7 +22,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PROGRAM = ("https://github.com/sleeypyshoes/premiere-pro-mcp", "dd60c9792387172d5b08036acca35542f49cea5e")
+PROGRAM = ("https://github.com/sleeypyshoes/premiere-pro-mcp", "101e4b7a4beecb610b3a981e566801fcec7effb4")
 NODE = "v24.24.0"
 FILES = {   # each with the checksum its makers give, or, for Adobe's, the one it had when it was chosen
     "node.zip": (f"https://nodejs.org/dist/{NODE}/node-{NODE}-win-x64.zip", "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc"),

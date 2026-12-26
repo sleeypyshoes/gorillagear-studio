@@ -33,6 +33,10 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 			Description: "What is said on a timeline, line by line, in seconds on that timeline, with every take of a line and how the presenter marked it. From PiPrompter's notes of the shoot. For other footage, use premiere_listen first: those lines are marked heard, and a computer made out the words, so some are wrong. Read this to choose what to cut. A long timeline comes in parts: pass next as from.",
 			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "from": seconds("Where to begin. Leave it out for the start")},
 			Do:          withArgs(h.premiereWords)},
+		{Name: "premiere_templates", Title: "See the graphics templates", Reads: true,
+			Description: "The graphics templates with words in them on this computer: the ones that come with Premiere, such as name titles and credits, and any the person has installed. Each is shown with its places for words, in order, and the example in each. For ones the person made or likes, ask for the name.",
+			Input:       object{"find": text("A word in the name or group, such as lower third. Leave it out for all")},
+			Do:          withArgs(h.premiereTemplates)},
 	}
 	if !who.Does() {
 		return list
