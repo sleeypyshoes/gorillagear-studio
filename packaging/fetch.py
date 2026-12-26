@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch the apps' own installers, which the one installer is made from. packaging/apps.json says which, each with its checksum.
 
-    python packaging/fetch.py windows          into dist/apps (or mac-apple, mac-intel, source)
+    python packaging/fetch.py windows          into dist/apps (or mac-apple, mac-intel, pi, source)
     python packaging/fetch.py --newest         write each app's newest release into apps.json
 """
 
@@ -12,29 +12,34 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 LIST = ROOT / "packaging/apps.json"
-# "source" is the source of the FFmpeg inside, which goes out beside the installers. AnySync's own release says where its is.
+# The Pi gets PiPrompter and Multicam from their code, at the release's own commit. "source" is the source of the FFmpeg inside, which goes out beside the installers. AnySync's own release says where its is.
 APPS = {
     "piprompter": ("PiPrompter", {"windows": r"PiPrompter-Setup-.+\.exe", "mac-apple": r"PiPrompter-.+-mac-apple\.dmg",
                                   "mac-intel": r"PiPrompter-.+-mac-intel\.dmg", "source": r"ffmpeg-source\.tar\.gz"}),
     "multicam": ("multicam", {"windows": r"MulticamViewer-Setup-.+\.exe", "mac-apple": r"Multicam-.+-mac-apple\.dmg",
                               "mac-intel": r"Multicam-.+-mac-intel\.dmg", "source": r"multicam-ffmpeg-source\.zip"}),
-    "anysync": ("AnySync", {"windows": r"AnySync-Setup-.+\.exe", "mac-apple": r"AnySync-.+-mac\.dmg"}),
+    "anysync": ("AnySync", {"windows": r"AnySync-Setup-.+\.exe", "mac-apple": r"AnySync-.+-mac\.dmg", "pi": r"AnySync-.+-pi\.tar\.gz"}),
 }
+
+
+def github(path: str) -> dict:
+    ask = urllib.request.Request(f"https://api.github.com/repos/sleeypyshoes/{path}")
+    if token := os.environ.get("GH_TOKEN"):
+        ask.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(ask, timeout=60) as r:
+        return json.load(r)
 
 
 def newest() -> None:
     found = {}
     for app, (repo, kinds) in APPS.items():
-        ask = urllib.request.Request(f"https://api.github.com/repos/sleeypyshoes/{repo}/releases/latest")
-        if token := os.environ.get("GH_TOKEN"):
-            ask.add_header("Authorization", f"Bearer {token}")
-        with urllib.request.urlopen(ask, timeout=60) as r:
-            release = json.load(r)
+        release = github(f"{repo}/releases/latest")
         files = {}
         for kind, name in kinds.items():
             asset, = [a for a in release["assets"] if re.fullmatch(name, a["name"])]
@@ -42,7 +47,8 @@ def newest() -> None:
         version = release["tag_name"].removeprefix("v")
         with urllib.request.urlopen(f"https://raw.githubusercontent.com/sleeypyshoes/{repo}/{release['tag_name']}/suite-app.json", timeout=60) as r:
             says = json.load(r)
-        found[app] = {"version": version, "files": files, "says": {**says, "version": version}}
+        commit = github(f"{repo}/commits/{release['tag_name']}")["sha"]
+        found[app] = {"version": version, "commit": commit, "files": files, "says": {**says, "version": version}}
         print(app, found[app]["version"])
     LIST.write_text(json.dumps(found, indent=2) + "\n", encoding="utf-8")
 
@@ -56,6 +62,17 @@ def parts(into: Path) -> dict[str, Path]:
         made[app] = into / f"{app}.json"
         made[app].write_text(json.dumps(a["says"], indent=2) + "\n", encoding="utf-8")
     return made
+
+
+def source(app: str, into: Path) -> Path:
+    """A part's own code, as it was released."""
+    commit = json.loads(LIST.read_text(encoding="utf-8"))[app]["commit"]
+    to = into / app
+    to.mkdir(parents=True)
+    for args in (["init", "-q"], ["fetch", "-q", "--depth", "1", f"https://github.com/sleeypyshoes/{APPS[app][0]}", commit],
+                 ["checkout", "-q", "FETCH_HEAD"]):
+        subprocess.run(["git", *args], cwd=to, check=True)
+    return to
 
 
 def fetch(kind: str, into: Path) -> list[Path]:
@@ -82,7 +99,7 @@ def fetch(kind: str, into: Path) -> list[Path]:
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Fetch the apps' own installers")
-    ap.add_argument("kind", nargs="?", choices=("windows", "mac-apple", "mac-intel", "source"))
+    ap.add_argument("kind", nargs="?", choices=("windows", "mac-apple", "mac-intel", "pi", "source"))
     ap.add_argument("--newest", action="store_true")
     ap.add_argument("--into", type=Path, default=ROOT / "dist/apps")
     args = ap.parse_args()

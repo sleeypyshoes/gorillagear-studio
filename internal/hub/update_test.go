@@ -81,7 +81,7 @@ func releasesOf(t *testing.T, h *Hub, sum func([]byte) string, versions ...strin
 		json.NewEncoder(w).Encode(list)
 	})
 	ran := &[]string{}
-	h.installer = installer{ending: ".exe", releases: s.URL + "/releases", run: func(file string, back bool) error {
+	h.installer = installer{ending: ".exe", releases: s.URL + "/releases", first: firstWhole, run: func(file string, back bool) error {
 		held, _ := os.ReadFile(file)
 		*ran = append(*ran, fmt.Sprintf("%s %v", held, back))
 		return nil

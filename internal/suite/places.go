@@ -73,6 +73,8 @@ func besideParts(id string) []string {
 		switch runtime.GOOS {
 		case "windows":
 			found = append(found, filepath.Join(folder, program, program+".exe"))
+		case "linux":
+			found = append(found, filepath.Join(folder, id, id)) // AnySync; the other two are services on a Pi
 		case "darwin":
 			found = append(found, filepath.Join(folder, program+".app", "Contents", "MacOS", program))
 		}
@@ -90,6 +92,12 @@ func heldPart(id string) (Manifest, bool) {
 		}
 	}
 	return Manifest{}, false
+}
+
+// HeldVersion is the version of a part that came with Studio.
+func HeldVersion(id string) string {
+	m, _ := heldPart(id)
+	return m.Version
 }
 
 // Held are the parts that came with Studio, which it updates together.

@@ -32,7 +32,11 @@ The person sees one app. Each part is still a program of its own, started withou
 
 The Update button (`internal/hub/update.go`) gets the newest release's installer, checks it, asks every part to close, and runs it. A part refuses while it is in the middle of something, and then nothing is changed. The installers ask the same way, with `gorillagear-studio --close-parts`. Going back runs the installer of the release before.
 
-`packaging/build_pi.sh` packs the hub for a Pi, with an `install.sh` that starts it with the Pi.
+`packaging/build_pi.py` packs the hub and every part for a Pi, with an `install.sh` that starts them with the Pi. Each version has
+a folder of its own and `current` says which one runs, so Studio's Update button needs no password there, and goes back by itself if
+a part doesn't start (`internal/hub/update_pi.go`). Apps that were on the Pi already are taken over with their settings, and
+`install.sh remove` gives them back. The Python packages the parts use are listed in `packaging/pi` with their checksums, and the Pi gets
+them itself: after `fetch.py --newest`, run `build_pi.py --lock`. `packaging/try_pi.sh` tries all of it on GitHub's ARM machine.
 
 `packaging/apps.json` says which versions go in, with their checksums. `python packaging/fetch.py --newest` updates it. GitHub builds and tries all three installers on every pull request (`.github/workflows/installers.yml`), and releases them when that is run by hand on `main` with "publish" ticked.
 
