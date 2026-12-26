@@ -176,6 +176,28 @@ async function walk(name, width, height, touch, port) {
     await page.waitForFunction(() => !/First ride has no timeline yet/.test(document.querySelector('main').textContent));
     await page.locator('.pj-back').click();
     await page.waitForFunction(() => /^Filmed/.test(document.querySelectorAll('.pj-state')[2].textContent.trim()), null, { timeout: 50000 });
+
+    // the same list on a second machine, which then does something of its own
+    const second = join(dir, 'second'), there = `http://127.0.0.1:${port + 10}/`;
+    const start = () => { const p = spawn(hub, ['--service', '--port', String(port + 10), '--kind', 'pi', '--machine', 'studio-pi', '--dir', second], { stdio: 'ignore' }); running.push(p); return p; };
+    const send = async (to, path, what) => { const r = await fetch(to + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) }); assert.equal(r.status, 200, await r.clone().text()); return r.json(); };
+    const pi = start();
+    for (let i = 0; ; i++) { try { await fetch(`${there}api/ping`); break; } catch (e) { if (i > 80) throw e; } await new Promise((r) => setTimeout(r, 100)); }
+    const bag = await send(there, 'api/projects', { name: 'Bag review' });
+    await page.locator('.pj-back').click();
+    await send(home, 'api/settings', { link: `127.0.0.1:${port + 10}` });
+    await page.waitForFunction(() => document.querySelectorAll('.pj-project').length === 2 && /These are the same on this machine and the Pi/.test(document.querySelector('main').textContent), null, { timeout: 15000 });
+    await shot('two-machines');
+    const known = await (await fetch(`${there}api/projects`)).json();
+    assert.deepEqual(known.projects.map((p) => p.name).sort(), ['Bag review', 'Bike review']);
+    assert.ok(known.projects.find((p) => p.name === 'Bike review').parts[0].recordings.every((r) => !r.here), 'it was filmed, but isn’t here');
+    await send(there, `api/projects/${bag.id}/remove`, {});
+    await page.waitForFunction(() => document.querySelectorAll('.pj-project').length === 1, null, { timeout: 15000 });
+    pi.kill();
+    await page.waitForFunction(() => /isn't answering\. You can carry on here/.test(document.querySelector('main').textContent), null, { timeout: 15000 });
+    await shot('pi-off');
+    await send(home, 'api/settings', { link: '' });
+    await page.click('.pj-project');
     await press('Remove');
     await says('Removed');
     await page.waitForSelector('#pjnew');

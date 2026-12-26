@@ -68,6 +68,10 @@ type Hub struct {
 	away     *http.Server // the door for the internet, while it is open
 	awayPort int
 	signIns  signIns // of AIs that come in by it
+	meetMu   sync.Mutex
+	meeting  bool
+	meetNext time.Time
+	shared   Sharing
 	syncMu   sync.Mutex
 	synced   map[string]time.Time // when AnySync was last asked to do a shoot
 	draftMu  sync.Mutex
