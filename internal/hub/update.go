@@ -262,6 +262,9 @@ func (h *Hub) update(r *http.Request) error {
 	u := &h.updating
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if h.guests.room.Busy() {
+		return problem(http.StatusConflict, midInterview)
+	}
 	if u.now.Doing != "" || u.settling {
 		return problem(http.StatusConflict, "An update is going in already.")
 	}
@@ -316,6 +319,9 @@ func (h *Hub) getAndRun(to release) error {
 	defer h.editing.Unlock()
 	h.starting.Lock() // a section that is opening now is waited for, and none opens from here on
 	defer h.starting.Unlock()
+	if h.guests.room.Busy() { // it began while the update was fetched
+		return errors.New(midInterview)
+	}
 	if c := suite.CloseParts(context.Background(), h.Dir, h.Kind); len(c.Busy) > 0 {
 		return errors.New(StillBusy(c))
 	} else if len(c.Open) > 0 {
@@ -426,6 +432,8 @@ func (h *Hub) afterUpdate() {
 }
 
 var partNames = map[string]string{"piprompter": "Prompter", "multicam": "Cameras", "anysync": "Sync"}
+
+const midInterview = "An interview is being recorded. Try again once it has finished."
 
 // StillBusy says why an update or an installer has to wait.
 func StillBusy(c suite.Closed) string {

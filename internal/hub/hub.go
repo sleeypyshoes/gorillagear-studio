@@ -75,6 +75,7 @@ type Hub struct {
 	Replaced chan struct{} // closed once an update has put another hub in this one's place
 
 	guesses  guesses
+	guests   guests
 	asked    requests     // what the connected AIs want a yes for
 	away     *http.Server // the door for the internet, while it is open
 	awayPort int
@@ -124,6 +125,7 @@ func New(dir, kind, machine string) *Hub {
 		}
 		f.Close()
 	}
+	h.guests = newGuests(h)
 	h.afterUpdate()
 	h.server = &http.Server{Handler: h.routes(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 	return h
@@ -181,6 +183,7 @@ func (h *Hub) Listen(port int) error {
 			if err := h.settleAway(); err != nil {
 				log.Print(err)
 			}
+			h.settleInterview()
 			return nil
 		}
 		if port == 0 {
@@ -236,6 +239,7 @@ func (h *Hub) Close() {
 		h.away = nil
 	}
 	h.mu.Unlock()
+	h.closeDoor()
 	h.server.Shutdown(ctx)
 	h.premiere.Close()
 	h.hearing.Close()

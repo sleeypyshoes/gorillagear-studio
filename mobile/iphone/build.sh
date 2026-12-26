@@ -1,6 +1,6 @@
 #!/bin/bash
 # Builds Studio for the iPhone simulator, or with "real" for an iPhone.
-#   build.sh <runtime.zip from ../android/build_runtime.py> <an empty work folder> [real]     on an Apple-chip Mac with Xcode, Go and Python 3
+#   build.sh <runtime.zip from ../android/build_runtime.py> <an empty work folder> [real]     on a Mac with Xcode, Go and Python 3 (an Apple-chip one to run it in the simulator)
 # Leaves Studio.app in the work folder, signed with nobody's key. An iPhone only takes it once it is signed with one of Apple's.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd) studio=$(cd "$here/../.." && pwd) runtime=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")

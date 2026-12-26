@@ -70,6 +70,7 @@ func (h *Hub) routes() http.Handler {
 	})
 	mux.HandleFunc("POST /api/update", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.update(r)) })
 	h.projectRoutes(mux)
+	h.interviewRoutes(mux)
 	h.pluginRoutes(mux)
 	h.pinRoutes(mux)
 	h.aiRoutes(mux)

@@ -33,7 +33,7 @@ func (h *Hub) guard(next http.Handler) http.Handler {
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
-			if !sameSite(r) || kind != "application/json" {
+			if !sameSite(r) || kind != "application/json" && !isPiece(r, kind) {
 				answer(w, nil, problem(http.StatusForbidden, "That came from another website, so it was refused."))
 				return
 			}

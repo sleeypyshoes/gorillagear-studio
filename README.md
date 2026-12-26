@@ -50,6 +50,16 @@ them itself: after `fetch.py --newest`, run `build_pi.py --lock`. `packaging/try
 
 The hub, and each app it opens, has one window of its own, in Chrome, Edge or Chromium. F11 or the button switches between a window and full screen. On a Mac, F11 belongs to the Mac: use the button, or Ctrl+Cmd+F.
 
+## Interviews
+
+**Interview** makes a link for one guest. They open it in their browser, agree to be recorded, and wait to be let in. Their picture then fills the call screen, with your questions under it, so on a prompter you look into the lens while you talk. The questions are never sent to the guest. A clicker, a pedal or the arrow keys go through them, and so does the Interview page on a phone.
+
+Each side is recorded by its own browser, on its own device, and sent in pieces while you talk. If the connection drops, both carry on recording and the rest is sent afterwards; if the guest's browser closes, the same link carries on. Studio also keeps the sound of the call: AnySync needs it to line the two sides up, as neither has the other in it. Everything goes in one folder beside your shoots, with the words the guest agreed to in `Consent.txt`.
+
+It works on your own network only. The guest's page is a small server of its own (port 8443, only open while there is an interview) with nothing else of Studio behind it, and it refuses anyone from outside the network. A browser only allows a camera over https, and a home address can't have a public certificate, so the guest's browser warns them once before the page opens. The call goes straight between the two browsers, with no server in between.
+
+Needs Chrome, Edge or Chromium for your side, and Chrome, Edge or Safari for the guest. `node internal/hub/interview.test.mjs <the built hub>` runs whole interviews with made-up cameras. Not tried yet: real cameras, a real Raspberry Pi, an iPhone or Safari, and long recordings.
+
 ## Projects
 
 A project is one video: its parts in order, filmed on any day and in any order. Press **Film this** on a part, and every recording goes into it until you finish, or until four the next morning if you forget. Or record first and sort afterwards: **Sort them** lists the recordings with no part, with a guess where the name or the planned day settles it. Nothing moves until you say so, no footage is ever touched, and there is no AI in it.
