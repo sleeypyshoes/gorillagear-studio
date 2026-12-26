@@ -131,7 +131,7 @@ func TestOneThatGoesWrongIsStopped(t *testing.T) {
 		"uses the link":      {"kit({async connect(){ await link.send('x') }})", "try-out"},
 		"never ends":         {"kit({connect(){ for (;;) {} }})", "stuck"},
 		"never ends quietly": {"kit({async connect(){ for (;;) await null }})", "stuck"},
-		"too much memory":    {"kit({connect(){ const a = []; for (;;) a.push('x'.repeat(1000) + a.length) }})", "memory"},
+		"too much memory":    {"kit({connect(){ const a = []; for (;;) a.push('x'.repeat(1e6) + a.length) }})", "memory"},
 		"too many messages":  {"kit({connect(){ for (;;) device.note('x') }})", "messages"},
 	} {
 		t.Run(name, func(t *testing.T) {
