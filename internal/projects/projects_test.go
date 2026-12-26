@@ -293,3 +293,26 @@ func TestTheFile(t *testing.T) {
 		}
 	}
 }
+
+func TestClipsCopiedByHand(t *testing.T) {
+	s := Store{Dir: t.TempDir()}
+	id, _ := s.Add("Bike review")
+	part, _ := s.AddPart(id, "Ride", "")
+	if _, err := s.Film(id, part); err != nil {
+		t.Fatal(err)
+	}
+	clips := shoots.Shoot{Key: "folder", Name: "Helmet", Started: time.Now().UnixMilli() + 1000, Status: shoots.Footage, Clips: 2}
+	v, err := s.Look([]shoots.Shoot{clips})
+	if err != nil || len(v.Loose) != 1 || v.Loose[0].Clips != 2 {
+		t.Fatal("they are never placed unasked:", v, err)
+	}
+	if err := s.Put(clips, id, part, false); err != nil {
+		t.Fatal(err)
+	}
+	// Then an app makes a shoot of the folder, which gives it a name of its own.
+	clips.ID, clips.Clips, clips.Status = "shoot", 0, shoots.Ready
+	v, err = s.Look([]shoots.Shoot{clips})
+	if err != nil || len(v.Projects[0].Parts[0].Recordings) != 1 || v.Projects[0].Parts[0].Recordings[0].ID != "shoot" {
+		t.Error("it stays in its part, once:", v, err)
+	}
+}

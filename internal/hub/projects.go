@@ -6,7 +6,7 @@ import (
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
-	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 )
 
 func (h *Hub) running() projects.Store { return projects.Store{Dir: h.Dir} }
@@ -33,7 +33,7 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 	done := func(w http.ResponseWriter, err error) { answer(w, struct{}{}, projectProblem(err)) }
 
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
-		v, err := h.running().Look(h.lister.All(suite.ShootFolders(h.Dir)))
+		v, err := h.running().Look(h.recordings())
 		if !isLocal(r) { // where things are kept is for the machine itself
 			for i := range v.Projects {
 				if e := v.Projects[i].Edit; e != nil {
@@ -103,6 +103,9 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/recordings/{id}/place", func(w http.ResponseWriter, r *http.Request) {
 		done(w, h.place(r))
 	})
+	mux.HandleFunc("POST /api/recordings/{id}/timeline", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, struct{}{}, h.makeTimeline(r))
+	})
 	mux.HandleFunc("GET /api/scripts", func(w http.ResponseWriter, r *http.Request) {
 		var got struct {
 			Scripts []projects.Script `json:"scripts"`
@@ -157,6 +160,23 @@ func (h *Hub) film(r *http.Request) (Filmed, error) {
 	return Filmed{Script: "ready"}, nil
 }
 
+// makeTimeline has AnySync make the timeline of a folder of clips that has none.
+func (h *Hub) makeTimeline(r *http.Request) error {
+	for _, s := range h.recordings() {
+		if projects.ID(s) != r.PathValue("id") {
+			continue
+		}
+		if s.Status != shoots.Footage {
+			return problem(http.StatusConflict, "That one has a timeline already, or is being worked on.")
+		}
+		if err := h.startSync(r.Context(), s); err != nil {
+			return problem(http.StatusConflict, "%s", err.Error())
+		}
+		return nil
+	}
+	return problem(http.StatusNotFound, "That folder isn't there any more.")
+}
+
 func (h *Hub) place(r *http.Request) error {
 	var ask struct {
 		Project string `json:"project"`
@@ -166,7 +186,7 @@ func (h *Hub) place(r *http.Request) error {
 	if err := body(r, &ask); err != nil {
 		return err
 	}
-	for _, s := range h.lister.All(suite.ShootFolders(h.Dir)) {
+	for _, s := range h.recordings() {
 		if projects.ID(s) == r.PathValue("id") {
 			return h.running().Put(s, ask.Project, ask.Part, ask.Aside)
 		}

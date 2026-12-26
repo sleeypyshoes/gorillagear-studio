@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
@@ -182,4 +183,35 @@ func readText(t *testing.T, path string) string {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+func TestATimelineForClipsCopiedByHand(t *testing.T) {
+	h, d := newHub(t, suite.Windows)
+	write(t, filepath.Join(h.Dir, "security.json"), `{"version":1,"pin_required":false}`)
+	folder := t.TempDir()
+	suite.ChangeShootFolders(h.Dir, folder, "")
+	without, _ := newHub(t, suite.Windows)
+	write(t, filepath.Join(without.Dir, "security.json"), `{"version":1,"pin_required":false}`)
+	suite.ChangeShootFolders(without.Dir, folder, "")
+	dir, old := filepath.Join(folder, "Helmet"), time.Now().Add(-time.Hour)
+	write(t, filepath.Join(dir, "A.MP4"), "x")
+	os.Chtimes(dir, old, old)
+	key := h.recordings()[0].Key
+	ask := "/api/recordings/" + key + "/timeline"
+	exe, _ := os.Executable()
+	launch, _ := json.Marshal([]string{exe})
+	write(t, filepath.Join(h.Dir, "apps", "anysync.json"), `{"id":"anysync","name":"AnySync","kind":"app","launch":`+string(launch)+`}`)
+	does(t, without, ask, `{}`, 409) // no AnySync there
+	does(t, h, ask, `{}`, 200)
+	if len(d.started) != 1 || d.started[0] != "--sync "+dir {
+		t.Error(d.started)
+	}
+	if s := h.recordings()[0]; s.Status != shoots.Working {
+		t.Error("it is being worked on, not", s.Status)
+	}
+	does(t, h, ask, `{}`, 409)
+	does(t, h, "/api/recordings/nothing/timeline", `{}`, 404)
+	if len(d.started) != 1 {
+		t.Error("asked twice")
+	}
 }

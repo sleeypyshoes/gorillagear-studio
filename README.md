@@ -48,6 +48,8 @@ A project is one video: its parts in order, filmed on any day and in any order. 
 
 **Ready to edit** puts the timelines of every part into one new file, in `Projects` beside the shoots, with a timeline of the whole video. It works with parts missing: each gets a marked gap of ten seconds. A part filmed later comes as its own timeline, in a file of its own, and no file is ever written over. It uses the timeline PiPrompter or AnySync made for each recording, and finds footage that has moved with its shoot folder. The file is Final Cut Pro 7 XML, which Premiere and DaVinci Resolve bring in. It hasn't been tried in either yet.
 
+Clips copied by hand into a folder of their own, beside the shoots, can be put in a part too. **Make its timeline** has AnySync make one for them. Such a folder is known by where it is, so moving or renaming it takes it out of its part.
+
 A recording here is a shoot folder with a `shoot.json`, which PiPrompter makes for each session. The running orders are in `running-orders.json` in the shared folder, on one machine for now: a linked machine keeps its own. A part can have one of PiPrompter's scripts, which goes on the prompter when you film it. Only the script's name and place are kept, never its words.
 
 ## Show me how

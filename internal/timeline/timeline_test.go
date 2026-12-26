@@ -182,3 +182,11 @@ func TestFootageThatHasMoved(t *testing.T) {
 		t.Error(Address(close))
 	}
 }
+
+func TestTheFolderAnySyncMakes(t *testing.T) {
+	dir := t.TempDir() // with no shoot.json, it keeps its files in SYNCS
+	write(t, filepath.Join(dir, "SYNCS", "XML", "Helmet.xml"), `<xmeml><project><children><sequence id="s"><duration>250</duration><rate><timebase>25</timebase></rate><media/></sequence></children></project></xmeml>`)
+	if _, rep, err := Join("Bike", []Part{{1, "Ride", []string{dir}}}, true); err != nil || len(rep.Used) != 1 {
+		t.Error(rep, err)
+	}
+}
