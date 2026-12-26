@@ -3,6 +3,7 @@ package hub
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -30,6 +31,10 @@ func (a asker) premiereEdits() []mcp.Tool {
 	line := object{"type": "object", "additionalProperties": false, "required": []string{"start", "end", "text"},
 		"properties": object{"start": seconds("When it is said"), "end": seconds("When it is over"), "text": text("The words")}}
 	return []mcp.Tool{
+		{Name: "premiere_listen", Title: "Listen to what is said", Required: []string{"timeline", "track"},
+			Description: "For footage with no words in premiere_words: listen to the files on one sound track, on this computer. Nothing is uploaded and nothing in Premiere changes. Pick the track with the clearest voice. It takes about a minute for every twenty of sound: call it again until its state is done, then read premiere_words. It hears English only and has no punctuation.",
+			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "track": object{"type": "integer", "minimum": 0, "description": "The sound track's index, from premiere_timeline"}},
+			Do:          withArgs(a.premiereListen)},
 		{Name: "premiere_cut", Title: "Cut a copy down", Required: []string{"timeline", "length", "what", "pieces"},
 			Description: "Cut your copy of a timeline down, on every track at once so it stays in sync, and close the gaps. Give every piece in one call: the times are those before any cut, and all of them change afterwards. Leave a little air around speech. A long cut takes minutes, and the person should leave Premiere alone until it ends.",
 			Input: object{"timeline": text(ownCopy), "length": seconds("How long the timeline was when you read it, from premiere_project"), "what": pick("Whether the pieces are what stays or what goes", "keep", "remove"),
@@ -46,7 +51,7 @@ func (a asker) premiereEdits() []mcp.Tool {
 				"db": object{"type": "number", "minimum": -60, "maximum": 12, "description": "Decibels. 0 is as recorded"}, "heard": object{"type": "boolean", "description": "false switches the track off, true on"}},
 			Do: withArgs(a.premiereSound)},
 		{Name: "premiere_subtitles", Title: "Add subtitles", Required: []string{"timeline"},
-			Description: "Put subtitles on your copy, on a track of their own. Do this last, and once: each call adds another track, and only the person can delete one. Left to itself it uses premiere_words. Pass lines to correct the words or if there are none.",
+			Description: "Put subtitles on your copy, on a track of their own. Do this last, and once: each call adds another track, and only the person can delete one. Left to itself it uses premiere_words. Where those are marked heard, pass lines instead, with the words put right and with capitals and full stops.",
 			Input: object{"timeline": text(ownCopy), "lines": object{"type": "array", "minItems": 1, "maxItems": 5000, "items": line, "description": "What is said, in order"},
 				"again": object{"type": "boolean", "description": "true once the person has deleted the last ones"}},
 			Do: withArgs(a.premiereSubtitles)},
@@ -230,12 +235,17 @@ func words(clips []premiere.Clip, said func(string) []shoots.Line) []spoken {
 	for _, t := range on {
 		tracks = append(tracks, t)
 	}
-	// Best first: words with times of their own, then the most lines
+	// Best first: words with times of their own, then the presenter's script,
+	// then what a computer made out. Of two alike, the one with the most lines
 	worth := func(t []spoken) int {
 		n := len(t)
 		for _, l := range t {
-			if len(l.Words) > 0 {
+			switch {
+			case l.Heard:
+			case len(l.Words) > 0:
 				n += 1 << 20
+			default:
+				n += 1 << 10
 			}
 		}
 		return n
@@ -269,9 +279,9 @@ func (h *Hub) premiereWords(ctx context.Context, args struct {
 	if err != nil {
 		return nil, premiereSays(err)
 	}
-	all := words(clips, shoots.Said)
+	all := words(clips, h.said)
 	if len(all) == 0 {
-		return nil, mcp.Refusal("Nothing is known of what is said here. It needs footage filmed with PiPrompter, in its shoot folder, with the edit made.")
+		return nil, mcp.Refusal("Nothing is known of what is said here. Use premiere_listen on the sound track with the voice, then read this again.")
 	}
 	out := object{"lines": []object{}}
 	list := []object{}
@@ -287,12 +297,99 @@ func (h *Hub) premiereWords(ctx context.Context, args struct {
 		if l.Note != "" {
 			v["marked"] = l.Note
 		}
+		if l.Heard {
+			v["heard"] = true
+		}
 		if l.unsure {
 			v["part"] = "cut into: not all of these words are left"
 		}
 		list = append(list, v)
 	}
 	out["lines"] = list
+	return out, nil
+}
+
+// said is what is said in a file: from PiPrompter's notes, or as it was heard.
+func (h *Hub) said(media string) []shoots.Line {
+	if lines := shoots.Said(media); len(lines) > 0 {
+		return lines
+	}
+	lines, _ := h.hearing.Heard(media)
+	return lines
+}
+
+// hears is how to start PiPrompter's own program for listening to a file. One
+// from before it could would open its window.
+func (h *Hub) hears(ctx context.Context) ([]string, error) {
+	app, _ := find(h.Apps(ctx), "piprompter")
+	switch {
+	case !app.Installed || len(app.Launch) == 0:
+		return nil, mcp.Refusal("Listening needs PiPrompter on this computer.")
+	case app.Provides["hear.file"] == nil:
+		return nil, mcp.Refusal("This PiPrompter is too old to listen to a file. Ask the person to update it.")
+	}
+	return append(slices.Clone(app.Launch), "-m", "autocue.hear"), nil
+}
+
+const listenFor = 20 * time.Second // how long one call holds on
+
+func (a asker) premiereListen(ctx context.Context, args struct {
+	Timeline string `json:"timeline"`
+	Track    *int   `json:"track"`
+}) (any, error) {
+	if args.Timeline == "" || args.Track == nil || *args.Track < 0 {
+		return nil, mcp.Refusal("Say which timeline, and which of its sound tracks.")
+	}
+	clips, _, _, err := a.premiere.Clips(ctx, args.Timeline)
+	if err != nil {
+		return nil, premiereSays(err)
+	}
+	files := []string{}
+	for _, c := range clips {
+		if !c.Video && c.Track == *args.Track && c.Media != "" && !slices.Contains(files, c.Media) {
+			files = append(files, c.Media)
+		}
+	}
+	if len(files) == 0 {
+		return nil, mcp.Refusal("There are no sound files on that track.")
+	}
+	wrong := []object{}
+	late := time.After(listenFor)
+	for i, file := range files {
+		for tried := false; ; tried = true {
+			if said := a.hearing.Wrong(file); said != "" {
+				wrong = append(wrong, object{"file": filepath.Base(file), "problem": said})
+				break
+			}
+			if _, ok := a.hearing.Heard(file); ok || tried || len(shoots.Said(file)) > 0 {
+				break
+			}
+			program, err := a.hears(ctx)
+			if err != nil {
+				return nil, err
+			}
+			done, err := a.hearing.Listen(program, file)
+			if errors.Is(err, shoots.ErrHearing) {
+				return nil, mcp.Refusal("It's still listening to another file. Try again in a minute.")
+			} else if err != nil {
+				wrong = append(wrong, object{"file": filepath.Base(file), "problem": err.Error()})
+				break
+			}
+			select {
+			case <-done:
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-late:
+				_, part := a.hearing.Now()
+				return object{"state": "listening", "file": filepath.Base(file), "percent": math.Round(part * 100), "files_after_it": len(files) - i - 1,
+					"next": "Call this again to go on."}, nil
+			}
+		}
+	}
+	out := object{"state": "done", "files": len(files) - len(wrong), "next": "Read premiere_words."}
+	if len(wrong) > 0 {
+		out["not_heard"] = wrong
+	}
 	return out, nil
 }
 
@@ -399,7 +496,7 @@ func (a asker) premiereSubtitles(ctx context.Context, args struct {
 				return nil, premiereSays(err)
 			}
 			unsure := 0
-			for _, l := range words(clips, shoots.Said) {
+			for _, l := range words(clips, a.said) {
 				if l.unsure {
 					unsure++
 				}
@@ -407,7 +504,7 @@ func (a asker) premiereSubtitles(ctx context.Context, args struct {
 			}
 			switch {
 			case len(lines) == 0:
-				return nil, mcp.Refusal("Nothing is known of what is said here. Pass the words as lines.")
+				return nil, mcp.Refusal("Nothing is known of what is said here. Use premiere_listen first, or pass the words as lines.")
 			case unsure > 0:
 				return nil, mcp.Refusal(fmt.Sprintf("%d of the lines are cut into, and it isn't known which of their words are left. Nothing was added. Read premiere_words, ask the person what is said in the ones marked part, and pass all the lines.", unsure))
 			}

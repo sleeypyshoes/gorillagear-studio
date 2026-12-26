@@ -85,6 +85,7 @@ type App struct {
 	Busy       []string `json:"busy"`
 
 	Features []Feature `json:"-"`
+	Provides Provides  `json:"-"`
 
 	Launch []string `json:"-"`
 	Port   int      `json:"-"`
@@ -133,7 +134,7 @@ func Discover(ctx context.Context, dir, kind string) []App {
 }
 
 func look(ctx context.Context, dir, kind, id string, e Entry, installed bool) App {
-	a := App{ID: id, Name: e.Name, Version: e.Version, Repo: e.Repo, Installed: installed, Launch: e.Launch, Features: e.Features, Busy: []string{}}
+	a := App{ID: id, Name: e.Name, Version: e.Version, Repo: e.Repo, Installed: installed, Launch: e.Launch, Features: e.Features, Provides: e.Provides, Busy: []string{}}
 	var k known
 	for _, c := range catalogue {
 		if c.id == id {
