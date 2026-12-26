@@ -97,6 +97,9 @@ func (h *Hub) swap(to string) error {
 		return errors.New("An AI is changing a timeline in Premiere. Try again once it has finished.")
 	}
 	defer h.editing.Unlock()
+	if h.guests.room.Busy() {
+		return errors.New(midInterview)
+	}
 	h.starting.Lock()
 	defer h.starting.Unlock()
 	ctx := context.Background()

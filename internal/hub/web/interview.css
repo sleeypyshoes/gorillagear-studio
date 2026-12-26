@@ -1,0 +1,10 @@
+/* The Interview page. */
+.iv{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);gap:20px;align-items:start} .iv>div{display:flex;flex-direction:column;gap:20px;min-width:0}
+.iv .panel,.iv-new{padding:24px;display:flex;flex-direction:column;gap:16px} .iv h2,.iv-new h2{font-size:21px} .iv-new{max-width:680px}
+.iv-f{display:flex;flex-direction:column;gap:8px;font-weight:600} .iv-f .m{font-weight:400;font-size:14px} .iv textarea,.iv-new textarea{height:auto;min-height:150px;padding:12px 14px;resize:vertical;line-height:1.5}
+.iv-acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center} .hub .b.r{background:var(--rec);color:var(--on-rec)}
+.iv-link{display:flex;gap:20px;align-items:center;flex-wrap:wrap} .iv-link svg{width:168px;height:168px;flex:none;background:#fff;border-radius:12px} .iv-link code{overflow-wrap:anywhere;font:500 15px/1.5 ui-monospace,Consolas,monospace} .iv-link>div{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:12px;align-items:flex-start}
+.iv-qs{display:flex;flex-direction:column;gap:8px} .iv-q{border:0;border-radius:12px;background:var(--raised);color:var(--text);font:600 16px/1.35 Inter,"Segoe UI",system-ui,sans-serif;padding:14px 16px;text-align:left;display:flex;justify-content:space-between;gap:14px;cursor:pointer} .iv-q:hover{background:var(--raised-2)} .iv-q span+span{font-weight:400;flex:none} .iv-q[aria-pressed=true]{background:var(--accent);color:var(--on-accent)}
+.iv-state{display:flex;align-items:center;gap:10px;font-weight:600} .iv-state i{width:11px;height:11px;border-radius:50%;background:var(--muted);flex:none} .iv-state i.ok{background:var(--ok)} .iv-state i.warn{background:var(--warn)} .iv-state i.rec{background:var(--rec)}
+.iv-time{font-variant-numeric:tabular-nums} .iv-bar{height:10px;border-radius:5px;background:var(--raised);overflow:hidden} .iv-bar i{display:block;height:100%;background:var(--accent)} .iv-row{display:flex;justify-content:space-between;gap:12px}
+@container (max-width:900px){.iv{grid-template-columns:minmax(0,1fr)}}

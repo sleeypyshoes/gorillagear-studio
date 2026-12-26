@@ -1,0 +1,24 @@
+/* The guest's page. */
+body{margin:0;background:var(--bg);color:var(--text);font:400 17px/1.45 Inter,"Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box} h1,h2,p{margin:0} [hidden]{display:none!important}
+.j{font-family:Jost,Futura,"Century Gothic",sans-serif;font-style:italic;font-weight:800;letter-spacing:-.01em;line-height:1.06;text-wrap:balance}
+h1{font-size:clamp(34px,9vw,46px)} h2{font-size:19px} .m{color:var(--muted)}
+main{min-height:100vh;min-height:100dvh;max-width:560px;margin:0 auto;padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;align-items:baseline;gap:8px;font-size:20px;color:var(--muted)}
+.panel{background:var(--panel);border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:12px}
+.b{font:600 17px/1.2 Inter,"Segoe UI",system-ui,sans-serif;min-height:54px;padding:0 20px;border:0;border-radius:12px;background:var(--raised);color:var(--text);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;text-align:center}
+.b:hover{background:var(--raised-2)} .b.p{background:var(--accent);color:var(--on-accent)} .b.p:hover{background:var(--accent-hover)} .b:disabled{background:var(--raised);color:var(--muted);cursor:default}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.field{font:400 17px/1.2 Inter,"Segoe UI",system-ui,sans-serif;width:100%;min-height:54px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--bg-2);color:var(--text)}
+label.f{display:flex;flex-direction:column;gap:8px;font-weight:600} label.t{display:flex;gap:14px;align-items:flex-start;font-weight:600;padding:6px 0;cursor:pointer} label.t input{width:26px;height:26px;margin:0;flex:none;accent-color:var(--accent)}
+form{display:flex;flex-direction:column;gap:18px} .me{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:16px;background:var(--panel);transform:scaleX(-1)}
+.wrong{color:var(--error-text)} .bar{height:12px;border-radius:6px;background:var(--raised);overflow:hidden} .bar i{display:block;height:100%;background:var(--accent);transition:width .4s}
+.push{margin-top:auto}
+/* In the call. */
+main.call{max-width:none;height:100vh;height:100dvh;min-height:0;padding:0;gap:0;position:relative;background:#000}
+.top{display:flex;justify-content:space-between;gap:12px;align-items:center;min-height:54px;padding:max(10px,env(safe-area-inset-top)) 20px 10px;background:var(--side);font-weight:600} .top.on{background:var(--rec);color:var(--on-rec)}
+.see{flex:1;min-height:0;position:relative;display:grid;place-items:center;overflow:hidden} .see .them{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#000}
+.see .small{position:absolute;top:14px;right:14px;width:min(26vw,190px);aspect-ratio:3/4;object-fit:cover;border-radius:14px;background:var(--panel);transform:scaleX(-1)} @media(min-aspect-ratio:1/1){.see .small{aspect-ratio:16/9;width:min(24vw,240px)}}
+.see .say{position:relative;padding:20px;text-align:center;max-width:460px;font-size:20px}
+.foot{padding:14px 20px max(14px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px;background:var(--bg)} .acts{display:flex;gap:10px;justify-content:center} .acts .b{flex:1;max-width:280px} .ok{color:var(--ok)}
+@media(max-height:480px){.foot{flex-direction:row;align-items:center}.foot .m{font-size:14px}.foot>div:first-child{flex:1}}

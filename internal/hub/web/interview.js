@@ -1,0 +1,108 @@
+// The Interview page: invite a guest by a link, let them in, record, and go through the questions. It can be open on a phone
+// while the call itself is on the machine's own screen (interview-screen.js).
+import { esc } from './page.js';
+
+const title = (text, under = '') => `<div class="pj-title"><h1 class="j">${text}</h1>${under && `<p class="m">${under}</p>`}</div>`;
+const button = (what, text, kind = '', more = '') => `<button class="b${kind && ` ${kind}`}" data-do="${what}"${more}>${text}</button>`;
+const dot = (kind, text) => `<p class="iv-state"><i class="${kind}"></i><span>${text}</span></p>`;
+const switchRow = (what, on, text, under) => `<div class="iv-row" style="align-items:center"><div><p style="font-weight:600">${text}</p><p class="m" style="font-size:14px">${under}</p></div><button class="sw" data-do="${what}" aria-pressed="${on}" aria-label="${text}"><span class="track"></span><span class="swt">${on ? 'On' : 'Off'}</span></button></div>`;
+
+export function interviewPage({ data, ui, here }) {
+  if (!data) return '';
+  if (data.error) return title('Interview') + `<p>${esc(data.error)}</p>`;
+  const v = data.interview;
+  if (!v || ui.ivNew) return invite(data, ui);
+  return (v.phase === 'over' ? after : during)(v, data, ui, here);
+}
+
+function invite(data, ui) {
+  const head = title('Interview', 'Send someone a link and talk to them on the prompter. Each of you is recorded on your own device, so a bad connection doesn’t spoil it.');
+  if (!data.ready) return `${head}<section class="panel iv-new"><h2>Where do your shoots go?</h2><p>The interview is saved beside them. Choose the folder in Settings first.</p><div class="iv-acts">${button('page', 'Go to Settings', 'p', ' data-to="settings"')}</div></section>`;
+  return `${head}<form class="panel iv-new" data-ask="interview" id="iv-new">
+<div class="iv-f"><label for="iv-name">What’s it about?</label><input class="field" id="iv-name" maxlength="80" autocomplete="off" placeholder="Winter rides"><span class="m">Your guest sees this.</span></div>
+<div class="iv-f"><label for="iv-host">Your name</label><input class="field" id="iv-host" maxlength="60" autocomplete="off" value="${esc(data.host)}"></div>
+<div class="iv-f"><label for="iv-questions">Your questions, one on each line</label><textarea class="field" id="iv-questions" placeholder="How did it start?"></textarea><span class="m">They show under your guest’s picture. Your guest never sees them. You can leave this empty.</span></div>
+<div class="iv-acts"><button class="b p">Make the link</button>${ui.ivNew ? button('ivback', 'Back', 'q') : ''}</div>
+<p class="m" style="font-size:14px">For now this works on your own Wi-Fi only: your guest has to be on it too. Nothing is opened to the internet.</p></form>`;
+}
+
+function link(v, data) {
+  if (data.problem) return `<section class="panel"><h2>The link isn’t working</h2><p>${esc(data.problem)}</p></section>`;
+  return `<section class="panel"><h2>Send this to your guest</h2><div class="iv-link">${data.qr ? `<svg viewBox="-4 -4 ${data.qr_size + 8} ${data.qr_size + 8}" role="img" aria-label="QR code of the link" shape-rendering="crispEdges"><path d="${esc(data.qr)}" fill="#000"/></svg>` : ''}<div><code id="iv-link">${esc(data.link)}</code>${button('copytext', 'Copy the link', 'p', ` data-text="${esc(data.link)}"`)}</div></div>
+<p>They need to be on your Wi-Fi. Their browser says first that the connection isn’t private. That is expected here: your home address can’t have a public certificate. They press <strong>Advanced</strong> or <strong>Show details</strong>, then go on to the page.</p>
+<p class="m">It works for one person, for a day.</p></section>`;
+}
+
+function questionList(v, ui) {
+  if (ui.ivEdit) return `<form class="panel" data-ask="ivquestions" id="iv-qform"><h2>Questions</h2><textarea class="field" id="iv-edit" aria-label="Questions, one on each line">${esc(v.questions.join('\n'))}</textarea><div class="iv-acts"><button class="b p">Save</button>${button('ivedit', 'Cancel', 'q')}</div></form>`;
+  const say = (i) => (i === v.at ? 'On now' : i === v.at + 1 ? 'Next' : '');
+  return `<section class="panel"><div class="iv-row" style="align-items:center"><h2>Questions</h2>${button('ivedit', v.questions.length ? 'Change' : 'Add some')}</div>${v.questions.length ? `<div class="iv-qs">${v.questions.map((q, i) => `<button class="iv-q" data-do="ivask" data-at="${i}" aria-pressed="${i === v.at}"><span>${esc(q)}</span><span>${say(i)}</span></button>`).join('')}</div>` : '<p class="m">None yet.</p>'}</section>`;
+}
+
+function screenPart(v, data) {
+  const open = v.screen ? dot('ok', 'The call screen is open') : `${dot('warn', 'The call screen isn’t open')}<p class="m">It shows your guest and your questions, and it’s what records your side.</p>${data.can_open_screen ? `<div class="iv-acts">${button('ivscreen', 'Open the call screen', 'p', ' data-full="true"')}${button('ivscreen', 'In a window', '', ' data-full="false"')}</div>` : '<p>This machine has no screen Studio can use.</p>'}`;
+  return `<section class="panel"><h2>Your side</h2>${open}${switchRow('ivmirror', data.mirror, 'Mirrored for the glass', 'On when you read it through a prompter’s glass.')}${data.multicam ? switchRow('ivcameras', data.cameras, 'Record my cameras too', 'Record starts and stops every camera in Multicam.') : ''}</section>`;
+}
+
+const minutes = (from, to) => { const s = Math.max(0, Math.floor((to - from) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
+function during(v, data, ui) {
+  const name = esc(v.guest || 'Your guest'), rec = v.phase === 'recording', take = v.takes.at(-1);
+  if (v.phase === 'invited') return title(esc(v.name), 'Waiting for your guest.') + `<div class="iv"><div>${link(v, data)}</div><div>${screenPart(v, data)}${questionList(v, ui)}<div>${button('ivclose', 'Cancel this interview', 'q')}</div></div></div>`;
+  const phones = `<p class="m">${v.headphones ? `${name} says they’re wearing headphones.` : `${name} isn’t wearing headphones, so your voice may be in their recording.`}</p>`;
+  const main = v.phase === 'knocking' ? `<section class="panel"><h2>${name} is here</h2><p>They’ve agreed to be recorded.</p>${phones}<div class="iv-acts">${button('ivdo', 'Let them in', 'p', ' data-what="letin"')}${button('ivdo', 'Not now', '', ' data-what="refuse"')}</div></section>`
+    : `<section class="panel">${rec ? dot('rec', `Recording <span class="iv-time">${minutes(take.start, v.now)}</span>`) : dot(v.guest_here ? 'ok' : 'warn', v.guest_here ? `${name} is in the call` : `${name} has dropped out. The same link brings them back.`)}
+${rec && !v.guest_here ? `<p>${name}’s page isn’t answering. Their device should still be recording, and it’s sent when they’re back.</p>` : ''}${rec && v.stopped ? `<p>${name} stopped their own recording. You still have the call’s sound.</p>` : ''}${rec ? '' : phones}
+<div class="iv-acts">${rec ? button('ivdo', 'Stop recording', 'p', ' data-what="stop"') : button('ivdo', v.takes.length ? 'Record again' : 'Record', 'r', ' data-what="record"')}${rec ? '' : button('ivend', 'End the interview')}</div></section>`;
+  return title(esc(v.name), `With ${name}.`) + `<div class="iv"><div>${main}${questionList(v, ui)}</div><div>${screenPart(v, data)}${v.recordings.length ? progress(v) : ''}</div></div>`;
+}
+
+const order = ['guest', 'host', 'call'];
+const WHO = { guest: 'Your guest’s', host: 'Yours', call: 'Copy of the call' };
+function progress(v) {
+  return `<section class="panel"><h2>Recordings</h2>${v.recordings.toSorted((a, b) => a.take - b.take || order.indexOf(a.who) - order.indexOf(b.who)).map((r) => {
+    const part = r.done ? 100 : r.made ? Math.min(99, Math.floor(100 * r.have / r.made)) : 0;
+    return `<div><div class="iv-row"><span>${r.who === 'guest' ? `${esc(v.guest)}’s` : WHO[r.who]}${v.takes.length > 1 ? `, ${r.take}` : ''}</span><span class="m">${r.done ? r.cut ? 'Saved, but cut short' : 'Saved' : v.phase === 'recording' && r.take === v.takes.length ? 'Coming in' : `${part}%`}</span></div>${r.done ? '' : `<div class="iv-bar"><i style="width:${part}%"></i></div>`}</div>`;
+  }).join('')}</section>`;
+}
+
+function after(v, data, ui, here) {
+  const again = `<div class="iv-acts">${button('ivnew', 'New interview', v.waiting ? '' : 'p')}</div>`;
+  if (!v.takes.length) return title(esc(v.name), 'The interview is over. Nothing was recorded.') + again;
+  const folder = `<p class="m">In your shoots, in “${esc(data.folder)}”.</p>${here.here ? `<div class="iv-acts">${button('ivfolder', 'Open the folder')}</div>` : ''}`;
+  const rest = v.waiting ? `<section class="panel"><h2>Still being sent</h2><p>Ask ${esc(v.guest)} to keep their page open. If they closed it, the same link carries on from where it was.</p><div class="iv-acts">${button('ivfinish', 'Finish without the rest', 'q')}</div></section>`
+    : `<section class="panel"><h2>${data.lined_up ? 'Lined up' : v.synced ? 'Being lined up' : 'Everything is here'}</h2>${data.lined_up ? '<p>AnySync has made the timeline. It’s in SYNCS, in the interview’s folder.</p>' : v.synced ? '<p>AnySync is matching the recordings by their sound. This page says when it’s done.</p>'
+      : `<p>${v.cameras ? 'Your cameras recorded too. Copy their clips into the interview’s folder, each camera in a folder of its own, then line them all up.' : 'AnySync can line the recordings up by their sound.'}</p>${data.sync_problem ? `<p>${esc(data.sync_problem)}</p>` : ''}<div class="iv-acts">${button('ivsync', 'Line them up', 'p')}</div>`}${folder}</section>`;
+  return title(esc(v.name), `With ${esc(v.guest)}. The interview is over.`) + `<div class="iv"><div>${rest}${again}</div><div>${progress(v)}</div></div>`;
+}
+
+export function interviewActions({ ui, call, refresh, show, say, data }) {
+  const post = async (path, send) => { try { await call(`/api/interview${path}`, send); return true; } catch (e) { say(e.message); return false; } finally { await refresh(); } };
+  const lines = (text) => text.split('\n').map((x) => x.trim()).filter(Boolean);
+  return {
+    does: {
+      ivdo: (d) => post('/do', { do: d.what }),
+      ivend: () => { if (confirm('End the interview? What’s left of the recordings is still sent.')) return post('/do', { do: 'end' }); },
+      ivclose: () => { if (confirm('Cancel this interview? Its link stops working.')) return post('/do', { do: 'close' }); },
+      ivfinish: () => { if (confirm('Finish without the rest? What has arrived is kept, and the guest’s link stops working.')) return post('/do', { do: 'finish' }); },
+      ivask: (d) => post('/do', { do: 'question', at: Number(d.at) }),
+      ivedit: () => { ui.ivEdit = !ui.ivEdit; show(); },
+      ivscreen: (d) => post('/screen', { fullscreen: d.full === 'true' }),
+      ivmirror: () => post('/settings', { mirror: !data().mirror }),
+      ivcameras: () => post('/settings', { cameras: !data().cameras }),
+      ivfolder: () => post('/folder', {}),
+      ivsync: () => post('/sync', {}),
+      ivnew: () => { ui.ivNew = true; show(); },
+      ivback: () => { ui.ivNew = false; show(); },
+    },
+    sent(id, form) {
+      if (id === 'interview') {
+        post('/invite', { name: form.elements['iv-name'].value, host: form.elements['iv-host'].value, questions: lines(form.elements['iv-questions'].value) }).then((ok) => { if (ok) { ui.ivNew = ui.ivEdit = false; show(); } });
+        return true;
+      }
+      if (id !== 'ivquestions') return false;
+      post('/do', { do: 'questions', questions: lines(form.elements['iv-edit'].value) }).then((ok) => { if (ok) { ui.ivEdit = false; show(); } });
+      return true;
+    },
+  };
+}

@@ -1,0 +1,177 @@
+// The guest's page: agree, join, talk, and send in what this device recorded.
+import { asker, Call, clock, stayAwake } from './interview-call.js';
+import { canRecord, Recordings } from './interview-record.js';
+
+const page = document.getElementById('page'), base = location.pathname.replace(/\/$/, ''), KEPT = `guest ${base}`;
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+const $ = (id) => document.getElementById(id);
+const brand = '<div class="brand"><span class="j">GORILLAGEAR Studio</span></div>';
+let token = localStorage.getItem(KEPT) || '', ask = asker(base, token ? { 'X-Guest': token } : {});
+let about = null, mine = null, call = null, recordings = null, now = {}, making = null, muted = false, ended = false, theirs = null;
+
+const simple = (title, text, more = '') => { page.className = ''; page.innerHTML = `${brand}<h1 class="j">${title}</h1><p>${text}</p>${more}`; };
+
+async function open() {
+  try { about = await ask('/welcome'); } catch (e) {
+    if (e.status === 410) simple('This link has finished.', 'Ask the person who sent it for a new one.');
+    else { simple('Studio isn’t answering.', 'Check that you’re on the same Wi-Fi. This page keeps trying.'); setTimeout(open, 3000); }
+    return;
+  }
+  document.title = `${about.name} with ${about.host}`;
+  if (about.taken) return simple('Someone has joined already.', `This link works for one person. If that was you, open it in the browser you used before. If it wasn’t, tell ${esc(about.host)}.`);
+  if (!canRecord()) return simple('This browser can’t record.', 'Open the link in Chrome or Edge, or in Safari on an iPhone, iPad or Mac, kept up to date.');
+  if (about.mine) return about.over ? finish() : back();
+  if (about.over) return simple('This interview has finished.', `Ask ${esc(about.host)} for a new link.`);
+  welcome();
+}
+
+// ---- Before the call
+
+const why = (e) => ({ NotAllowedError: 'Your browser isn’t letting this page use the camera and microphone. Allow both in the browser’s settings for this page, then try again.',
+  NotFoundError: 'No camera and microphone were found on this device.', NotReadableError: 'Another app is using the camera or microphone. Close it, then try again.' }[e.name] || 'The camera and microphone couldn’t be started. Try again.');
+
+async function camera(headphones) {
+  mine?.getTracks().forEach((t) => t.stop());
+  const clean = !headphones; // with headphones nothing has to be taken out of the sound
+  mine = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: clean, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } });
+  return mine;
+}
+
+function welcome(problem = '') {
+  page.className = '';
+  page.innerHTML = `${brand}<h1 class="j">${esc(about.host)} wants to interview you.</h1>
+<video class="me" id="me" muted playsinline autoplay hidden></video>
+<section class="panel"><h2>You’ll be recorded</h2><p>Your picture and voice are saved on this device, then sent to ${esc(about.host)}.</p><p>${esc(about.host)} also keeps a copy of the call’s sound as it happens.</p><p class="m">Nothing is recorded until ${esc(about.host)} starts. You can stop at any time.</p></section>
+<form id="join"><label class="f">Your name<input class="field" id="name" autocomplete="name" maxlength="60" required></label>
+<label class="t"><input type="checkbox" id="phones"><span>I’m wearing headphones<br><span class="m" style="font-weight:400">It sounds much better if you do.</span></span></label>
+<label class="t"><input type="checkbox" id="agree"><span>I agree to be recorded for “${esc(about.name)}”</span></label>
+<p class="wrong" role="alert" id="wrong">${esc(problem)}</p><button class="b p" id="go" disabled>Join</button></form>`;
+  const form = $('join'), can = () => { $('go').disabled = !$('agree').checked || !$('name').value.trim(); };
+  form.addEventListener('input', can);
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if ($('go').disabled) return;
+    $('go').disabled = true;
+    $('wrong').textContent = '';
+    const name = $('name').value.trim(), headphones = $('phones').checked;
+    try { await camera(headphones); } catch (err) { $('wrong').textContent = why(err); can(); return; }
+    try {
+      ({ token } = await ask('/join', { json: { name, agreed: $('agree').checked, headphones } }));
+      localStorage.setItem(KEPT, token);
+      localStorage.setItem(`${KEPT} phones`, headphones ? '1' : '');
+      about.guest = name;
+      ask = asker(base, { 'X-Guest': token });
+      join();
+    } catch (err) { $('wrong').textContent = err.said ? err.message : 'Studio isn’t answering. Try again.'; can(); }
+  });
+}
+
+// The page was closed, or opened again. Browsers want a press before a page may play sound.
+function back(problem = '') {
+  simple(`Welcome back, ${esc(about.guest)}.`, `${esc(about.host)} is still there. What you’ve recorded so far is safe on this device, and carries on being sent.`, `<p class="wrong" role="alert">${esc(problem)}</p><button class="b p" id="again">Go back in</button>`);
+  record();
+  $('again').addEventListener('click', async () => {
+    $('again').disabled = true;
+    try { await camera(!!localStorage.getItem(`${KEPT} phones`)); join(); } catch (e) { back(why(e)); }
+  });
+}
+
+// ---- In the call
+
+function record() { recordings ||= new Recordings((...a) => ask(...a), sending); }
+
+function join() {
+  record();
+  stayAwake();
+  page.className = 'call';
+  page.innerHTML = `<div class="top" id="top" role="status"><span id="how"></span><span id="time"></span></div>
+<div class="see"><video class="them" id="them" playsinline autoplay></video><p class="say" id="say"></p><video class="small" id="me" muted playsinline autoplay></video></div>
+<div class="foot"><div><p style="font-weight:600" id="safe"></p><p class="m" id="sent"></p></div><div class="acts"><button class="b" id="mute" aria-pressed="false">Mute</button><button class="b" id="stop" hidden>Stop my recording</button></div></div>`;
+  $('me').srcObject = mine;
+  $('mute').addEventListener('click', () => { muted = !muted; mine.getAudioTracks().forEach((t) => { t.enabled = !muted; }); $('mute').textContent = muted ? 'Unmute' : 'Mute'; $('mute').setAttribute('aria-pressed', muted); });
+  $('stop').addEventListener('click', async () => { if (!confirm(`Stop recording you? ${about.host} will see that you did.`)) return; halt(); now.stopped = true; draw(); for (;;) { try { await ask('/stop', { json: {} }); return; } catch (e) { if (e.said) return; await new Promise((ok) => setTimeout(ok, 1000)); } } });
+  call = new Call({ ask: (...a) => ask(...a), host: false, news: hear, theirs: (s) => { theirs = s; $('them').srcObject = s; $('them').play().catch(() => {}); draw(); }, state: () => draw() });
+  call.use(mine);
+  call.listen();
+  setInterval(draw, 1000);
+}
+
+const halt = () => { const m = making; making = null; return m?.stop(); };
+
+function hear(n) {
+  if (n.lost) { now.lost = true; draw(); return; } // it goes on being recorded: that needs nobody else
+  if (n.moved) { halt(); leave(); simple('The call is open in another tab.', 'Carry on there. You can close this one.'); return; }
+  if (n.out) {
+    halt();
+    leave();
+    if (now.phase === 'knocking') { localStorage.removeItem(KEPT); simple(`${esc(about.host)} can’t take the call now.`, 'Ask them when to try again, then open the link once more.'); } else simple('This interview has finished.', 'Thank you. You can close this page.');
+    return;
+  }
+  now = { ...n, stopped: n.stopped || now.stopped && n.take === now.take };
+  recordings.talk = n.id;
+  const want = n.phase === 'recording' && !now.stopped;
+  if (making && (!want || making.take !== n.take)) halt();
+  if (want && !making) {
+    const m = making = { take: n.take, stop: async () => (await m.ready)?.stop() };
+    m.ready = recordings.start('guest', n.take, mine).catch(() => { recordings.problem = 'This browser couldn’t start recording. Reload the page and go back in.'; draw(); });
+  }
+  if (n.phase === 'over') finish(); else draw();
+}
+
+function leave() { ended = true; call?.stop(); mine?.getTracks().forEach((t) => t.stop()); }
+
+const minutes = (s) => (s < 60 ? `${Math.round(s)} seconds` : `${Math.floor(s / 60)} minute${s < 120 ? '' : 's'}`);
+
+function draw() {
+  if (ended || !$('how')) return;
+  const on = now.phase === 'recording', rec = on && !!making;
+  $('top').classList.toggle('on', rec);
+  $('how').textContent = rec ? 'You’re being recorded' : now.phase === 'knocking' ? 'Waiting to go in' : 'Not recording';
+  $('time').textContent = on ? clock(now.since, call.skew) : '';
+  $('stop').hidden = !rec;
+  const seen = theirs && call.pc?.connectionState === 'connected';
+  $('them').hidden = !seen;
+  $('say').hidden = !!seen;
+  $('say').textContent = now.lost ? 'The connection has gone. This page keeps trying.' : now.phase === 'knocking' ? `You’re ready. ${about.host} will let you in.` : now.phase && !now.peer ? `Waiting for ${about.host}.` : 'Connecting';
+  const c = recordings.count(), p = recordings.problem;
+  $('safe').textContent = p || (rec && c.some ? '✓ Safe on this device' : now.stopped ? 'You stopped your recording' : '');
+  $('safe').className = p ? 'wrong' : rec ? 'ok' : '';
+  $('sent').textContent = !c.some ? '' : now.lost || recordings.away ? 'It will be sent when the connection is back. Keep this page open.' : `${minutes(c.sentSeconds)} of ${minutes(c.seconds)} sent. Keep this page open.`;
+}
+
+// ---- Afterwards
+
+let sendingPage = false;
+async function finish() {
+  if (sendingPage) return;
+  sendingPage = true;
+  record();
+  const m = halt();
+  if (call) { await m; leave(); } else { // opened again afterwards: only to learn which interview this is
+    const c = new Call({ ask: (...a) => ask(...a), host: false, theirs: () => {}, news: (n) => { if (n.id) recordings.talk = n.id; if (n.out) { c.stop(); recordings.over = true; sending(); } } });
+    c.listen();
+  }
+  page.className = '';
+  page.innerHTML = `${brand}<h1 class="j push">Thank you, ${esc(about.guest)}.</h1><p id="keep">One moment.</p><div class="bar" id="bar" role="progressbar" aria-label="Sent" aria-valuemin="0" aria-valuemax="100"><i style="width:0"></i></div><p id="far" style="font-weight:600"></p>
+<section class="panel" id="need"><h2>Need to go?</h2><p>Open the same link again on this device, in the same browser and on the same Wi-Fi. It carries on from here.</p></section><p class="wrong" role="alert" id="wrong"></p><button class="b push" id="save">Save my recording myself</button>`;
+  $('save').addEventListener('click', async () => {
+    const files = await recordings.files().catch(() => []);
+    $('wrong').textContent = files.length ? '' : 'It isn’t all on this device any more.';
+    for (const f of files) { const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(f.blob), download: f.name }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 600000); await new Promise((ok) => setTimeout(ok, 500)); }
+  });
+  sending();
+}
+
+function sending() {
+  if (!$('bar')) { draw(); return; }
+  const c = recordings.count(), done = c.some && c.all || recordings.over, part = done ? 100 : c.made ? Math.min(99, Math.floor(100 * c.sent / c.made)) : 0;
+  $('bar').firstElementChild.style.width = `${part}%`;
+  $('bar').setAttribute('aria-valuenow', part);
+  $('bar').hidden = $('need').hidden = done || !c.some;
+  $('save').hidden = !c.some;
+  $('far').textContent = done || !c.some ? '' : `${part}% sent`;
+  $('keep').textContent = done || !c.some && recordings.talk ? `${c.some ? `${about.host} has your whole recording. ` : ''}You can close this page.` : recordings.refused ? recordings.refused : recordings.away ? 'The connection has gone. Keep this page open, and it carries on when it’s back.' : 'Please keep this page open while the last part is sent.';
+}
+
+addEventListener('beforeunload', (e) => { if (making || $('bar') && !$('bar').hidden) e.preventDefault(); });
+open();

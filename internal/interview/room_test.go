@@ -1,0 +1,253 @@
+package interview
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"testing/fstest"
+	"time"
+)
+
+type clock struct{ at time.Time }
+
+func room(t *testing.T) (*Room, *clock, string) {
+	t.Helper()
+	c, shoots := &clock{time.Date(2026, 12, 27, 14, 5, 0, 0, time.Local)}, t.TempDir()
+	r := &Room{Dir: t.TempDir(), Roots: func() []string { return []string{shoots} }, Free: func(string) (uint64, bool) { return 1 << 40, true }, Now: func() time.Time { return c.at }}
+	r.Open()
+	return r, c, shoots
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func sum(s string) string { b := sha256.Sum256([]byte(s)); return hex.EncodeToString(b[:]) }
+
+// talking has a guest in the call, both pages there.
+func talking(t *testing.T, r *Room) (key, token string) {
+	t.Helper()
+	must(t, r.Invite("Winter: rides", "Sam", []string{" How  did it start? ", "", "What next?"}, 8443, false))
+	key = r.Look().Key
+	token, err := r.Join(key, "Alex", true, true)
+	must(t, err)
+	must(t, r.Sit(HostSide, "h"))
+	must(t, r.Sit(GuestSide, "g"))
+	must(t, r.Do(Do{Do: "letin"}))
+	return key, token
+}
+
+func TestOnlyWhoWasInvited(t *testing.T) {
+	r, _, _ := room(t)
+	must(t, r.Invite("Rides", "Sam", nil, 1, false))
+	key := r.Look().Key
+	if _, err := r.Join("nope", "Alex", true, false); err != ErrNone {
+		t.Error("a wrong link let someone in")
+	}
+	if _, err := r.Join(key, "Alex", false, false); err == nil {
+		t.Error("in without agreeing")
+	}
+	token, err := r.Join(key, "Alex", true, false)
+	must(t, err)
+	if _, err := r.Join(key, "Someone else", true, false); err != ErrNotYours {
+		t.Error("the link let a second person in")
+	}
+	if w, _ := r.Welcome(key, ""); !w.Taken || w.Guest != "" {
+		t.Errorf("a stranger is told %+v", w)
+	}
+	must(t, r.Do(Do{Do: "refuse"}))
+	if r.Mine(key, token) || r.Look().Guest != "" {
+		t.Error("still in after being refused")
+	}
+	if _, err := r.Join(key, "Alex", true, false); err != nil {
+		t.Error("can't knock again")
+	}
+}
+
+func TestTheGuestIsNeverToldTheQuestions(t *testing.T) {
+	r, _, _ := room(t)
+	talking(t, r)
+	for side, want := range map[Side]bool{HostSide: true, GuestSide: false} {
+		page := map[Side]string{HostSide: "h", GuestSide: "g"}[side]
+		n, err := r.Wait(context.Background(), side, page, -1, 0)
+		must(t, err)
+		if data, _ := json.Marshal(n); strings.Contains(string(data), "How did it start?") != want {
+			t.Errorf("%s", data)
+		}
+	}
+}
+
+func TestRecordingsComeInPieces(t *testing.T) {
+	r, c, shoots := room(t)
+	talking(t, r)
+	const id, kind = "guest-1-abcdef", "video/mp4;codecs=avc1"
+	if _, err := r.Add(GuestSide, id, 0, 1, kind, sum("one"), []byte("one")); err == nil {
+		t.Error("a recording was taken before Record")
+	}
+	must(t, r.Do(Do{Do: "record"}))
+	if _, err := r.Add(GuestSide, "host-1-abcdef", 0, 1, kind, sum("x"), []byte("x")); err != ErrNotYours {
+		t.Error("a guest can write the host's recording")
+	}
+	if _, err := r.Add(GuestSide, "guest-1-../../x", 0, 1, kind, sum("x"), []byte("x")); err != ErrNotYours {
+		t.Error("a recording's name can lead out of its folder")
+	}
+	add := func(r *Room, n int, text string, have int) {
+		t.Helper()
+		p, err := r.Add(GuestSide, id, n, 3, kind, sum(text), []byte(text))
+		if must(t, err); p.Have != have {
+			t.Errorf("piece %d: %+v", n, p)
+		}
+	}
+	add(r, 0, "one ", 1)
+	add(r, 0, "one ", 1)  // twice
+	add(r, 2, "three", 1) // too early
+	if _, err := r.Add(GuestSide, id, 1, 3, kind, sum("two "), []byte("tw0 ")); err == nil {
+		t.Error("a damaged piece was taken")
+	}
+
+	// Studio stops while a piece is being written: what it wrote doesn't count, and is written over
+	f, err := os.OpenFile(filepath.Join(r.Look().Folder, coming, id+".mp4"), os.O_APPEND|os.O_WRONLY, 0)
+	must(t, err)
+	f.WriteString("half a pie and a good deal more")
+	f.Close()
+	again := &Room{Dir: r.Dir, Roots: r.Roots, Free: r.Free, Now: r.Now}
+	again.Open()
+	add(again, 1, "two ", 2)
+	if p, err := again.End(GuestSide, id, 3, false); err != nil || p.Done {
+		t.Error("it ended with a piece missing", p, err)
+	}
+	add(again, 2, "three", 3)
+	c.at = c.at.Add(time.Hour)
+	again.Sit(HostSide, "h")
+	must(t, again.Do(Do{Do: "end"}))
+	if again.Look().Waiting != 1 {
+		t.Error("it isn't waited for")
+	}
+	c.at = c.at.Add(time.Hour)
+	p, err := again.End(GuestSide, id, 3, false)
+	if must(t, err); !p.Done || again.Look().Waiting != 0 {
+		t.Errorf("%+v", p)
+	}
+	made := filepath.Join(shoots, "2026-12-27 1405 Winter rides", "Guest", "Guest 1.mp4")
+	if data, err := os.ReadFile(made); err != nil || string(data) != "one two three" {
+		t.Errorf("%q %v", data, err)
+	}
+	if info, _ := os.Stat(made); info.ModTime().Hour() != 15 {
+		t.Error("its time isn't when the take ended:", info.ModTime())
+	}
+	if said, _ := os.ReadFile(filepath.Join(shoots, "2026-12-27 1405 Winter rides", "Consent.txt")); !strings.Contains(string(said), "Alex agreed on 27 December 2026 at 14:05") {
+		t.Errorf("%s", said)
+	}
+}
+
+func TestWhenTheDoorIsOpen(t *testing.T) {
+	r, c, _ := room(t)
+	open := func(want bool, when string) {
+		t.Helper()
+		if _, is := r.Live(); is != want {
+			t.Errorf("%s: %v", when, is)
+		}
+	}
+	open(false, "with no interview")
+	talking(t, r)
+	open(true, "in the call")
+	must(t, r.Do(Do{Do: "record"}))
+	must(t, r.Do(Do{Do: "end"}))
+	c.at = c.at.Add(48 * time.Hour)
+	open(true, "with the guest's recording still to come")
+	if err := r.Invite("Next", "Sam", nil, 1, false); err == nil {
+		t.Error("a new interview would lose that recording")
+	}
+	must(t, r.Do(Do{Do: "finish"}))
+	open(false, "with nothing to come")
+	must(t, r.Invite("Next", "Sam", nil, 1, false))
+	open(true, "invited")
+	c.at = c.at.Add(25 * time.Hour)
+	open(false, "a day later")
+}
+
+func TestLettersReachOnlyThePageTheyAreFor(t *testing.T) {
+	r, _, _ := room(t)
+	talking(t, r)
+	must(t, r.Post(HostSide, "h", "g", json.RawMessage(`{"a":1}`)))
+	must(t, r.Post(HostSide, "h", "an older page", json.RawMessage(`{"a":2}`)))
+	n, _ := r.Wait(context.Background(), GuestSide, "g", -1, 0)
+	if len(n.Letters) != 1 || string(n.Letters[0].Data) != `{"a":1}` {
+		t.Errorf("%+v", n.Letters)
+	}
+	if n, _ = r.Wait(context.Background(), GuestSide, "g", -1, n.Letters[0].N); len(n.Letters) != 0 {
+		t.Error("a letter came twice")
+	}
+	must(t, r.Sit(GuestSide, "g2"))
+	if n, _ = r.Wait(context.Background(), GuestSide, "g", -1, 0); !n.Moved {
+		t.Error("the older page wasn't told")
+	}
+}
+
+func TestTheGuestsDoor(t *testing.T) {
+	r, _, _ := room(t)
+	key, token := talking(t, r)
+	near := true
+	d := &Door{Room: r, Files: fstest.MapFS{"guest.html": {Data: []byte("page")}, "hub.js": {Data: []byte("hub")}, "guest.js": {Data: []byte("js")}}, Nearby: func(*http.Request) bool { return near }}
+	ask := func(method, path, body string, head ...string) int {
+		q := httptest.NewRequest(method, "https://192.168.1.5:8443"+path, strings.NewReader(body))
+		q.Header.Set("Content-Type", "application/json")
+		for i := 0; i < len(head); i += 2 {
+			q.Header.Set(head[i], head[i+1])
+		}
+		w := httptest.NewRecorder()
+		d.ServeHTTP(w, q)
+		return w.Code
+	}
+	me := []string{tokenHeader, token}
+	for _, c := range []struct {
+		what, method, path, body string
+		head                     []string
+		want                     int
+	}{
+		{"the page", "GET", "/i/" + key, "", nil, 200},
+		{"its script", "GET", "/studio/guest.js", "", nil, 200},
+		{"Studio's own", "GET", "/studio/hub.js", "", nil, 404},
+		{"the hub's questions", "GET", "/api/state", "", nil, 404},
+		{"the front", "GET", "/", "", nil, 404},
+		{"another link", "GET", "/i/OTHER/welcome", "", nil, 410},
+		{"news without the token", "GET", "/i/" + key + "/news?page=g&since=-1", "", nil, 403},
+		{"news", "GET", "/i/" + key + "/news?page=g&since=-1", "", me, 200},
+		{"what only the host may do", "POST", "/i/" + key + "/do", `{"do":"record"}`, me, 404},
+		{"from another website", "POST", "/i/" + key + "/stop", `{}`, append([]string{"Origin", "https://evil.example"}, me...), 403},
+		{"its own page", "POST", "/i/" + key + "/stop", `{}`, append([]string{"Origin", "https://192.168.1.5:8443"}, me...), 200},
+	} {
+		if got := ask(c.method, c.path, c.body, c.head...); got != c.want {
+			t.Errorf("%s: %d, not %d", c.what, got, c.want)
+		}
+	}
+	near = false
+	if ask("GET", "/i/"+key, "") != 404 || ask("GET", "/i/"+key+"/news?page=g&since=-1", "", me...) != 403 {
+		t.Error("it answered someone from another network")
+	}
+}
+
+func TestCertificate(t *testing.T) {
+	dir, now := t.TempDir(), time.Now()
+	one, err := Certificate(dir, []string{"192.168.1.5"}, now)
+	must(t, err)
+	same, _ := Certificate(dir, []string{"192.168.1.5"}, now)
+	moved, _ := Certificate(dir, []string{"192.168.1.6"}, now)
+	old, _ := Certificate(dir, []string{"192.168.1.6"}, now.AddDate(2, 0, 0))
+	if string(one.Certificate[0]) != string(same.Certificate[0]) || string(one.Certificate[0]) == string(moved.Certificate[0]) || string(moved.Certificate[0]) == string(old.Certificate[0]) {
+		t.Error("kept or made again at the wrong time")
+	}
+	if info, err := os.Stat(filepath.Join(dir, "door.pem")); err != nil || info.Mode().Perm()&0o077 != 0 && os.PathSeparator == '/' {
+		t.Error("others on this machine can read its key")
+	}
+}
