@@ -30,14 +30,16 @@ type Hearing struct {
 type listening struct {
 	media      string
 	at, length float64
+	engine     string
 	done       chan struct{}
 	stop       context.CancelFunc
 }
 
 // heard is one file's words, as they are kept: a list for each stretch of speech.
 type heard struct {
-	Media string    `json:"media"` // for a person who looks in the folder
-	Words [][][]any `json:"words"`
+	Media  string    `json:"media"`            // for a person who looks in the folder
+	Engine string    `json:"engine,omitempty"` // what listened, so AnySync knows whether a better one could do more
+	Words  [][][]any `json:"words"`
 }
 
 var ErrHearing = errors.New("it is still listening to another file")
@@ -129,7 +131,7 @@ func (h *Hearing) Listen(program []string, media string) (<-chan struct{}, error
 		defer stop()
 		words, err := h.run(ctx, now, append(program[:len(program):len(program)], media))
 		if err == nil {
-			err = suite.WriteJSON(path, heard{media, words})
+			err = suite.WriteJSON(path, heard{media, now.engine, words})
 		}
 		h.mu.Lock()
 		defer h.mu.Unlock()
@@ -165,6 +167,7 @@ func (h *Hearing) run(ctx context.Context, now *listening, program []string) ([]
 	for lines.Scan() {
 		var said struct {
 			Seconds float64 `json:"seconds"`
+			Engine  string  `json:"engine"`
 			At      float64 `json:"at"`
 			Words   [][]any `json:"words"`
 			Done    bool    `json:"done"`
@@ -180,6 +183,9 @@ func (h *Hearing) run(ctx context.Context, now *listening, program []string) ([]
 			return words, nil
 		case len(said.Words) > 0:
 			words = append(words, said.Words)
+		}
+		if said.Engine != "" {
+			now.engine = said.Engine
 		}
 		h.mu.Lock()
 		now.at, now.length = max(now.at, said.At), max(now.length, said.Seconds)
