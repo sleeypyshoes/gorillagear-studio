@@ -74,5 +74,6 @@ xcrun simctl terminate "$phone" $APP
 SIMCTL_CHILD_GORILLAGEAR_WHERE=here SIMCTL_CHILD_GORILLAGEAR_TOUR=Prompter,Cameras,Sync xcrun simctl launch --console-pty "$phone" $APP > ipad.txt 2>&1 &
 for _ in $(seq 45); do if answers 8070 > /dev/null; then break; fi; sleep 2; done
 sections ipad.txt ipad
+grep TRIED said.txt || true         # first, and whole: two engines can write on one line
 grep -v VoskAPI said.txt | grep -v aiohttp.access | tail -120 | cut -c1-400
 exit $failed

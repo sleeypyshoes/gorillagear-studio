@@ -1,6 +1,7 @@
 """Signs Studio for a real iPhone and sends it to TestFlight, for the account's owner only. On a Mac, from the "Phone app" workflow.
 
     testflight.py <Studio.app made by "build.sh ... real"> <build number>
+    testflight.py ask       changes nothing: how Apple is getting on with what was sent, and what it found wrong
 
 Needs a team key to App Store Connect in the environment: APPLE_KEY (the .p8 file's text), APPLE_KEY_ID and APPLE_ISSUER_ID. Apple keeps
 the certificate itself ("cloud signing"), so there is none to look after. The build is marked for internal testing: it can't go to the App Store.
@@ -105,7 +106,7 @@ def send(made: Path, team: str, into: Path) -> None:
     key.write_text(os.environ["APPLE_KEY"].strip() + "\n")
     wishes = into / "wishes.plist"
     wishes.write_bytes(plistlib.dumps({"method": "app-store-connect", "destination": "upload", "signingStyle": "automatic", "teamID": team,
-                                       "testFlightInternalTestingOnly": True, "manageAppVersionAndBuildNumber": False}))
+                                       "testFlightInternalTestingOnly": True, "uploadSymbols": False, "manageAppVersionAndBuildNumber": False}))
     try:
         done = subprocess.run(["xcodebuild", "-exportArchive", "-archivePath", made, "-exportPath", into / "out", "-exportOptionsPlist", wishes, "-allowProvisioningUpdates",
                                "-authenticationKeyPath", key, "-authenticationKeyID", os.environ["APPLE_KEY_ID"].strip(), "-authenticationKeyIssuerID", os.environ["APPLE_ISSUER_ID"].strip()],
@@ -129,11 +130,31 @@ def for_the_owner(app: str, who: dict) -> None:
                                      "relationships": {"betaGroups": {"data": [{"type": "betaGroups", "id": group["id"]}]}}}})
 
 
-def main(app: Path, build: str) -> None:
+def look(app: str) -> None:
+    """What Apple says of the last few uploads, and of the builds that came of them."""
+    try:
+        for u in ask(f"apps/{app}/buildUploads", limit="10")["data"]:
+            a = u["attributes"]
+            say("Upload", a.get("cfBundleShortVersionString"), f"({a.get('cfBundleVersion')})", a.get("platform"), a.get("uploadedDate"), json.dumps(a.get("state")))
+    except Refused as e:
+        say("Uploads:", e)
+    builds = ask("builds", **{"filter[app]": app, "limit": "10", "include": "buildBetaDetail"})
+    for b in builds["data"]:
+        a = b["attributes"]
+        say("Build", a["version"], a["processingState"], a["uploadedDate"], "encryption:", a.get("usesNonExemptEncryption"), "expired:", a.get("expired"))
+    for d in builds.get("included", []):
+        say("For testers:", json.dumps(d.get("attributes")))
+    if not builds["data"]:
+        say("No builds yet")
+    for g in ask(f"apps/{app}/betaGroups", limit="200")["data"]:
+        say("Group", g["attributes"]["name"], "with", len(ask(f"betaGroups/{g['id']}/betaTesters", limit="10")["data"]), "in it")
+
+
+def main(app: Path | None, build: str) -> None:
     missing = [k for k in ("APPLE_KEY", "APPLE_KEY_ID", "APPLE_ISSUER_ID") if not os.environ.get(k, "").strip()]
     if missing:
         raise SystemExit(f"These secrets aren't in the repository yet: {', '.join(missing)}")
-    name = plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"]
+    name = plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"] if app else "uk.gorillagear.studio"
     who = owner()
     ids = [i["attributes"] for i in ask("bundleIds", **{"filter[identifier]": name, "limit": "200"})["data"] if i["attributes"]["identifier"] == name]
     if not ids:
@@ -143,6 +164,8 @@ def main(app: Path, build: str) -> None:
     apps = [a["id"] for a in ask("apps", **{"filter[bundleId]": name})["data"] if a["attributes"]["bundleId"] == name]
     if not apps:
         raise SystemExit(f"App Store Connect has no app for {name} yet")
+    if not app:
+        return look(apps[0])
     with tempfile.TemporaryDirectory() as t:
         made, about = archive(app, build, team, Path(t))
         say("Sending", about["CFBundleShortVersionString"], f"({build})")
@@ -155,6 +178,10 @@ def main(app: Path, build: str) -> None:
     for _ in range(40):
         there = ask("builds", **{"filter[app]": apps[0], "filter[version]": build})["data"]
         state = there[0]["attributes"]["processingState"] if there else "not there yet"
+        sent = [u["attributes"]["state"] for u in ask(f"apps/{apps[0]}/buildUploads", limit="50")["data"] if u["attributes"].get("cfBundleVersion") == build]
+        if any(s["state"] == "FAILED" for s in sent):        # it never becomes a build then
+            say(json.dumps(sent))
+            raise SystemExit("Apple turned it down after looking at it. The line above says why.")
         if state not in ("PROCESSING", "not there yet"):
             say("Apple says", state)
             if state != "VALID":
@@ -164,10 +191,11 @@ def main(app: Path, build: str) -> None:
             return
         time.sleep(30)
     say("::warning::Apple has it, and is still looking at it")
+    look(apps[0])
 
 
 if __name__ == "__main__":
     try:
-        main(Path(sys.argv[1]).resolve(), sys.argv[2])
+        main(*(None, "") if sys.argv[1] == "ask" else (Path(sys.argv[1]).resolve(), sys.argv[2]))
     except Refused as e:
         raise SystemExit(f"Apple said no. {e}") from None
