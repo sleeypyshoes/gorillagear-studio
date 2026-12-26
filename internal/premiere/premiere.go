@@ -157,7 +157,9 @@ func (p *Program) start(ctx context.Context) error {
 		return err
 	}
 	cmd := exec.Command(run[0], run[1:]...)
-	cmd.Env = surroundings(os.Environ())
+	// Titles are prepared as files for Premiere to load. The usual folder won't
+	// do: under an app from the Microsoft Store, Windows hides it from Premiere.
+	cmd.Env = append(surroundings(os.Environ()), "PREMIERE_MCP_TITLE_DIR="+filepath.Join(p.Dir, "premiere titles"))
 	quiet(cmd)
 	in, err := cmd.StdinPipe()
 	if err != nil {
