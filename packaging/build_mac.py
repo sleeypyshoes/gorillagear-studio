@@ -6,6 +6,7 @@
 
 Run on a Mac. It makes dist/GORILLAGEAR-Studio-X-mac-apple.pkg (or -intel). An app that is newer already is left alone. What
 an installer puts in Applications isn't held back by macOS, so a person says yes to an unsigned program once, not once an app.
+With the certificates in MAC_SIGNING (sign_mac.py) it is signed and checked by Apple, and there is nothing to say yes to.
 """
 
 from __future__ import annotations
@@ -20,6 +21,8 @@ import sys
 import tempfile
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
+
+from sign_mac import Signer
 
 ROOT = Path(__file__).resolve().parents[1]
 HUB_APP = "GORILLAGEAR Studio"
@@ -59,18 +62,17 @@ def hub_app(version: str, chip: str, into: Path) -> Path:
                        "CFBundleShortVersionString": version, "CFBundleVersion": version, "LSMinimumSystemVersion": "11.0",
                        "LSUIElement": True, "NSHighResolutionCapable": True,
                        "NSLocalNetworkUsageDescription": "GORILLAGEAR Studio finds your other machines on your network."}, f)
-    run("codesign", "--force", "--sign", "-", programs / "gorillagear-studio")
-    run("codesign", "--force", "--sign", "-", app)
     return app
 
 
-def package(app: Path, name: str, into: Path) -> tuple[str, str]:
+def package(app: Path, name: str, into: Path, signer: Signer) -> tuple[str, str]:
     """One app's own package: its identifier and version."""
     with (app / "Contents/Info.plist").open("rb") as f:
         info = plistlib.load(f)
     root = into / f"{name}-root"
     root.mkdir()
     run("ditto", app, root / app.name)
+    signer.app(root / app.name)
     parts = into / f"{name}.plist"
     run("pkgbuild", "--analyze", "--root", root, parts)
     with parts.open("rb") as f:
@@ -95,7 +97,8 @@ def main() -> None:
     hub = re.search(r'Version\s+= "(.+)"', (ROOT / "internal/hub/hub.go").read_text(encoding="utf-8"))[1]
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(tmp)
-        made = {"hub": package(hub_app(hub, args.chip, work), "hub", work)}
+        signer = Signer(work)
+        made = {"hub": package(hub_app(hub, args.chip, work), "hub", work, signer)}
         for name, starts, _ in APPS:
             found = [p for p in args.apps if p.name.startswith(f"{starts}-") and p.is_file()]
             if len(found) > 1:
@@ -106,7 +109,7 @@ def main() -> None:
             disk = work / f"{name}-disk"
             run("hdiutil", "attach", found[0], "-nobrowse", "-readonly", "-mountpoint", disk)
             try:
-                made[name] = package(next(disk.glob("*.app")), name, work)
+                made[name] = package(next(disk.glob("*.app")), name, work, signer)
             finally:
                 run("hdiutil", "detach", disk)
         titles = {"hub": f"{HUB_APP} {made['hub'][1]}", **{n: f"{t} {made[n][1]}" for n, t, _ in APPS if n in made}}
@@ -126,7 +129,9 @@ def main() -> None:
 </installer-gui-script>
 """, encoding="utf-8")
         out = ROOT / f"dist/GORILLAGEAR-Studio-{hub}-mac-{args.chip}.pkg"
-        run("productbuild", "--distribution", distribution, "--package-path", work, out)
+        run("productbuild", "--distribution", distribution, "--package-path", work, work / out.name)
+        signer.installer(work / out.name, out)
+        signer.close()
     digest = hashlib.sha256(out.read_bytes()).hexdigest()
     Path(f"{out}.sha256").write_text(f"{digest}  {out.name}\n", encoding="utf-8")
     print(out, f"{out.stat().st_size:,} bytes", digest)
