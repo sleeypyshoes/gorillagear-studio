@@ -2,7 +2,7 @@
 
 The code is under the MIT licence. The GORILLAGEAR name and logo are not: a changed version needs its own name and logo.
 
-The page includes two fonts under the SIL Open Font License 1.1. Their licences are in `internal/hub/web/fonts`.
+The page includes two fonts under the SIL Open Font License 1.1. Their licences are in `internal/hub/web/fonts`. The TV app in `tv` includes Inter too, with its licence in `tv/app/src/main/assets`.
 
 - Inter, Copyright 2020 The Inter Project Authors
 - Jost, Copyright 2020 The Jost Project Authors

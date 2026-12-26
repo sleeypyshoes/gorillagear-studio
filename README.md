@@ -80,6 +80,7 @@ The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub
 | `internal/desktop` | Opens windows, pages and files on each system |
 | `internal/hub` | The service, its API and who may use it |
 | `internal/hub/web` | The page. No build step. Drawings are in `art.js`, opening apps in `open-apps.js` |
+| `tv` | The Android app that shows the script and cameras on a TV. Built by itself: see its README |
 | `cmd/standins` | The made-up apps, and a made-up AI |
 | `cmd/frametest` | Checks that a window keeps plug-in pages closed off. Run it in each app's own window |
 
