@@ -71,6 +71,7 @@ function runningOrder(path, send) {
     projects.unshift({ id: `p${made.ids}`, name: send.name, parts: [] });
     return { id: `p${made.ids++}` };
   }
+  if (path.endsWith('/ready')) return {};
   const p = projects.find((x) => x.id === id), i = p.parts.findIndex((x) => x.id === at);
   if (path.endsWith('/parts')) { p.parts.push(part(`n${made.ids}`, send.name, send.kind || 'camera')); return { id: `n${made.ids++}` }; }
   if (at === undefined && path.includes('/edit')) {
@@ -104,6 +105,7 @@ export async function answer(path, send) {
   if (what === 'projects') return runningOrder(path, send);
   if (path === '/api/filming') { made.filming = send.part ? send : null; return {}; }
   if (path === '/api/scripts') return { scripts: ['Intro', 'Verdict'].map((title) => ({ title, filename: `${title}.md`, source: 'saved' })) };
+  if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })) };
   if (what === 'recordings') return place(id, send);
   if (path === '/api/plugins') return { features: made.features.map((f) => ({ ...f })), plugins: made.plugins.map((p) => ({ ...p })) };
   if (path === '/api/ai') return { error: 'This is where you’d add your own AI. Leave the practice first.' };

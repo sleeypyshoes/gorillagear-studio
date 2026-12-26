@@ -58,7 +58,7 @@ func pretendApp(t *testing.T, h *Hub, id string, answers map[string]string) *[]s
 	asked := &[]string{}
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		data, _ := io.ReadAll(r.Body)
-		if r.Method == "POST" {
+		if r.Method == "POST" || r.Method == "PUT" {
 			*asked = append(*asked, r.URL.Path+" "+string(data))
 		}
 		if r.URL.Path == "/api/ping" && answers["/api/ping"] == "" {

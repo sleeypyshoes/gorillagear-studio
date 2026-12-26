@@ -28,9 +28,13 @@ func projectProblem(err error) error {
 
 func (h *Hub) projectRoutes(mux *http.ServeMux) {
 	made := func(w http.ResponseWriter, id string, err error) {
+		h.orderChanged(err)
 		answer(w, map[string]string{"id": id}, projectProblem(err))
 	}
-	done := func(w http.ResponseWriter, err error) { answer(w, struct{}{}, projectProblem(err)) }
+	done := func(w http.ResponseWriter, err error) {
+		h.orderChanged(err)
+		answer(w, struct{}{}, projectProblem(err))
+	}
 
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.running().Look(h.recordings())
@@ -103,6 +107,8 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 		done(w, h.running().RemovePart(r.PathValue("id"), r.PathValue("part")))
 	})
 
+	h.sceneRoutes(mux)
+
 	mux.HandleFunc("POST /api/filming", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.film(r)
 		answer(w, v, projectProblem(err))
@@ -134,37 +140,54 @@ func plainRefusal(err error) error {
 	return err
 }
 
-// Filmed tells the page how the script got on, if the part has one.
+// Filmed tells the page how the script and the scene got on, if the part has them.
 type Filmed struct {
 	Script string `json:"script,omitempty"` // "ready", or "not"
 	Why    string `json:"why,omitempty"`
+	Scene  string `json:"scene,omitempty"` // "ready", "not", or "asks": the live camera would have to move, so Multicam asks first
+	Unset  string `json:"unset,omitempty"` // why the scene isn't
 }
 
-// film starts filming a part, or finishes if there isn't one. Its script goes
-// on the prompter, but filming doesn't depend on that.
+// film starts filming a part, or finishes if there isn't one. Its script goes on the prompter and its scene
+// is gone to, but filming doesn't depend on either.
 func (h *Hub) film(r *http.Request) (Filmed, error) {
 	var ask struct {
 		Project string `json:"project"`
 		Part    string `json:"part"`
+		From    string `json:"from"` // Multicam, when the part was chosen there. It sees to the scene itself
 	}
 	if err := body(r, &ask); err != nil {
 		return Filmed{}, err
 	}
 	if ask.Part == "" {
-		return Filmed{}, h.running().Finish()
-	}
-	part, err := h.running().Film(ask.Project, ask.Part)
-	if err != nil || part.Script == nil {
+		err := h.running().Finish()
+		h.orderChanged(err)
 		return Filmed{}, err
 	}
-	err = h.quiet(r.Context())
-	if err == nil {
-		err = h.app(r.Context(), "piprompter", "POST", "/scripts/open", scriptArgs{part.Script.Filename, part.Script.Source}, nil)
-	}
+	part, err := h.running().Film(ask.Project, ask.Part)
 	if err != nil {
-		return Filmed{"not", plainRefusal(err).Error()}, nil
+		return Filmed{}, err
 	}
-	return Filmed{Script: "ready"}, nil
+	var v Filmed
+	if part.Script != nil {
+		err := h.quiet(r.Context())
+		if err == nil {
+			err = h.app(r.Context(), "piprompter", "POST", "/scripts/open", scriptArgs{part.Script.Filename, part.Script.Source}, nil)
+		}
+		if v.Script = "ready"; err != nil {
+			v.Script, v.Why = "not", plainRefusal(err).Error()
+		}
+	}
+	switch {
+	case ask.From == "multicam":
+	case part.Scene == nil:
+		h.orderChanged(nil)
+	default:
+		if v.Scene, err = h.setScene(r.Context(), ask.Project, ask.Part); err != nil {
+			v.Scene, v.Unset = "not", plainRefusal(err).Error()
+		}
+	}
+	return v, nil
 }
 
 // makeTimeline has AnySync make the timeline of a folder of clips that has none.

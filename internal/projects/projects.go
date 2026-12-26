@@ -68,6 +68,13 @@ type Part struct {
 	Kind   string  `json:"kind"`
 	Day    string  `json:"day,omitempty"`    // when it's planned for, such as 2026-12-27
 	Script *Script `json:"script,omitempty"` // one of PiPrompter's
+	Scene  *Scene  `json:"scene,omitempty"`  // one of Multicam's
+}
+
+// Scene is how the lights, the moving kit and the live camera should be. Multicam keeps it. The name is for when it can't be asked.
+type Scene struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
 }
 
 // Script is where PiPrompter keeps it. Its words are never kept here.
@@ -332,6 +339,7 @@ type Edit struct {
 	Kind   *string `json:"kind"`
 	Day    *string `json:"day"`    // "" for no day
 	Script *Script `json:"script"` // with no filename, no script
+	Scene  *Scene  `json:"scene"`  // with no id, no scene
 	To     *int    `json:"to"`     // its new place in the order, from 0
 }
 
@@ -362,6 +370,11 @@ func (s Store) EditPart(project, id string, e Edit) error {
 		if e.Script != nil {
 			if part.Script = e.Script; e.Script.Filename == "" {
 				part.Script = nil
+			}
+		}
+		if e.Scene != nil {
+			if part.Scene = e.Scene; e.Scene.ID == "" {
+				part.Scene = nil
 			}
 		}
 		p.Parts[i] = part
@@ -401,6 +414,25 @@ func (s Store) Film(project, part string) (Part, error) {
 		return nil
 	})
 	return found, err
+}
+
+// Order is one project, and which of its parts is being filmed, if any is.
+func (s Store) Order(id string) (Project, string, error) {
+	b, err := s.read()
+	if err != nil {
+		return Project{}, "", err
+	}
+	p, err := b.project(id)
+	if err != nil {
+		return Project{}, "", err
+	}
+	now := s.now().UnixMilli()
+	for _, w := range slices.Backward(b.windows) {
+		if w.Project == id && w.From <= now && now < w.ends() {
+			return *p, w.Part, nil
+		}
+	}
+	return *p, "", nil
 }
 
 func (s Store) Finish() error {

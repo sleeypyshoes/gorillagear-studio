@@ -58,7 +58,13 @@ async function walk(name, width, height, touch, port) {
     await page.waitForSelector('.pj-open select[id^=script]');
     await page.selectOption('.pj-open select[id^=script]', { label: 'Why I bought it' });
     await page.waitForFunction(() => /with a script/.test(document.querySelectorAll('.pj-name')[1].textContent));
+    await page.click('.pj-scene:has-text("Bike on the stand")');
+    await page.waitForFunction(() => /scene: Bike on the stand/.test(document.querySelectorAll('.pj-name')[1].textContent));
+    assert.equal(await page.locator('.pj-scene[aria-pressed=true] strong').textContent(), 'Bike on the stand');
+    await page.waitForSelector('[data-do=pjready]');
     await shot('a-part');
+    await page.click('.pj-scene:has-text("No scene")');
+    await page.waitForFunction(() => !document.querySelector('[data-do=pjready]'));
     await page.click('.pj-name:has-text("The bike")');
     // a planned day, and typing that isn't lost to the page looking again
     await page.click('.pj-name:has-text("First ride")');
