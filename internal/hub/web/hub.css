@@ -46,7 +46,9 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 @container (max-width:600px){.nav.wide{display:none}.nav.low{display:flex;z-index:1}.ask{flex:none;max-width:none}.pickshoot{max-width:100%}}
 .pick-one{width:auto;max-width:240px;height:44px;cursor:pointer;text-overflow:ellipsis} .pick-one option{background:var(--panel);color:var(--text)}
 @container (max-width:600px){.set>div:first-child{flex:none!important}.set .pick-one{flex:1;max-width:none;min-width:0}.set label{flex:1 1 100%}}
-.b[hidden]{display:none}
+.b[hidden]{display:none} .b.p:disabled{background:var(--raised)}
+/* A message stays in sight however long the page is. */
+.notes{position:sticky;bottom:0;height:0;z-index:2}
 /* Connected AIs. */
 .asks{display:flex;flex-wrap:wrap;align-items:center;gap:16px 24px;padding:22px 26px;border:1px solid var(--accent-text)}
 .copyline{display:flex;align-items:center;gap:8px;margin-top:8px} .copyline code{flex:1;min-width:0;overflow-wrap:anywhere;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font:14px/1.4 ui-monospace,Consolas,monospace;user-select:all;white-space:pre-wrap}
@@ -66,7 +68,11 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 @container (min-width:1800px){.status{font-size:17px;gap:24px}}
 @container (max-width:1559px){.link-name{display:none}}
 @container (max-width:1400px){.status{gap:16px}}
-@container (max-width:980px){.top{gap:8px}.status{gap:11px;font-size:13px}.tools{gap:0}.top .nav{gap:0}.top .nav .b{padding:0 10px}.top .nav .b svg{display:none}.st.room:not(.low),.bars~span{display:none}.quick:has(.views){grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr)}.qrow.views{flex-direction:row}.quick:has(.views) .ai{display:none}.views .n{flex:none;padding:0 14px 0 16px}.ways{border-top:0;flex:1;border-left:1px solid var(--line)}.ways .full{flex:0 0 40px}}
+/* Four pages in the menu: it gives up its pictures first, then the free space. */
+@container (max-width:1400px){.top .nav .b{padding:0 13px}.top .nav .b svg{display:none}}
+@container (max-width:1240px){.top{gap:14px}.top .nav .b{padding:0 11px}.status{gap:12px}.st.room:not(.low){display:none}}
+@container (max-width:1099px){.top{gap:10px}.top .nav .b{padding:0 9px}.status{gap:10px}.bars~span{display:none}}
+@container (max-width:980px){.top{gap:8px}.top .brand{font-size:16px}.status{gap:7px;font-size:13px}.tools{gap:0}.tools .b{width:40px!important}.top .nav{gap:0}.top .nav .b{padding:0 7px;font-size:14px}.top .nav .b svg{display:none}.st.room:not(.low),.bars~span{display:none}.quick:has(.views){grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) minmax(0,1fr)}.qrow.views{flex-direction:row}.quick:has(.views) .ai{display:none}.views .n{flex:none;padding:0 14px 0 16px}.ways{border-top:0;flex:1;border-left:1px solid var(--line)}.ways .full{flex:0 0 40px}}
 @container (max-width:600px){.top{flex-wrap:wrap;row-gap:4px}.tools{margin-left:auto}.status{order:3;flex:1 1 100%;margin:0;justify-content:space-between}.status time{display:none}.cell~.st-name,.bars~span:not(.st-more):not(.st-name){display:inline}.quick:has(.views){grid-template-columns:repeat(2,minmax(0,1fr))}.qrow.views{grid-column:1/-1}}
 /* A phone mostly comes for the remote, so what opens the apps is at the top */
 @container (max-width:600px){.home>.quick{order:-1}}

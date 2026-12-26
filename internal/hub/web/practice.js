@@ -11,12 +11,23 @@ const refuse = () => { throw new Error('Not in the practice. Leave it first.'); 
 
 const feature = (app, app_name, id, name) => ({ app, app_name, id, name, on: true });
 const app = (id, name, what) => ({ id, name, what, version: '', installed: true, running: true, available: true, has_page: true, fullscreen: true, busy: [] });
+// A made-up video, part filmed, with one recording that could be sorted.
+const DAY = 1440 * MINUTE;
+const dayOf = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const recorded = (id, name, ago, takes) => ({ id, key: id, name, started: Date.now() - ago * DAY, day: dayOf(Date.now() - ago * DAY), takes, cameras: 3, status: 'ready', has_edit: true, here: true });
+const part = (id, name, kind, recordings = [], day = '') => ({ id, name, kind, day, recordings });
+const practiceProjects = () => ({
+  projects: [{ id: 'practice', name: 'Bike review', parts: [part('a', 'Intro', 'camera', [recorded('r1', 'Intro', 3, 2)]), part('b', 'First ride', 'freestyle', [], dayOf(Date.now() - DAY)), part('c', 'Verdict', 'camera')] }],
+  loose: [{ ...recorded('r2', 'Untitled', 1, 4), older: false, aside: false, guess: { project: 'practice', part: 'b', why: 'day' } }],
+});
+
 const fresh = () => ({
   since: Date.now(), opened: '', looked: '',
   theme: themes.includes(asked) ? asked : 'midnight', premiere: 0, open: false,
   folders: [{ path: 'Practice shoots', there: true }],
   pin: { on: false, chosen: true, pin: '', devices: [] },
   features: [feature('piprompter', 'PiPrompter', 'captions', 'Live captions'), feature('multicam', 'Multicam', 'switching', 'Live switching'), feature('multicam', 'Multicam', 'monitoring', 'Monitoring tools')],
+  projects: practiceProjects(), filming: null, ids: 1,
   plugins: [{ id: 'practice.clock', name: 'Take clock', what: 'A big clock with how long this take has been running', type: 'panel', for: ['multicam'], uses: {}, wants: ['Know when a take starts and stops'], on: false }],
 });
 export let made = fresh();
@@ -51,10 +62,41 @@ function settings(change) {
   return {};
 }
 
+// The running order, as the hub keeps it, but in memory.
+function runningOrder(path, send) {
+  const [, , , id, , at, act] = path.split('/'), { projects, loose } = made.projects;
+  const out = (recs) => loose.unshift(...recs.map((r) => ({ ...r, older: false, aside: false, guess: null })));
+  if (path === '/api/projects') {
+    if (!send) return structuredClone({ ...made.projects, filming: made.filming, today: dayOf(Date.now()) });
+    projects.unshift({ id: `p${made.ids}`, name: send.name, parts: [] });
+    return { id: `p${made.ids++}` };
+  }
+  const p = projects.find((x) => x.id === id), i = p.parts.findIndex((x) => x.id === at);
+  if (path.endsWith('/parts')) { p.parts.push(part(`n${made.ids}`, send.name, send.kind || 'camera')); return { id: `n${made.ids++}` }; }
+  if (at === undefined) {
+    if (path.endsWith('/remove')) { out(p.parts.flatMap((x) => x.recordings)); projects.splice(projects.indexOf(p), 1); } else p.name = send.name;
+  } else if (act === 'remove') { out(p.parts[i].recordings); p.parts.splice(i, 1); } else {
+    const { to = i, ...change } = send, [x] = p.parts.splice(i, 1);
+    p.parts.splice(to, 0, Object.assign(x, change));
+  }
+  return {};
+}
+function place(id, { project, part: to, aside = false }) {
+  const { projects, loose } = made.projects, homes = [loose, ...projects.flatMap((p) => p.parts.map((x) => x.recordings))];
+  const from = homes.find((x) => x.some((r) => r.id === id)), [r] = from.splice(from.findIndex((x) => x.id === id), 1);
+  if (to) projects.find((p) => p.id === project).parts.find((x) => x.id === to).recordings.push(r);
+  else loose.push({ guess: null, ...r, older: false, aside });
+  return {};
+}
+
 /** Answers what the page would have asked the hub. Anything not listed is refused. */
 export async function answer(path, send) {
   const [, , what, id, act] = path.split('/');
   if (path === '/api/state') return state();
+  if (what === 'projects') return runningOrder(path, send);
+  if (path === '/api/filming') { made.filming = send.part ? send : null; return {}; }
+  if (path === '/api/scripts') return { scripts: ['Intro', 'Verdict'].map((title) => ({ title, filename: `${title}.md`, source: 'saved' })) };
+  if (what === 'recordings') return place(id, send);
   if (path === '/api/plugins') return { features: made.features.map((f) => ({ ...f })), plugins: made.plugins.map((p) => ({ ...p })) };
   if (path === '/api/ai') return { error: 'This is where you’d add your own AI. Leave the practice first.' };
   if (path === '/api/connector') return { error: 'This is where you’d connect the AI you already use. Leave the practice first.' };

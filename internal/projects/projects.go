@@ -1,0 +1,447 @@
+// Package projects keeps the running orders. A project is one video: its parts
+// in order, and which recordings belong to each part. It is all in one file in
+// the shared folder. Nothing here opens, moves or deletes a shoot.
+package projects
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
+)
+
+// How a part is filmed.
+const (
+	ToCamera  = "camera"
+	Freestyle = "freestyle"
+	Interview = "interview"
+)
+
+const (
+	fileName    = "running-orders.json"
+	maxProjects = 200
+	maxParts    = 200
+	maxWindows  = 300
+	maxName     = 80
+	dayFormat   = "2006-01-02"
+	// A day's filming ends at four in the morning, so a late night counts as the day it began.
+	nightEnds = 4 * time.Hour
+)
+
+var (
+	ErrGone = errors.New("that isn't there any more")
+	ErrName = errors.New("it needs a name")
+	ErrKind = errors.New("that isn't a way to film a part")
+	ErrDay  = errors.New("that isn't a day")
+	ErrFull = errors.New("there's no room for another")
+)
+
+type Project struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Created int64  `json:"created"`
+	Parts   []Part `json:"parts"`
+}
+
+type Part struct {
+	ID     string  `json:"id"`
+	Name   string  `json:"name"`
+	Kind   string  `json:"kind"`
+	Day    string  `json:"day,omitempty"`    // when it's planned for, such as 2026-12-27
+	Script *Script `json:"script,omitempty"` // one of PiPrompter's
+}
+
+// Script is where PiPrompter keeps it. Its words are never kept here.
+type Script struct {
+	Title    string `json:"title"`
+	Filename string `json:"filename"`
+	Source   string `json:"source"`
+}
+
+// Window is a time when a part was being filmed. To is 0 while it still is.
+type Window struct {
+	Project string `json:"project"`
+	Part    string `json:"part"`
+	From    int64  `json:"from"`
+	To      int64  `json:"to,omitempty"`
+}
+
+// Place is where one recording belongs. With no part, it was taken out by hand,
+// and stays out until someone says otherwise.
+type Place struct {
+	Project string `json:"project,omitempty"`
+	Part    string `json:"part,omitempty"`
+	Aside   bool   `json:"aside,omitempty"` // it isn't for any project
+	// Kept for when its drive isn't plugged in.
+	Name    string `json:"name,omitempty"`
+	Started int64  `json:"started,omitempty"`
+}
+
+type book struct {
+	projects []Project
+	windows  []Window
+	placed   map[string]Place // by the shoot's id
+}
+
+// Store is the shared folder's running orders.
+type Store struct {
+	Dir string
+	Now func() time.Time // for tests
+}
+
+func (s Store) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+func (s Store) path() string { return filepath.Join(s.Dir, fileName) }
+
+func (b *book) from(f map[string]json.RawMessage) error {
+	b.placed = map[string]Place{}
+	for key, into := range map[string]any{"projects": &b.projects, "windows": &b.windows, "recordings": &b.placed} {
+		if raw, ok := f[key]; ok && json.Unmarshal(raw, into) != nil {
+			return errors.New(fileName + " can't be read")
+		}
+	}
+	if b.placed == nil {
+		b.placed = map[string]Place{}
+	}
+	return nil
+}
+
+func (s Store) read() (book, error) {
+	var b book
+	fields := map[string]json.RawMessage{}
+	f, err := os.Open(s.path())
+	if errors.Is(err, fs.ErrNotExist) {
+		return b, b.from(fields)
+	}
+	if err != nil {
+		return b, errors.New(fileName + " can't be read")
+	}
+	defer f.Close()
+	if err := suite.ReadJSON(f, &fields); err != nil {
+		return b, errors.New(fileName + " " + err.Error())
+	}
+	version := 1
+	if raw, ok := fields["version"]; ok && json.Unmarshal(raw, &version) != nil || version > 1 {
+		return b, errors.New(fileName + " was made by a newer version")
+	}
+	return b, b.from(fields)
+}
+
+// change reads the file, changes it and saves it, while nobody else can.
+func (s Store) change(do func(*book) error) error {
+	return suite.ChangeShared(s.path(), func(f map[string]json.RawMessage) error {
+		var b book
+		if err := b.from(f); err != nil {
+			return err
+		}
+		if err := do(&b); err != nil {
+			return err
+		}
+		if extra := len(b.windows) - maxWindows; extra > 0 {
+			b.windows = b.windows[extra:]
+		}
+		for key, v := range map[string]any{"projects": b.projects, "windows": b.windows, "recordings": b.placed} {
+			raw, err := json.Marshal(v)
+			if err != nil {
+				return err
+			}
+			f[key] = raw
+		}
+		return nil
+	})
+}
+
+func newID() string {
+	b := make([]byte, 6)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func named(name string) (string, error) {
+	name = strings.Join(strings.Fields(name), " ")
+	if r := []rune(name); len(r) > maxName {
+		name = strings.TrimSpace(string(r[:maxName]))
+	}
+	if name == "" {
+		return "", ErrName
+	}
+	return name, nil
+}
+
+func (b *book) project(id string) (*Project, error) {
+	i := slices.IndexFunc(b.projects, func(p Project) bool { return p.ID == id })
+	if i < 0 {
+		return nil, ErrGone
+	}
+	return &b.projects[i], nil
+}
+
+func (b *book) part(project, id string) (*Project, int, error) {
+	p, err := b.project(project)
+	if err != nil {
+		return nil, 0, err
+	}
+	i := slices.IndexFunc(p.Parts, func(x Part) bool { return x.ID == id })
+	if i < 0 {
+		return nil, 0, ErrGone
+	}
+	return p, i, nil
+}
+
+// ---- Changing the running order
+
+func (s Store) Add(name string) (id string, err error) {
+	if name, err = named(name); err != nil {
+		return "", err
+	}
+	id = newID()
+	return id, s.change(func(b *book) error {
+		if len(b.projects) >= maxProjects {
+			return ErrFull
+		}
+		b.projects = append(b.projects, Project{ID: id, Name: name, Created: s.now().UnixMilli(), Parts: []Part{}})
+		return nil
+	})
+}
+
+func (s Store) Rename(id, name string) error {
+	name, err := named(name)
+	if err != nil {
+		return err
+	}
+	return s.change(func(b *book) error {
+		p, err := b.project(id)
+		if err == nil {
+			p.Name = name
+		}
+		return err
+	})
+}
+
+// Remove takes a running order away. Its recordings are only left without a part.
+func (s Store) Remove(id string) error {
+	return s.change(func(b *book) error {
+		if _, err := b.project(id); err != nil {
+			return err
+		}
+		b.projects = slices.DeleteFunc(b.projects, func(p Project) bool { return p.ID == id })
+		b.forget(func(project, _ string) bool { return project == id })
+		return nil
+	})
+}
+
+func (b *book) forget(gone func(project, part string) bool) {
+	b.windows = slices.DeleteFunc(b.windows, func(w Window) bool { return gone(w.Project, w.Part) })
+	for id, p := range b.placed {
+		if p.Part != "" && gone(p.Project, p.Part) {
+			delete(b.placed, id)
+		}
+	}
+}
+
+func (s Store) AddPart(project, name, kind string) (id string, err error) {
+	if name, err = named(name); err != nil {
+		return "", err
+	}
+	if kind == "" {
+		kind = ToCamera
+	}
+	if !knownKind(kind) {
+		return "", ErrKind
+	}
+	id = newID()
+	return id, s.change(func(b *book) error {
+		p, err := b.project(project)
+		if err != nil {
+			return err
+		}
+		if len(p.Parts) >= maxParts {
+			return ErrFull
+		}
+		p.Parts = append(p.Parts, Part{ID: id, Name: name, Kind: kind})
+		return nil
+	})
+}
+
+func knownKind(k string) bool { return k == ToCamera || k == Freestyle || k == Interview }
+
+// Edit is what to change about a part. Anything left nil stays as it is.
+type Edit struct {
+	Name   *string `json:"name"`
+	Kind   *string `json:"kind"`
+	Day    *string `json:"day"`    // "" for no day
+	Script *Script `json:"script"` // with no filename, no script
+	To     *int    `json:"to"`     // its new place in the order, from 0
+}
+
+func (s Store) EditPart(project, id string, e Edit) error {
+	return s.change(func(b *book) error {
+		p, i, err := b.part(project, id)
+		if err != nil {
+			return err
+		}
+		part := p.Parts[i]
+		if e.Name != nil {
+			if part.Name, err = named(*e.Name); err != nil {
+				return err
+			}
+		}
+		if e.Kind != nil {
+			if !knownKind(*e.Kind) {
+				return ErrKind
+			}
+			part.Kind = *e.Kind
+		}
+		if e.Day != nil {
+			if _, err := time.Parse(dayFormat, *e.Day); err != nil && *e.Day != "" {
+				return ErrDay
+			}
+			part.Day = *e.Day
+		}
+		if e.Script != nil {
+			if part.Script = e.Script; e.Script.Filename == "" {
+				part.Script = nil
+			}
+		}
+		p.Parts[i] = part
+		if e.To != nil {
+			to := max(0, min(*e.To, len(p.Parts)-1))
+			p.Parts = slices.Insert(slices.Delete(p.Parts, i, i+1), to, part)
+		}
+		return nil
+	})
+}
+
+func (s Store) RemovePart(project, id string) error {
+	return s.change(func(b *book) error {
+		p, i, err := b.part(project, id)
+		if err != nil {
+			return err
+		}
+		p.Parts = slices.Delete(p.Parts, i, i+1)
+		b.forget(func(of, part string) bool { return of == project && part == id })
+		return nil
+	})
+}
+
+// ---- Filming
+
+// Film says which part is being filmed from now on. It ends the one before.
+func (s Store) Film(project, part string) (Part, error) {
+	var found Part
+	err := s.change(func(b *book) error {
+		p, i, err := b.part(project, part)
+		if err != nil {
+			return err
+		}
+		found = p.Parts[i]
+		b.stop(s.now())
+		b.windows = append(b.windows, Window{Project: project, Part: part, From: s.now().UnixMilli()})
+		return nil
+	})
+	return found, err
+}
+
+func (s Store) Finish() error {
+	return s.change(func(b *book) error { b.stop(s.now()); return nil })
+}
+
+func (b *book) stop(now time.Time) {
+	for i := range b.windows {
+		if b.windows[i].To == 0 {
+			b.windows[i].To = min(now.UnixMilli(), b.windows[i].ends())
+		}
+	}
+}
+
+// ends is when it stops counting: when they finished, or that night if they forgot to say.
+func (w Window) ends() int64 {
+	if w.To > 0 {
+		return w.To
+	}
+	began := time.UnixMilli(w.From).Add(-nightEnds)
+	return time.Date(began.Year(), began.Month(), began.Day()+1, int(nightEnds/time.Hour), 0, 0, 0, time.Local).UnixMilli()
+}
+
+// Day is the day something was filmed on.
+func Day(ts int64) string { return time.UnixMilli(ts).Add(-nightEnds).Format(dayFormat) }
+
+// ---- Where recordings belong
+
+// Put says where a recording belongs. With no part it belongs nowhere, and
+// aside also keeps it off the list of ones to sort.
+func (s Store) Put(shoot shoots.Shoot, project, part string, aside bool) error {
+	return s.change(func(b *book) error {
+		return b.put(ID(shoot), Place{project, part, aside, shoot.Name, shoot.Started})
+	})
+}
+
+// Move is Put for a recording that isn't here now, such as on an unplugged drive.
+func (s Store) Move(id, project, part string, aside bool) error {
+	return s.change(func(b *book) error {
+		old, known := b.placed[id]
+		if !known {
+			return ErrGone
+		}
+		return b.put(id, Place{project, part, aside, old.Name, old.Started})
+	})
+}
+
+func (b *book) put(id string, p Place) error {
+	if p.Part == "" {
+		p.Project = ""
+	} else if _, _, err := b.part(p.Project, p.Part); err != nil {
+		return err
+	} else {
+		p.Aside = false
+	}
+	b.placed[id] = p
+	return nil
+}
+
+// ID is what a shoot is known by, on any machine and in any folder.
+func ID(s shoots.Shoot) string {
+	if s.ID != "" {
+		return s.ID
+	}
+	return s.Key
+}
+
+// during finds the part that was being filmed when a shoot began.
+func (b *book) during(s shoots.Shoot) (Window, bool) {
+	for _, w := range slices.Backward(b.windows) {
+		if s.Started >= w.From && s.Started < w.ends() {
+			return w, true
+		}
+	}
+	return Window{}, false
+}
+
+// settle puts new recordings in the part that was being filmed. It says whether any were.
+func (b *book) settle(list []shoots.Shoot) bool {
+	moved := false
+	for _, s := range list {
+		if _, done := b.placed[ID(s)]; done {
+			continue
+		}
+		if w, ok := b.during(s); ok {
+			b.placed[ID(s)] = Place{Project: w.Project, Part: w.Part, Name: s.Name, Started: s.Started}
+			moved = true
+		}
+	}
+	return moved
+}

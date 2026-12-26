@@ -1,0 +1,220 @@
+package projects
+
+import (
+	"cmp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
+)
+
+const maxLoose = 100
+
+// View is everything the page shows.
+type View struct {
+	Projects []Shown `json:"projects"`
+	Filming  *Window `json:"filming"` // the part being filmed now, or null
+	Loose    []Loose `json:"loose"`   // recordings with no part
+	Today    string  `json:"today"`
+}
+
+type Shown struct {
+	ID    string      `json:"id"`
+	Name  string      `json:"name"`
+	Parts []ShownPart `json:"parts"`
+}
+
+type ShownPart struct {
+	Part
+	Recordings []Recording `json:"recordings"`
+}
+
+type Recording struct {
+	ID      string `json:"id"`
+	Key     string `json:"key,omitempty"` // for opening it
+	Name    string `json:"name"`
+	Started int64  `json:"started"`
+	Day     string `json:"day"`
+	Takes   int    `json:"takes"`
+	Cameras int    `json:"cameras"`
+	Status  string `json:"status,omitempty"` // as a shoot's, or nothing if it isn't here
+	HasEdit bool   `json:"has_edit"`
+	Here    bool   `json:"here"` // its folder can be read right now
+}
+
+type Loose struct {
+	Recording
+	Older bool   `json:"older"` // from before any of the projects, so it isn't asked about
+	Aside bool   `json:"aside"`
+	Guess *Guess `json:"guess"`
+}
+
+// Guess is where a recording probably belongs, and why.
+type Guess struct {
+	Project string `json:"project"`
+	Part    string `json:"part"`
+	Why     string `json:"why"` // "name", "script" or "day"
+}
+
+// Look puts new recordings where they were being filmed, and returns the lot.
+func (s Store) Look(found []shoots.Shoot) (View, error) {
+	list := make([]shoots.Shoot, 0, len(found))
+	seen := map[string]bool{}
+	for _, x := range found { // the same shoot can be in two folders
+		if !seen[ID(x)] {
+			seen[ID(x)] = true
+			list = append(list, x)
+		}
+	}
+	b, err := s.read()
+	if err != nil {
+		return View{}, err
+	}
+	if b.settle(list) {
+		// Something new came in. Do it again on the file itself, so it stays put.
+		if err := s.change(func(kept *book) error { kept.settle(list); b = *kept; return nil }); err != nil {
+			return View{}, err
+		}
+	}
+	return b.view(list, s.now()), nil
+}
+
+func recording(s shoots.Shoot) Recording {
+	cameras := 0
+	for _, d := range s.Devices {
+		if d.Kind == "camera" {
+			cameras++
+		}
+	}
+	return Recording{ID: ID(s), Key: s.Key, Name: s.Name, Started: s.Started, Day: Day(s.Started), Takes: len(s.Takes), Cameras: cameras,
+		Status: s.Status, HasEdit: s.HasEdit, Here: true}
+}
+
+func (b *book) view(list []shoots.Shoot, now time.Time) View {
+	v := View{Projects: []Shown{}, Loose: []Loose{}, Today: Day(now.UnixMilli())}
+	in, here := map[string][]Recording{}, map[string]bool{}
+	for _, s := range list {
+		here[ID(s)] = true
+		if p := b.placed[ID(s)]; p.Part != "" {
+			in[p.Part] = append(in[p.Part], recording(s))
+		}
+	}
+	for id, p := range b.placed {
+		if p.Part != "" && !here[id] {
+			in[p.Part] = append(in[p.Part], Recording{ID: id, Name: p.Name, Started: p.Started, Day: Day(p.Started)})
+		}
+	}
+	for _, p := range b.projects {
+		shown := Shown{ID: p.ID, Name: p.Name, Parts: []ShownPart{}}
+		for _, part := range p.Parts {
+			recs := append([]Recording{}, in[part.ID]...)
+			slices.SortFunc(recs, func(x, y Recording) int {
+				return cmp.Or(cmp.Compare(x.Started, y.Started), cmp.Compare(x.ID, y.ID))
+			})
+			shown.Parts = append(shown.Parts, ShownPart{part, recs})
+		}
+		v.Projects = append(v.Projects, shown)
+	}
+	slices.Reverse(v.Projects) // newest first
+	for _, w := range b.windows {
+		if w.To == 0 && now.UnixMilli() < w.ends() {
+			v.Filming = &w
+		}
+	}
+	first := ""
+	for _, p := range b.projects {
+		if d := Day(p.Created); first == "" || d < first {
+			first = d
+		}
+	}
+	for _, s := range list {
+		p := b.placed[ID(s)]
+		if p.Part != "" || len(v.Loose) == maxLoose {
+			continue
+		}
+		l := Loose{Recording: recording(s), Aside: p.Aside, Guess: v.guess(s)}
+		l.Older = !l.Aside && l.Guess == nil && (first == "" || l.Day < first)
+		v.Loose = append(v.Loose, l)
+	}
+	return v
+}
+
+// ---- Guessing, with nothing but names and days
+
+// plain is a name as a list of its words, with a space each side.
+func plain(name string) string {
+	words := strings.FieldsFunc(strings.ToLower(name), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsNumber(r) })
+	return " " + strings.Join(words, " ") + " "
+}
+
+type candidate struct {
+	Guess
+	named  bool // the recording's name holds the project's as well
+	filmed bool
+	day    bool
+}
+
+// guess gives a place only when the names or the days settle it.
+func (v View) guess(s shoots.Shoot) *Guess {
+	name, day := plain(s.Name), Day(s.Started)
+	var same, within, planned []candidate
+	for _, p := range v.Projects {
+		for _, part := range p.Parts {
+			c := candidate{Guess: Guess{p.ID, part.ID, "name"}, filmed: len(part.Recordings) > 0, day: part.Day == day}
+			c.named = strings.Contains(name, plain(p.Name))
+			called := plain(part.Name)
+			switch {
+			case len(called) > 2 && (name == called || name == plain(p.Name+" "+part.Name)):
+				same = append(same, c)
+			case part.Script != nil && len(plain(part.Script.Title)) > 2 && name == plain(part.Script.Title):
+				c.Why = "script"
+				same = append(same, c)
+			case len(called) > 5 && strings.Contains(name, called):
+				within = append(within, c)
+			}
+			if c.day {
+				c.Why = "day"
+				planned = append(planned, c)
+			}
+		}
+	}
+	for _, list := range [][]candidate{same, within, planned} {
+		if c := settled(list); c != nil {
+			return c
+		}
+	}
+	return nil
+}
+
+func settled(list []candidate) *Guess {
+	for _, better := range []func(candidate) bool{func(c candidate) bool { return c.named }, func(c candidate) bool { return c.day }} {
+		if some := keep(list, better); len(some) > 0 {
+			list = some
+		}
+	}
+	if len(list) == 0 {
+		return nil
+	}
+	for _, c := range list {
+		if c.Project != list[0].Project {
+			return nil // it could be either video
+		}
+	}
+	// Several parts of one video: they're filmed in order, more often than not.
+	if left := keep(list, func(c candidate) bool { return !c.filmed }); len(left) > 0 {
+		list = left
+	}
+	return &list[0].Guess
+}
+
+func keep(list []candidate, want func(candidate) bool) []candidate {
+	var kept []candidate
+	for _, c := range list {
+		if want(c) {
+			kept = append(kept, c)
+		}
+	}
+	return kept
+}
