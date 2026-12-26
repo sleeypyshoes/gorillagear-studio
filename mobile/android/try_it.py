@@ -195,6 +195,8 @@ def main() -> None:
         without, with_it = asked(port, "/"), asked(port, "/", key)
         say(f"{name} keeps other apps on the phone out", (without, with_it) == (403, 200), f"{without} without the key, {with_it} with it")
 
+    holds = inside(given + 'cat "$GORILLAGEAR_STUDIO_DIR/apps/hub.json"')
+    say("none of it updates itself", all(f'"{name}"' in holds.split('"holds"')[-1].split("]")[0] for name in ("piprompter", "multicam", "anysync")) and '"holds"' in holds, holds[-300:])
     adb("forward", f"tcp:{10000 + ANYSYNC}", f"tcp:{ANYSYNC}")
     for name, port in (("piprompter", 8000), ("multicam", 8080), ("anysync", ANYSYNC)):
         at = section(name, key)

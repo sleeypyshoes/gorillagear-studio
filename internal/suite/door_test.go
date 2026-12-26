@@ -3,6 +3,9 @@ package suite
 import (
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"slices"
 	"testing"
 )
 
@@ -64,4 +67,15 @@ type seen func(*http.Request)
 func (f seen) RoundTrip(r *http.Request) (*http.Response, error) {
 	f(r)
 	return nil, http.ErrAbortHandler
+}
+
+func TestThePhoneAppSaysWhatCameWithIt(t *testing.T) {
+	at := t.TempDir()
+	if err := os.WriteFile(filepath.Join(at, "multicam.json"), []byte(`{"id":"multicam","name":"Multicam","version":"1.0.0"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GORILLAGEAR_PARTS", at)
+	if got := Held(); !slices.Equal(got, []string{"multicam"}) {
+		t.Errorf("held: %v", got)
+	}
 }

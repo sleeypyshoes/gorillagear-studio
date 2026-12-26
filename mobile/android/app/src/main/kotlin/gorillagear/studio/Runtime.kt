@@ -28,6 +28,9 @@ class Runtime(private val context: Context, private val key: String) {
     /** Only this app can use it: the kernel says who is at the other end (SoundDoor.kt). */
     val soundDoor = "${context.packageName}.sound"
 
+    /** What came with the app, for Studio to say so: then none of it offers to update itself. */
+    private val parts = File(context.filesDir, "parts")
+
     val ready get() = File(root, ".done").exists()
 
     /** Unpacks it, once for each version. The person's own things are in `home`, and are never touched. */
@@ -82,11 +85,13 @@ class Runtime(private val context: Context, private val key: String) {
         manifest.put("runs_on", JSONArray(listOf("android")))
         manifest.put("installed_at", java.time.OffsetDateTime.now().toString())
         manifest.put("launch", JSONArray(launch))
-        val note = File(studio, "apps/${manifest.getString("id")}.json")
-        note.parentFile?.mkdirs()
-        val part = File(note.path + ".new")
-        part.writeText(manifest.toString(2))
-        part.renameTo(note)
+        for (folder in listOf(File(studio, "apps"), parts)) {
+            folder.mkdirs()
+            val note = File(folder, "${manifest.getString("id")}.json")
+            val part = File(note.path + ".new")
+            part.writeText(manifest.toString(2))
+            part.renameTo(note)
+        }
     }
 
     private fun environment() = mapOf(
@@ -98,6 +103,7 @@ class Runtime(private val context: Context, private val key: String) {
         "PYTHONHOME" to File(root, "python").path,
         "PYTHONUNBUFFERED" to "1",
         "GORILLAGEAR_STUDIO_DIR" to studio.path,
+        "GORILLAGEAR_PARTS" to parts.path,
         "GORILLAGEAR_LIBS" to libs,
         "GORILLAGEAR_VOSK" to "$libs/libvosk.so",
         "GORILLAGEAR_SOUND" to soundDoor,
