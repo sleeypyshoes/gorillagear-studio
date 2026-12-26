@@ -240,6 +240,29 @@ func TestTwoMachinesAndTheNetworkSwitch(t *testing.T) {
 	}
 }
 
+// On until someone turns them off, kept for the next start, and no other setting is touched by it.
+func TestHireLinks(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	shown := func(want bool) {
+		t.Helper()
+		if _, text := ask(h, here, "GET", "/api/state", ""); !strings.Contains(text, `"hire":`+strconv.FormatBool(want)) {
+			t.Errorf("wanted %v, got %s", want, text)
+		}
+	}
+	shown(true)
+	for _, change := range []string{`{"hire":false}`, `{"theme":"blue"}`, `{"link":""}`} {
+		if code, text := ask(h, here, "POST", "/api/settings", change); code != 200 {
+			t.Fatal(text)
+		}
+		shown(false)
+	}
+	if kept, err := os.ReadFile(h.settingsPath()); err != nil || !strings.Contains(string(kept), `"no_hire": true`) && !strings.Contains(string(kept), `"no_hire":true`) {
+		t.Errorf("not kept: %s %v", kept, err)
+	}
+	ask(h, here, "POST", "/api/settings", `{"hire":true}`)
+	shown(true)
+}
+
 func TestTryingAPlugin(t *testing.T) {
 	h, _ := newHub(t, suite.Pi)
 	page := `<!doctype html><html><head><script type="application/json" id="suite-app">{"suite":1,"id":"mine.x","name":"X","kind":"plugin","type":"page","version":"1","for":["multicam"]}</script></head></html>`

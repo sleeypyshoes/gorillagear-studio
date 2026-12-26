@@ -107,3 +107,9 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 @container (max-width:600px){.quick .go{flex-basis:100%}.sec-bar .opts{display:none}}
 .practice .stage{min-height:0;height:100%} .practice .main{flex:1}
 @media (max-width:600px){.practice .stage{flex:1;height:auto}}
+/* The way to hire. A short screen has no room for it in the menu, so there it is in Settings, About. */
+a.ri{text-decoration:none} .hub a.ri:hover{color:var(--text)} .hub a:focus-visible{outline:3px solid var(--focus);outline-offset:-3px}
+@media (min-width:601px) and (max-height:700px){.rail .hire{display:none}}
+.hint{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;font-size:14px} .to{border:0;background:none;font:inherit;padding:0 6px;min-height:44px;display:inline-flex;align-items:center;color:var(--accent-text);text-decoration:underline;text-underline-offset:3px;cursor:pointer} .to.m{color:var(--muted)} .to:hover{color:var(--text)}
+.acts+.hint{margin-top:-14px}
+.qr{width:min(190px,34vh);border-radius:12px}

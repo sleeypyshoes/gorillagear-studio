@@ -103,6 +103,7 @@ type State struct {
 	Linked   bool           `json:"linked"`
 	Settings *ownSettings   `json:"settings,omitempty"` // only for a page on this machine
 	Open     bool           `json:"open_to_network"`
+	Hire     bool           `json:"hire"`     // links to GORILLAGEAR's hire are shown
 	Requests []request      `json:"requests"` // what a connected AI wants a yes for
 	Status   Status         `json:"status"`
 	Update   *Update        `json:"update,omitempty"` // only for a page on this machine, where Studio updates itself
@@ -130,7 +131,7 @@ func (h *Hub) state(r *http.Request) State {
 	h.seen.page()
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
 	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
-		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Requests: h.asked.waiting(), Status: h.status(r.Context(), folders)}
+		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders)}
 	if h.mayUpdate(r) {
 		st.Update = h.updateNow()
 	}
@@ -343,6 +344,7 @@ func (h *Hub) change(r *http.Request) error {
 		Theme    *string `json:"theme"`
 		Premiere *int    `json:"premiere"`
 		Open     *bool   `json:"open_to_network"`
+		Hire     *bool   `json:"hire"`
 		Add      string  `json:"add_shoots"`
 		Remove   string  `json:"remove_shoots"`
 		Link     *string `json:"link"`
@@ -401,7 +403,10 @@ func (h *Hub) change(r *http.Request) error {
 	if ask.Open != nil {
 		next.Open = ask.Open
 	}
-	if ask.Open == nil && ask.Link == nil {
+	if ask.Hire != nil {
+		next.NoHire = !*ask.Hire
+	}
+	if ask.Open == nil && ask.Link == nil && ask.Hire == nil {
 		return nil
 	}
 	if err := suite.WriteJSON(h.settingsPath(), next); err != nil {

@@ -1,6 +1,7 @@
 import { aiPage } from './ai.js';
 import { icon, logo } from './art.js';
 import { AIS, asking, connectPage } from './connect.js';
+import { hireHint, hireItem, hirePage, hireRows, mayHire } from './hire.js';
 import { openApps } from './open-apps.js';
 import { draw, esc } from './page.js';
 import { copy, play, pluginsPage } from './plugins.js';
@@ -138,7 +139,7 @@ function home(list) {
   const shoots = allShoots(list);
   const shoot = shoots.find((s) => s.key === ui.shoot) || shoots.find((s) => s.status === 'working') || shoots[0];
   const panel = shoot
-    ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here })
+    ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here, hint: mayHire(here, list) ? hireHint(here, shoot, statusOf(shoot, list)) : '' })
     : emptyPanel(list.some((m) => m.own ? here.looking : other.looking), here.here);
   const m = list[ui.picked];
   return `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, here })}</div>`;
@@ -190,11 +191,12 @@ function premiere() {
 
 function settings(list) {
   const tab = (id, name) => `<button class="b" data-do="settab" data-to="${id}" aria-pressed="${ui.set === id}">${name}</button>`;
-  const tabs = `<div class="seg" style="align-self:flex-start" role="group" aria-label="Show">${tab('machine', 'This machine')}${tab('apps', 'Apps')}${tab('ai', 'AI')}</div>`;
+  const tabs = `<div class="seg" style="align-self:flex-start" role="group" aria-label="Show">${tab('machine', 'This machine')}${tab('apps', 'Apps')}${tab('ai', 'AI')}${tab('about', 'About')}</div>`;
   if (ui.set === 'ai') return heading('Settings', 'AI is optional. Everything works by hand without it.') + tabs + connectPage(connector, ui)
     + `<div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;margin-top:10px"><h2 style="font-size:21px">Jobs that run on their own</h2><p class="m" style="max-width:720px">Some features work with no chat open, such as tidying your takes while the machine finishes a shoot. They need a key for an AI, or a local one. Most people can leave this.</p><button class="b" data-do="keys" aria-expanded="${ui.keys}">${ui.keys ? 'Hide it' : 'Set up keys and local AI'}</button></div>`
     + (!ui.keys ? '' : ai?.error ? `<p>${esc(ai.error)}</p>` : aiPage(ai, ui));
   if (ui.set === 'apps') return heading('Settings', 'What’s on each machine, and which version.') + tabs + apps(list);
+  if (ui.set === 'about') return heading('Settings', 'What Studio is, and who makes it.') + tabs + `<div class="panel" style="padding:7px 0">${row(`GORILLAGEAR Studio ${esc(here.version)}`, 'Free and open source. Made by GORILLAGEAR, built with Claude.', '<a class="b" href="https://github.com/sleeypyshoes/gorillagear-studio" target="_blank" rel="noopener">See it on GitHub</a>')}${hireRows(here, row)}</div>`;
   const s = here.settings;
   const themes = ['midnight', 'purple', 'dark', 'blue', 'light'];
   const machine = s ? s.folders.map((f) => row(esc(f.path), f.there ? 'Your shoots are kept here.' : 'Not there right now. Is the drive plugged in?', `<button class="b q" data-do="forget" data-path="${esc(f.path)}">Take off the list</button>`)).join('')
@@ -203,8 +205,7 @@ function settings(list) {
     + pinRows(s.pin)
     + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}.` : 'Link it to see both machines here.', ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link'))
     + (other?.error?.includes('wants its PIN') ? row('The other machine’s PIN', 'You’ll find it in Settings there.', ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in')) : '') : '';
-  return heading('Settings', s ? 'For Studio on this machine.' : 'Folders and connections are set on the machine itself.') + tabs + `<div class="panel" style="padding:7px 0">${updateRow(here, row)}${machine}${row('Which Premiere do you edit with?', 'On the computer you edit on. Your edits are then made to open in it.', premiere())}${row('Colours', 'The same in every app that follows them.', `<div class="seg" role="group" aria-label="Colours">${themes.map((t) => `<button class="b" data-do="theme" data-to="${t}" aria-pressed="${here.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)}</div>
-<p class="m" style="font-size:14px">GORILLAGEAR Studio ${esc(here.version)} is free and open source. Made by GORILLAGEAR, built with Claude.</p>`;
+  return heading('Settings', s ? 'For Studio on this machine.' : 'Folders and connections are set on the machine itself.') + tabs + `<div class="panel" style="padding:7px 0">${updateRow(here, row)}${machine}${row('Which Premiere do you edit with?', 'On the computer you edit on. Your edits are then made to open in it.', premiere())}${row('Colours', 'The same in every app that follows them.', `<div class="seg" role="group" aria-label="Colours">${themes.map((t) => `<button class="b" data-do="theme" data-to="${t}" aria-pressed="${here.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)}</div>`;
 }
 
 function show() {
@@ -218,9 +219,10 @@ function show() {
   const item = (id, name, drawing, live = '') => `<button class="ri${live ? ' live' : ''}" data-do="page" data-to="${id}"${ui.page === id ? ' aria-current="page"' : ''}>${drawing}<span>${name}</span>${live ? `<i role="img" aria-label="${live}"></i>` : ''}</button>`;
   const parts = Object.fromEntries(SECTIONS.map((s) => [s.id, item(s.id, s.name, icon[s.icon], busy(s.app, 'recording') && s.id !== 'lights' ? 'Recording' : '')]));
   const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), plugins: item('plugins', 'Plug-ins', icon.plugins), settings: item('settings', 'Settings', icon.settings) };
-  const more = ['projects', 'lights', 'plugins', 'settings'];
-  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${Object.values(parts).join('')}<hr class="gap">${pages.plugins}${pages.settings}</nav>`;
-  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${parts.prompter}${parts.cameras}${parts.sync}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span></button></nav>${ui.more ? `<div class="more nav" id="more">${pages.projects}${parts.lights}${pages.plugins}${pages.settings}</div>` : ''}`;
+  const hire = mayHire(here, list) ? hireItem(here, ui.page) : '';
+  const more = ['projects', 'lights', 'plugins', 'settings', 'hire'];
+  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${Object.values(parts).join('')}<hr class="gap">${hire}${pages.plugins}${pages.settings}</nav>`;
+  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${parts.prompter}${parts.cameras}${parts.sync}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span></button></nav>${ui.more ? `<div class="more nav" id="more">${pages.projects}${parts.lights}${pages.plugins}${pages.settings}${hire}</div>` : ''}`;
   const link = lost ? ['var(--error-text)', 'Hub not answering'] : other?.machine ? ['var(--ok)', `${other.machine.kind === 'pi' ? 'Pi' : other.machine.name} connected`] : other ? ['var(--warn)', 'Other machine not answering'] : null;
   el.dataset.ggTheme = here.theme;
   showMe.check();
@@ -228,7 +230,7 @@ function show() {
   const tools = `${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button>`;
   el.classList.toggle('in-section', !!section);
   draw(el, `${rail}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}><div class="brand">${logo}<span class="j">Studio</span></div>${statusBar(list[0].status)}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : settings(list))}</main><div id="frames"${section ? '' : ' hidden'}></div>
+<main class="main" id="${section ? 'section' : ui.page}">${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : ui.page === 'hire' ? hirePage() : settings(list))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">Undo</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${card}`);
   if (!updating) sectionsDrawn(ui, here, { call, show });
   nameFull();
@@ -377,6 +379,7 @@ const does = {
     } catch (e) { say(e.message); }
   },
   theme: (d) => save({ theme: d.to }),
+  hire: () => { const on = !here.hire; return save({ hire: on }).then((ok) => { if (ok && !on && ui.page === 'home') say('Hire links are off. They’re in Settings, About.', () => save({ hire: true })); }); },
   forget: (d) => save({ remove_shoots: d.path }, 'Taken off the list. The folder itself is still there'),
   pinon: () => { if (here.settings.pin.pin) return change('/api/pin', { on: !here.settings.pin.on }); ui.setPin = true; show(); },
   pinoff: () => change('/api/pin', { on: false }),
