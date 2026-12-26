@@ -1,0 +1,116 @@
+// The call between the two browsers. Picture and sound go straight from one to the other; Studio only passes on what they
+// need to find each other. The host's end always makes the call, and makes it again when it breaks.
+const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
+export const newID = () => [...crypto.getRandomValues(new Uint8Array(12))].map((x) => x.toString(16).padStart(2, '0')).join('');
+
+/** Asks the hub, from the address given. A refusal in words has .said. */
+export const asker = (base, headers = {}) => async (path, { json, bytes, signal } = {}) => {
+  const send = json !== undefined || bytes !== undefined;
+  const res = await fetch(base + path, { cache: 'no-store', signal, headers: { ...headers, ...(send && { 'Content-Type': bytes ? 'application/octet-stream' : 'application/json' }) },
+    ...(send && { method: 'POST', body: bytes || JSON.stringify(json) }) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { said: !!data.error && res.status < 500, status: res.status, pin: data.needs_pin });
+  return data;
+};
+
+export class Call {
+  /** host: this end makes the call. news(n) hears everything Studio says; theirs(stream) gets the other end's picture. */
+  constructor({ ask, host, news, theirs, state = () => {} }) {
+    Object.assign(this, { ask, host, news, theirs, state, page: newID(), stream: null, to: '', id: '', pc: null, early: [], stopped: false });
+  }
+
+  /** Begins to listen, and carries on through lost connections. */
+  async listen() {
+    let turn = -1, read = 0, sat = false;
+    while (!this.stopped) {
+      try {
+        if (!sat) { await this.ask('/sit', { json: { page: this.page } }); sat = true; }
+        const n = await this.ask(`/news?${new URLSearchParams({ page: this.page, since: turn, read })}`, { signal: AbortSignal.timeout(25000) });
+        if (n.moved) { if (this.known) { this.stop(); this.news({ moved: true }); return; } sat = false; await later(500); continue; } // or Studio was started again
+        this.known = true;
+        this.lost = false;
+        turn = n.turn;
+        this.skew = n.now - Date.now();
+        for (const l of n.letters) { read = Math.max(read, l.n); await this.#read(l).catch((e) => console.warn('call', e)); }
+        this.news(n);
+        if (this.host) await this.#ring(n.peer);
+        else if (!n.peer) this.#hangUp();
+      } catch (e) {
+        if (e.status === 403 || e.status === 410) { this.stop(); this.news({ out: true }); return; }
+        if (e.said) sat = false;
+        if (!this.lost) { this.lost = true; this.news({ lost: true }); }
+        await later(1000);
+      }
+    }
+  }
+
+  /** The picture and sound to send. They can change during a call. */
+  async use(stream) {
+    this.stream = stream;
+    if (!this.pc) return;
+    for (const t of stream.getTracks()) {
+      const s = this.pc.getSenders().find((x) => x.track?.kind === t.kind);
+      if (s) await s.replaceTrack(t); else if (this.host) { this.to = ''; return; } // with one more, it has to ring again
+    }
+  }
+
+  async #ring(peer) {
+    if (peer === this.to && !this.broken) return;
+    if (!peer) { this.#hangUp(); return; }
+    if (!this.stream) return;
+    this.broken = false;
+    this.to = peer;
+    this.#open(newID());
+    await this.pc.setLocalDescription();
+    await this.#post({ call: this.id, sdp: this.pc.localDescription });
+  }
+
+  #open(id) {
+    this.pc?.close();
+    const pc = this.pc = new RTCPeerConnection(); // no servers: at home the two find each other directly
+    Object.assign(this, { id, early: [] });
+    for (const t of this.stream.getTracks()) pc.addTrack(t, this.stream);
+    const got = new MediaStream();
+    pc.ontrack = ({ track, receiver }) => { got.addTrack(track); if ('jitterBufferTarget' in receiver) receiver.jitterBufferTarget = 0; this.theirs(got); };
+    pc.onicecandidate = ({ candidate }) => candidate && this.#post({ call: id, ice: candidate }).catch(() => {});
+    pc.onconnectionstatechange = () => {
+      if (pc !== this.pc) return;
+      this.state(pc.connectionState);
+      if (pc.connectionState !== 'failed' && pc.connectionState !== 'disconnected') return;
+      const wait = pc.connectionState === 'failed' ? 500 : 5000;
+      setTimeout(() => { if (pc === this.pc && this.host && ['failed', 'disconnected'].includes(pc.connectionState)) { this.broken = true; this.#ring(this.to).catch(() => { this.broken = true; }); } }, wait);
+    };
+  }
+
+  async #read({ from, data }) {
+    if (data.sdp?.type === 'offer' && !this.host) {
+      if (!this.stream) return;
+      this.to = from;
+      this.#open(data.call);
+      await this.pc.setRemoteDescription(data.sdp);
+      await this.pc.setLocalDescription();
+      await this.#post({ call: data.call, sdp: this.pc.localDescription });
+    } else if (data.call !== this.id || !this.pc) return; // of a call that is over
+    else if (data.sdp) await this.pc.setRemoteDescription(data.sdp);
+    else if (data.ice) { if (this.pc.remoteDescription) await this.pc.addIceCandidate(data.ice); else this.early.push(data.ice); return; }
+    for (const ice of this.early.splice(0)) await this.pc.addIceCandidate(ice);
+  }
+
+  #post(data) { return this.ask('/post', { json: { page: this.page, to: this.to, data } }); }
+  #hangUp() { if (!this.pc) return; this.pc.close(); Object.assign(this, { pc: null, to: '', id: '' }); this.state('gone'); }
+  stop() { this.stopped = true; this.#hangUp(); }
+}
+
+/** Minutes and seconds since then, by the hub's clock. */
+export function clock(since, skew = 0) {
+  const s = Math.max(0, Math.floor((Date.now() + skew - since) / 1000)), two = (n) => String(n).padStart(2, '0');
+  return `${s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}` : Math.floor(s / 60)}:${two(s % 60)}`;
+}
+
+/** Keeps the screen on, where a browser can. */
+export function stayAwake() {
+  let lock = null;
+  const hold = async () => { if (!document.hidden && !lock) { lock = await navigator.wakeLock?.request('screen').catch(() => null); lock?.addEventListener('release', () => { lock = null; }); } };
+  document.addEventListener('visibilitychange', hold);
+  hold();
+}

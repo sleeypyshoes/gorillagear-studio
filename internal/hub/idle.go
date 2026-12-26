@@ -59,6 +59,7 @@ func (h *Hub) tend(stop <-chan struct{}) {
 		case <-stop:
 			return
 		case <-tick.C:
+			h.settleInterview()
 			if !h.seen.within(idleAfter) && !h.updating.busy() {
 				h.closeIdle()
 			}
