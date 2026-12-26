@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GORILLAGEAR Studio</title>
+<style>
+/* Premiere's own dark grey, so it sits with the other panels */
+body { margin: 0; padding: 20px; background: #1d1d1d; color: #e8e8e8; font: 13px/1.5 "Segoe UI", system-ui, sans-serif; }
+h1 { margin: 0 0 12px; font-size: 16px; }
+p { margin: 0 0 8px; }
+#state::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px; border-radius: 50%; background: #e0a030; }
+#state[data-state=ready]::before { background: #3fb868; }
+#state[data-state=wrong]::before { background: #e5484d; }
+#more { color: #a8a8a8; }
+</style>
+</head>
+<body>
+<h1>GORILLAGEAR Studio</h1>
+<p id="state" role="status">Starting…</p>
+<p id="more">This lets an AI you've connected to Studio edit a copy of your timeline, after your yes. The switch is in Studio: Settings, AI, Editing in Premiere. You can close this panel.</p>
+<script src="bridge-directory-security.cjs"></script>
+<script src="panel.js"></script>
+</body>
+</html>
