@@ -426,11 +426,22 @@ async function addAI(form) {
   show();
 }
 
+// One press at a time. Another button pressed meanwhile gets its turn, unless
+// that takes so long that it would come as a surprise. A double press counts once.
+let pressed = null, waiting = null;
 el.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-do]');
-  if (!b || ui.busy) return;
+  if (!b) return;
+  const d = { ...b.dataset }, what = JSON.stringify(d); // the page may have changed by then
+  if (ui.busy) { if (what !== pressed) waiting = { d, what, at: Date.now() }; return; }
   ui.busy = true;
-  try { await does[b.dataset.do](b.dataset); } finally { ui.busy = false; }
+  try {
+    for (let next = { d, what }; next; next = waiting && Date.now() - waiting.at < 3000 ? waiting : null) {
+      waiting = null;
+      pressed = next.what;
+      await does[next.d.do](next.d);
+    }
+  } finally { ui.busy = false; waiting = null; }
 });
 el.addEventListener('change', (e) => {
   const { value, dataset: d } = e.target;

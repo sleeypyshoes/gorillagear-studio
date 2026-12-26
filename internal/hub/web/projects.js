@@ -22,7 +22,8 @@ function dayName(day) {
   return date(day).toLocaleDateString([], { day: 'numeric', month: 'long', ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: 'numeric' }) });
 }
 const capital = (s) => s[0].toUpperCase() + s.slice(1);
-const when = (r) => `${capital(dayName(dayOf(r.started)))} at ${new Date(r.started).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+const clock = (ts) => new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+const when = (r) => `${capital(dayName(dayOf(r.started)))} at ${clock(r.started)}`;
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 const facts = (r) => [r.takes && count(r.takes, 'take'), r.cameras && count(r.cameras, 'camera')].filter(Boolean).join(', ');
 
@@ -56,6 +57,7 @@ export function projectsPage({ data, ui, here, linked }) {
   if (data.error) return title('Projects') + `<p>${esc(data.error)}</p>`;
   if (ui.sorting) return sortPage(data, ui);
   const project = data.projects.find((p) => p.id === ui.project);
+  if (project && ui.editing) return editPage(project, data, ui, here);
   return project ? orderPage(project, data, ui, here) : allPage(data, linked);
 }
 
@@ -99,13 +101,39 @@ function orderPage(project, data, ui, here) {
   const back = `<button class="b q pj-back" data-do="pjall">${icon.back}Projects</button>`;
   const name = ui.renaming
     ? `<form class="ask pj-add" data-ask="pjrename"><input class="field" id="pjrename" aria-label="Name of the project" value="${esc(project.name)}" maxlength="80" autocomplete="off"><button class="b p">Save</button><button class="b" type="button" data-do="pjrenaming">Cancel</button></form>`
-    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjremove">Remove</button></div></div>`;
+    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjremove">Remove</button>${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}</div></div>`;
   if (!project.parts.length) {
     return back + name + `<div class="pj-list"><h2>Running order</h2><p class="m">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p></div>` + add('pjadd', 'Name of the part', 'Name of the first part', 'Add it', true);
   }
   return back + name + strip(project, data) + filmingBar(project, data, here) + sortBar(data)
     + `<div class="pj-list"><h2>Running order</h2>${project.parts.map((p, i) => partRow(p, i, project, data, ui, here)).join('')}</div>`
     + add('pjadd', 'Name of the new part', 'Name of another part', 'Add a part');
+}
+
+// ---- Ready to edit
+
+const partsOf = (project, want) => project.parts.filter((p) => p.recordings.some(want));
+
+function editPage(project, data, ui, here) {
+  const back = `<button class="b q pj-back" data-do="pjedited">${icon.back}${esc(project.name)}</button>`;
+  const gaps = project.parts.filter((p) => !p.recordings.length), late = partsOf(project, (r) => r.new), e = project.edit, just = ui.made;
+  const busy = partsOf(project, (r) => ['working', 'queued'].includes(r.status));
+  const wait = busy.length ? `<p class="pj-warn">${icon.warn}<span>${esc(list(busy.map((p) => p.name)))} ${busy.length === 1 ? 'is' : 'are'} still being worked on. It’s best to wait for that.</span></p>` : '';
+  if (!e) {
+    const missing = gaps.length ? `${count(gaps.length, 'part isn’t', 'parts aren’t')} filmed yet.` : 'Everything is filmed.';
+    return back + title(missing, gaps.length ? esc(list(gaps.map((p) => p.name))) : '')
+      + `<p class="m pj-say">${gaps.length ? 'You can start the edit now. Each missing part gets a marked gap, ready to fill later.' : 'Your parts go on one timeline, in your order, whichever day you filmed them.'}</p>${strip(project, data)}${wait}<div class="pj-buttons"><button class="b p" data-do="pjmake">${gaps.length ? 'Start the edit now' : 'Make the edit'}</button><button class="b" data-do="pjedited">${gaps.length ? 'Keep filming' : 'Not yet'}</button></div>`;
+  }
+  const told = just ? [
+    just.without.length && `${esc(list(just.without))}: at least one recording has no timeline on this machine yet, so it was left out. PiPrompter or AnySync makes one after filming.`,
+    just.missing && `${count(just.missing, 'clip or sound', 'clips and sounds')} couldn’t be found on this machine. Your editing program will ask where ${just.missing === 1 ? 'it is' : 'they are'}.`,
+  ].filter(Boolean).map((t) => `<p class="pj-warn">${icon.warn}<span>${t}</span></p>`).join('') : '';
+  const where = e.folder ? ` It’s in ${esc(e.folder)}` : ' It’s in the Projects folder, beside your shoots';
+  const more = late.length && !just ? `<section class="panel pj-bar"><div class="pj-words"><h2>Filmed since: ${esc(list(late.map((p) => p.name)))}</h2><p class="m">${late.length === 1 ? 'It comes as its own timeline, to put in its gap.' : 'Each comes as its own timeline, to put in its gap.'} The edit you’ve started isn’t touched.</p></div><button class="b p" data-do="pjmake">Add to my edit</button></section>` : '';
+  return back + title('Your edit is ready.', `Made ${esc(dayName(dayOf(e.at)))} at ${clock(e.at)}`) + told + wait + more
+    + `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(e.file)}</h2><p class="m">In Premiere, choose File, then Import, and pick this file.${where}.</p></div>${here.here ? '<button class="b" data-do="pjshow">Show the folder</button>' : ''}</section>`
+    + (gaps.length ? `<p class="m pj-say">Still to film: ${esc(list(gaps.map((p) => p.name)))}. Film ${gaps.length === 1 ? 'it' : 'them'} when you like, then come back here.</p>` : '')
+    + `<div><button class="b q pj-fresh" data-do="pjmake" data-fresh="true">Make a new edit of the whole video</button></div>`;
 }
 
 function partRow(p, i, project, data, ui, here) {
@@ -165,7 +193,7 @@ function sortPage(data, ui) {
 // ---- Doing things
 
 export function projectActions({ ui, call, refresh, show, say, data, openPrompter }) {
-  Object.assign(ui, { project: null, part: null, sorting: false, renaming: false, older: false, picks: {}, scripts: null });
+  Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false, older: false, picks: {}, scripts: null });
   const project = () => data().projects.find((p) => p.id === ui.project);
   const top = () => { show(); scrollTo(0, 0); };
   const focus = (id) => document.getElementById(id)?.focus();
@@ -230,6 +258,13 @@ export function projectActions({ ui, call, refresh, show, say, data, openPrompte
       const back = { project: ui.project, part: d.part };
       if (await place(d.rec, {})) say('Taken out. Nothing was deleted', () => place(d.rec, back));
     },
+    pjedit: () => { Object.assign(ui, { editing: true, made: null }); top(); },
+    pjedited: () => { Object.assign(ui, { editing: false, made: null }); top(); },
+    pjmake: async (d) => {
+      const made = await act(`${post(ui.project)}/edit`, { fresh: d.fresh === 'true' });
+      if (made) { ui.made = made; top(); }
+    },
+    pjshow: () => call(`${post(ui.project)}/edit/show`, {}).catch((e) => say(e.message)),
     pjsort: () => { Object.assign(ui, { sorting: true, older: false, picks: {} }); top(); },
     pjsorted: () => { ui.sorting = false; top(); },
     pjolder: () => { ui.older = !ui.older; show(); },
@@ -254,7 +289,7 @@ export function projectActions({ ui, call, refresh, show, say, data, openPrompte
 
   return {
     does,
-    start: () => Object.assign(ui, { project: null, part: null, sorting: false, renaming: false }),
+    start: () => Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false }),
 
     /** A menu or box on these pages has a new value. */
     changed({ value, dataset: d }) {

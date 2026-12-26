@@ -72,6 +72,7 @@ type Hub struct {
 	draft    *plugins.Draft // the one being tried
 	draftID  string
 	making   sync.Mutex // held while an AI writes a plug-in
+	editMu   sync.Mutex // held while a project's edit is written
 
 	// Replaced in tests.
 	start     func(name string, args ...string) error

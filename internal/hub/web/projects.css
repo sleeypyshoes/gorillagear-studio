@@ -19,3 +19,4 @@
 .note:has(button){display:flex;align-items:center;gap:14px;padding:8px 8px 8px 20px;max-width:440px} .note:has(button) span{flex:1}
 @container (max-width:980px){.pj-strip button{height:48px;padding:0 10px}.pj-state{width:158px}.pj-title h1{font-size:32px}.pj-bar{padding:12px 16px}}
 @container (max-width:600px){.pj-strip button{padding:0;text-align:center}.pj-strip .lbl{display:none}.pj-line{flex-wrap:wrap;gap:0 10px;padding:8px 14px 12px 4px}.pj-name{flex:1 1 100%}.pj-state{flex:1;width:auto;padding-left:46px}.pj-open{padding:4px 16px 18px}.pj-add{display:flex}.pj-bar>.b,.pj-bar .pj-buttons,.pj-bar .pj-buttons .b,.pj-card .pj-buttons .b,.pj-open .pj-buttons .b{flex:1 1 auto}.note:has(button){max-width:none}}
+.pj-say{max-width:62ch;text-wrap:pretty} .pj-warn{display:flex;gap:10px;align-items:flex-start;max-width:80ch} .pj-warn svg{flex:none;color:var(--warn)}

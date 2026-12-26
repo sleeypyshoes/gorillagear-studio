@@ -3,6 +3,7 @@ package hub
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -117,4 +118,68 @@ func TestFilmingPutsItsScriptUp(t *testing.T) {
 	if said := does(t, h, "/api/filming", film, 200); !strings.Contains(said, `"not"`) || len(*busy) != 0 {
 		t.Error("a read should never be interrupted:", said, *busy)
 	}
+}
+
+func TestReadyToEdit(t *testing.T) {
+	h, d := newHub(t, suite.Pi)
+	write(t, filepath.Join(h.Dir, "security.json"), `{"version":1,"pin_required":false}`)
+	folder := t.TempDir()
+	suite.ChangeShootFolders(h.Dir, folder, "")
+	id := made(t, h, "/api/projects", `{"name":"Bike: review?"}`)
+	edit := "/api/projects/" + id + "/edit"
+	intro := made(t, h, "/api/projects/"+id+"/parts", `{"name":"Intro"}`)
+	ride := made(t, h, "/api/projects/"+id+"/parts", `{"name":"First ride"}`)
+	film := func(shoot, part string, timeline bool) {
+		write(t, filepath.Join(folder, shoot, "shoot.json"), fmt.Sprintf(`{"format":"shoot","version":1,"id":%q,"started":{"ts":1}}`, shoot))
+		if timeline {
+			write(t, filepath.Join(folder, shoot, "XML", "x synced.xml"), `<xmeml><project><children><sequence id="s"><duration>250</duration><rate><timebase>25</timebase></rate><media/></sequence></children></project></xmeml>`)
+		}
+		does(t, h, "/api/recordings/"+shoot+"/place", `{"project":"`+id+`","part":"`+part+`"}`, 200)
+	}
+	does(t, h, edit, `{}`, 409)
+	film("one", intro, false)
+	does(t, h, edit, `{}`, 409) // filmed, but with no timeline
+	film("one", intro, true)
+	if said := does(t, h, edit, `{}`, 200); !strings.Contains(said, `"gaps":["First ride"]`) {
+		t.Error(said)
+	}
+	out := filepath.Join(folder, "Projects", "Bike review")
+	first := readText(t, filepath.Join(out, "Bike review.xml"))
+	if !strings.Contains(first, "Still to film: 2. First ride") {
+		t.Error("no marked gap")
+	}
+	does(t, h, edit, `{}`, 409) // nothing new
+
+	film("two", ride, true)
+	if _, said := ask(h, here, "GET", "/api/projects", ""); strings.Count(said, `"new":true`) != 1 {
+		t.Error("only the ride is new:", said)
+	}
+	does(t, h, edit, `{}`, 200)
+	if later := readText(t, filepath.Join(out, "Bike review - First ride.xml")); strings.Contains(later, "video-sequence") || !strings.Contains(later, "02 First ride") {
+		t.Error("a later part should come by itself:", later)
+	}
+	does(t, h, edit, `{"fresh":true}`, 200)
+	readText(t, filepath.Join(out, "Bike review 2.xml"))
+	if readText(t, filepath.Join(out, "Bike review.xml")) != first {
+		t.Error("the first edit was written over")
+	}
+	does(t, h, edit+"/show", `{}`, 200)
+	if len(d.files) != 1 || d.files[0] != out {
+		t.Error(d.files)
+	}
+	if _, said := ask(h, phone, "GET", "/api/projects", ""); strings.Contains(said, folder) || !strings.Contains(said, "Bike review 2.xml") {
+		t.Error("another device should see the name and not the folder:", said)
+	}
+	if code, _ := ask(h, phone, "POST", edit+"/show", `{}`); code != 409 {
+		t.Error(code)
+	}
+}
+
+func readText(t *testing.T, path string) string {
+	t.Helper()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
 }

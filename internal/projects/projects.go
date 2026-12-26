@@ -50,6 +50,16 @@ type Project struct {
 	Name    string `json:"name"`
 	Created int64  `json:"created"`
 	Parts   []Part `json:"parts"`
+	Edit    *Made  `json:"edit,omitempty"`
+}
+
+// Made is the edit that was last started: where its file is, and which
+// recordings the person already has in it.
+type Made struct {
+	At         int64    `json:"at"`
+	Folder     string   `json:"folder"`
+	File       string   `json:"file"`
+	Recordings []string `json:"recordings"`
 }
 
 type Part struct {
@@ -240,6 +250,22 @@ func (s Store) Remove(id string) error {
 		}
 		b.projects = slices.DeleteFunc(b.projects, func(p Project) bool { return p.ID == id })
 		b.forget(func(project, _ string) bool { return project == id })
+		return nil
+	})
+}
+
+// Started notes that an edit was made. Unless it is a fresh one, it adds to the last.
+func (s Store) Started(id string, m Made, fresh bool) error {
+	return s.change(func(b *book) error {
+		p, err := b.project(id)
+		if err != nil {
+			return err
+		}
+		if p.Edit != nil && !fresh {
+			m.Recordings = append(slices.Clone(p.Edit.Recordings), m.Recordings...)
+		}
+		m.At = s.now().UnixMilli()
+		p.Edit = &m
 		return nil
 	})
 }
