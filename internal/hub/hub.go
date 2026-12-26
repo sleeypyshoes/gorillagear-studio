@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/desktop"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/kit"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/plugins"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
@@ -86,8 +87,10 @@ type Hub struct {
 	draftMu  sync.Mutex
 	draft    *plugins.Draft // the one being tried
 	draftID  string
-	making   sync.Mutex // held while an AI writes a plug-in
-	editMu   sync.Mutex // held while a project's edit is written
+	session  *kit.Session // its program, if it controls kit
+	runner   []string     // what starts that, if not this program: set in tests
+	making   sync.Mutex   // held while an AI writes a plug-in
+	editMu   sync.Mutex   // held while a project's edit is written
 
 	// Replaced in tests.
 	start     func(name string, args ...string) error
@@ -235,6 +238,9 @@ func (h *Hub) Close() {
 	h.server.Shutdown(ctx)
 	h.premiere.Close()
 	h.hearing.Close()
+	h.draftMu.Lock()
+	h.stopTrying()
+	h.draftMu.Unlock()
 }
 
 // Apps looks at most once a second, however many pages are open.

@@ -4,7 +4,7 @@ GORILLAGEAR Studio: free teleprompter, multicam and footage sync for Raspberry P
 
 One app for filming: a prompter that follows your voice, your cameras and lights, and syncing it all up afterwards. This is its middle: one small program with a web page, called the hub, which shows PiPrompter, Multicam and AnySync as sections of that page, and how your latest shoot is getting on. Along the top it shows the machine's batteries and Wi-Fi (when PiPrompter is open, as it watches them), the free space and the time. Each part also works without it.
 
-This is an early version. Its parts can't show plug-ins yet.
+This is an early version. Multicam can use plug-ins that add cameras, lights, sliders and other kit. The parts can't show plug-in pages yet.
 
 ## Install it
 
@@ -74,6 +74,8 @@ The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub
 
 The parts as sections of the page, and the Update button: `node internal/hub/sections.test.mjs /tmp/hub`.
 
+Trying a plug-in that controls kit: `node internal/hub/kit.test.mjs /tmp/hub`.
+
 The batteries, Wi-Fi and time along the top, at every width: `node internal/hub/status.test.mjs /tmp/hub /tmp/standins`.
 
 ## Where things are
@@ -94,6 +96,7 @@ The batteries, Wi-Fi and time along the top, at every width: `node internal/hub/
 | `internal/hub/web` | The page. No build step. Drawings are in `art.js`, opening apps in `open-apps.js` |
 | `tv` | The Android app that shows the script and cameras on a TV. Built by itself: see its README |
 | `cmd/standins` | The made-up apps, and a made-up AI |
+| `internal/kit` | The closed-off runner for plug-ins that control kit, started as `gorillagear-studio --kit-run` |
 | `cmd/frametest` | Checks that a window keeps plug-in pages closed off. Run it in each app's own window |
 
 ## Who can use it
@@ -101,6 +104,8 @@ The batteries, Wi-Fi and time along the top, at every width: `node internal/hub/
 A Pi is open to its own network. A computer isn't until you turn on "Use from other devices". You can add a PIN in Settings: each device enters it once, and you can sign any of them out. With no PIN, only devices on the machine's own network get in, and plug-ins are added and removed on the machine itself. Commands from other websites are refused.
 
 A plug-in page can't open files, footage or the hub, and can't load or send anything the normal way. A dishonest one could still leak small amounts of what the app tells it, by hiding it in the address of a connection it asks for. We haven't found a way to stop that in a browser.
+
+A plug-in that controls kit is one JavaScript file, and runs in a program of its own (`internal/kit`) that has no files, no network, no Bluetooth and no other programs. It can only ask Multicam, which passes on what the person agreed to: messages to the one device they picked, on their own network or over Bluetooth. The internet is out of its reach, and so are this machine and every other device. What it can do to that one device is up to the plug-in. In the try-out nothing is connected at all. `internal/plugins/kit.md` tells an AI how to write one, and `internal/plugins/examples/pretend-slider.js` is one that works.
 
 AI is optional, and everything works by hand without it. Most people only need the connector, below. For jobs that run with no chat open, Settings, AI is also where a person adds a key of their own: Claude, Gemini, OpenAI, a local model or any service with an OpenAI-style address. Keys are typed on the machine itself, kept in a private file (`ai-keys.json`) and sent only to the service they belong to. To build a plug-in, only the description and the brief are sent. Try it without a key by adding `-ai 127.0.0.1:11499` to the stand-ins and choosing Local model.
 

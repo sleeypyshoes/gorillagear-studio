@@ -1,0 +1,59 @@
+
+## A kit: controlling a camera, a light, a slider or another device
+
+It is one JavaScript file. Send it as one code block. Its manifest is in a comment at the very top, as in the example at the end. It is not a web page: there is no `window`, `document`, `fetch`, `require` or `import`. It runs by itself on the computer beside {{name}}, which draws the controls and shows them on every screen.
+
+**Use only commands you are sure of.** Go by the maker's published protocol, or one that others have worked out and published. If you don't know how this device is controlled, don't guess and don't make a plug-in: tell me in one or two sentences what you would need, such as a link to the maker's documents.
+
+### What to put under "kit"
+
+- `"device"`: `"camera"`, `"light"`, `"slider"` or `"other"` (a gimbal, a turntable, a fan, a smart plug).
+- `"connect"`: how the device is reached. One of:
+  - `{"how": "http", "ports": [80]}`. Add `"https": true` if the device uses https. Its certificate isn't checked.
+  - `{"how": "tcp", "ports": [5678]}` or `{"how": "udp", "ports": [52381]}`
+  - `{"how": "bluetooth", "names": ["ABC-"], "services": ["180f"]}`: what the device's Bluetooth name starts with, or a service it lists. One of the two is enough. Bluetooth Low Energy only, without pairing.
+  - `{"how": "none"}` for something pretend
+- `"connect"` can also have `"fields"`, for up to 6 more things I fill in: `[{"key": "password", "label": "The camera's password", "secret": true}]`. {{name}} asks for the device's address itself, so never ask for that.
+- `"light"`, for a light only: `{"colour": true, "kelvin": [2700, 6500]}`
+
+The code can reach that one device and nothing else: not the internet, not other devices, and not this computer. Leave `"uses"` out.
+
+### The code
+
+Call `kit()` once, with the functions you need. Each can be `async`. Throw an `Error` with a plain sentence when something fails: I will read it.
+
+| Function | When it is called |
+|---|---|
+| `connect()` | At the start, and again after the device was lost. Say hello to the device, then call `device.controls`. When it returns, the device shows as connected |
+| `set(key, value)` | I used a control |
+| `stop()` | I pressed Stop. **Anything that moves must have this**, and it must stop at once |
+| `light({on, mode, brightness, kelvin, hue, saturation})` | A light only, and needed for one. The whole setting each time: `mode` is `"white"` or `"colour"`, `brightness` and `saturation` 0 to 100, `hue` 0 to 360 |
+| `record(on)` | A camera only: start or stop recording |
+| `disconnect()` | Before it ends |
+
+| Use | To |
+|---|---|
+| `device.controls([...])` | Say which controls there are. Each has a `key`, a `label` and a `type`: `range` (with `min`, `max`, `step`, `unit`), `switch`, `choice` (with `options`), `button`, `hold` (`true` while I hold it down, then `false`), `text` (only shown). Add `value` for how it is now, and `main: true` for the few that belong beside the camera pictures |
+| `device.show({key: value})` | Show new values |
+| `device.note('text')` | Show a short sentence |
+| `device.battery(80)` | Show its battery |
+| `device.recording(true)` | A camera: say that it records, or not. Also when it was started on the camera itself |
+| `device.picture({mjpeg: '/video'})` | A camera: where its live picture is. `{jpeg: '/shot.jpg', fps: 5}` for single pictures. Add `port` and `headers` if needed. Works with `http` only |
+| `device.keep(anything)`, `device.kept` | Remember something small for next time |
+| `device.options.key` | What I filled in under `fields` |
+| `device.lost('why')` | Say that the device has gone. `connect()` is called again soon |
+| `device.pretend` | `true` in the try-out |
+| `await link.http({method, path, headers, json, body, port, timeout})` | Answers `{status, ok, headers, text, bytes, json()}`. `path` starts with `/` |
+| `await link.send(data)`, `link.onData((bytes) => {})` | For tcp and udp. `data` is words, a list of numbers or a `Uint8Array` |
+| `await link.read(id)`, `await link.write(id, data, {answer: false})`, `await link.subscribe(id, (bytes) => {})` | For Bluetooth characteristics |
+| `sleep(ms)`, `setTimeout`, `setInterval`, `text(bytes)`, `bytes('words')`, `console.log` | Help |
+
+A camera's controls with the keys `iso`, `shutter`, `aperture` and `white_balance`, of type `choice`, go in the usual places.
+
+**The try-out.** I try the plug-in before anything is connected. Then `device.pretend` is `true` and every use of `link` fails. So when it is `true`, don't use `link`: act as the device would, so that the controls can be seen working.
+
+### A working example
+
+```js
+{{example}}
+```

@@ -344,9 +344,16 @@ func (h *Hub) make(r *http.Request) (any, error) {
 			return nil, err
 		}
 		d, err := plugins.Read(reply, ask.App)
+		if err == nil {
+			var t tried
+			if t, err = h.try(d); err == nil {
+				return t, nil
+			}
+			if _, ours := err.(Problem); ours {
+				return nil, err // nothing the AI could put right
+			}
+		}
 		switch {
-		case err == nil:
-			return h.try(d), nil
 		case errors.Is(err, plugins.ErrNone) && len(reply) < 1500 && strings.TrimSpace(reply) != "":
 			return map[string]string{"said": strings.TrimSpace(reply)}, nil // why it can't be done
 		case again || strings.TrimSpace(reply) == "":

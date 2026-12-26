@@ -1,6 +1,7 @@
 import { aiPage } from './ai.js';
 import { icon, logo } from './art.js';
 import { AIS, asking, connectPage } from './connect.js';
+import { tryKit } from './kit.js';
 import { openApps } from './open-apps.js';
 import { draw, esc } from './page.js';
 import { copy, play, pluginsPage } from './plugins.js';
@@ -231,6 +232,7 @@ function show() {
 <main class="main" id="${section ? 'section' : ui.page}">${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : settings(list))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">Undo</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${card}`);
   if (!updating) sectionsDrawn(ui, here, { call, show });
+  tryKit(document.getElementById('trykit'), ui.tried, call);
   nameFull();
   showMe.drawn(el, ui);
 }
@@ -331,7 +333,14 @@ const does = {
   make: () => { make(); },
   stop: () => { ui.making?.stop.abort(); },
   tryadded: async (d) => {
-    try { ui.tried = await call(`/api/plugins/${d.id}/try`, {}); ui.step = 3; show(); } catch (e) { say(e.message); }
+    try {
+      const t = await call(`/api/plugins/${d.id}/try`, {});
+      if (t.problem) return say(`It won’t start: ${t.problem}.`);
+      ui.tried = t; ui.step = 3; show();
+    } catch (e) { say(e.message); }
+  },
+  tryexample: async () => {
+    try { ui.tried = await call('/api/build/example', {}); ui.step = 3; show(); scrollTo(0, 0); } catch (e) { say(e.message); }
   },
   fixadded: async (d) => say(await copy(plugins.plugins.find((p) => p.id === d.id).fix) ? 'Message copied. Give it to your AI' : 'This browser won’t copy. Try another one'),
   ...sectionActions({ ui, call, show, say, openApp }),

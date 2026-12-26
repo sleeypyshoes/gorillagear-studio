@@ -4,11 +4,15 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/kit"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/plugins"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
@@ -26,6 +30,7 @@ type tried struct {
 	Plugin plugins.Plugin   `json:"plugin"`
 	Wants  []string         `json:"wants"`
 	Play   []plugins.Sample `json:"play"`
+	Kit    *kit.State       `json:"kit,omitempty"`
 }
 
 func (h *Hub) store() plugins.Store { return plugins.Store{Dir: h.Dir} }
@@ -55,7 +60,8 @@ func (h *Hub) pluginRoutes(mux *http.ServeMux) {
 				features = append(features, feature{a.ID, a.Name, f.ID, f.Name, h.store().Feature(a.ID, f.ID, f.Default)})
 			}
 		}
-		answer(w, map[string]any{"plugins": h.store().List(), "features": features}, nil)
+		list := h.store().List()
+		answer(w, map[string]any{"plugins": list, "features": features, "example": h.offer(list)}, nil)
 	})
 	mux.HandleFunc("POST /api/plugins/{id}/switch", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct{ On bool }
@@ -120,7 +126,7 @@ func (h *Hub) pluginRoutes(mux *http.ServeMux) {
 			answer(w, map[string]string{"problem": err.Error(), "fix": plugins.Fix(err)}, nil)
 			return
 		}
-		answer(w, h.try(d), nil)
+		h.answerTry(w, d)
 	})
 	mux.HandleFunc("POST /api/plugins/{id}/try", func(w http.ResponseWriter, r *http.Request) {
 		d, err := h.store().Draft(r.PathValue("id"))
@@ -128,7 +134,32 @@ func (h *Hub) pluginRoutes(mux *http.ServeMux) {
 			answer(w, nil, saved(err))
 			return
 		}
-		answer(w, h.try(d), nil)
+		h.answerTry(w, d)
+	})
+	// The pretend slider that comes with Studio, to try first and then add like any other.
+	mux.HandleFunc("POST /api/build/example", func(w http.ResponseWriter, r *http.Request) { h.answerTry(w, plugins.Example) })
+	mux.HandleFunc("GET /api/try/{id}/kit", func(w http.ResponseWriter, r *http.Request) {
+		s := h.trying(r.PathValue("id"))
+		if s == nil {
+			answer(w, nil, problem(http.StatusConflict, "Another plug-in is being tried now."))
+			return
+		}
+		answer(w, s.State(), nil)
+	})
+	mux.HandleFunc("POST /api/try/{id}/kit", func(w http.ResponseWriter, r *http.Request) {
+		var ask struct {
+			Do   string
+			With map[string]any
+		}
+		err := body(r, &ask)
+		if err == nil {
+			if s := h.trying(r.PathValue("id")); s == nil {
+				err = problem(http.StatusConflict, "Another plug-in is being tried now.")
+			} else if why := s.Do(ask.Do, ask.With); why != nil {
+				err = problem(http.StatusBadGateway, "%s", why.Error())
+			}
+		}
+		answer(w, struct{}{}, err)
 	})
 	mux.HandleFunc("GET /try/{id}", func(w http.ResponseWriter, r *http.Request) {
 		d := h.drafted(r.PathValue("id"))
@@ -152,19 +183,98 @@ func (h *Hub) pluginRoutes(mux *http.ServeMux) {
 			if d := h.drafted(ask.Try); d == nil {
 				err = problem(http.StatusConflict, "Another plug-in was being tried, so check this one again.")
 			} else {
-				err = saved(h.store().Save(*d))
+				if err = saved(h.store().Save(*d)); err == nil {
+					h.draftMu.Lock()
+					h.stopTrying()
+					h.draftMu.Unlock()
+				}
 			}
 		}
 		answer(w, struct{}{}, err)
 	})
 }
 
-// try makes a draft the one being tried.
-func (h *Hub) try(d plugins.Draft) tried {
+// offer is the example, unless it is here already or can't run here.
+func (h *Hub) offer(list []plugins.Added) string {
+	if h.KitRunner() == nil || slices.ContainsFunc(list, func(a plugins.Added) bool { return a.ID == plugins.Example.ID }) {
+		return ""
+	}
+	return plugins.Example.Name
+}
+
+// KitRunner is this same program, started as the closed-off runner. A phone's app can't start programs, so there is none there.
+func (h *Hub) KitRunner() []string {
+	if h.runner != nil {
+		return h.runner
+	}
+	exe, err := os.Executable()
+	if err != nil || !slices.Contains([]string{suite.Pi, suite.Windows, suite.Mac, "linux"}, h.Kind) {
+		return nil
+	}
+	return []string{exe, kit.Option}
+}
+
+func (h *Hub) answerTry(w http.ResponseWriter, d plugins.Draft) {
+	t, err := h.try(d)
+	var p Problem
+	if errors.As(err, &p) {
+		answer(w, nil, err)
+	} else if err != nil {
+		answer(w, map[string]string{"problem": err.Error(), "fix": plugins.Fix(err)}, nil)
+	} else {
+		answer(w, t, nil)
+	}
+}
+
+// try makes a draft the one being tried. One that controls kit is started, with nothing connected.
+func (h *Hub) try(d plugins.Draft) (tried, error) {
+	var s *kit.Session
+	var now *kit.State
+	if d.Type == "kit" {
+		runner := h.KitRunner()
+		if runner == nil {
+			return tried{}, problem(http.StatusConflict, "Plug-ins that control kit don’t run on this device. Try it on a computer or a Raspberry Pi.")
+		}
+		var err error
+		if s, err = kit.Try(runner, d.Code); err != nil {
+			return tried{}, fmt.Errorf("it doesn't start: %s", strings.TrimRight(err.Error(), "."))
+		}
+		st := s.State()
+		now = &st
+	}
 	h.draftMu.Lock()
 	defer h.draftMu.Unlock()
-	h.draft, h.draftID = &d, rand.Text()
-	return tried{h.draftID, d.Plugin, d.WantList(), d.Play()}
+	h.stopTrying()
+	h.draft, h.draftID, h.session = &d, rand.Text(), s
+	if s != nil {
+		// Nobody says when they have finished trying one, so it ends by itself
+		id := h.draftID
+		time.AfterFunc(15*time.Minute, func() {
+			h.draftMu.Lock()
+			defer h.draftMu.Unlock()
+			if h.draftID == id {
+				h.stopTrying()
+			}
+		})
+	}
+	return tried{h.draftID, d.Plugin, d.WantList(), d.Play(), now}, nil
+}
+
+// stopTrying ends the program of the one being tried. draftMu is held.
+func (h *Hub) stopTrying() {
+	if h.session != nil {
+		h.session.Close()
+		h.session = nil
+	}
+}
+
+func (h *Hub) trying(id string) *kit.Session {
+	h.draftMu.Lock()
+	defer h.draftMu.Unlock()
+	if id != h.draftID {
+		return nil
+	}
+	return h.session
 }
 
 func (h *Hub) drafted(id string) *plugins.Draft {

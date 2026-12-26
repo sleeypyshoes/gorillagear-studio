@@ -12,12 +12,10 @@ Make a **page** if it shows something. That is one complete HTML file, starting 
 
 Make a **pack** only if it is settings and nothing else. That is one JSON block: the manifest below with `"type": "pack"`, and the settings under `"pack"`.
 
-## What a plug-in like this can't do
+## What a page or a pack can't do
 
 - It has no internet at all. It can't load, send or look up anything.
-- It can't control anything. It only shows what {{name}} tells it, so it can't start a recording, change camera or move a light.
-
-If what I asked for needs either of those, don't make a plug-in. Tell me in one or two sentences what isn't possible.
+{{control}}
 
 ## The manifest
 
@@ -66,3 +64,4 @@ The first is always `hello`, even with an empty `uses`:
 - Use the colours from `hello`: `panel` behind everything, then `text`, `muted` for quiet text, `accent` to highlight and `warn` for warnings. Start with the ones above. Use the system font.
 - Large, plain and readable from across a room. No instructions on screen.
 - Before the first message arrives, show a calm waiting state.
+{{kit}}
