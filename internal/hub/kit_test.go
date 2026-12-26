@@ -58,6 +58,28 @@ func TestTryingThePretendSlider(t *testing.T) {
 	}
 }
 
+// The plug-in for a real gimbal has to work in the try-out, where nothing is connected.
+func TestTryingTheDJIGimbal(t *testing.T) {
+	h, _ := newHub(t, "windows")
+	defer h.Close()
+	code, text := ask(h, here, "POST", "/api/build/example", `{"id":"gorillagear.dji-rs"}`)
+	var got tried
+	if json.Unmarshal([]byte(text), &got); code != 200 || got.Kit == nil || got.Kit.Status != "ready" || len(got.Kit.Axes) != 2 {
+		t.Fatal(code, text)
+	}
+	path := "/api/try/" + got.Try + "/kit"
+	if code, text := ask(h, here, "POST", path, `{"do":"move","with":{"to":{"pan":3},"seconds":0.5}}`); code != 200 {
+		t.Fatal(code, text)
+	}
+	for range 40 {
+		time.Sleep(100 * time.Millisecond)
+		if _, text = ask(h, here, "GET", path, ""); strings.Contains(text, `"pan":3`) || strings.Contains(text, `"pan":2.9`) {
+			return
+		}
+	}
+	t.Error("it didn't arrive", text)
+}
+
 func TestKitThatWontStartSaysWhy(t *testing.T) {
 	h, _ := newHub(t, "linux")
 	defer h.Close()
