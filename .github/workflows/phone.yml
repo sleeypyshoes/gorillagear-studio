@@ -54,6 +54,7 @@ jobs:
         with:
           path: ~/.cache/gorillagear-mobile
           key: phone-${{ hashFiles('studio/mobile/android/downloads.json', 'studio/mobile/android/build_runtime.py') }}
+          restore-keys: phone-
       - name: Gather what it runs
         working-directory: studio/mobile/android
         run: python3 build_runtime.py

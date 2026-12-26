@@ -18,7 +18,7 @@ python3 -m pip download -q --no-deps --only-binary :all: --python-version 3.14 -
   -d wheels numpy==2.6.0rc1 aiohttp==3.14.5 multidict==7.3.0 pillow==13.0.0
 
 echo "== studio"
-echo "{\"Replace\": {\"$studio/on_iphone.go\": \"$here/studio.go\"}}" > overlay.json
+echo "{\"Replace\": {\"$studio/on_iphone.go\": \"$here/_studio.go\"}}" > overlay.json
 (cd "$studio" && CGO_ENABLED=1 GOOS=ios GOARCH=arm64 CC="$(xcrun --sdk iphonesimulator -f clang)" CGO_CFLAGS="$TARGET" CGO_LDFLAGS="$TARGET" \
   go build -overlay "$work/overlay.json" -buildmode=c-archive -o "$work/libstudio.a" .)
 
