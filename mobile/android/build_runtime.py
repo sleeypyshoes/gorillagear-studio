@@ -44,6 +44,62 @@ log = lambda *a: print(*a, flush=True)      # noqa: E731
 
 
 # ------------------------------------------------------------------ fetching
+# From Android 15 the phone's video encoder calls the program back, and FFmpeg after 7.1 has a thread to answer it
+# (compat/android/binder.c). This is the same. The emulator's own encoder did without it.
+CALLED_BACK = [
+    ("int main(int argc, char **argv)\n", """#include <dlfcn.h>
+
+static void answer_android(void)
+{
+    void *binder = android_get_device_api_level() < 35 ? NULL : dlopen("libbinder_ndk.so", RTLD_NOW | RTLD_LOCAL);
+    int (*most)(uint32_t) = binder ? dlsym(binder, "ABinderProcess_setThreadPoolMaxThreadCount") : NULL;
+    void (*start)(void) = binder ? dlsym(binder, "ABinderProcess_startThreadPool") : NULL;
+
+    if (most)
+        most(1);
+    if (start)
+        start();
+}
+
+int main(int argc, char **argv)
+"""),
+    ("    init_dynload();\n", "    init_dynload();\n    answer_android();\n"),
+]
+
+# To write an .mp4's header, FFmpeg gives the encoder one empty picture and then flushes it. Android's own H.264 encoder takes
+# nothing more after that, and the copy came out empty too. Here it gets a new encoder instead.
+NEW_ENCODER = [
+    ("static int mediacodec_generate_extradata(AVCodecContext *avctx);\n", "static int mediacodec_generate_extradata(AVCodecContext *avctx, FFAMediaFormat *format);\n"),
+    ("static int mediacodec_generate_extradata(AVCodecContext *avctx)\n", "static int mediacodec_generate_extradata(AVCodecContext *avctx, FFAMediaFormat *format)\n"),
+    ("    ret = mediacodec_generate_extradata(avctx);\n", "    ret = mediacodec_generate_extradata(avctx, format);\n"),
+    ("""        s->eof_sent = 0;
+        ff_AMediaCodec_flush(s->codec);
+""", """        int again = 0;
+        s->eof_sent = 0;
+        ff_AMediaCodec_stop(s->codec);
+        ff_AMediaCodec_delete(s->codec);
+        s->codec = avctx->codec_id == AV_CODEC_ID_HEVC ? ff_AMediaCodec_createEncoderByType("video/hevc", s->use_ndk_codec)
+                                                       : ff_AMediaCodec_createEncoderByType("video/avc", s->use_ndk_codec);
+        if (!s->codec)
+            again = AVERROR_EXTERNAL;
+        else
+            again = ff_AMediaCodec_configure(s->codec, format, s->window, NULL, ff_AMediaCodec_getConfigureFlagEncode(s->codec));
+        if (!again)
+            again = ff_AMediaCodec_start(s->codec);
+        if (again && ret >= 0)
+            ret = again;
+"""),
+]
+
+def patch(file: Path, changes: list[tuple[str, str]]) -> None:
+    text = file.read_text()
+    for old, new in changes:
+        if text.count(old) != 1:
+            raise SystemExit(f"{file.name} has changed: look at its patch again")
+        text = text.replace(old, new)
+    file.write_text(text)
+
+
 class Downloads:
     def __init__(self, pin: bool) -> None:
         self.file = HERE / "downloads.json"
@@ -190,11 +246,13 @@ class Phone:
         choices = [f"--prefix={made}", "--target-os=android", f"--arch={self.ff}", "--enable-cross-compile", f"--cc={self.cc}", f"--cxx={self.cc}++",
                    *(f"{k}={v}" for k, v in tools.items()), "--enable-shared", "--disable-static", "--disable-doc", "--disable-ffplay", "--disable-debug", "--enable-jni",
                    "--enable-mediacodec", "--disable-vulkan", "--disable-indevs", "--enable-indev=lavfi", "--disable-outdevs", f"--extra-ldflags={PAGE}"]
-        done, asked = made / ".done", " ".join([self.d.all["ffmpeg"]["sha256"], *choices])
+        done, asked = made / ".done", " ".join([self.d.all["ffmpeg"]["sha256"], *choices, hashlib.sha256(repr([CALLED_BACK, NEW_ENCODER]).encode()).hexdigest()])
         if not done.exists() or done.read_text() != asked:
             shutil.rmtree(made, ignore_errors=True)
             shutil.rmtree(src, ignore_errors=True)
             unpack(self.d.get("ffmpeg"), src, 1)
+            patch(src / "fftools/ffmpeg.c", CALLED_BACK)
+            patch(src / "libavcodec/mediacodecenc.c", NEW_ENCODER)
             run(src / "configure", *choices, cwd=src, quiet=self.work / "ffmpeg.log")
             run("make", f"-j{os.cpu_count()}", "install", cwd=src, quiet=self.work / "ffmpeg.log")
             done.write_text(asked)
