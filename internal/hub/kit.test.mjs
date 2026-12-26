@@ -35,7 +35,7 @@ async function walk(name, width, height, port) {
     await page.screenshot({ path: join(pictures, `${name}-${what}.png`) });
   };
   const press = (text) => page.locator('button:visible', { hasText: text }).first().click();
-  const at = async () => Number(await page.locator('#trykit [data-key=position]').inputValue());
+  const at = async () => Number(await page.locator('#trykit [data-key="axis slide"]').inputValue());
   try {
     for (let i = 0; ; i++) { try { await fetch(`${home}api/state`); break; } catch (e) { if (i > 80) throw e; } await new Promise((r) => setTimeout(r, 100)); }
     await page.goto(`${home}`);
@@ -45,25 +45,19 @@ async function walk(name, width, height, port) {
     await shot('offer');
     await press('Try the pretend slider');
     await page.waitForSelector('#trykit input[type=range]');
-    await press('Go to B');
-    await page.waitForFunction(() => Number(document.querySelector('#trykit [data-key=position]').value) > 20);
+    const go = (to) => page.locator('#trykit [data-key="axis slide"]').fill(String(to));
+    await go(90);
+    await page.waitForTimeout(2600); // it goes 10 % in a second
     await shot('moving');
     await page.locator('#trykit button', { hasText: /^Stop$/ }).click();
-    await page.waitForFunction(() => /Standing still/.test(document.querySelector('#trykit').textContent));
+    await page.waitForTimeout(700);
     const stopped = await at();
     await page.waitForTimeout(500);
     assert.equal(await at(), stopped, 'Stop stops it');
-    const hold = page.locator('#trykit button', { hasText: 'Move left' });
-    await hold.dispatchEvent('pointerdown');
-    await page.waitForFunction((x) => Number(document.querySelector('#trykit [data-key=position]').value) < x - 5, stopped);
-    await hold.dispatchEvent('pointerup');
-    await page.waitForFunction(() => /Standing still/.test(document.querySelector('#trykit').textContent));
-    await page.locator('#trykit [data-key=speed]').focus();
-    await page.keyboard.press('ArrowRight');
-    await page.waitForFunction(() => document.querySelector('#trykit [data-for=speed]').textContent === '21%');
+    assert.ok(stopped > 10 && stopped < 60, `it stopped on the way (${stopped})`);
     await press('Switch it on');
     await page.waitForFunction(() => /press Kit at the top/.test(document.querySelector('main').textContent));
-    assert.equal(await page.locator('[data-do=tryexample]').count(), 0, 'it is no longer offered');
+    assert.deepEqual(await page.locator('[data-do=tryexample]').allTextContents(), ['Try the pretend gimbal'], 'the slider is no longer offered');
     await shot('added');
 
     // One an AI made, pasted in

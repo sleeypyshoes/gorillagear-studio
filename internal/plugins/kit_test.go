@@ -44,6 +44,7 @@ func TestReadsKit(t *testing.T) {
 // Multicam makes the same words in multicam/kit/plugins.py, and its test has this same table.
 func TestWhatKitAgreesTo(t *testing.T) {
 	for in, want := range map[string]string{
+		`{"device":"gimbal","connect":{"how":"none"}}`: "kit.gimbal",
 		`{"device":"slider","connect":{"how":"none"}}`:                                                             "kit.slider",
 		`{"device":"camera","connect":{"how":"http","ports":[8080,80,80]}}`:                                        "kit.camera reach.http:80,8080",
 		`{"device":"other","connect":{"how":"http","https":true,"ports":[443]}}`:                                   "kit.other reach.https:443",
@@ -83,14 +84,13 @@ func TestKitAsksAgainWhenItWantsMore(t *testing.T) {
 }
 
 func TestTheExample(t *testing.T) {
-	if err := Example.Check(); err != nil {
-		t.Error(err)
+	for _, d := range Examples {
+		if err := d.Check(); err != nil || !slices.Contains(d.For, "multicam") {
+			t.Error(d.ID, err, d.For)
+		}
 	}
 	brief, err := Brief("multicam", "Control my rail", "")
-	if err != nil || !strings.Contains(brief, "gorillagear.pretend-slider") && !strings.Contains(brief, "device.controls([") {
+	if err != nil || !strings.Contains(brief, "gorillagear.pretend-slider") || !strings.Contains(brief, "device.axes([{") {
 		t.Error("the example isn't in the brief", err)
-	}
-	if !slices.Contains(Example.For, "multicam") {
-		t.Error(Example.For)
 	}
 }

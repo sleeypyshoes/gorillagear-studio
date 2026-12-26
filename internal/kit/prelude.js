@@ -29,6 +29,15 @@
     return out;
   }
 
+  // Something that moves: which ways it can go, in its own units. The host has the keyframes, the speeds and the buttons.
+  let axes = [];
+  function axis(a) {
+    if (!a || typeof a !== 'object' || typeof a.key !== 'string' || !/^[a-z][a-z0-9_]{0,39}$/.test(a.key)) wrong('an axis needs a key in small letters');
+    if (typeof a.label !== 'string' || !a.label.trim() || a.label.length > 40) wrong(`the axis ${a.key} needs a label of up to 40 letters`);
+    if (![a.min, a.max, a.fastest].every((n) => typeof n === 'number' && isFinite(n)) || a.min >= a.max || a.fastest <= 0) wrong(`the axis ${a.key} needs numbers for min, max and fastest (how far it can go in a second)`);
+    return { key: a.key, label: a.label.trim(), min: a.min, max: a.max, fastest: a.fastest, unit: word(a.unit, 8) };
+  }
+
   let made = null, options = {}, kept = {}, pretend = false;
   const device = Object.freeze({
     get options() { return Object.assign({}, options); },
@@ -44,6 +53,21 @@
       if (!values || typeof values !== 'object') wrong('device.show needs an object, such as {position: 40}');
       for (const k of Object.keys(values)) if (!plain(values[k])) wrong(`device.show: ${k} isn't a number, a word, true or false`);
       say('values', { values });
+    },
+    axes(list) {
+      if (!Array.isArray(list) || !list.length || list.length > 6) wrong('device.axes needs a list of 1 to 6 axes');
+      const out = list.map(axis);
+      if (new Set(out.map((a) => a.key)).size !== out.length) wrong('two axes have the same key');
+      axes = out;
+      say('axes', { axes: out });
+    },
+    at(where) {
+      if (!where || typeof where !== 'object') wrong('device.at needs an object, such as {slide: 40}');
+      for (const k of Object.keys(where)) {
+        if (!axes.some((a) => a.key === k)) wrong(`device.at: there is no axis ${k}. Call device.axes first`);
+        if (typeof where[k] !== 'number' || !isFinite(where[k])) wrong(`device.at: ${k} isn't a number`);
+      }
+      say('at', { at: where });
     },
     note(text) { say('note', { text: word(text, 200) }); },
     recording(on) { say('recording', { on: on === true }); },
@@ -92,7 +116,7 @@
     subscribe(id, fn) { const char = word(id, 40).toLowerCase(); listen(char, fn); return ask('subscribe', { char }); },
   });
 
-  const FUNCTIONS = ['connect', 'set', 'stop', 'light', 'record', 'disconnect'];
+  const FUNCTIONS = ['connect', 'set', 'move', 'stop', 'light', 'record', 'disconnect'];
   const define = (name, value) => Object.defineProperty(globalThis, name, { value, writable: false, configurable: false });
   define('device', device);
   define('link', link);
@@ -102,6 +126,7 @@
     for (const name of Object.keys(what)) if (!FUNCTIONS.includes(name)) wrong(`kit() doesn't know ${name}. It takes ${FUNCTIONS.join(', ')}`);
     for (const name of Object.keys(what)) if (typeof what[name] !== 'function') wrong(`${name} must be a function`);
     if (!what.connect) wrong('kit() needs a connect function');
+    if (what.move && !what.stop) wrong('something with move() needs stop() too');
     made = Object.assign({}, what);
   });
   define('setTimeout', (fn, ms) => later(() => fn(), Number(ms) || 0, false));
@@ -132,8 +157,12 @@
       if (!made) { say('failed', { error: 'the code never calls kit()' }); return; }
       options = m.options || {}; kept = m.kept || {}; pretend = m.pretend === true;
       say('can', { can: FUNCTIONS.filter((n) => made[n]) });
-      new Promise((yes) => yes(made.connect())).then(() => say('ready'), (e) => say('failed', { error: told(e) }));
+      new Promise((yes) => yes(made.connect())).then(() => {
+        if (made.move && !axes.length) wrong('something with move() must call device.axes in connect()');
+        say('ready');
+      }).catch((e) => say('failed', { error: told(e) }));
     } else if (m.do === 'set') run(m.id, made && made.set, m.key, m.value);
+    else if (m.do === 'move') run(m.id, made && made.move, m.to, m.seconds);
     else if (m.do === 'light') run(m.id, made && made.light, m.state);
     else if (m.do === 'record') run(m.id, made && made.record, m.on);
     else if (m.do === 'stop') run(m.id, made && made.stop);

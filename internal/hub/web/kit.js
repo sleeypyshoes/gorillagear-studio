@@ -27,8 +27,15 @@ export function tryKit(box, tried, call) {
     try { await call(path, { do: what, with: more }); wrong.textContent = ''; } catch (e) { wrong.textContent = e.message; }
     look();
   };
+  // Something that moves goes there at a calm speed. Multicam has its keyframes, its speed and the rest
+  let axes = [], at = {};
+  const move = (key, value) => {
+    const a = axes.find((x) => x.key === key);
+    return send('move', { to: { [key]: value }, seconds: Math.max(0.1, Math.abs(value - (at[key] ?? value)) / (a.fastest * 0.4)) });
+  };
   const own = new Set();
   const use = (key, value) => {
+    if (key.startsWith('axis ')) return move(key.slice(5), value);
     if (!own.has(key)) return send('set', { key, value });
     state[key] = value;
     return send('light', { state });
@@ -47,7 +54,8 @@ export function tryKit(box, tried, call) {
       oninput: (e) => { held = c.key; out.textContent = e.target.value + (c.unit || ''); }, onchange: (e) => { held = ''; use(c.key, Number(e.target.value)); } }));
   };
   const put = (st) => {
-    const controls = [...(light ? LIGHT(light) : []), ...st.controls], key = JSON.stringify([controls.map(({ value, ...c }) => c), st.can]);
+    axes = st.axes || []; at = st.at || {};
+    const controls = [...axes.map((a) => ({ ...a, key: `axis ${a.key}`, type: 'range', step: 0.1 })), ...(light ? LIGHT(light) : []), ...st.controls], key = JSON.stringify([controls.map(({ value, ...c }) => c), st.can]);
     if (key !== shown) {
       shown = key;
       own.clear();
@@ -59,7 +67,7 @@ export function tryKit(box, tried, call) {
       list.replaceChildren(...controls.filter((c) => !press.includes(c)).map(control), ...(press.length ? [make('div', { class: 'opts' }, ...press.map(control))] : []));
       if (!controls.length) list.append(make('p', { class: 'm' }, 'It has no controls.'));
     }
-    const values = { ...st.values, ...(light ? state : {}) };
+    const values = { ...st.values, ...Object.fromEntries(Object.entries(at).map(([k, v]) => [`axis ${k}`, Math.round(v * 10) / 10])), ...(light ? state : {}) };
     for (const e of list.querySelectorAll('[data-key]')) {
       const v = values[e.dataset.key];
       if (v === undefined || held === e.dataset.key || e === document.activeElement && e.tagName === 'SELECT') continue;

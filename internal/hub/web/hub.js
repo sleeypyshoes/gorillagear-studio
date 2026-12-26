@@ -341,8 +341,8 @@ const does = {
       ui.tried = t; ui.step = 3; show();
     } catch (e) { say(e.message); }
   },
-  tryexample: async () => {
-    try { ui.tried = await call('/api/build/example', {}); ui.step = 3; show(); scrollTo(0, 0); } catch (e) { say(e.message); }
+  tryexample: async (d) => {
+    try { ui.tried = await call('/api/build/example', { id: d.to }); ui.step = 3; show(); scrollTo(0, 0); } catch (e) { say(e.message); }
   },
   fixadded: async (d) => say(await copy(plugins.plugins.find((p) => p.id === d.id).fix) ? 'Message copied. Give it to your AI' : 'This browser won’t copy. Try another one'),
   ...sectionActions({ ui, call, show, say, openApp }),

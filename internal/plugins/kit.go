@@ -43,7 +43,7 @@ type KitLight struct {
 }
 
 var devices = map[string]string{"camera": "Add a camera and control it", "light": "Add a light and control it",
-	"slider": "Add a slider and move it", "other": "Add a device and control it"}
+	"slider": "Add a slider and move it", "gimbal": "Add a gimbal and turn it", "other": "Add a device and control it"}
 
 var (
 	keyRule  = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
@@ -57,7 +57,7 @@ func (k Kit) check() error {
 	online, bluetooth := slices.Contains(network, c.How), c.How == "bluetooth"
 	switch {
 	case devices[k.Device] == "":
-		return errors.New(`"device" must be "camera", "light", "slider" or "other"`)
+		return errors.New(`"device" must be "camera", "light", "slider", "gimbal" or "other"`)
 	case !online && !bluetooth && c.How != "none":
 		return errors.New(`"how" must be "http", "tcp", "udp", "bluetooth" or "none"`)
 	case online && (len(c.Ports) == 0 || len(c.Ports) > 4):
@@ -128,13 +128,18 @@ func (k Kit) wants() []string {
 }
 
 //go:embed examples/pretend-slider.js
-var exampleText string
+var sliderText string
 
-// Example is a working plug-in that comes with Studio. It is also in the brief, for an AI to go by.
-var Example = func() Draft {
-	d := Draft{Code: exampleText}
-	if err := json.Unmarshal([]byte(atTheTop.FindStringSubmatch(exampleText)[1]), &d.Plugin); err != nil {
+//go:embed examples/pretend-gimbal.js
+var gimbalText string
+
+// Examples are working plug-ins that come with Studio, with nothing real behind them. The slider is also in the brief, for an AI to go by.
+var Examples = []Draft{example(sliderText), example(gimbalText)}
+
+func example(code string) Draft {
+	d := Draft{Code: code}
+	if err := json.Unmarshal([]byte(atTheTop.FindStringSubmatch(code)[1]), &d.Plugin); err != nil {
 		panic(err)
 	}
 	return d
-}()
+}

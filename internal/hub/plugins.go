@@ -61,7 +61,7 @@ func (h *Hub) pluginRoutes(mux *http.ServeMux) {
 			}
 		}
 		list := h.store().List()
-		answer(w, map[string]any{"plugins": list, "features": features, "example": h.offer(list)}, nil)
+		answer(w, map[string]any{"plugins": list, "features": features, "examples": h.offer(list)}, nil)
 	})
 	mux.HandleFunc("POST /api/plugins/{id}/switch", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct{ On bool }
@@ -136,8 +136,20 @@ func (h *Hub) pluginRoutes(mux *http.ServeMux) {
 		}
 		h.answerTry(w, d)
 	})
-	// The pretend slider that comes with Studio, to try first and then add like any other.
-	mux.HandleFunc("POST /api/build/example", func(w http.ResponseWriter, r *http.Request) { h.answerTry(w, plugins.Example) })
+	// The pretend slider and gimbal that come with Studio, to try first and then add like any other.
+	mux.HandleFunc("POST /api/build/example", func(w http.ResponseWriter, r *http.Request) {
+		var ask struct{ ID string }
+		err := body(r, &ask)
+		i := slices.IndexFunc(plugins.Examples, func(d plugins.Draft) bool { return d.ID == ask.ID })
+		if err == nil && i < 0 {
+			err = problem(http.StatusNotFound, "There is no such example.")
+		}
+		if err != nil {
+			answer(w, nil, err)
+			return
+		}
+		h.answerTry(w, plugins.Examples[i])
+	})
 	mux.HandleFunc("GET /api/try/{id}/kit", func(w http.ResponseWriter, r *http.Request) {
 		s := h.trying(r.PathValue("id"))
 		if s == nil {
@@ -194,12 +206,15 @@ func (h *Hub) pluginRoutes(mux *http.ServeMux) {
 	})
 }
 
-// offer is the example, unless it is here already or can't run here.
-func (h *Hub) offer(list []plugins.Added) string {
-	if h.KitRunner() == nil || slices.ContainsFunc(list, func(a plugins.Added) bool { return a.ID == plugins.Example.ID }) {
-		return ""
+// offer is the examples that aren't here already, if they can run here.
+func (h *Hub) offer(list []plugins.Added) []map[string]string {
+	some := []map[string]string{}
+	for _, d := range plugins.Examples {
+		if h.KitRunner() != nil && !slices.ContainsFunc(list, func(a plugins.Added) bool { return a.ID == d.ID }) {
+			some = append(some, map[string]string{"id": d.ID, "name": d.Name})
+		}
 	}
-	return plugins.Example.Name
+	return some
 }
 
 // KitRunner is this same program, started as the closed-off runner. A phone's app can't start programs, so there is none there.

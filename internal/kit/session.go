@@ -23,6 +23,8 @@ type State struct {
 	Can       []string         `json:"can"`
 	Controls  []map[string]any `json:"controls"`
 	Values    map[string]any   `json:"values"`
+	Axes      []map[string]any `json:"axes"` // of something that moves, and where it is on each
+	At        map[string]any   `json:"at"`
 	Recording bool             `json:"recording"`
 	Battery   *int             `json:"battery,omitempty"`
 }
@@ -60,7 +62,7 @@ func Try(runner []string, code string) (*Session, error) {
 		return nil, err
 	}
 	s := &Session{in: in, end: end, waiting: map[int]chan string{}, settled: make(chan struct{}),
-		state: State{Status: "starting", Can: []string{}, Controls: []map[string]any{}, Values: map[string]any{}}}
+		state: State{Status: "starting", Can: []string{}, Controls: []map[string]any{}, Values: map[string]any{}, Axes: []map[string]any{}, At: map[string]any{}}}
 	go func() {
 		s.listen(out)
 		cmd.Wait()
@@ -118,6 +120,8 @@ func (s *Session) listen(out io.Reader) {
 			Can      []string
 			Controls []map[string]any
 			Values   map[string]any
+			Axes     []map[string]any
+			At       map[string]any
 		}
 		if json.Unmarshal(lines.Bytes(), &m) != nil {
 			continue
@@ -144,6 +148,10 @@ func (s *Session) listen(out io.Reader) {
 			}
 		case "values":
 			maps.Copy(s.state.Values, m.Values)
+		case "axes":
+			s.state.Axes = m.Axes
+		case "at":
+			maps.Copy(s.state.At, m.At)
 		case "note":
 			s.state.Note = m.Text
 		case "recording":
@@ -166,12 +174,13 @@ func (s *Session) State() State {
 	defer s.mu.Unlock()
 	st := s.state
 	st.Values, st.Controls, st.Can = maps.Clone(st.Values), slices.Clone(st.Controls), slices.Clone(st.Can)
+	st.Axes, st.At = slices.Clone(st.Axes), maps.Clone(st.At)
 	return st
 }
 
-// Do passes on what a person pressed: set, light, record or stop.
+// Do passes on what a person pressed: set, move, light, record or stop.
 func (s *Session) Do(what string, more map[string]any) error {
-	if !slices.Contains([]string{"set", "light", "record", "stop"}, what) {
+	if !slices.Contains([]string{"set", "move", "light", "record", "stop"}, what) {
 		return errors.New("there is no such thing to do")
 	}
 	w := make(chan string, 1)

@@ -4,7 +4,7 @@ import { esc } from './page.js';
 
 const APPS = [['multicam', 'Multicam'], ['piprompter', 'PiPrompter'], ['anysync', 'AnySync']];
 const appName = (id) => APPS.find(([x]) => x === id)?.[1] || id;
-const DEVICE = { camera: 'A camera', light: 'A light', slider: 'A slider', other: 'A device' };
+const DEVICE = { camera: 'A camera', light: 'A light', slider: 'A slider', gimbal: 'A gimbal', other: 'A device' };
 const kind = (p) => `${p.type === 'kit' ? DEVICE[p.kit.device] : p.type === 'pack' ? 'Settings' : 'A panel'} for ${p.for.map(appName).join(' and ')}`;
 const pressed = (on) => `aria-pressed="${!!on}"`;
 const toggle = (attrs, on, label) => `<button class="sw" ${attrs} data-on="${!on}" ${pressed(on)} aria-label="${esc(label)}"><span class="track"></span><span class="swt">${on ? 'On' : 'Off'}</span></button>`;
@@ -24,7 +24,7 @@ export function pluginsPage(data, ui, ai, here) {
 }
 
 // The pretend slider that comes with Studio, until it is added.
-const example = (data) => (data.example ? `<section class="panel" style="padding:22px 26px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px"><div style="flex:1 1 320px;display:flex;flex-direction:column;gap:4px"><h2 style="font-size:17px">Plug-ins can add kit</h2><p class="m">Cameras, lights, sliders and other devices. Try one with a slider that isn’t there.</p></div><button class="b" data-do="tryexample">Try the pretend slider</button></section>` : '');
+const example = (data) => (data.examples.length ? `<section class="panel" style="padding:22px 26px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px"><div style="flex:1 1 320px;display:flex;flex-direction:column;gap:4px"><h2 style="font-size:17px">Plug-ins can add kit</h2><p class="m">Cameras, lights, sliders, gimbals and other devices. Try it with one that isn’t there.</p></div><div class="opts">${data.examples.map((e) => `<button class="b" data-do="tryexample" data-to="${esc(e.id)}">Try the ${esc(e.name.toLowerCase())}</button>`).join('')}</div></section>` : '');
 
 // Where it turns up once it is on.
 const WHERE = { camera: 'To add your camera, open Cameras, press Cameras at the top and pick this under Type.', light: 'To add your light, open Lights.' };

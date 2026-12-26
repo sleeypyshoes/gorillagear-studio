@@ -7,7 +7,7 @@ It is one JavaScript file. Send it as one code block. Its manifest is in a comme
 
 ### What to put under "kit"
 
-- `"device"`: `"camera"`, `"light"`, `"slider"` or `"other"` (a gimbal, a turntable, a fan, a smart plug).
+- `"device"`: `"camera"`, `"light"`, `"slider"`, `"gimbal"` or `"other"` (a turntable, a fan, a smart plug).
 - `"connect"`: how the device is reached. One of:
   - `{"how": "http", "ports": [80]}`. Add `"https": true` if the device uses https. Its certificate isn't checked.
   - `{"how": "tcp", "ports": [5678]}` or `{"how": "udp", "ports": [52381]}`
@@ -26,6 +26,7 @@ Call `kit()` once, with the functions you need. Each can be `async`. Throw an `E
 |---|---|
 | `connect()` | At the start, and again after the device was lost. Say hello to the device, then call `device.controls`. When it returns, the device shows as connected |
 | `set(key, value)` | I used a control |
+| `move(to, seconds)` | Something that moves: go to these places, such as `{slide: 40}` or `{pan: -20, tilt: 5}`, and be there after `seconds`. Only the axes in `to` move. Start it and return at once |
 | `stop()` | I pressed Stop. **Anything that moves must have this**, and it must stop at once |
 | `light({on, mode, brightness, kelvin, hue, saturation})` | A light only, and needed for one. The whole setting each time: `mode` is `"white"` or `"colour"`, `brightness` and `saturation` 0 to 100, `hue` 0 to 360 |
 | `record(on)` | A camera only: start or stop recording |
@@ -33,6 +34,8 @@ Call `kit()` once, with the functions you need. Each can be `async`. Throw an `E
 
 | Use | To |
 |---|---|
+| `device.axes([...])` | Something that moves, in `connect()`: each way it can go, with `key`, `label`, `min`, `max`, `unit` and `fastest` (the most it can go in one second) |
+| `device.at({slide: 41.5})` | Where it is now. Call it at the start, and several times a second while it moves, from what the device itself says if it does |
 | `device.controls([...])` | Say which controls there are. Each has a `key`, a `label` and a `type`: `range` (with `min`, `max`, `step`, `unit`), `switch`, `choice` (with `options`), `button`, `hold` (`true` while I hold it down, then `false`), `text` (only shown). Add `value` for how it is now, and `main: true` for the few that belong beside the camera pictures |
 | `device.show({key: value})` | Show new values |
 | `device.note('text')` | Show a short sentence |
@@ -54,7 +57,7 @@ A camera's settings have no button to hold, so a `hold` there is a switch. Its c
 
 ### A working example
 
-For a slider, keep these controls and change only `motor`, so that every slider works the same way for me.
+**Sliders, gimbals and anything else that moves.** Give it `device.axes`, `device.at`, `move()` and `stop()`, and no controls for moving: {{name}} has the position, the speed, the buttons to hold, keyframes and moves with several devices together, the same for every one. A slider has one axis, `slide`, in % of its length. A gimbal has `pan`, `tilt` and `roll` in degrees, 0 in the middle, more to the right and up. If the device takes a speed and not a time, work the speed out from how far it has to go. If it only takes a speed for each axis, send it again and again and correct it by where the device says it is. A new `move()` replaces the one that is going on. If a message to the device can fail or come late, make sure that it can't be left moving.
 
 ```js
 {{example}}
