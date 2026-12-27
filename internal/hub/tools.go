@@ -133,7 +133,7 @@ var slow = func() *http.Client { c := *suite.Client; c.Timeout = 45 * time.Secon
 const appAnswer = 8 << 20
 
 // since is the first version of an app that answers there.
-var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0", "piprompter /fetch/others": "0.34.0",
+var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0", "piprompter /api/lend-microphone": "0.32.0", "piprompter /fetch/others": "0.34.0",
 	"multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0",
 	"multicam /api/setup/give": "0.33.0", "multicam /api/setup/take": "0.33.0"}
 
@@ -548,7 +548,7 @@ func (a asker) openApp(ctx context.Context, args struct {
 		defer a.forgetApps()
 		err = a.start(app.Launch[0], append(slices.Clone(app.Launch[1:]), "--window")...)
 	case app.Running && app.HasPage:
-		err = a.openPage(suite.LocalURL(app.Port)+app.Page, &window)
+		err = a.openPage(suite.LocalURL(app.Port)+app.Page, "", &window)
 	default:
 		return nil, mcp.Refusal(app.Name + " isn't answering. Restarting the machine usually fixes that.")
 	}
