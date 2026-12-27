@@ -62,7 +62,7 @@ func (h *Hub) theirPrompter(ctx context.Context) (string, error) {
 // fetch begins fetching a project's recordings, scripts and edit from the
 // linked machine. Nothing there is changed, and nothing here is replaced that
 // was changed here.
-func (h *Hub) fetch(ctx context.Context, id string) (Fetched, error) {
+func (h *Hub) fetchProject(ctx context.Context, id string) (Fetched, error) {
 	var got Fetched
 	if _, _, err := h.projectNow(id); err != nil {
 		return got, projectProblem(err)
@@ -82,7 +82,7 @@ func (h *Hub) fetching(ctx context.Context) (Fetched, error) {
 
 func (h *Hub) fetchRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/projects/{id}/fetch", func(w http.ResponseWriter, r *http.Request) {
-		got, err := h.fetch(r.Context(), r.PathValue("id"))
+		got, err := h.fetchProject(r.Context(), r.PathValue("id"))
 		answer(w, got, err)
 	})
 	// The machine linked to this one asks where PiPrompter answers here
@@ -119,6 +119,6 @@ func (a asker) fetchProject(ctx context.Context, args struct {
 		got, err := a.fetching(ctx)
 		return got, refuse(err)
 	}
-	got, err := a.fetch(ctx, args.Project)
+	got, err := a.Hub.fetchProject(ctx, args.Project)
 	return a.did("Fetch "+a.projectName(args.Project)+" from the other machine", got, refuse(err))
 }
