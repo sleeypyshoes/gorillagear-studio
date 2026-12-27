@@ -157,7 +157,7 @@ The connector lets an AI the person already uses see and run the suite, from its
 | It can | Tools |
 |---|---|
 | Look | `studio_status`, `get_shoot`, `list_sessions`, `list_scripts`, `read_script`, `camera_status`, `list_takes`, `list_subtitles`, `read_subtitles`, `list_projects` for projects, their parts, recordings with no part yet and clips on a card waiting for a place |
-| Do, straight away | `open_app`, `add_script`, `show_script`, `add_project`, `add_part`, `film_part`, `place_recording`, `make_edit` for Ready to edit, `archive_project`, `add_found_project`, `place_footage` for clips on a card that are in no recording, `control_prompter` to pause, carry on or go back a line, `sync_shoot`, `work_on_session` for the edit and the sync, `correct_subtitles` |
+| Do, straight away | `open_app`, `add_script`, `show_script`, `add_project`, `add_part`, `film_part`, `place_recording`, `make_edit` for Ready to edit, `archive_project`, `add_found_project`, `place_footage` for clips on a card that are in no recording, `fetch_project` to bring a project's recordings, scripts and edit from the linked machine, `control_prompter` to pause, carry on or go back a line, `sync_shoot`, `work_on_session` for the edit and the sync, `correct_subtitles` |
 | Do, after a yes in Studio | `record_cameras`, `control_prompter` to start, stop, take a fresh take or freestyle, `work_on_session` when it ends in an upload, and `place_footage` when After filming would upload the clips by itself |
 
 `correct_subtitles` changes only the words of subtitle files AnySync made, never their times, and keeps the first version beside the file. AnySync leaves a note of each file in `subtitles` in the shared folder, with the words its engine wasn't sure of.

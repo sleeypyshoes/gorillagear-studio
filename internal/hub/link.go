@@ -85,13 +85,15 @@ func otherProblem(res *http.Response) error {
 		NeedsPIN bool   `json:"needs_pin"`
 	}
 	if suite.ReadJSON(res.Body, &p) != nil || p.Error == "" {
-		p.Error = "The other machine couldn't do that."
+		p.Error = otherCouldnt
 	}
 	if p.NeedsPIN {
 		p.Error = otherNeedsPIN
 	}
 	return problem(http.StatusBadGateway, "%s", p.Error)
 }
+
+const otherCouldnt = "The other machine couldn't do that."
 
 const otherNeedsPIN = "The other machine wants its PIN. Enter it in Settings."
 

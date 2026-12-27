@@ -116,15 +116,25 @@ function filmingBar(project, data, here) {
   return `<section class="panel pj-bar" aria-label="Filming today"><div class="pj-words"><h2>What are you filming today?</h2><p class="m">${next ? `${esc(next.name)} is planned for today. You can also choose any part below.` : 'Choose any part below, or just record and sort it out later.'}</p></div>${next ? `<button class="b p" data-do="pjfilm" data-part="${esc(next.id)}">Film ${esc(next.name)}</button>` : ''}</section>`;
 }
 
+// How far the fetching of this project from the linked machine has got, or how it ended
+function fetchBar(project, ui) {
+  const f = ui.fetch;
+  if (!f || f.project !== project.id) return '';
+  const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${Math.round(n / 1e6)} MB`);
+  const far = f.going && f.total ? `<progress max="${f.total}" value="${f.done}" aria-label="Fetched so far"></progress><p class="m">${mb(f.done)} of ${mb(f.total)}${f.rate ? `, ${(f.rate / 1e6).toFixed(1)} MB a second` : ''}</p>` : '';
+  const head = f.error ? 'It couldn’t be fetched' : f.going ? 'Fetching from the other machine' : 'Fetched from the other machine';
+  return `<section class="panel pj-bar" aria-label="Fetching" aria-live="polite"><div class="pj-words"><h2>${head}</h2><p class="m">${esc(f.error || f.said || '')}</p>${far}</div>${f.going ? '' : '<button class="b q" data-do="pjfetched">OK</button>'}</section>`;
+}
+
 function orderPage(project, data, ui, here) {
   const back = `<button class="b q pj-back" data-do="pjall">${icon.back}Projects</button>`;
   const name = ui.renaming
     ? `<form class="ask pj-add" data-ask="pjrename"><input class="field" id="pjrename" aria-label="Name of the project" value="${esc(project.name)}" maxlength="80" autocomplete="off"><button class="b p">Save</button><button class="b" type="button" data-do="pjrenaming">Cancel</button></form>`
-    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjaway">${project.archived ? 'Bring back from the Archive' : 'Put in the Archive'}</button><button class="b q" data-do="pjremove">Remove</button>${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}</div></div>`;
+    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjaway">${project.archived ? 'Bring back from the Archive' : 'Put in the Archive'}</button><button class="b q" data-do="pjremove">Remove</button>${data.shared ? `<button class="b q" data-do="pjfetch"${ui.fetch?.going ? ' disabled' : ''}>Fetch from the other machine</button>` : ''}${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}</div></div>`;
   if (!project.parts.length) {
-    return back + name + `<div class="pj-list"><h2>Running order</h2><p class="m">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p></div>` + add('pjadd', 'Name of the part', 'Name of the first part', 'Add it', true);
+    return back + name + fetchBar(project, ui) + `<div class="pj-list"><h2>Running order</h2><p class="m">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p></div>` + add('pjadd', 'Name of the part', 'Name of the first part', 'Add it', true);
   }
-  return back + name + strip(project, data) + filmingBar(project, data, here) + sortBar(data)
+  return back + name + fetchBar(project, ui) + strip(project, data) + filmingBar(project, data, here) + sortBar(data)
     + `<div class="pj-list"><h2>Running order</h2>${project.parts.map((p, i) => partRow(p, i, project, data, ui, here)).join('')}</div>`
     + add('pjadd', 'Name of the new part', 'Name of another part', 'Add a part');
 }
@@ -226,7 +236,7 @@ function sortPage(data, ui) {
 // ---- Doing things
 
 export function projectActions({ ui, call, refresh, show, say, data, apps, openPrompter, openCameras }) {
-  Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false, older: false, picks: {}, scripts: null, scenes: null });
+  Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false, older: false, picks: {}, scripts: null, scenes: null, fetch: null });
   const project = () => data().projects.find((p) => p.id === ui.project);
   const top = () => { show(); scrollTo(0, 0); };
   const focus = (id) => document.getElementById(id)?.focus();
@@ -275,6 +285,23 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       const f = (data().found || []).find((x) => x.id === d.id);
       if (await act('/api/projects/found', { id: d.id })) say(`${f ? f.name : 'It'} is in your projects, with its recordings.`);
     },
+    // Its recordings, scripts and edit come from the linked machine to this one, and nothing there changes
+    pjfetch: async () => {
+      const id = ui.project;
+      try {
+        ui.fetch = { ...(await call(`${post(id)}/fetch`, {})), project: id };
+      } catch (e) {
+        ui.fetch = { project: id, going: false, error: e.message };
+      }
+      show();
+      while (ui.fetch?.going) {
+        await new Promise((r) => setTimeout(r, 1000));
+        try { ui.fetch = { ...(await call('/api/projects/fetch')), project: id }; } catch (e) { ui.fetch = { project: id, going: false, error: e.message }; }
+        show();
+      }
+      await refresh();
+    },
+    pjfetched: () => { ui.fetch = null; show(); },
     // Nothing in the project changes: it only leaves the list, here and on the prompter, until it is brought back
     pjaway: async () => {
       const p = project(), away = !p.archived;

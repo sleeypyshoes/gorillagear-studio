@@ -72,6 +72,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 		recording = "The person lets you do this without asking, so only do it when they tell you to."
 	}
 	list = append(list, ask.projectTools()...)
+	list = append(list, ask.fetchTools()...)
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
 			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
@@ -124,7 +125,7 @@ var slow = func() *http.Client { c := *suite.Client; c.Timeout = 45 * time.Secon
 const appAnswer = 8 << 20
 
 // since is the first version of an app that answers there.
-var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0",
+var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0",
 	"multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0"}
 
 // app asks one of the apps on this machine. The hub asks as a program on the
