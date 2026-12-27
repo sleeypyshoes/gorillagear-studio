@@ -18,7 +18,7 @@ export function interviewPage({ data, ui, here }) {
 
 function invite(data, ui) {
   const head = title('Interview', 'Send someone a link and talk to them on the prompter. Each of you is recorded on your own device, so a bad connection doesn’t spoil it.');
-  if (!data.ready) return `${head}<section class="panel iv-new"><h2>Where do your shoots go?</h2><p>The interview is saved beside them. Choose the folder in Settings first.</p><div class="iv-acts">${button('page', 'Go to Settings', 'p', ' data-to="settings"')}</div></section>`;
+  if (!data.ready) return `${head}<section class="panel iv-new"><h2>Where do your shoots go?</h2><p>The interview is saved beside them. Choose the folder in Settings first.</p><div class="iv-acts">${button('page', 'Go to Settings', 'p', ' data-to="settings" data-at="storage"')}</div></section>`;
   return `${head}<form class="panel iv-new" data-ask="interview" id="iv-new">
 <div class="iv-f"><label for="iv-name">What’s it about?</label><input class="field" id="iv-name" maxlength="80" autocomplete="off" placeholder="Winter rides"><span class="m">Your guest sees this.</span></div>
 <div class="iv-f"><label for="iv-host">Your name</label><input class="field" id="iv-host" maxlength="60" autocomplete="off" value="${esc(data.host)}"></div>

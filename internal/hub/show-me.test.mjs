@@ -49,21 +49,26 @@ async function practise(name, width, height, touch) {
   };
   // on a phone it is behind More
   const toPage = async (page) => { await press(`[data-to=${page}], [data-do=more]`); if (!(await page_is(page))) await press(`.more [data-to=${page}]`); };
+  // Settings opens at the part they came from: on a phone the list is then a step back
+  const inSettings = async (to) => { await press(`.set-list [data-to=${to}], .set-up`); if (!(await page.locator(`.set-list [data-to=${to}][aria-current=page]`).count())) await press(`.set-list [data-to=${to}]`); };
   const page_is = (id) => page.evaluate((x) => !!document.getElementById(x), id);
   const fits = async () => assert.deepEqual(await page.evaluate(() => { const c = document.querySelector('#coach').getBoundingClientRect(); return [document.documentElement.scrollWidth <= innerWidth, c.bottom <= innerHeight + 1, [...document.querySelectorAll('#coach *')].every((x) => x.getBoundingClientRect().right <= innerWidth + 1)]; }), [true, true, true], `${name}: the strip fits`);
   await count(1); await page.waitForTimeout(700); await fits(); await shot('2-working');
   await press('[data-what=edit]');
   await count(2); await fits(); await shot('3-app');
   await press('[data-to=prompter]');
-  await count(3); await toPage('plugins'); await page.waitForSelector('[data-do=switch].sm-want'); await fits(); await shot('4-plugin');
+  await count(3); await toPage('settings'); await inSettings('plugins'); await page.waitForSelector('[data-do=switch].sm-want'); await fits(); await shot('4-plugin');
   await press('[data-do=switch]');
-  await count(4); await toPage('settings'); await page.waitForSelector('[data-do=net].sm-want'); await fits(); await shot('5-phone');
+  await count(4); await inSettings('devices'); await page.waitForSelector('[data-do=net].sm-want'); await fits(); await shot('5-phone');
   await press('[data-do=net]');
   await page.waitForSelector('#showme .sm-card'); await page.waitForTimeout(200); await shot('6-end');
   // looking around: colours change here only, and what would reach outside is refused
   await page.click('#showme [data-do=smclose]');
+  const entry = async (to) => { if (await page.locator('.set-up').isVisible()) await page.click('.set-up'); await page.click(`.set-list [data-to=${to}]`); };
+  await entry('machine');
   await page.click('[data-do=theme][data-to=light]');
   await page.waitForFunction(() => document.querySelector('#hub').dataset.ggTheme === 'light');
+  await entry('storage');
   await page.fill('#shoots', '/tmp'); await page.keyboard.press('Enter');
   await page.waitForFunction(() => /Not in the practice/.test(document.querySelector('.note')?.textContent));
   await shot('7-around');

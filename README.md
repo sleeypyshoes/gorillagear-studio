@@ -76,6 +76,29 @@ A part can also have a **scene**: lights, gimbals, sliders and the live camera, 
 
 A linked machine keeps the same running orders, so either works alone. They are brought together while the Projects page is open on the machine that has the link. The later change to each thing wins, and an edit stays on the machine that made it (`internal/projects/share.go`).
 
+## One Settings
+
+There is one Settings, with ten entries. Six are for everything: This machine, Wi-Fi and devices, Storage, After filming, Accounts and AI, Plug-ins. Four are for a part: Prompter, Sound, Cameras and lights, Sync and edit. It opens at the part you came from, with a way back, and the search finds every setting in it. What is changed in the middle of a shoot stays beside the script or the camera.
+
+Each part still draws and keeps its own settings, so it works without Studio too. Studio's are in `web/settings.js`, where `ENTRIES` says which part has some in which entry. `web/part-settings.js` shows a part's in a frame as tall as they are. A part's side of it is `in-studio.js`, the same file in PiPrompter, Multicam and AnySync: change it in all three.
+
+The frame is named `studio`, and its address is the part's own page with `settings=<entry>` added. The two then send each other messages:
+
+| From | Message | What it says |
+|---|---|---|
+| Studio, to the settings | `{type: 'studio', shown: true, settings, find}` | Show this entry's settings, and `find` the one with that name, if there is one |
+| Studio, to the settings | `{type: 'studio', shown: false}` | None of them are looked at now |
+| Studio, to the settings | `{type: 'studio-view', top, height}` | Which of the tall page can be seen, so that a question or a message goes there |
+| Studio, to a part's ordinary page | `{type: 'studio', shown, go, settings: true}` | This Studio has the one Settings, so the page can leave its own out |
+| The settings | `{type: 'studio-settings', height}` | How tall they are. 0 is none in this entry |
+| The settings | `{type: 'studio-settings', has: [{entry, name, words}]}` | Every setting there is, for the search |
+| The settings | `{type: 'studio-settings', at}` | How far down the one looked for is |
+| Any page of a part | `{type: 'studio-open', settings, find}` | Open Settings at this entry |
+
+The entries are called `machine`, `devices`, `storage`, `after`, `accounts`, `plugins`, `prompter`, `sound`, `cameras` and `sync`. `clips` isn't in the list: it is the clips coming in, which open from Home. A part from before this never says how tall it is. After twelve seconds Studio says that it needs an update, with the way to its own settings. A newer part in an older Studio is never told `settings: true`, and keeps its own.
+
+To check it, with small stand-ins for the parts: `node internal/hub/settings.test.mjs /tmp/hub`.
+
 ## Show me how
 
 **Show me how** goes through the hub on a made-up shoot. It is offered the first time, while there are no shoots. In the practice the page never calls the hub: `web/practice.js` answers everything from memory and refuses the rest. The steps and their words are in `web/show-me.js`. To check it in a browser (needs Node and Playwright):
@@ -123,11 +146,11 @@ A plug-in page can't open files, footage or the hub, and can't load or send anyt
 
 A plug-in that controls kit is one JavaScript file, and runs in a program of its own (`internal/kit`) that has no files, no network, no Bluetooth and no other programs. It can only ask Multicam, which passes on what the person agreed to: messages to the one device they picked, on their own network or over Bluetooth. The internet is out of its reach, and so are this machine and every other device. What it can do to that one device is up to the plug-in. In the try-out nothing is connected at all. `internal/plugins/kit.md` tells an AI how to write one, and `internal/plugins/examples` has three that work: a pretend slider, a pretend gimbal, and one for DJI RS gimbals, tried on an RS 4.
 
-AI is optional, and everything works by hand without it. Most people only need the connector, below. For jobs that run with no chat open, Settings, AI is also where a person adds a key of their own: Claude, Gemini, OpenAI, a local model or any service with an OpenAI-style address. Keys are typed on the machine itself, kept in a private file (`ai-keys.json`) and sent only to the service they belong to. To build a plug-in, only the description and the brief are sent. Try it without a key by adding `-ai 127.0.0.1:11499` to the stand-ins and choosing Local model.
+AI is optional, and everything works by hand without it. Most people only need the connector, below. For jobs that run with no chat open, Settings, Accounts and AI is also where a person adds a key of their own: Claude, Gemini, OpenAI, a local model or any service with an OpenAI-style address. Keys are typed on the machine itself, kept in a private file (`ai-keys.json`) and sent only to the service they belong to. To build a plug-in, only the description and the brief are sent. Try it without a key by adding `-ai 127.0.0.1:11499` to the stand-ins and choosing Local model.
 
 ## Connect Claude, or another AI
 
-The connector lets an AI the person already uses see and run the suite, from its own app, with no API key. It is an MCP server at `/mcp`, and it is off until someone connects an AI in Settings, AI. That gives the AI a key of its own, shown once. The key opens the connector and nothing else in the hub.
+The connector lets an AI the person already uses see and run the suite, from its own app, with no API key. It is an MCP server at `/mcp`, and it is off until someone connects an AI in Settings, Accounts and AI. That gives the AI a key of its own, shown once. The key opens the connector and nothing else in the hub.
 
 | It can | Tools |
 |---|---|
@@ -139,7 +162,7 @@ The connector lets an AI the person already uses see and run the suite, from its
 
 Nothing deletes. An AI set to "Only look" gets the first row. The yes is asked for by the hub, in the hub's own words, on every page of Studio. It stands for ten minutes and works once. The AI can't answer it with its key. An AI set to "Record without asking" starts and stops recording straight away, so a shoot can be run by voice; uploads still wait. `control_prompter` and `add_project` need a PiPrompter with `POST /control` (0.20.0 or newer). Scripts need a PiPrompter that has `scripts` in its `suite-app.json`.
 
-- **On the same network, with a key:** Claude's desktop app (Studio makes an extension to install) and Claude Code, ChatGPT's desktop app and Codex, Google's Antigravity and Gemini CLI, and local AIs such as LM Studio. Settings, AI has the steps for each.
+- **On the same network, with a key:** Claude's desktop app (Studio makes an extension to install) and Claude Code, ChatGPT's desktop app and Codex, Google's Antigravity and Gemini CLI, and local AIs such as LM Studio. Settings, Accounts and AI has the steps for each.
 - **From the internet, with a sign-in:** Claude, ChatGPT and Gemini on the web. They come in by a door of their own, port 8090 on the machine itself, off until it is switched on, for a tunnel such as Tailscale Funnel to point at. Only `/studio` and the two pages that describe the sign-in are behind it.
 - For now, Google allows its web app to do this only in the US, and OpenAI decides which ChatGPT plans can.
 - A linked machine's shoots and apps can be seen. To do things there, connect the AI to that machine too.
@@ -152,7 +175,7 @@ What to know: anyone who may use the hub may answer yes, so without a PIN that i
 
 This part is early: it works in Premiere Pro 2027 on Windows, tried on a copy of one real project. The panel and the installer haven't been tried with a real Premiere yet.
 
-The Windows installer has a tick for it, off to begin with. It puts [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT) in a folder called `premiere` in the shared Studio folder, and Studio's panel (`premiere-panel`) with Premiere's other extensions. Adobe's settings aren't touched. Then Settings, AI has a switch, "Editing in Premiere". It is off until someone turns it on. Then a connected AI can look at the open project (`premiere_project`, `premiere_timeline`) and ask to work on a copy of a timeline (`premiere_copy_timeline`). After a yes, the project's file is backed up as last saved, and the timeline is copied. The original isn't edited. On its copy, the AI can then put the edit together without asking each time:
+The Windows installer has a tick for it, off to begin with. It puts [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT) in a folder called `premiere` in the shared Studio folder, and Studio's panel (`premiere-panel`) with Premiere's other extensions. Adobe's settings aren't touched. Then Settings, Accounts and AI has a switch, "Editing in Premiere". It is off until someone turns it on. Then a connected AI can look at the open project (`premiere_project`, `premiere_timeline`) and ask to work on a copy of a timeline (`premiere_copy_timeline`). After a yes, the project's file is backed up as last saved, and the timeline is copied. The original isn't edited. On its copy, the AI can then put the edit together without asking each time:
 
 - `premiere_words` reads what is said, on the timeline's own time, from the notes PiPrompter leaves in the shoot folder. Nothing is sent away to be transcribed.
 - `premiere_listen` is for footage with no such notes: PiPrompter's speech recogniser listens to one sound track's files on this computer, and what it hears is kept in `heard` in the shared folder. It needs a PiPrompter that can (`hear.file` in its manifest). It hears English only. It uses PiPrompter's accurate engine if that has been downloaded on this computer, and otherwise the quick one, which has no punctuation and gets some words wrong. It never uses the online one.

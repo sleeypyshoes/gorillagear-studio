@@ -8,7 +8,7 @@ const DEVICE = { camera: 'A camera', light: 'A light', slider: 'A slider', gimba
 const kind = (p) => `${p.type === 'kit' ? DEVICE[p.kit.device] : p.type === 'pack' ? 'Settings' : 'A panel'} for ${p.for.map(appName).join(' and ')}`;
 const pressed = (on) => `aria-pressed="${!!on}"`;
 const toggle = (attrs, on, label) => `<button class="sw" ${attrs} data-on="${!on}" ${pressed(on)} aria-label="${esc(label)}"><span class="track"></span><span class="swt">${on ? 'On' : 'Off'}</span></button>`;
-const heading = (title, text, side = '') => `<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px"><div class="titled">${px('plugins', 4)}<div style="display:flex;flex-direction:column;gap:6px"><h1 class="j" style="font-size:38px">${title}</h1><p class="m">${text}</p></div></div>${side}</div>`;
+const heading = (title, text, side = '') => `<div class="set-hd with"><div><h2 class="j">${title}</h2><p class="m">${text}</p></div>${side}</div>`;
 const wants = (list) => (list.length ? `<div style="display:flex;flex-direction:column;gap:8px"><h3 style="font-size:15px">It asks to</h3>${list.map((w) => `<p>${esc(w)}</p>`).join('')}</div>` : '<p>It doesn’t ask for anything.</p>');
 
 // What a person should know before switching one on.

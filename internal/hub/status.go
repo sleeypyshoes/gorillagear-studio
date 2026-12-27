@@ -2,6 +2,7 @@ package hub
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"os"
 	"sync"
@@ -47,6 +48,12 @@ type Status struct {
 	Batteries []Battery `json:"batteries"`
 	Wifi      *Wifi     `json:"wifi,omitempty"`
 	Space     *Space    `json:"space,omitempty"`
+	Clips     *Clips    `json:"clips,omitempty"`
+}
+
+// Clips are those coming in from a card or a camera, in PiPrompter's words.
+type Clips struct {
+	Line string `json:"line"`
 }
 
 type statusNote struct {
@@ -102,8 +109,14 @@ func (h *Hub) askPrompter(ctx context.Context, base string, st *Status) {
 		Available bool `json:"available"`
 		Wifi
 	}
+	var footage struct {
+		List struct {
+			Line string            `json:"line"`
+			Rows []json.RawMessage `json:"rows"`
+		} `json:"list"`
+	}
 	var wg sync.WaitGroup
-	for path, into := range map[string]any{"/battery": &big, "/ups": &pi, "/net": &net} {
+	for path, into := range map[string]any{"/battery": &big, "/ups": &pi, "/net": &net, "/footage": &footage} {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
@@ -133,6 +146,9 @@ func (h *Hub) askPrompter(ctx context.Context, base string, st *Status) {
 	}
 	if net.Available {
 		st.Wifi = &net.Wifi
+	}
+	if len(footage.List.Rows) > 0 {
+		st.Clips = &Clips{footage.List.Line}
 	}
 }
 
