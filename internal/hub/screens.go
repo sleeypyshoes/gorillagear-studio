@@ -17,11 +17,11 @@ import (
 // screens are the names an AI has for them, and where in Studio's page each is. The prompter has two in one place.
 var screens = map[string]Go{
 	"home": {Page: "home"}, "projects": {Page: "projects"}, "prompter": {Page: "prompter", Way: "prompter"}, "remote": {Page: "prompter", Way: "remote"},
-	"cameras": {Page: "cameras"}, "lights": {Page: "lights"}, "podcast": {Page: "podcast"}, "sync": {Page: "sync"},
+	"cameras": {Page: "cameras"}, "lights": {Page: "lights"}, "podcast": {Page: "podcast"}, "sync": {Page: "sync"}, "editor": {Page: "editor"},
 	"clips": {Page: "clips"}, "settings": {Page: "settings"},
 }
 
-var screenNames = []string{"home", "projects", "prompter", "remote", "cameras", "lights", "podcast", "sync", "clips", "settings"}
+var screenNames = []string{"home", "projects", "prompter", "remote", "cameras", "lights", "podcast", "sync", "editor", "clips", "settings"}
 
 // entries of Settings, by what the page calls them (web/settings.js).
 var settingsEntries = []string{"machine", "devices", "storage", "after", "accounts", "plugins", "prompter", "sound", "cameras", "sync"}

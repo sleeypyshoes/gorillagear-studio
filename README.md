@@ -102,6 +102,21 @@ A part can also have a **scene**: lights, gimbals, sliders and the live camera, 
 
 A linked machine keeps the same running orders, so either works alone. They are brought together while the Projects page is open on the machine that has the link. The later change to each thing wins, and an edit stays on the machine that made it (`internal/projects/share.go`).
 
+## The Editor page
+
+**Editor** follows an edit that is made in the person's own app, from the first cut to what goes out. Studio doesn't edit or upload there itself.
+
+- **Who and where:** Premiere Pro, with an AI or without. Resolve and Final Cut are by hand: Studio can't see into them, so the videos are added by name.
+- **Edit:** the timeline, the steps and what has been done. **Stop, I'll take over** keeps the AI's hands off until **Carry on**, and then it has to read a timeline again before it may change it. Changes made by hand show once Studio has looked again.
+- **Videos:** the long video and the shorts, each a timeline of its own that can still be edited, and each saved as an XML when asked.
+- **Posts:** the title, description, hashtags and places of each. An AI can write them, but only a person approves, from any screen that is let in. Changing the words, or the AI changing the timeline, takes the approval back. An AI can't write over the person's own words unless they ask it to.
+- **Making them:** Premiere makes an MP4 of each approved video, in a `Finished` folder beside the project. Nothing is written over. Then the person uploads them, with the words ready to copy.
+- **Postiz**, optional: for people who use [Postiz](https://postiz.com), or run it themselves, the made videos can go there as drafts. Studio never schedules or publishes one, no AI can send one, and YouTube and TikTok start as private. The key is typed on the machine itself, kept in `ai-keys.json` and sent only to the address it was given for. Postiz takes MP4s up to 1 GB, and no subtitles or thumbnail are sent.
+
+It is kept in `edits.json` in the shared folder. A Pi without Premiere shows the linked machine's edit.
+
+`node internal/hub/editor.test.mjs /tmp/hub` goes through it by hand at four sizes, and `premiere.test.mjs` (Premiere Pro, below) with an AI and a stand-in for Premiere. Not tried in a real Premiere yet: the shorts, their reframing, the XMLs and making the files, and whether a subtitle track ends up in the picture of the MP4. There is no graphics tab yet. Postiz has only been tried with a stand-in, written from its own code and documents.
+
 ## One set-up on two machines
 
 Cameras, lights, sliders, gimbals and scenes that were set up on one linked machine come along to the other. **Use them here**, in Settings, Cameras and lights, or on Multicam's own page, brings the newest set-up over and has the other machine let go. One machine uses them at a time, because most cameras, lights and gimbals only listen to one. It is never done in the middle of a recording.
@@ -176,6 +191,8 @@ The links to GORILLAGEAR's hire, where they show and that they can be turned off
 | `internal/suite` | The suite contract: manifests, the shared folder, the ping, the PIN switch |
 | `internal/shoots` | Reads `shoot.json`, `jobs.json` and take logs. Never writes to a shoot |
 | `internal/projects` | The running orders, which recording goes where, and the guesses |
+| `internal/edits` | The edits on the Editor page: steps, videos, words and approvals |
+| `internal/postiz` | Puts finished videos in a person's Postiz as drafts |
 | `internal/timeline` | Joins the timelines of a project's recordings into one file |
 | `internal/ai` | The person's AIs, their keys, and asking one of them |
 | `internal/connect` | Which AIs may use the connector. Keeps `connector.json`, with sums of the keys and never a key |
@@ -238,6 +255,7 @@ The Windows installer has a tick for it, off to begin with. It puts [premiere-pr
 - `premiere_templates` lists the graphics templates with words in them on this computer: the ones that come with Premiere and the ones installed in it (`Adobe/Common/Motion Graphics Templates`). `premiere_template` puts one above the pictures with the AI's words in it.
 - `premiere_look` shows the AI still pictures from its copy, so it can check what a graphic covers. They are made by Premiere, shrunk, sent to the connected AI and deleted. It hasn't been tried in a real Premiere yet.
 - `premiere_title` adds a title above the pictures, `premiere_sound` sets a sound track's level or switches it off, and `premiere_subtitles` adds a subtitle track from what is said.
+- `premiere_short` makes a short: a copy of the AI's copy, cut to the pieces it chose and reframed to 1080x1920 by Premiere. `premiere_xml` saves a timeline as an XML. `editor_status`, `editor_start`, `editor_progress`, `editor_add_video` and `editor_post` are for the Editor page. None of these can approve a post, make a file or upload one.
 - After a change that fails, nothing more is changed until the person has looked at the timeline and pressed Yes in Studio (`premiere_carry_on`).
 
 Studio tells that program to load the dozen tools it uses and no more, and takes away anything that would let it report on itself or send media away.
