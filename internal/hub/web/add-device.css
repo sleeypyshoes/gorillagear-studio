@@ -11,5 +11,16 @@
 .add-say{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center} .add-say h2{font-size:clamp(24px,5vh,36px)} .add-say p{max-width:44ch}
 @container (max-width:700px){.add-steps{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.add-qr{width:min(60cqw,30vh)}.add-step{justify-content:flex-start}.add-step:last-child{justify-content:center}.add-pin{font-size:min(22vh,calc(82cqw/(var(--len)*.72)))}}
 @container (max-width:700px){.add-top h1{font-size:28px} .add-step h2{font-size:19px} .add-step:first-child{gap:8px;padding:12px}}
+/* What is being added, and other Studios nearby */
+.add .panel{background:var(--panel);border-radius:16px} .add-kinds{display:flex;flex-wrap:wrap;gap:8px} .add-kinds .b{flex:1 1 0;min-height:56px;padding-inline:10px}
+.add-one{flex:none} .add-one h2{justify-content:center} .add-one details{width:100%;max-width:520px} .add summary{cursor:pointer;min-height:44px;display:grid;place-items:center;color:var(--accent-text)} .add-or{font-size:clamp(18px,3vh,24px);text-align:center}
+.add-found{list-style:none;margin:0;padding:0;width:100%;max-width:620px;display:grid;gap:10px} .add-found .dev{background:var(--raised);padding:14px 18px;border-radius:14px}
+.add-big{font-size:clamp(20px,4.6cqw,44px);white-space:normal;overflow-wrap:anywhere} .add-num{font-size:min(26vh,160px)!important;margin:0}
+.add :is(input):focus-visible,.add button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.dev{display:flex;align-items:center;gap:16px;min-width:0;text-align:left} .dev>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;align-items:flex-start} .dev b{overflow-wrap:anywhere} .dev .m{font-size:14px} .dev>div>.b{margin-top:8px}
+.devs{padding:22px 26px;display:flex;flex-direction:column;gap:16px} .devs h2{font-size:17px} .devs ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px 24px;align-items:center}
+.asks-number{font-size:1.5em;color:var(--text);font-variant-numeric:tabular-nums}
+.door{padding:32px;display:flex;flex-direction:column;gap:18px;width:100%;max-width:440px} .door h1{font-size:32px} .door form{display:flex;flex-direction:column;gap:10px} #pinform{border-top:1px solid var(--line);padding-top:18px} .door-name{display:flex;align-items:center;gap:10px} .door-number{font:800 96px/1 Inter,"Segoe UI",system-ui,sans-serif;text-align:center;font-variant-numeric:tabular-nums}
+@container (max-width:700px){.add-kinds{gap:6px}.add-kinds .b{flex:1 1 30%;flex-direction:column;gap:4px;font-size:13px;min-height:62px;padding:6px 4px;white-space:normal}.devs{padding:18px}}
 /* the one in Home's top bar is never only its picture, whatever the room */
 .hub .top .add-home{width:auto!important;flex:none;padding:0 16px;white-space:nowrap}

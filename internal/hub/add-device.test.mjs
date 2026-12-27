@@ -53,6 +53,12 @@ try {
     const box = await page.evaluate(() => { const d = document.querySelector('.add'), pin = d.querySelector('.add-pin').getBoundingClientRect(); return { wide: d.scrollWidth <= d.clientWidth, right: pin.right <= innerWidth, tall: pin.height }; });
     assert.ok(box.wide && box.right && box.tall >= 40, `${name}: ${JSON.stringify(box)}`);
     await page.screenshot({ path: join(pictures, `${name}.png`) });
+    for (const kind of ['Phone', 'Tablet', 'Steam Deck', 'Computer', 'Raspberry Pi']) {
+      await page.getByRole('button', { name: kind, exact: true }).click();
+      const over = await page.evaluate(() => { const d = document.querySelector('.add'); return [...d.querySelectorAll('*')].filter((e) => !e.closest('svg') && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.outerHTML.slice(0, 80)); });
+      assert.deepEqual(over, [], `${name}, ${kind}: fits`);
+      if (kind === 'Computer') await page.screenshot({ path: join(pictures, `${name}-computer.png`) });
+    }
     await page.keyboard.press('Escape');
     await page.waitForSelector('#adddevice', { state: 'detached' });
     assert.deepEqual(page.errors, []);
@@ -76,7 +82,7 @@ try {
   const near = Object.values(networkInterfaces()).flat().find((a) => a.family === 'IPv4' && !a.internal)?.address;
   if (near) {
     const phone = await open(390, 844, `http://${near}:${port}/`);
-    await phone.getByText('press Add a device.').waitFor();
+    await phone.getByText('To see it, press Add a device').waitFor();
     await phone.screenshot({ path: join(pictures, 'asks.png') });
     assert.equal((await phone.request.get(`http://${near}:${port}/api/add-device`)).status(), 401);
     await phone.fill('#pin', '48271903');
@@ -84,6 +90,63 @@ try {
     await phone.waitForSelector('#home');
     await press(phone);
     await phone.waitForSelector('.add-pin');
+
+    // or it only asks: whoever is in sees its name and number, and one press lets it in
+    const [own, ipad] = [await open(1280, 720), await open(744, 1133, `http://${near}:${port}/`)];
+    await ipad.fill('#myname', 'Sam’s iPad');
+    await ipad.screenshot({ path: join(pictures, 'ask-first.png') });
+    await ipad.getByRole('button', { name: 'Ask to come in' }).click();
+    const number = await ipad.locator('.door-number').innerText();
+    await ipad.screenshot({ path: join(pictures, 'ask-waiting.png') });
+    const card = own.locator('.asks', { hasText: 'Sam’s iPad asks to come in' });
+    await card.waitFor();
+    assert.equal(await card.locator('.asks-number').innerText(), number);
+    await own.screenshot({ path: join(pictures, 'ask-card.png') });
+    await phone.keyboard.press('Escape');
+    await phone.waitForSelector('#adddevice', { state: 'detached' });
+    await phone.locator('.asks', { hasText: 'Sam’s iPad' }).waitFor();
+    await phone.screenshot({ path: join(pictures, 'ask-card-phone.png') });
+    await card.getByRole('button', { name: 'Allow' }).click();
+    await ipad.waitForSelector('#home');
+    await own.locator('.devs .dev', { hasText: 'Sam’s iPad' }).waitFor();
+    await own.screenshot({ path: join(pictures, 'devices.png'), fullPage: true });
+    // Not now is a no, said plainly, and it can't ask straight again
+    const guest = await open(390, 844, `http://${near}:${port}/`);
+    await guest.getByRole('button', { name: 'Ask to come in' }).click();
+    await own.locator('.asks').getByRole('button', { name: 'Not now' }).click();
+    await guest.getByText('Someone pressed Not now.').waitFor();
+
+    // a second Studio: this one asks it, and they are connected once somebody there says yes
+    const dir2 = mkdtempSync(join(tmpdir(), 'hub-add-')), port2 = port + 1, there = `http://127.0.0.1:${port2}/`;
+    const second = spawn(hub, ['--service', '--port', String(port2), '--dir', dir2, '--kind', 'pi', '--machine', 'autocue'], { stdio: 'ignore' });
+    try {
+      for (let i = 0; ; i++) { try { await fetch(there); break; } catch (e) { if (i > 40) throw e; await new Promise((ok) => setTimeout(ok, 100)); } }
+      await fetch(`${there}api/pin`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"pin":"5150","on":true}' });
+      const pi = await open(800, 480, there);
+      await own.route('**/api/found', (r) => r.fulfill({ json: { studios: [{ name: 'autocue', kind: 'pi', address: `${near}:${port2}` }] } }));
+      await own.reload();
+      await own.locator('.devs .dev', { hasText: 'Found on your Wi-Fi' }).waitFor();
+      await own.screenshot({ path: join(pictures, 'found.png'), fullPage: true });
+      await press(own);
+      for (const kind of ['Tablet', 'Steam Deck', 'Computer', 'Raspberry Pi']) {
+        await own.getByRole('button', { name: kind, exact: true }).click();
+        await own.waitForTimeout(150);
+        await own.screenshot({ path: join(pictures, `pick-${kind.replace(' ', '-')}.png`) });
+      }
+      await own.locator('#adddevice').getByRole('button', { name: 'Connect' }).first().click();
+      const said = await own.locator('.add-num').innerText();
+      await own.screenshot({ path: join(pictures, 'joining.png') });
+      await pi.locator('.asks-number').waitFor();
+      assert.equal(await pi.locator('.asks-number').innerText(), said);
+      await pi.screenshot({ path: join(pictures, 'joining-pi.png') });
+      await pi.locator('.asks').getByRole('button', { name: 'Allow' }).click();
+      await own.getByText('Connected to autocue').waitFor();
+      assert.equal((await (await fetch(`${home}api/state`)).json()).linked, true);
+      await own.keyboard.press('Escape');
+      await own.locator('.devs .dev', { hasText: 'Runs Studio. Connected' }).waitFor();
+      await own.screenshot({ path: join(pictures, 'linked.png'), fullPage: true });
+      for (const p of [own, ipad, phone, guest, pi]) assert.deepEqual(p.errors, []);
+    } finally { second.kill(); rmSync(dir2, { recursive: true, force: true }); }
   }
   console.log('ok  ', near ? 'all of it' : 'all but another device: no network here');
 } finally {

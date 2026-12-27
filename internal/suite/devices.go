@@ -27,6 +27,7 @@ const (
 type Device struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
+	Kind  string `json:"kind,omitempty"` // what it is, as it said itself: only for showing
 	Token string `json:"token_sha256"`
 	Via   string `json:"via"`
 	Added int64  `json:"added"`
@@ -99,12 +100,47 @@ func LetIn(dir, token string) (bool, error) {
 
 // AddDevice lets a device in and returns the token for its cookie.
 func AddDevice(dir, name string) (string, error) {
-	token, now := rand.Text(), time.Now().UnixMilli()
-	row, _ := json.Marshal(Device{ID: rand.Text()[:8], Name: name, Token: tokenSum(token), Via: "pin", Added: now, Seen: now})
+	token := rand.Text()
+	return token, addDevice(dir, token, name, "", "pin")
+}
+
+// AllowDevice lets in a device that has its token already, as somebody said yes to it.
+func AllowDevice(dir, token, name, kind string) error {
+	return addDevice(dir, token, name, kind, "allowed")
+}
+
+func addDevice(dir, token, name, kind, via string) error {
+	now, sum := time.Now().UnixMilli(), tokenSum(token)
+	row, _ := json.Marshal(Device{ID: rand.Text()[:8], Name: name, Kind: kind, Token: sum, Via: via, Added: now, Seen: now})
 	var added fields
 	json.Unmarshal(row, &added)
-	err := changeDevices(dir, func(rows []fields) []fields { return append(rows, added) }, "")
-	return token, err
+	return changeDevices(dir, func(rows []fields) []fields {
+		if slices.ContainsFunc(rows, func(r fields) bool { return field(r, "token_sha256") == sum }) {
+			return rows // another app was quicker
+		}
+		return append(rows, added)
+	}, "")
+}
+
+// NameDevice notes what a device says it is, if that isn't known yet.
+func NameDevice(dir, token, name, kind string) error {
+	list, err := Devices(dir)
+	sum := tokenSum(token)
+	i := slices.IndexFunc(list, func(d Device) bool { return d.Token == sum })
+	if err != nil || i < 0 || list[i].Kind != "" || kind == "" {
+		return err
+	}
+	return changeDevices(dir, func(rows []fields) []fields {
+		for _, r := range rows {
+			if field(r, "id") == list[i].ID {
+				r["kind"], _ = json.Marshal(kind)
+				if name != "" && field(r, "via") == "pin" { // one that asked gave its name then
+					r["name"], _ = json.Marshal(name)
+				}
+			}
+		}
+		return rows
+	}, "")
 }
 
 // RemoveDevice takes a device off, with every row it has.

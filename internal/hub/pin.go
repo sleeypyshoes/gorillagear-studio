@@ -106,7 +106,7 @@ func (h *Hub) mayEnter(r *http.Request) error {
 // asks for the PIN, the ping and signing in.
 func beforePIN(r *http.Request) bool {
 	switch r.URL.Path {
-	case "/api/ping", "/api/login":
+	case "/api/ping", "/api/login", "/api/ask":
 		return true
 	}
 	return r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/try/")
@@ -115,11 +115,14 @@ func beforePIN(r *http.Request) bool {
 func (h *Hub) pinRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
-			PIN string `json:"pin"`
+			PIN  string `json:"pin"`
+			Name string `json:"name"`
+			Kind string `json:"kind"`
 		}
 		err := body(r, &ask)
 		if err == nil {
-			err = h.login(w, r, ask.PIN)
+			name, kind := called(ask.Name, ask.Kind, r.UserAgent())
+			err = h.login(w, r, ask.PIN, name, kind)
 		}
 		answer(w, struct{}{}, err)
 	})
@@ -158,7 +161,7 @@ func (h *Hub) pinRoutes(mux *http.ServeMux) {
 	}))
 }
 
-func (h *Hub) login(w http.ResponseWriter, r *http.Request, given string) error {
+func (h *Hub) login(w http.ResponseWriter, r *http.Request, given, name, kind string) error {
 	pin, err := suite.PIN(h.Dir)
 	if required, _ := suite.PINRequired(h.Dir); !required || err != nil {
 		return problem(http.StatusConflict, "This machine isn't asking for a PIN.")
@@ -171,10 +174,11 @@ func (h *Hub) login(w http.ResponseWriter, r *http.Request, given string) error 
 		return problem(http.StatusUnauthorized, "That's not the PIN.")
 	}
 	h.guesses.right(from)
-	token, err := suite.AddDevice(h.Dir, deviceName(r.UserAgent()))
+	token, err := suite.AddDevice(h.Dir, name)
 	if err != nil {
 		return saved(err)
 	}
+	suite.NameDevice(h.Dir, token, name, kind) // only for showing
 	http.SetCookie(w, &http.Cookie{Name: suite.CookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 400 * 24 * 3600})
 	return nil
 }

@@ -1,8 +1,8 @@
 // Every drawing in the hub: small controls are lines, and the things themselves are pixel art, all on one sheet (pixels.png).
-// The sheet is squares of 16, 18 to a row. Row 0 is PICTURES, row 1 is the same in pale for a purple ground (hub.css picks),
+// The sheet is squares of 16, 21 to a row. Row 0 is PICTURES, row 1 is the same in pale for a purple ground (hub.css picks),
 // and each row after that is one that moves.
 const PICTURES = ['home', 'projects', 'interview', 'prompter', 'cameras', 'lights', 'sync', 'plugins', 'settings', 'laptop', 'box', 'card', 'edit', 'bag', 'parcel',
-  'tick', 'warn', 'cloud'];
+  'tick', 'warn', 'cloud', 'phone', 'tablet', 'handheld'];
 const MOVING = { sync: [2, 6, 1.1], reel: [3, 4, 0.6], cameras: [4, 2, 1.2], connect: [5, 6, 1.5], prompter: [6, 9, 2.7] }; // row, frames, seconds
 
 /** A picture, drawn size times over, so its pixels stay square. */

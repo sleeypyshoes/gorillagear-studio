@@ -82,6 +82,10 @@ type Hub struct {
 	Replaced chan struct{} // closed once an update has put another hub in this one's place
 
 	guesses  guesses
+	askers   askers // devices that wait to be let in
+	visits   visits
+	finder   finder
+	joining  joining
 	guests   guests
 	asked    requests     // what the connected AIs want a yes for
 	toClear  sync.Map     // footage an AI has been told to check about in the chat: AI and recording -> toClear
@@ -116,8 +120,8 @@ type Hub struct {
 
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
-		guesses: guesses{now: time.Now},
-		start:   desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen,
+		guesses: guesses{now: time.Now}, askers: askers{now: time.Now},
+		start: desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
