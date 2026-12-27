@@ -124,6 +124,7 @@ func TestAnAIAsksInTheChatBeforeRecordingsGo(t *testing.T) {
 	key := connectAI(t, h, connect.All)
 	said, _ := use(t, h, key, "delete_recording", `{"recordings":["one","two"]}`)
 	contains(t, "what would go", said, "“Take one”, “Take two”", "2 recordings (4 minutes)", "5.0 GB", "restored from the recycle bin")
+	contains(t, "one that the prompter knows nothing of may be the only copy", does(t, h, "/api/bin/about", `{"kind":"recording","id":"two"}`, 200), `"only":1`)
 	if len(h.listed()) != 2 {
 		t.Fatal("before the yes")
 	}

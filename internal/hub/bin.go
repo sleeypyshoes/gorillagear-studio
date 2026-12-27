@@ -239,10 +239,7 @@ func (h *Hub) binned(ctx context.Context) (Bin, error) {
 	if err != nil {
 		return v, err
 	}
-	names := map[string]string{}
-	for _, s := range h.recordings() {
-		names[projects.ID(s)] = s.Name
-	}
+	names := h.namesHere()
 	ids := []string{}
 	for _, a := range away {
 		ids = append(ids, a.Recordings...)
@@ -259,6 +256,8 @@ func (h *Hub) binned(ctx context.Context) (Bin, error) {
 		for _, id := range a.Recordings {
 			if c, ok := about.Recordings[id]; ok {
 				k.add(c)
+			} else if _, here := names[id]; here {
+				k.add(clip{}) // PiPrompter is closed, or it was copied in by hand: here, with no other copy known of
 			}
 		}
 		v.Items = append(v.Items, k)
@@ -355,14 +354,19 @@ func (h *Hub) goes(ctx context.Context, t thing) (Goes, error) {
 		}
 	}
 	about, err := h.clips(ctx, ask)
-	if err != nil {
-		if t.App != "" {
+	if t.App != "" {
+		if err != nil {
 			return v, err
 		}
-		return v, nil
-	}
-	if t.App != "" {
 		v.Recordings = len(about.Recordings)
+	} else if asked, _ := ask["recordings"].([]string); len(asked) > 0 {
+		names := h.namesHere()
+		for _, id := range asked {
+			_, known := about.Recordings[id]
+			if _, here := names[id]; here && !known {
+				v.add(clip{})
+			}
+		}
 	}
 	for _, c := range about.Recordings {
 		v.add(c)
@@ -390,6 +394,15 @@ func (h *Hub) goesFromBin(ctx context.Context, t thing) (Goes, error) {
 		}
 	}
 	return Goes{Scripts: []string{}}, projects.ErrGone
+}
+
+// namesHere is the recordings whose folder is on this machine, by id.
+func (h *Hub) namesHere() map[string]string {
+	names := map[string]string{}
+	for _, s := range h.recordings() {
+		names[projects.ID(s)] = s.Name
+	}
+	return names
 }
 
 func (h *Hub) shootOf(id string) (shoots.Shoot, bool) {
@@ -572,7 +585,7 @@ func (h *Hub) studioForever(ctx context.Context, t thing, v *Gone, took func(kin
 	}
 	a := away[i]
 	prompter, _ := find(h.Apps(ctx), thePrompter)
-	if prompter.Installed {
+	if bare := t.Kind == "part" && a.Script == nil && len(a.Recordings) == 0; prompter.Installed && !bare {
 		// It is told first, as it only removes what it knows is deleted
 		h.tellPrompter(ctx)
 		about, err := h.clips(ctx, object{"recordings": a.Recordings})

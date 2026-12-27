@@ -1,5 +1,6 @@
 // Projects: one video each, with its parts in order, and the page for sorting recordings into them.
 import { icon, px } from './art.js';
+import { binActions, binPage } from './bin.js';
 import { esc, visit } from './page.js';
 
 const KINDS = { camera: 'To camera', voiceover: 'Voiceover, sound only', freestyle: 'Freestyle', interview: 'Interview' };
@@ -27,7 +28,8 @@ const when = (r) => `${capital(dayName(dayOf(r.started)))} at ${clock(r.started)
 const list = (names) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`);
 const facts = (r) => [r.clips && count(r.clips, 'clip'), r.takes && count(r.takes, 'take'), r.cameras && count(r.cameras, 'camera')].filter(Boolean).join(', ');
 
-const toSort = (data) => data.loose.filter((l) => !l.older && !l.aside);
+const toSort = (data) => data.loose.filter((l) => !l.older);
+const open = (data) => data.projects.filter((p) => !p.archived);
 const isFilming = (data, project, part) => data.filming?.project === project.id && data.filming.part === part.id;
 
 // How a part is getting on, from the work on its recordings.
@@ -60,6 +62,7 @@ const add = (id, label, hint, button, main) => `<form class="ask pj-add" data-as
 export function projectsPage({ data, ui, here, linked }) {
   if (!data) return '';
   if (data.error) return title('Projects') + `<p>${esc(data.error)}</p>`;
+  if (ui.kept) return binPage(ui);
   if (ui.sorting) return sortPage(data, ui);
   const project = data.projects.find((p) => p.id === ui.project);
   if (project && ui.editing) return editPage(project, data, ui, here);
@@ -83,7 +86,7 @@ function sortBar(data) {
 
 // A project's own folder is on this machine (carried on a drive, or fetched) and the project isn't in the list
 function foundBar(data) {
-  return (data.found || []).map((f) => `<section class="panel pj-bar" aria-label="A project found in a folder"><div class="pj-words"><h2>${esc(f.name)} is in a folder here</h2><p class="m">It has ${count(f.parts.length, 'part')} and isn’t in your projects yet.${f.folder ? ` ${esc(f.folder)}` : ''}</p></div><button class="b" data-do="pjfound" data-id="${esc(f.id)}">Add it</button></section>`).join('');
+  return (data.found || []).map((f) => `<section class="panel pj-bar" aria-label="A project found in a folder"><div class="pj-words"><h2>${esc(f.name)} is in a folder here</h2><p class="m">It has ${count(f.parts.length, 'part')} and isn’t in your projects yet.${f.folder ? ` ${esc(f.folder)}` : ''}</p></div><div class="pj-buttons"><button class="b" data-do="pjfound" data-id="${esc(f.id)}">Add it</button><button class="b q" data-do="pjdismiss" data-id="${esc(f.id)}" aria-label="Dismiss ${esc(f.name)}">Dismiss</button></div></section>`).join('');
 }
 
 function shared(s, linked) {
@@ -114,13 +117,14 @@ function cloudBar(c, here, ui) {
 
 function allPage(data, linked, ui = {}, here = null) {
   const row = (p) => `<button class="panel pj-project" data-do="pjopen" data-id="${esc(p.id)}"><span><strong>${esc(p.name)}</strong><span class="m">${summary(p)}</span></span>${p.parts.length ? `<span class="pj-dots" aria-hidden="true">${p.parts.map((x) => `<i class="${x.recordings.length ? 'on' : ''}"></i>`).join('')}</span>` : ''}</button>`;
-  // Projects that were put away are out of the list until the Archive is opened
-  const away = data.projects.filter((p) => p.archived), rows = data.projects.filter((p) => !p.archived).map(row).join('');
-  const archive = !away.length ? '' : `<div class="pj-list"><button class="b q" data-do="pjarchive" aria-expanded="${!!ui.archive}">Archive: ${count(away.length, 'project')} put away</button>${ui.archive ? away.map(row).join('') : ''}</div>`;
+  const rows = data.projects.filter((p) => !p.archived).map(row).join('');
   const first = !data.projects.length;
+  // Recordings from before the first project aren't asked about, but they can be found, sorted, archived and deleted
+  const others = !first && data.loose.length && !toSort(data).length ? '<button class="b q" data-do="pjsort">Recordings with no part</button>' : '';
+  const kept = `<div class="pj-buttons">${others}<button class="b q" data-do="bnopen" data-what="archive">Archive</button><button class="b q" data-do="bnopen" data-what="bin">Recycle bin</button></div>`;
   return title('Projects', first ? 'One project is one video. List its parts, film them on any day and in any order, and each recording goes to its place.' : '')
     + fetchBar({ id: DEVICE }, ui) + foundBar(data) + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
-    + add('pjnew', 'Name of the new project', 'Name of the video', first ? 'Start a project' : 'New project', first) + archive
+    + add('pjnew', 'Name of the new project', 'Name of the video', first ? 'Start a project' : 'New project', first) + kept
     + (ui.device ? deviceBar(ui) : `<div class="pj-buttons"><button class="b q" data-do="pjdevice"${ui.fetch?.going ? ' disabled' : ''}>Fetch from another device</button></div>`)
     + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '')
     + cloudBar(data.cloud, here, ui)
@@ -174,7 +178,7 @@ function orderPage(project, data, ui, here) {
   const back = `<button class="b q pj-back" data-do="pjall">${icon.back}Projects</button>`;
   const name = ui.renaming
     ? `<form class="ask pj-add" data-ask="pjrename"><input class="field" id="pjrename" aria-label="Name of the project" value="${esc(project.name)}" maxlength="80" autocomplete="off"><button class="b p">Save</button><button class="b" type="button" data-do="pjrenaming">Cancel</button></form>`
-    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjaway">${project.archived ? 'Bring back from the Archive' : 'Put in the Archive'}</button><button class="b q" data-do="pjremove">Remove</button>${data.shared ? `<button class="b q" data-do="pjfetch"${ui.fetch?.going ? ' disabled' : ''}>Fetch from the other machine</button>` : ''}${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}</div></div>`;
+    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjaway">${project.archived ? 'Restore from the Archive' : 'Archive'}</button><button class="b q" data-do="pjremove">Delete</button>${data.shared ? `<button class="b q" data-do="pjfetch"${ui.fetch?.going ? ' disabled' : ''}>Fetch from the other machine</button>` : ''}${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}</div></div>`;
   if (!project.parts.length) {
     return back + name + fetchBar(project, ui) + `<div class="pj-list"><h2>Running order</h2><p class="m">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p></div>` + add('pjadd', 'Name of the part', 'Name of the first part', 'Add it', true);
   }
@@ -231,6 +235,9 @@ function sceneField(p, project, ui, here) {
   return `<div class="pj-field pj-scenefield" role="group" aria-labelledby="scene-${id}"><span class="pj-label" id="scene-${id}">Scene</span>${tiles}<div class="pj-buttons pj-scenenote"><p class="m pj-note">${said}</p>${known.length || !ui.scenes ? '' : '<button class="b" data-do="pjcameras">Open Cameras</button>'}</div></div>`;
 }
 
+// The two choices every recording has, wherever it is
+const putAway = (r) => ['archive', 'delete'].map((to) => `<button class="b q" data-do="pjrec" data-to="${to}" data-rec="${esc(r.id)}" data-name="${esc(r.name)}" aria-label="${capital(to)} the recording from ${esc(when(r))}">${capital(to)}</button>`).join('');
+
 function partOpen(p, i, project, data, ui, here) {
   const id = esc(p.id), last = i === project.parts.length - 1;
   const known = Array.isArray(ui.scripts) ? ui.scripts : [];
@@ -239,8 +246,8 @@ function partOpen(p, i, project, data, ui, here) {
   const script = p.kind !== 'camera' && p.kind !== 'voiceover' ? '' : field(`script-${id}`, 'Script', scripts.length
     ? `<select class="field" id="script-${id}" data-pj="script" data-part="${id}">${option('', 'No script chosen', !p.script)}${scripts.map((s) => option(JSON.stringify([s.title, s.filename, s.source]), s.title, same(s))).join('')}</select>`
     : `<p class="m pj-note" id="script-${id}">${esc(typeof ui.scripts === 'string' ? ui.scripts : ui.scripts ? 'PiPrompter has no scripts yet.' : 'Looking for your scripts')}</p>`);
-  const recs = p.recordings.map((r) => `<div class="pj-rec"><span class="pj-words"><strong>${esc(when(r))}</strong><span class="m">${esc([r.name, facts(r)].filter(Boolean).join(', '))}${r.here ? '' : '. Not on this machine right now'}</span></span><div class="pj-buttons">${r.here && r.has_edit && here.here ? `<button class="b" data-do="shoot" data-key="${esc(r.key)}" data-what="edit">Open the edit</button>` : ''}<button class="b" data-do="pjout" data-rec="${esc(r.id)}" data-part="${id}" aria-label="Take out the recording from ${esc(when(r))}">Take it out</button></div></div>`).join('');
-  return `<div class="pj-open"><div class="pj-fields">${field(`name-${id}`, 'Name', `<input class="field" id="name-${id}" data-pj="name" data-part="${id}" value="${esc(p.name)}" maxlength="80" autocomplete="off">`)}${field(`kind-${id}`, 'How you’ll film it', `<select class="field" id="kind-${id}" data-pj="kind" data-part="${id}">${Object.entries(KINDS).map(([k, name]) => option(k, name, k === p.kind)).join('')}</select>`)}${field(`day-${id}`, 'Planned for (optional)', `<input class="field" type="date" id="day-${id}" data-pj="day" data-part="${id}" value="${esc(p.day || '')}">`)}${script}</div>${sceneField(p, project, ui, here)}${recs && `<div class="pj-recs">${recs}</div>`}<div class="pj-buttons"><button class="b" data-do="pjmove" data-part="${id}" data-by="-1"${i ? '' : ' disabled'}>${icon.up}Move up</button><button class="b" data-do="pjmove" data-part="${id}" data-by="1"${last ? ' disabled' : ''}>${icon.down}Move down</button><button class="b" data-do="pjdrop" data-part="${id}">Remove this part</button></div></div>`;
+  const recs = p.recordings.map((r) => `<div class="pj-rec"><span class="pj-words"><strong>${esc(when(r))}</strong><span class="m">${esc([r.name, facts(r)].filter(Boolean).join(', '))}${r.here ? '' : '. Not on this machine right now'}</span></span><div class="pj-buttons">${r.here && r.has_edit && here.here ? `<button class="b" data-do="shoot" data-key="${esc(r.key)}" data-what="edit">Open the edit</button>` : ''}<button class="b" data-do="pjout" data-rec="${esc(r.id)}" data-part="${id}" aria-label="Take out the recording from ${esc(when(r))}">Take it out</button>${putAway(r)}</div></div>`).join('');
+  return `<div class="pj-open"><div class="pj-fields">${field(`name-${id}`, 'Name', `<input class="field" id="name-${id}" data-pj="name" data-part="${id}" value="${esc(p.name)}" maxlength="80" autocomplete="off">`)}${field(`kind-${id}`, 'How you’ll film it', `<select class="field" id="kind-${id}" data-pj="kind" data-part="${id}">${Object.entries(KINDS).map(([k, name]) => option(k, name, k === p.kind)).join('')}</select>`)}${field(`day-${id}`, 'Planned for (optional)', `<input class="field" type="date" id="day-${id}" data-pj="day" data-part="${id}" value="${esc(p.day || '')}">`)}${script}</div>${sceneField(p, project, ui, here)}${recs && `<div class="pj-recs">${recs}</div>`}<div class="pj-buttons"><button class="b" data-do="pjmove" data-part="${id}" data-by="-1"${i ? '' : ' disabled'}>${icon.up}Move up</button><button class="b" data-do="pjmove" data-part="${id}" data-by="1"${last ? ' disabled' : ''}>${icon.down}Move down</button><button class="b" data-do="pjdrop" data-part="${id}" data-to="archive">Archive this part</button><button class="b" data-do="pjdrop" data-part="${id}" data-to="delete">Delete this part</button></div></div>`;
 }
 
 // ---- Sorting
@@ -249,7 +256,7 @@ function partOpen(p, i, project, data, ui, here) {
 function picked(l, data, ui) {
   const mine = ui.picks[l.id];
   const at = mine || l.guess || { project: ui.project, part: '' };
-  const project = data.projects.find((p) => p.id === at.project) || data.projects[0];
+  const project = data.projects.find((p) => p.id === at.project) || open(data)[0] || data.projects[0];
   const part = at.part === NEW || project.parts.some((p) => p.id === at.part) ? at.part : '';
   return { project, part, byHand: !!mine };
 }
@@ -262,21 +269,21 @@ function why(l, data) {
 
 function card(l, data, ui) {
   const { project, part } = picked(l, data, ui), id = esc(l.id);
-  const [guess, reason] = l.guess ? why(l, data) : l.aside ? ['Not for a project.', 'You can still give it a part.'] : ['Not sure about this one.', 'Its name and day don’t match a part.'];
+  const [guess, reason] = l.guess ? why(l, data) : ['Not sure about this one.', 'Its name and day don’t match a part.'];
   const name = part === NEW ? 'a new part' : project.parts.find((p) => p.id === part)?.name;
   return `<section class="panel pj-card" id="rec-${id}"><div class="pj-head"><h2>${esc(l.name)}</h2><span class="m">${esc([when(l), facts(l)].filter(Boolean).join(', '))}</span></div><p><strong>${esc(guess)}</strong> <span class="m">${esc(reason)}</span></p>
-<div class="pj-fields">${field(`to-${id}`, 'Project', `<select class="field" id="to-${id}" data-pj="project" data-rec="${id}">${data.projects.map((p) => option(p.id, p.name, p === project)).join('')}</select>`)}${field(`in-${id}`, 'Part', `<select class="field" id="in-${id}" data-pj="part" data-rec="${id}">${option('', 'Choose a part', !part)}${project.parts.map((p, i) => option(p.id, `${i + 1}. ${p.name}`, p.id === part)).join('')}${option(NEW, 'A new part', part === NEW)}</select>`)}</div>
-<div class="pj-buttons"><button class="b p" data-do="pjput" data-rec="${id}"${part ? '' : ' disabled'}>${part ? `Put in ${esc(name)}` : 'Put in place'}</button>${l.aside ? '' : `<button class="b" data-do="pjaside" data-rec="${id}">Not for a project</button>`}</div></section>`;
+<div class="pj-fields">${field(`to-${id}`, 'Project', `<select class="field" id="to-${id}" data-pj="project" data-rec="${id}">${data.projects.filter((p) => !p.archived || p === project).map((p) => option(p.id, p.name, p === project)).join('')}</select>`)}${field(`in-${id}`, 'Part', `<select class="field" id="in-${id}" data-pj="part" data-rec="${id}">${option('', 'Choose a part', !part)}${project.parts.map((p, i) => option(p.id, `${i + 1}. ${p.name}`, p.id === part)).join('')}${option(NEW, 'A new part', part === NEW)}</select>`)}</div>
+<div class="pj-buttons"><button class="b p" data-do="pjput" data-rec="${id}"${part ? '' : ' disabled'}>${part ? `Put in ${esc(name)}` : 'Put in place'}</button>${putAway(l)}</div></section>`;
 }
 
 function sortPage(data, ui) {
   const at = data.projects.find((p) => p.id === ui.project);
   const back = `<button class="b q pj-back" data-do="pjsorted">${icon.back}${esc(at?.name || 'Projects')}</button>`;
   if (!data.projects.length) return back + title('Where do these go?') + '<p class="m">Start a project first.</p>';
-  const now = toSort(data), rest = data.loose.filter((l) => l.older || l.aside);
-  return back + title('Where do these go?', 'Nothing moves until you say so, and nothing is ever deleted.')
-    + (now.length ? `<div class="pj-list pj-cards">${now.map((l) => card(l, data, ui)).join('')}</div>` : `<section class="panel pj-bar"><span style="color:var(--ok);display:flex">${icon.tick}</span><div class="pj-words"><h2>Everything has a place.</h2></div><button class="b p" data-do="pjsorted">${at ? 'See the running order' : 'See your projects'}</button></section>`)
-    + (rest.length ? `<button class="b" style="align-self:flex-start" data-do="pjolder" aria-expanded="${!!ui.older}">${ui.older ? 'Hide the others' : `Show ${count(rest.length, 'other')}`}</button>${ui.older ? `<p class="m">Filmed before your first project, or marked as not for one.</p><div class="pj-list pj-cards">${rest.map((l) => card(l, data, ui)).join('')}</div>` : ''}` : '');
+  const now = toSort(data), rest = data.loose.filter((l) => l.older);
+  return back + title('Where do these go?', 'Give each one a part. If it isn’t for a video, archive it to keep it, or delete it.')
+    + (now.length ? `<div class="pj-list pj-cards">${now.map((l) => card(l, data, ui)).join('')}</div>` : `<section class="panel pj-bar"><span style="color:var(--ok);display:flex">${icon.tick}</span><div class="pj-words"><h2>${rest.length ? 'Everything filmed since your first project has a place.' : 'Everything has a place.'}</h2></div><button class="b p" data-do="pjsorted">${at ? 'See the running order' : 'See your projects'}</button></section>`)
+    + (rest.length ? `<button class="b" style="align-self:flex-start" data-do="pjolder" aria-expanded="${!!ui.older}">${ui.older ? 'Hide the others' : `Show ${count(rest.length, 'other')}`}</button>${ui.older ? `<p class="m">Filmed before your first project.</p><div class="pj-list pj-cards">${rest.map((l) => card(l, data, ui)).join('')}</div>` : ''}` : '');
 }
 
 // ---- Doing things
@@ -293,6 +300,7 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
     if (ui.device === d) show();
   }
   Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false, older: false, picks: {}, scripts: null, scenes: null, fetch: null });
+  const bin = binActions({ ui, call, refresh, show, say });
   const project = () => data().projects.find((p) => p.id === ui.project);
   const top = () => { show(); scrollTo(0, 0); };
   const focus = (id) => document.getElementById(id)?.focus();
@@ -326,6 +334,7 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
   }
 
   const does = {
+    ...bin.does,
     pjall: () => { Object.assign(ui, { project: null, part: null, renaming: false }); top(); },
     pjopen: (d) => { Object.assign(ui, { project: d.id, part: null, renaming: false }); top(); if (project()?.parts.some((p) => p.scene)) findScenes(); },
     pjpart: (d) => {
@@ -335,12 +344,12 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       if (ui.part) { asked = askable(); findScripts(); findScenes(); }
     },
     pjrenaming: () => { ui.renaming = !ui.renaming; show(); if (ui.renaming) focus('pjrename'); },
-    pjarchive: () => { ui.archive = !ui.archive; show(); },
     // Its parts come with the ids their folders have, so the recordings in them fall into place
     pjfound: async (d) => {
       const f = (data().found || []).find((x) => x.id === d.id);
       if (await act('/api/projects/found', { id: d.id })) say(`${f ? f.name : 'It'} is in your projects, with its recordings.`);
     },
+    pjdismiss: async (d) => { if (await act('/api/projects/found/dismiss', { id: d.id })) say('It won’t be offered again. Its folder is still there'); },
     // Its recordings, scripts and edit come from the linked machine to this one, and nothing there changes
     pjfetch: async () => {
       const id = ui.project;
@@ -395,12 +404,11 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
     // Nothing in the project changes: it only leaves the list, here and on the prompter, until it is brought back
     pjaway: async () => {
       const p = project(), away = !p.archived;
-      if (await act(post(p.id), { archived: away })) say(away ? `${p.name} is in the Archive. Nothing in it has changed.` : `${p.name} is back in your projects.`);
+      if (await act(post(p.id), { archived: away })) say(away ? `${p.name} is in the Archive. Nothing in it has changed` : `${p.name} is back in your projects.`);
     },
     pjremove: async () => {
-      if (!confirm(`Remove ${project().name}? Its running order goes. Your recordings stay, with no part.`)) return;
       const id = ui.project;
-      if (await act(`${post(id)}/remove`)) { ui.project = null; say('Removed. Your recordings are still there'); }
+      if (await bin.away('delete', { kind: 'project', id }, project().name)) { if (ui.project === id) ui.project = null; top(); }
     },
     pjfilm: async (d) => {
       const part = project().parts.find((p) => p.id === d.part);
@@ -426,11 +434,10 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
     },
     pjdrop: async (d) => {
       const part = project().parts.find((p) => p.id === d.part);
-      const n = part.recordings.length;
-      if (!confirm(`Remove ${part.name} from the running order?${n ? ` Its ${n === 1 ? 'recording stays' : 'recordings stay'}, with no part.` : ''}`)) return;
-      if (await act(`${post(ui.project, d.part)}/remove`)) ui.part = null;
+      if (await bin.away(d.to, { kind: 'part', id: d.part }, part.name)) ui.part = null;
       show();
     },
+    pjrec: (d) => bin.away(d.to, { kind: 'recording', id: d.rec }, d.name || 'The recording'),
     pjout: async (d) => {
       const back = { project: ui.project, part: d.part };
       if (await place(d.rec, {})) say('Taken out. Nothing was deleted', () => place(d.rec, back));
@@ -446,7 +453,6 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
     pjsort: () => { Object.assign(ui, { sorting: true, older: false, picks: {} }); top(); },
     pjsorted: () => { ui.sorting = false; top(); },
     pjolder: () => { ui.older = !ui.older; show(); },
-    pjaside: async (d) => { if (await place(d.rec, { aside: true })) say('Left out of your projects', () => place(d.rec, {})); },
     pjput: async (d) => {
       const l = data().loose.find((x) => x.id === d.rec), to = picked(l, data(), ui);
       let { part } = to, made = null;
@@ -458,8 +464,9 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       if (!await place(l.id, { project: to.project.id, part })) return;
       delete ui.picks[l.id];
       const undo = async () => {
-        await place(l.id, { aside: l.aside });
-        if (made) await act(`${post(to.project.id, part)}/remove`);
+        await place(l.id, {});
+        // The part is empty again and was never wanted, so it doesn't stay in the recycle bin either
+        if (made && await act(`${post(to.project.id, part)}/remove`)) await act('/api/bin', { do: 'forever', kind: 'part', id: part });
       };
       say(`Put in ${to.project.parts.find((p) => p.id === part)?.name || `${l.name}, a new part of ${to.project.name}`}`, undo);
     },
@@ -467,7 +474,7 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
 
   return {
     does,
-    start: () => Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false }),
+    start: () => Object.assign(ui, { kept: '', project: null, part: null, sorting: false, editing: false, made: null, renaming: false }),
 
     /** The hub has just been asked how things are. */
     looked() {
