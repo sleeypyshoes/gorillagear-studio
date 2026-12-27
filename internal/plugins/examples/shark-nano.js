@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -308,6 +308,7 @@ function heard_play(data) {
   if (!playing) { own = now; return; }
   if (playing.count++ < 120) console.log(`it plays: mode ${mode}, leg ${leg}, ${back ? 'back' : 'on'}, ${part}`);
   if (mode !== 4) { if (now - playing.began > 1000) ended(); return; }
+  if (playing.turned !== (back === 1)) console.log(`turn ${++playing.turns}, ${((now - playing.began) / 1000).toFixed(1)} s after it set off`);
   playing.heard = now;
   Object.assign(playing, { leg, turned: back === 1, part: Math.min(1, part) });
   answered = now;
@@ -518,7 +519,7 @@ kit({
     await say(0x05, [255, back ? 1 : 0, 255, 255, 255, 255, 255, 255, 255]);
     await say(0x05, [255, 255, 0, 255, 255, 255, 255, 255, 255]);
     await say(0x08, parts);
-    playing = { back, list: current, seconds, leg: 0, turned: false, part: 0, heard: Date.now(), began: Date.now(), count: 0 };
+    playing = { back, list: current, seconds, leg: 0, turned: false, part: 0, heard: Date.now(), began: Date.now(), count: 0, turns: 0 };
     try { await say(0x0d, [0, 4], () => playing && playing.count > 0); } catch (error) { await halt().catch(() => {}); throw error; }
   },
 
