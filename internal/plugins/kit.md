@@ -35,7 +35,7 @@ Call `kit()` once, with the functions you need. Each can be `async`. Throw an `E
 | Use | To |
 |---|---|
 | `device.axes([...])` | Something that moves, in `connect()`: each way it can go, with `key`, `label`, `min`, `max`, `unit` and `fastest` (the most it can go in one second) |
-| `device.at({slide: 41.5})` | Where it is now. Call it at the start, and several times a second while it moves, from what the device itself says if it does |
+| `device.at({slide: 41.5})` | Where it is now. Call it at the start, and several times a second while it moves, from what the device itself says if it does. `device.at(where, {rest: true})` says that it would like to stand still for a moment, to find out where it really is. A move that repeats then waits for it at a turn, up to 4 seconds, until `device.at` comes without `rest` |
 | `device.controls([...])` | Say which controls there are. Each has a `key`, a `label` and a `type`: `range` (with `min`, `max`, `step`, `unit`), `switch`, `choice` (with `options`), `button`, `hold` (`true` while I hold it down, then `false`), `text` (only shown). Add `value` for how it is now, and `main: true` for the few that belong beside the camera pictures |
 | `device.show({key: value})` | Show new values |
 | `device.note('text')` | Show a short sentence |

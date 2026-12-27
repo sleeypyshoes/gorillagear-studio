@@ -61,13 +61,13 @@
       axes = out;
       say('axes', { axes: out });
     },
-    at(where) {
+    at(where, how) {
       if (!where || typeof where !== 'object') wrong('device.at needs an object, such as {slide: 40}');
       for (const k of Object.keys(where)) {
         if (!axes.some((a) => a.key === k)) wrong(`device.at: there is no axis ${k}. Call device.axes first`);
         if (typeof where[k] !== 'number' || !isFinite(where[k])) wrong(`device.at: ${k} isn't a number`);
       }
-      say('at', { at: where });
+      say('at', how && how.rest === true ? { at: where, rest: true } : { at: where });
     },
     note(text) { say('note', { text: word(text, 200) }); },
     recording(on) { say('recording', { on: on === true }); },
