@@ -62,7 +62,8 @@ function onScreen() {
 function turnTo(go) {
   if (go.way) ui.way = go.way; // for now only: which of the two somebody likes best stays as they chose it
   if (go.set) settings(go.set, go.find || '');
-  else if (ui.page !== go.page || go.way) does.page({ to: go.page });
+  else if (ui.page !== go.page || go.way || go.in) does.page({ to: go.page });
+  if (go.in) { ui.go = go.in; show(); }
   setTimeout(refresh, 700); // so that the hub hears at once that it is there
 }
 
@@ -296,6 +297,7 @@ async function make() {
 
 const projectPages = projectActions({ ui, call, refresh, show, say, data: () => projects, apps: () => here?.apps || [],
   openCameras: (go) => { does.page({ to: 'cameras' }); ui.go = go; show(); },
+  openSync: (id) => { does.page({ to: 'sync' }); ui.go = `project:${id}`; show(); },
   openPrompter: () => { ui.way = here.here ? 'prompter' : 'remote'; return does.page({ to: 'prompter' }); } });
 
 const interviewPages = interviewActions({ ui, call, refresh, show, say, copy, data: () => interview });
@@ -516,6 +518,7 @@ el.addEventListener('change', (e) => {
   podcastPages.changed(e.target);
   if (e.target.id === 'pickshoot') { ui.shoot = value; show(); }
   if (e.target.id === 'premiere') save({ premiere: Number(value) });
+  if (e.target.id === 'soundeditor') save({ sound_editor: value });
   if (d.can) change(`/api/connector/ais/${d.can}/can`, { can: value });
   if (d.feature) change(`/api/ai/features/${d.feature}`, { uses: value });
   if (d.model) change(`/api/ai/providers/${d.model}/models`, { [d.which]: value });

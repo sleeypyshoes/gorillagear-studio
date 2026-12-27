@@ -59,10 +59,11 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 		}
 		answer(w, struct {
 			projects.View
-			Shared *Sharing       `json:"shared"` // null when no other machine is linked
-			Found  []shoots.Found `json:"found"`
-			Cloud  *Cloud         `json:"cloud"` // null when the projects aren't kept in the cloud
-		}{v, h.meet(), found, h.cloud()}, projectProblem(err))
+			Shared *Sharing            `json:"shared"` // null when no other machine is linked
+			Found  []shoots.Found      `json:"found"`
+			Cloud  *Cloud              `json:"cloud"` // null when the projects aren't kept in the cloud
+			Edits  map[string]editWork `json:"edits"` // the ones that wait for their parts' own edits, by project
+		}{v, h.meet(), found, h.cloud(), h.editsNow()}, projectProblem(err))
 	})
 	mux.HandleFunc("POST /api/projects/found", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -87,8 +88,23 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 		answer(w, v, err)
 	})
 	mux.HandleFunc("POST /api/projects/{id}/edit", func(w http.ResponseWriter, r *http.Request) {
-		v, err := h.makeEdit(r)
+		v, err := h.makeEdit(r, pageWaits)
 		answer(w, v, projectProblem(err))
+	})
+	mux.HandleFunc("POST /api/projects/{id}/edit/open", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Editor string `json:"editor"`
+		}
+		err := body(r, &in)
+		if err == nil && !h.showsFolders(r) {
+			err = problem(http.StatusConflict, "That only opens on the machine the edit is on.")
+		}
+		if err != nil {
+			answer(w, nil, err)
+			return
+		}
+		v, err := h.openInEditor(r.PathValue("id"), in.Editor)
+		answer(w, v, err)
 	})
 	mux.HandleFunc("POST /api/projects/{id}/edit/show", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.showEdit(r)

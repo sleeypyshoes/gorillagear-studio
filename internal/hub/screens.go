@@ -32,6 +32,7 @@ type Go struct {
 	Way  string `json:"way,omitempty"`  // the prompter's own screen, or the remote that runs it
 	Set  string `json:"set,omitempty"`  // an entry of Settings
 	Find string `json:"find,omitempty"` // and a setting in it
+	In   string `json:"in,omitempty"`   // what to show there, such as a project
 	At   int64  `json:"at"`
 }
 

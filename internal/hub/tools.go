@@ -783,28 +783,34 @@ func (a asker) work(ctx context.Context, args struct {
 		err := a.app(ctx, "piprompter", "POST", "/jobs", object{"stamp": args.Session, "stage": stage}, nil)
 		return object{"started": err == nil, "next": "Look at list_sessions to see how it's getting on."}, err
 	}
-	// An upload can follow by itself. If that can't be told, it is taken to.
+	uploads, note := a.uploadFollows(ctx)
+	if stage != "deliver" && !uploads {
+		said, err := do(ctx)
+		return a.did(map[string]string{"conform": "Make the edit of ", "sync": "Edit and sync "}[stage]+name, said, err)
+	}
+	note = "It copies the clips, makes the edit and uploads it." + note
+	return a.wait("work "+args.Session+" "+stage, "finish and upload "+name, note, do)
+}
+
+// uploadFollows says whether an upload comes by itself after a recording's edit, and who it is then shared with. If that
+// can't be told, it is taken to.
+func (h *Hub) uploadFollows(ctx context.Context) (bool, string) {
 	var send struct {
 		Auto        *bool    `json:"auto"`
 		Destination string   `json:"destination"`
 		Emails      []string `json:"emails"`
 	}
-	err = a.app(ctx, "piprompter", "GET", "/delivery", nil, &send)
-	uploads := stage == "deliver" || err != nil || send.Auto == nil || *send.Auto && send.Destination != "none"
-	if !uploads {
-		said, err := do(ctx)
-		return a.did(map[string]string{"conform": "Make the edit of ", "sync": "Edit and sync "}[stage]+name, said, err)
-	}
-	note := "It copies the clips, makes the edit and uploads it."
+	err := h.app(ctx, thePrompter, "GET", "/delivery", nil, &send)
+	who := ""
 	switch n := len(send.Emails); {
 	case err != nil:
-		note += " PiPrompter couldn’t say who it’s shared with."
+		who = " PiPrompter couldn’t say who it’s shared with."
 	case n == 1:
-		note += " Then it’s shared with 1 person, set in PiPrompter."
+		who = " Then it’s shared with 1 person, set in PiPrompter."
 	case n > 1:
-		note += fmt.Sprintf(" Then it’s shared with %d people, set in PiPrompter.", n)
+		who = fmt.Sprintf(" Then it’s shared with %d people, set in PiPrompter.", n)
 	}
-	return a.wait("work "+args.Session+" "+stage, "finish and upload "+name, note, do)
+	return err != nil || send.Auto == nil || *send.Auto && send.Destination != "none", who
 }
 
 func (a asker) record(ctx context.Context, args struct {

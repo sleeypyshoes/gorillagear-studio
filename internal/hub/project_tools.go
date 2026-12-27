@@ -2,6 +2,7 @@ package hub
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -55,9 +56,13 @@ func (a asker) projectTools() []mcp.Tool {
 			Input: object{"recording": text("The recording's id, from list_projects"), "project": text("The project's id"), "part": text("The part's id"),
 				"aside": object{"type": "boolean", "description": "true: it isn't for any project"}}, Do: withArgs(a.placeRecording)},
 		{Name: "make_edit", Title: "Make a project's edit", Required: []string{"project"},
-			Description: "Ready to edit: write one timeline of the whole project from its parts' recordings, with a marked gap for each part not filmed yet. Later it adds what was filmed since as timelines of their own. It says where the file is and what was left out.",
+			Description: "Ready to edit: write one timeline of the whole project from its parts' recordings, with a marked gap for each part not filmed yet. A part that was recorded but has no edit of its own yet gets one first, by itself: making names those, and calling this again gives the result. Later it adds what was filmed since as timelines of their own. It says where the file is, and left_out says why any part isn't in it: tell the person.",
 			Input: object{"project": text("The project's id, from list_projects"),
 				"fresh": object{"type": "boolean", "description": "true: make the whole edit again, not only what is new. For after a recording was corrected, cleaned or given another read. The file there was stays"}}, Do: withArgs(a.makeEdit)},
+		{Name: "open_edit", Title: "Open a project's edit", Required: []string{"project"},
+			Description: "Open a project on this machine's screen. With cameras it opens in AnySync, the whole project on one timeline, to check the syncs before it goes to an editor. With sound only it opens in the person's sound editor. Name another program in in to use that: an edit has to be made first, with make_edit.",
+			Input: object{"project": text("The project's id, from list_projects"),
+				"in": pick("Which program. Leave it out for the usual one", "anysync", "audition", "reaper", "premiere", "resolve")}, Do: withArgs(a.openEdit)},
 		{Name: "archive_project", Title: "Put a project away", Required: []string{"project", "away"},
 			Description: "Put a project in the Archive, out of the list in every app, or bring it back. Nothing in it is changed or deleted.",
 			Input:       object{"project": text("The project's id, from list_projects"), "away": object{"type": "boolean", "description": "true puts it away, false brings it back"}}, Do: withArgs(a.archiveProject)},
@@ -243,16 +248,84 @@ func (a asker) makeEdit(ctx context.Context, args struct {
 	Fresh   bool   `json:"fresh"`
 }) (any, error) {
 	args.Project = a.studioID(ctx, args.Project)
-	report, err := a.Hub.makeEdit(asRequest(ctx, args, "id", args.Project))
-	refused := asRefusal(err)
-	if err != nil && !args.Fresh && strings.HasPrefix(err.Error(), nothingNew) {
-		refused = mcp.Refusal(nothingNew + " To make the whole edit again, for a recording that was corrected or cleaned since, use fresh.")
+	what := "Make the edit of " + a.projectName(args.Project)
+	if done := a.untoldEdit(args.Project); done != nil && !args.Fresh {
+		said, err := a.editSaid(args.Project, *done.Report, done.err)
+		return a.did(what, said, err)
 	}
-	out := object{"gaps": report.Gaps, "without": report.Without, "missing": report.Missing}
-	if p, _, perr := a.projectNow(args.Project); err == nil && perr == nil && p.Edit != nil {
-		out["file"], out["next"] = filepath.Join(p.Edit.Folder, p.Edit.File), "In Premiere: File, Import, and pick this file."
+	do := func(ctx context.Context) (any, error) {
+		report, err := a.Hub.makeEdit(asRequest(ctx, args, "id", args.Project), aiWaits)
+		if err != nil && !args.Fresh && strings.HasPrefix(err.Error(), nothingNew) {
+			return nil, mcp.Refusal(nothingNew + " To make the whole edit again, for a recording that was corrected or cleaned since, use fresh.")
+		}
+		return a.editSaid(args.Project, report, err)
 	}
-	return a.did("Make the edit of "+a.projectName(args.Project), out, refused)
+	// Making a recording's own edit can end in an upload, which has to be said first
+	if names := a.toMake(args.Project, args.Fresh, true); len(names) > 0 {
+		if uploads, who := a.uploadFollows(ctx); uploads {
+			return a.wait("make_edit "+args.Project, "make the edits of "+strings.Join(names, ", ")+" and upload them, then the project’s", "After filming uploads each one by itself."+who, do)
+		}
+	}
+	said, err := do(ctx)
+	return a.did(what, said, err)
+}
+
+// editSaid is what an AI is told about a project's edit.
+func (a asker) editSaid(project string, report Edited, err error) (any, error) {
+	if err != nil {
+		return nil, asRefusal(err)
+	}
+	if len(report.Making) > 0 {
+		return object{"making": report.Making, "next": "These parts were recorded but had no edit of their own, so those are being made first. The project's edit follows by itself. Tell the person which are being made, then call make_edit again in a minute or two for the result."}, nil
+	}
+	out := object{"gaps": report.Gaps, "without": report.Without, "left_out": report.Left, "missing": report.Missing}
+	if p, _, perr := a.projectNow(project); perr == nil && p.Edit != nil {
+		e, _ := editorNamed("premiere")
+		if own, ok := editorNamed(a.editorsNow().Sound); ok && p.Edit.Session != "" {
+			e = own
+			out["for_premiere"] = filepath.Join(p.Edit.Folder, p.Edit.File)
+		}
+		out["sound_only"] = p.Edit.SoundOnly
+		out["file"], out["next"] = filepath.Join(p.Edit.Folder, cmp.Or(fileFor(e, *p.Edit), p.Edit.File)), e.steps+" Or call open_edit, on the machine it is on, or premiere_open_edit to bring it into Premiere yourself."
+	}
+	return out, nil
+}
+
+func (a asker) openEdit(ctx context.Context, args struct {
+	Project string `json:"project"`
+	In      string `json:"in"`
+}) (any, error) {
+	if !a.hasScreen() {
+		return nil, mcp.Refusal("This machine has no screen to open it on.")
+	}
+	id := a.studioID(ctx, args.Project)
+	p, _, err := a.projectNow(id)
+	if err != nil {
+		return nil, asRefusal(projectProblem(err))
+	}
+	what := "Open the edit of " + a.projectName(id)
+	if args.In == "" && (p.Edit == nil || !p.Edit.SoundOnly) {
+		args.In = "anysync"
+	}
+	if args.In != "anysync" {
+		done, err := a.openInEditor(id, args.In)
+		if err != nil {
+			return a.did(what, nil, asRefusal(err))
+		}
+		return a.did(what, done, nil)
+	}
+	if err := a.showsInSync(a.Apps(ctx)); err != nil {
+		return nil, asRefusal(err)
+	}
+	flat, err := a.syncTimeline(id)
+	if err != nil {
+		return nil, asRefusal(err)
+	}
+	if !flat.Pictures() {
+		return nil, mcp.Refusal("It has sound only, so there is nothing to line up in AnySync. Leave in out, and it opens in the person's sound editor.")
+	}
+	a.turn(Go{Page: "sync", In: "project:" + id})
+	return a.did(what, object{"showing": "sync", "parts": flat.Parts, "note": "Studio's window turns to it within a few seconds, if one is open on this machine."}, nil)
 }
 
 func (a asker) archiveProject(ctx context.Context, args struct {
