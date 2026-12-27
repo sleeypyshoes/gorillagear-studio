@@ -20,6 +20,10 @@ data class PhoneState(
     val height: Int? = null,
     val lens: String? = null,
     val lenses: List<String> = emptyList(),
+    /** The lenses of that side, if it has more than one. [zoomRests]: they can only be changed between recordings. */
+    val zoom: String = USUAL_LENS,
+    val zooms: List<String> = emptyList(),
+    val zoomRests: Boolean = false,
     val resolution: String? = null,
     val resolutions: List<String> = emptyList(),
     val preview: PreviewPreset = PreviewPreset.Balanced,

@@ -16,6 +16,7 @@ const val CAMERA_ID = "phone"
 
 const val KEY_RESOLUTION = "resolution"
 const val KEY_LENS = "lens"
+const val KEY_ZOOM = "lens_zoom"
 const val KEY_PREVIEW = "preview_quality"
 
 private fun oneDecimal(v: Double) = round(v * 10) / 10
@@ -46,6 +47,10 @@ fun cameraJson(s: PhoneState): JsonObject = buildJsonObject {
             if (s.lens != null) addJsonObject {
                 choice(KEY_LENS, "Camera", "Image", s.lens, s.lenses,
                     readonly = s.recording, hint = if (s.recording) "Stop recording to change camera" else null)
+            }
+            if (s.zooms.size > 1) addJsonObject {
+                val rests = s.recording && s.zoomRests
+                choice(KEY_ZOOM, "Lens", "Image", s.zoom, s.zooms, readonly = rests, hint = if (rests) "Stop recording to change lens" else null)
             }
             addJsonObject {
                 choice(KEY_PREVIEW, "Preview quality", "Preview", s.preview.name, PreviewPreset.entries.map { it.name },

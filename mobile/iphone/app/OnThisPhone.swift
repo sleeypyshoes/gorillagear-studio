@@ -67,6 +67,7 @@ enum OnThisPhone {
             "GORILLAGEAR_DEVICE": UIDevice.current.model,
             "GORILLAGEAR_OWN_CAMERA": "127.0.0.1:8090",
             "GORILLAGEAR_OWN_CLIPS": clips.path,
+            "GORILLAGEAR_OWN_LENSES": OwnCamera.there,
             "GORILLAGEAR_VOSK": "",
             "GORILLAGEAR_VIDEO": Bundle.main.privateFrameworksPath! + "/StudioVideo.framework/StudioVideo",
             "AUTOCUE_MODELS": code.appendingPathComponent("models").path,

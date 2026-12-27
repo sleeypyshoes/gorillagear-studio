@@ -10,12 +10,14 @@ import java.net.HttpURLConnection
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.URI
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 data class Found(val name: String, val address: Address)
@@ -28,6 +30,29 @@ object Studios {
     /** What was typed, as Studio's address: it is the front door, whichever app's address it was. Null when it is no address. */
     fun parse(text: String): Address? =
         Address.parse(text)?.let { if (it.scheme == "http" && it.port == PROMPTER_PORT) it.copy(port = PORT) else it }
+
+    /** The front door of the machine a page is on: its address without the page. Null for this phone, and for the internet. */
+    fun door(page: String): Address? {
+        val at = Address.parse(page)?.takeIf { !isSelf(it.host) && (it.scheme == "http" || it.onWifi || it.host.endsWith(".ts.net")) } ?: return null
+        return at.copy(port = URI(page).port.takeIf { it > 0 })
+    }
+
+    fun isSelf(host: String) = host == "localhost" || host.endsWith(".localhost") || host == "0.0.0.0" || host.startsWith("127.") || ':' in host
+
+    /** Studios joined before, the last one first, as they are kept. */
+    fun joined(kept: String?): List<Found> = runCatching {
+        val all = JSONArray(kept ?: "[]")
+        (0 until all.length()).mapNotNull { i ->
+            val one = all.getJSONObject(i)
+            Address.parse(one.getString("at"))?.let { Found(one.getString("name"), it) }
+        }
+    }.getOrDefault(emptyList())
+
+    /** A machine keeps its name when its address changes, so the name goes with its newest address. */
+    fun remember(kept: String?, one: Found): String {
+        val others = joined(kept).filter { it.address != one.address && it.name != one.name }
+        return JSONArray((listOf(one) + others).take(6).map { JSONObject().put("name", it.name).put("at", it.address.base) }).toString()
+    }
 
     /** The Studio at an address, or null. */
     suspend fun ask(at: Address, timeoutMs: Int = 4000): Found? = withContext(many) {

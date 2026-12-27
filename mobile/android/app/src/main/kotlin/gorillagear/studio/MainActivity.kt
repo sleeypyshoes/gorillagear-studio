@@ -48,6 +48,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import multicam.phone.CameraActivity
@@ -66,6 +67,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var choose: View
     private lateinit var joining: View
     private lateinit var found: LinearLayout
+    private lateinit var known: LinearLayout
     private lateinit var address: EditText
     private val kept by lazy { getSharedPreferences("studio", MODE_PRIVATE) }
     private var page: WebView? = null
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
 
     /** HERE, another Studio's address, or "" while it is being chosen. */
     private var where = ""
+    private var wantedPage: String? = null
 
     /** This phone's own camera, for the Multicam that runs here. */
     private var camera: OwnCamera? = null
@@ -94,6 +97,7 @@ class MainActivity : ComponentActivity() {
         choose = findViewById(R.id.choose)
         joining = findViewById(R.id.joining)
         found = findViewById(R.id.found)
+        known = findViewById(R.id.known)
         address = findViewById(R.id.address)
         again.setOnClickListener {
             stopService(Intent(this, StudioService::class.java))
@@ -136,6 +140,15 @@ class MainActivity : ComponentActivity() {
         start.isVisible = true
         choose.isVisible = true
         for (v in listOf(joining, busy, say, again)) v.isVisible = false
+        known.removeAllViews()
+        Studios.joined(kept.getString("joined", null)).take(3).forEach { known.addView(button(it, R.style.Button_Second)) }
+        findViewById<Button>(R.id.join).setText(if (known.childCount == 0) R.string.join else R.string.join_other)
+    }
+
+    private fun button(one: Found, look: Int) = Button(this, null, 0, look).apply {
+        text = getString(R.string.found, one.name, one.address.short)
+        setOnClickListener { go(one.address.base, one.name) }
+        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = (8 * resources.displayMetrics.density).toInt() }
     }
 
     /** Looks round the Wi-Fi for Studios already running. */
@@ -152,12 +165,7 @@ class MainActivity : ComponentActivity() {
             val all = Studios.find(this@MainActivity)
             busy.isVisible = false
             say.setText(if (all.isEmpty()) R.string.none_found else R.string.pick)
-            for (one in all) {
-                val button = Button(this@MainActivity, null, 0, R.style.Button)
-                button.text = getString(R.string.found, one.name, one.address.short)
-                button.setOnClickListener { go(one.address.base) }
-                found.addView(button, LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-            }
+            for (one in all) found.addView(button(one, R.style.Button))
         }
     }
 
@@ -172,13 +180,15 @@ class MainActivity : ComponentActivity() {
         search = lifecycleScope.launch {
             val there = Studios.ask(at)
             busy.isVisible = false
-            if (there != null) go(at.base) else say.text = getString(R.string.not_studio, at.short)
+            if (there != null) go(at.base, there.name) else say.text = getString(R.string.not_studio, at.short)
         }
     }
 
-    private fun go(to: String) {
+    /** Goes over to a Studio: to its front page, or the page of it that was [asked] for. */
+    private fun go(to: String, name: String = Studios.joined(kept.getString("joined", null)).find { it.address.base == to }?.name.orEmpty(), asked: String? = null) {
         search?.cancel()
         where = to
+        wantedPage = asked
         loaded = false
         ownCamera(to == HERE)
         kept.edit { putString("where", to) }
@@ -187,12 +197,13 @@ class MainActivity : ComponentActivity() {
         joining.isVisible = false
         say.isVisible = true
         if (to != HERE) {
-            say.text = getString(R.string.lost, Uri.parse(to).host)
+            say.text = getString(R.string.lost, name.ifEmpty { Uri.parse(to).host })
             busy.isVisible = true
             busy.isIndeterminate = true
             again.isVisible = false
             start.isVisible = true
             load()
+            keepUp(to, name)
             return
         }
         show((application as App).state.value)
@@ -201,6 +212,34 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (wanted.isEmpty()) begin() else ask.launch(wanted.toTypedArray())
+    }
+
+    /** Remembers the Studio at [to]. If nothing answers there, its address may have changed: the same machine is looked for by its [name]. */
+    private fun keepUp(to: String, name: String) {
+        val at = Studios.parse(to) ?: return
+        search = lifecycleScope.launch {
+            while (true) {
+                Studios.ask(at)?.let { there -> kept.edit { putString("joined", Studios.remember(kept.getString("joined", null), there)) } }?.let { return@launch }
+                val moved = Studios.find(this@MainActivity).find { it.name == name }
+                if (moved != null) return@launch go(moved.address.base, moved.name)
+                delay(5000)
+            }
+        }
+    }
+
+    /** A page links to another machine. If a Studio answers there, this app goes to it; anything else is for the browser. */
+    private fun follow(url: Uri) {
+        val door = Studios.door(url.toString()) ?: return browser(url)
+        val from = where
+        lifecycleScope.launch {
+            val there = Studios.ask(door)
+            if (where == from) if (there != null) go(door.base, there.name, url.toString()) else browser(url)
+        }
+    }
+
+    private fun browser(url: Uri) {
+        if (url.scheme != "https" && url.scheme != "http") return
+        runCatching { startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE)) }
     }
 
     // ------------------------------------------------------------------------------------------------- this phone's own
@@ -237,7 +276,8 @@ class MainActivity : ComponentActivity() {
         for (host in OURS) {
             CookieManager.getInstance().setCookie("http://$host", "gg_door=${(application as App).key}; Path=/; HttpOnly; SameSite=Strict")
         }
-        (page ?: newPage().also { page = it; pageBox.addView(it) }).loadUrl((if (where == HERE) StudioService.ADDRESS else where) + "/")
+        (page ?: newPage().also { page = it; pageBox.addView(it) }).loadUrl(wantedPage ?: ((if (where == HERE) StudioService.ADDRESS else where) + "/"))
+        wantedPage = null
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -250,7 +290,9 @@ class MainActivity : ComponentActivity() {
         settings.allowContentAccess = false
         // The pages are checked up to this text size; beyond it words outgrow their boxes
         settings.textZoom = settings.textZoom.coerceAtMost(130)
-        settings.userAgentString += " GorillaGearStudio/" + BuildConfig.VERSION_NAME
+        // Switch: the pages may ask for this phone's own Studio or the list (gorillagear:), and link to other Studios plainly
+        val kind = if (resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
+        settings.userAgentString += " GorillaGearStudio/${BuildConfig.VERSION_NAME} GorillaGearSwitch/1 ($kind)"
         // PiPrompter shows Multicam's page in a frame, with its own sign-in
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
         settings.javaScriptCanOpenWindowsAutomatically = true       // the pages are our own, and "a window" is another app
@@ -351,10 +393,15 @@ class MainActivity : ComponentActivity() {
 
     private inner class Client : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-            if (!request.isForMainFrame || request.url.host in OURS || request.url.host == Uri.parse(where).host) return false
-            if (request.url.scheme == "https" || request.url.scheme == "http") {
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url).addCategory(Intent.CATEGORY_BROWSABLE)) }
+            val url = request.url
+            if (url.scheme == "gorillagear") {
+                if (url.host == "here") go(HERE) else if (url.host == "studios") offer()
+                return true
             }
+            // Another machine's pages have no business with the Studio on this one
+            if (Studios.isSelf(url.host.orEmpty())) return where != HERE
+            if (!request.isForMainFrame || url.host == Uri.parse(where).host) return false
+            follow(url)
             return true
         }
 

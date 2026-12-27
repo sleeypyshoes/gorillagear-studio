@@ -51,7 +51,8 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         c.mediaTypesRequiringUserActionForPlayback = []
         c.preferences.javaScriptCanOpenWindowsAutomatically = true      // the pages are our own, and "a window" is another app
         c.preferences.isElementFullscreenEnabled = true
-        c.applicationNameForUserAgent = "GorillaGearStudio/0.1.0"
+        // Switch: the pages may ask for this device's own Studio or the list (gorillagear:), and link to other Studios plainly
+        c.applicationNameForUserAgent = "GorillaGearStudio/0.1.0 GorillaGearSwitch/1 (\(UIDevice.current.model))"
         page = WKWebView(frame: .zero, configuration: c)
         page.navigationDelegate = self
         page.uiDelegate = self
@@ -80,7 +81,9 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         middle.isActive = true
 
         let last = ProcessInfo.processInfo.environment["GORILLAGEAR_WHERE"] ?? UserDefaults.standard.string(forKey: "where") ?? ""
-        if last == "here" { here() } else if let at = URL(string: last), at.host != nil { join(at) } else { offer() }
+        if last == "here" { here() } else if let at = URL(string: last), at.host != nil {
+            join(Studios.joined.first { $0.base == at } ?? .init(name: at.host ?? "", base: at))
+        } else { offer() }
     }
 
     // MARK: the first screen
@@ -122,10 +125,12 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
     func offer() {
         showing = nil
         page.stopLoading()
+        let known = Studios.joined.prefix(4).map { one in button("\(one.name)  \(one.base.host ?? "")") { [weak self] in self?.join(one) } }
         fill([
             button("Run Studio on this \(UIDevice.current.model)", main: true) { [weak self] in self?.here() },
             label("Nothing else needed. Your scripts and shoots stay on it.", 14, Look.muted),
-            button("Join a Raspberry Pi or computer") { [weak self] in self?.look() },
+        ] + known + [
+            button(known.isEmpty ? "Join a Raspberry Pi or computer" : "Look for another") { [weak self] in self?.look() },
             label("Use this \(UIDevice.current.model) with a Studio that is already running.", 14, Look.muted),
         ])
     }
@@ -155,7 +160,7 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
             guard let self, !Task.isCancelled else { return }
             say.text = all.isEmpty ? "None found. Check that both are on the same Wi-Fi and that Studio may use your local network (Settings, Apps), or type the address."
                 : "Pick one, or type an address."
-            for one in all { found.addArrangedSubview(self.button("\(one.name)  \(one.base.host ?? "")", main: true) { [weak self] in self?.join(one.base) }) }
+            for one in all { found.addArrangedSubview(self.button("\(one.name)  \(one.base.host ?? "")", main: true) { [weak self] in self?.join(one) }) }
         }
     }
 
@@ -172,7 +177,7 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         search = Task { [weak self] in
             let there = await Studios.ask(at)
             guard let self, !Task.isCancelled else { return }
-            if there != nil { self.join(at) } else { say.text = "Studio didn't answer at \(at.host ?? "")." }
+            if let there { self.join(there) } else { say.text = "Studio didn't answer at \(at.host ?? "")." }
         }
     }
 
@@ -207,11 +212,36 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         }
     }
 
-    private func join(_ at: URL) {
-        UserDefaults.standard.set(at.absoluteString, forKey: "where")
-        showing = at
-        waiting("Waiting for \(at.host ?? ""). Is it on, and on this Wi-Fi?")
-        page.load(URLRequest(url: at))
+    /// Goes over to the Studio on another machine: to its front page, or the page of it that was asked for.
+    private func join(_ to: Studios.Found, page asked: URL? = nil) {
+        UserDefaults.standard.set(to.base.absoluteString, forKey: "where")
+        showing = to.base
+        waiting("Waiting for \(to.name). Is it on, and on this Wi-Fi?")
+        page.load(URLRequest(url: asked ?? to.base))
+        search = Task { [weak self] in
+            while !Task.isCancelled {
+                if let there = await Studios.ask(to.base) {
+                    if !Task.isCancelled { Studios.remember(there) }
+                    return
+                }
+                // Its address may have changed. The same machine by its name, then
+                let moved = await Studios.find().first { $0.name == to.name }
+                guard let self, !Task.isCancelled else { return }
+                if let moved { return self.join(moved) }
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+            }
+        }
+    }
+
+    /// A page links to another machine. If a Studio answers there, this app goes to it; anything else is for the browser.
+    private func follow(_ url: URL) {
+        guard let door = Studios.door(url) else { return hand(url) }
+        let from = showing
+        Task { [weak self] in
+            let there = await Studios.ask(door)
+            guard let self, self.showing == from else { return }
+            if let there { self.join(there, page: url) } else { self.hand(url) }
+        }
     }
 
     private func ours(_ url: URL) -> Bool {
@@ -221,8 +251,19 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
 
     func webView(_ v: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler decide: @escaping (WKNavigationActionPolicy) -> Void) {
         if action.shouldPerformDownload { return decide(.download) }
+        if let url = action.request.url, url.scheme == "gorillagear" {
+            decide(.cancel)
+            switch url.host {
+            case "here": here()
+            case "studios": offer()
+            default: break
+            }
+            return
+        }
+        // Another machine's pages have no business with the Studio on this one
+        if let host = action.request.url?.host, Studios.isSelf(host), !Studios.isSelf(showing?.host ?? "") { return decide(.cancel) }
         guard let url = action.request.url, url.scheme == Self.files || action.targetFrame?.isMainFrame ?? true, !ours(url) else { return decide(.allow) }
-        hand(url)
+        follow(url)
         decide(.cancel)
     }
 
@@ -287,11 +328,14 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
 
     /// A link that asks for a new window opens in this one, or in the app it is for. An empty window is no use to anyone.
     func webView(_ v: WKWebView, createWebViewWith c: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if action.targetFrame == nil, let url = action.request.url, url.scheme != "about", !url.absoluteString.isEmpty { if ours(url) { v.load(action.request) } else { hand(url) } }
+        if action.targetFrame == nil, let url = action.request.url, url.scheme != "about", !url.absoluteString.isEmpty { if ours(url) || url.scheme == "gorillagear" { v.load(action.request) } else { follow(url) } }
         return nil
     }
 
     func webView(_ v: WKWebView, didCommit navigation: WKNavigation!) {
+        #if targetEnvironment(simulator)
+        print("WENT \(v.url?.host ?? "")\(v.url?.path ?? "")")
+        #endif
         guard showing != nil else { return }
         page.isHidden = false
         stack.isHidden = true
@@ -348,7 +392,9 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         _ = await press("#studio-home")
         _ = await wait("Home", "location.port === '8070' && document.querySelector('.nav')")
         _ = try? await v.callAsyncJavaScript("await fetch('/api/interview/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Try', host: 'Sam', questions: ['One?', 'Two?'] }) })", contentWorld: .page)
+        _ = try? await v.evaluateJavaScript("window.before = true")        // a slow load would take the next page's place
         v.load(URLRequest(url: OnThisPhone.address))
+        _ = await wait("A fresh page", "!window.before && document.querySelector('.nav')")
         await pause(3)
         _ = await wait("Interview page", "(() => { const b = document.querySelector('[data-to=podcast]'); if (b) b.click(); else document.querySelector('[data-do=more]')?.click(); return document.querySelector('[data-do=ivscreen]'); })()")
         _ = await press("[data-do=ivscreen]")
@@ -369,6 +415,12 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         _ = await wait("Back", "document.querySelector('.nav') && location.pathname === '/'")
         _ = await press("[data-do=shoot][data-what=folder]")       // HANDED says how that went
         await pause(3)
+        _ = try? await v.evaluateJavaScript("location.href = 'gorillagear://studios'")      // as the pages' own list of machines does
+        await pause(2)
+        print("TOUR List \(page.isHidden && !stack.isHidden ? "ok" : "didn't open")")
+        await pause(4)
+        here()
+        _ = await wait("This iPad again", "document.querySelector('.nav')")
         print("TOUR over")
     }
     #endif

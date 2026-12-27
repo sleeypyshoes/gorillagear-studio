@@ -140,6 +140,8 @@ struct CameraNow {
     var ready = false, recording = false
     var note: String? = "opening the camera"
     var lens = "Front", lenses: [String] = []
+    /// The lenses of that side, if it has more than one, and whether they can only be changed between recordings
+    var zoom = "1×", zooms: [String] = [], zoomRests = true
     var resolution = "1080p", resolutions: [String] = []
     var rate = "25", rates: [String] = []
     var preview = "Balanced"
@@ -165,14 +167,19 @@ struct CameraNow {
             ["key": key, "label": label, "group": group, "type": "choice", "value": value, "options": options, "min": NSNull(), "max": NSNull(),
              "step": NSNull(), "readonly": locked, "hint": none(hint)]
         }
+        var extra = [choice("lens", "Camera", "Image", lens, lenses, hint: recording ? "Stop recording to change camera" : nil, locked: recording)]
+        if zooms.count > 1 {
+            let rests = recording && zoomRests
+            extra.append(choice("lens_zoom", "Lens", "Image", zoom, zooms, hint: rests ? "Stop recording to change lens" : nil, locked: rests))
+        }
+        extra.append(choice("preview_quality", "Preview quality", "Preview", preview, ["Full", "Balanced", "Light", "Minimal"],
+                            hint: "Only the live picture. The recording is always at full quality.", locked: false))
         return ["name": name, "driver": "own", "driver_label": name, "state": [
             "connected": ready, "connecting": !ready, "error": NSNull(), "note": none(note), "model": UIDevice.current.model,
             "recording": recording, "recording_unsure": NSNull(), "recording_known": true,
             "battery": none(battery), "charging": none(charging), "storage": storage, "width": width, "height": height,
             "settings": ["resolution": resolution, "frame_rate": rate], "options": ["resolution": resolutions, "frame_rate": rates],
-            "extra": [choice("lens", "Camera", "Image", lens, lenses, hint: recording ? "Stop recording to change camera" : nil, locked: recording),
-                      choice("preview_quality", "Preview quality", "Preview", preview, ["Full", "Balanced", "Light", "Minimal"],
-                             hint: "Only the live picture. The recording is always at full quality.", locked: false)],
+            "extra": extra,
         ] as [String: Any]]
     }
 
@@ -184,6 +191,21 @@ struct CameraNow {
         case "Minimal": return (true, 10, 0.65)
         default: return (false, 20, 0.7)
         }
+    }
+}
+
+extension OwnCamera {
+    /// The cameras of this device, for Multicam's "Add a camera": each side, and its lenses if it has more than one. Needs no permission
+    static var there: String {
+        #if targetEnvironment(simulator)
+        let all = PretendCamera.there
+        #else
+        let all = Dictionary(uniqueKeysWithValues: DeviceCamera.sides.compactMap { side -> (String, [String])? in
+            let some = DeviceCamera.lenses(side.at)
+            return some.isEmpty ? nil : (side.name, some.count > 1 ? some.map(\.name) : [])
+        })
+        #endif
+        return (try? JSONSerialization.data(withJSONObject: all)).flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
     }
 }
 
@@ -207,7 +229,9 @@ private final class DeviceCamera: NSObject, Filming, AVCaptureVideoDataOutputSam
     var pictured: (Data) -> Void = { _ in }
 
     private static let sizes: [(name: String, preset: AVCaptureSession.Preset)] = [("4K", .hd4K3840x2160), ("1080p", .hd1920x1080), ("720p", .hd1280x720)]
-    private static let lenses: [(name: String, at: AVCaptureDevice.Position)] = [("Front", .front), ("Back", .back)]
+    static let sides: [(name: String, at: AVCaptureDevice.Position)] = [("Front", .front), ("Back", .back)]
+    /// A lens as people know it: the camera it is, or the zoom at which a camera made of several goes over to it
+    struct Lens { let name: String, device: AVCaptureDevice, zoom: CGFloat }
 
     /// Everything but the pictures happens on this queue, one thing at a time
     private let queue = DispatchQueue(label: "camera"), pictures = DispatchQueue(label: "camera pictures", qos: .userInitiated)
@@ -236,7 +260,7 @@ private final class DeviceCamera: NSObject, Filming, AVCaptureVideoDataOutputSam
         let hears = SoundDoor.allowed()
         queue.sync {
             var n = now
-            n.lenses = Self.lenses.filter { Self.device($0.at) != nil }.map(\.name)
+            n.lenses = Self.sides.filter { !Self.lenses($0.at).isEmpty }.map(\.name)
             n.lens = kept("lens", "Front")
             if !n.lenses.contains(n.lens) { n.lens = n.lenses.first ?? "" }
             now = n
@@ -255,7 +279,7 @@ private final class DeviceCamera: NSObject, Filming, AVCaptureVideoDataOutputSam
             if session.canAddOutput(live) { session.addOutput(live) }
             session.commitConfiguration()
             watch()
-            do { _ = try choose(n.lens, kept("resolution", "1080p"), kept("rate", Self.usual)) } catch {
+            do { _ = try choose(n.lens, kept("zoom.\(n.lens)", "1×"), kept("resolution", "1080p"), kept("rate", Self.usual)) } catch {
                 now.note = (error as? OwnCamera.Refused)?.why ?? error.localizedDescription
                 return
             }
@@ -279,13 +303,27 @@ private final class DeviceCamera: NSObject, Filming, AVCaptureVideoDataOutputSam
         return AVCaptureDevice.authorizationStatus(for: .video) == .authorized
     }
 
-    private static func device(_ at: AVCaptureDevice.Position) -> AVCaptureDevice? {
-        AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: at) ?? AVCaptureDevice.default(.builtInUltraWideCamera, for: .video, position: at)
+    /// The lenses on one side, widest first. Where the system has them as one camera, that is used: it changes lens in the middle of a recording
+    static func lenses(_ at: AVCaptureDevice.Position) -> [Lens] {
+        func first(_ kind: AVCaptureDevice.DeviceType) -> AVCaptureDevice? { AVCaptureDevice.default(kind, for: .video, position: at) }
+        for kind in [AVCaptureDevice.DeviceType.builtInTripleCamera, .builtInDualWideCamera, .builtInDualCamera] {
+            guard let whole = first(kind) else { continue }
+            let from = [1] + whole.virtualDeviceSwitchOverVideoZoomFactors.map { CGFloat($0.doubleValue) }, parts = whole.constituentDevices
+            guard from.count == parts.count, let usual = parts.firstIndex(where: { $0.deviceType == .builtInWideAngleCamera }) else { continue }
+            return from.map { Lens(name: String(format: "%g×", (Double($0 / from[usual]) * 10).rounded() / 10), device: whole, zoom: $0) }
+        }
+        let wider = first(.builtInUltraWideCamera).map { Lens(name: at == .front ? "Wide" : "0.5×", device: $0, zoom: 1) }
+        let usual = first(.builtInWideAngleCamera).map { Lens(name: "1×", device: $0, zoom: 1) }
+        return [wider, usual].compactMap { $0 }
     }
 
-    /// Goes over to a lens, size and frame rate, or the nearest that camera can do. Returns what to say of it. On the queue.
-    private func choose(_ lens: String, _ size: String, _ rate: String) throws -> String? {
-        guard let at = Self.lenses.first(where: { $0.name == lens })?.at, let camera = Self.device(at) else { throw OwnCamera.Refused(why: "This device has no such camera") }
+    /// Goes over to a side, lens, size and frame rate, or the nearest that camera can do. Returns what to say of it. On the queue.
+    private func choose(_ side: String, _ zoom: String, _ size: String, _ rate: String) throws -> String? {
+        let some = Self.sides.first { $0.name == side }.map { Self.lenses($0.at) } ?? []
+        guard let lens = some.first(where: { $0.name == zoom }) ?? some.first(where: { $0.name == "1×" }) ?? some.first else {
+            throw OwnCamera.Refused(why: "This device has no such camera")
+        }
+        let camera = lens.device
         var note: String?
         session.beginConfiguration()
         defer { session.commitConfiguration() }
@@ -295,7 +333,7 @@ private final class DeviceCamera: NSObject, Filming, AVCaptureVideoDataOutputSam
             session.sessionPreset = .high               // one both cameras can do, while they change places
             guard session.canAddInput(new) else {
                 if let old { session.addInput(old) }
-                throw OwnCamera.Refused(why: "The \(lens.lowercased()) camera can't be opened")
+                throw OwnCamera.Refused(why: "The \(side.lowercased()) camera can't be opened")
             }
             session.addInput(new)
             input = new
@@ -317,11 +355,13 @@ private final class DeviceCamera: NSObject, Filming, AVCaptureVideoDataOutputSam
         try camera.lockForConfiguration()
         camera.activeVideoMinFrameDuration = CMTime(value: 1, timescale: CMTimeScale(wanted))
         camera.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: CMTimeScale(wanted))
+        camera.videoZoomFactor = min(lens.zoom, camera.maxAvailableVideoZoomFactor)     // last: a change of size puts it back to the widest
         camera.unlockForConfiguration()
         turned()
 
         var n = now
-        (n.lens, n.resolution, n.rate) = (lens, new.name, String(Int(wanted)))
+        (n.lens, n.resolution, n.rate) = (side, new.name, String(Int(wanted)))
+        (n.zoom, n.zooms, n.zoomRests) = (lens.name, some.count > 1 ? some.map(\.name) : [], !camera.isVirtualDevice)
         (n.resolutions, n.rates) = (can.map(\.name), rates.map { String(Int($0)) })
         now = n
         return note
@@ -333,6 +373,17 @@ private final class DeviceCamera: NSObject, Filming, AVCaptureVideoDataOutputSam
         for connection in [film.connection(with: .video), live.connection(with: .video)] {
             if let connection, connection.isVideoRotationAngleSupported(angle) { connection.videoRotationAngle = angle }
         }
+    }
+
+    /// Another lens of the same camera, also while it records. On the queue.
+    private func zoomed(_ to: String) throws {
+        guard let camera = input?.device, let lens = Self.sides.first(where: { $0.name == now.lens }).map({ Self.lenses($0.at) })?.first(where: { $0.name == to }) else {
+            throw OwnCamera.Refused(why: "This camera has no such lens")
+        }
+        try camera.lockForConfiguration()
+        camera.ramp(toVideoZoomFactor: min(lens.zoom, camera.maxAvailableVideoZoomFactor), withRate: 8)
+        camera.unlockForConfiguration()
+        now.zoom = to
     }
 
     // MARK: while it is open
@@ -429,13 +480,19 @@ private final class DeviceCamera: NSObject, Filming, AVCaptureVideoDataOutputSam
                 now.preview = value
                 return nil
             }
+            if key == "lens_zoom", !n.zoomRests {
+                try zoomed(value)
+                keep("zoom.\(n.lens)", value)
+                return nil
+            }
             guard !n.recording, starting == nil else { throw OwnCamera.Refused(why: "Stop recording first") }
             guard input != nil else { throw OwnCamera.Refused(why: n.note ?? "The camera isn't open") }
             let note: String?
             switch key {
-            case "lens": note = try choose(value, n.resolution, n.rate); keep("lens", now.lens)
-            case "resolution": note = try choose(n.lens, value, n.rate); keep("resolution", now.resolution)
-            case "frame_rate": note = try choose(n.lens, n.resolution, value); keep("rate", now.rate)
+            case "lens": note = try choose(value, kept("zoom.\(value)", "1×"), n.resolution, n.rate); keep("lens", now.lens)
+            case "lens_zoom": note = try choose(n.lens, value, n.resolution, n.rate); keep("zoom.\(n.lens)", now.zoom)
+            case "resolution": note = try choose(n.lens, n.zoom, value, n.rate); keep("resolution", now.resolution)
+            case "frame_rate": note = try choose(n.lens, n.zoom, n.resolution, value); keep("rate", now.rate)
             default: throw OwnCamera.Refused(why: "This camera has no such setting")
             }
             return note
@@ -508,6 +565,7 @@ private final class DeviceCamera: NSObject, Filming, AVCaptureVideoDataOutputSam
 private final class PretendCamera: Filming {
     var changed: (CameraNow) -> Void = { _ in }
     var pictured: (Data) -> Void = { _ in }
+    static let there = ["Front": [], "Back": ["0.5×", "1×"]]
     private let queue = DispatchQueue(label: "pretend camera")
     private var timer: DispatchSourceTimer?
     private var now = CameraNow() { didSet { changed(now) } }
@@ -535,7 +593,7 @@ private final class PretendCamera: Filming {
         let picture = UIGraphicsImageRenderer(size: size, format: form).image { c in
             UIColor(hue: now.lens == "Front" ? 0.75 : 0.5, saturation: 0.5, brightness: 0.5, alpha: 1).setFill()
             c.fill(CGRect(origin: .zero, size: size))
-            ("Pretend camera, \(now.lens.lowercased())  \(count)" as NSString).draw(at: CGPoint(x: 30, y: 150), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 34), .foregroundColor: UIColor.white])
+            ("Pretend camera, \(now.lens.lowercased()) \(now.zooms.isEmpty ? "" : now.zoom)  \(count)" as NSString).draw(at: CGPoint(x: 30, y: 150), withAttributes: [.font: UIFont.boldSystemFont(ofSize: 34), .foregroundColor: UIColor.white])
         }
         if let jpeg = picture.jpegData(compressionQuality: 0.7) { pictured(jpeg) }
         guard let film, film.isReadyForMoreMediaData, let pool = frames?.pixelBufferPool, let drawn = CIImage(image: picture) else { return }
@@ -581,9 +639,15 @@ private final class PretendCamera: Filming {
 
     func set(_ key: String, _ value: String) throws -> String? {
         try queue.sync {
-            guard !now.recording || key == "preview_quality" else { throw OwnCamera.Refused(why: "Stop recording first") }
+            guard !now.recording || ["preview_quality", "lens_zoom"].contains(key) else { throw OwnCamera.Refused(why: "Stop recording first") }
             switch key {
-            case "lens": now.lens = value
+            case "lens":
+                var n = now
+                (n.lens, n.zoom, n.zooms, n.zoomRests) = (value, "1×", Self.there[value] ?? [], false)
+                now = n
+            case "lens_zoom":
+                guard now.zooms.contains(value) else { throw OwnCamera.Refused(why: "This camera has no such lens") }
+                now.zoom = value
             case "resolution": now.resolution = value
             case "frame_rate": now.rate = value
             case "preview_quality": now.preview = value

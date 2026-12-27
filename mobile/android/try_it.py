@@ -110,6 +110,13 @@ def own_camera(key: str) -> None:
         return
     with of_multicam(f"/stream/{own['id']}", key) as r:
         say("it sends its picture", b"\xff\xd8" in r.read(20000))
+    side = next((e for e in camera()["state"]["extra"] if e["key"] == "lens"), {"options": []})
+    if say("it has a front and a back", len(side["options"]) > 1, ", ".join(side["options"])):
+        to = next(o for o in side["options"] if o != side["value"])
+        with of_multicam(f"/api/cameras/{own['id']}/setting", key, {"key": "lens", "value": to}) as r:
+            said = json.load(r)
+        now = next(e for e in camera()["state"]["extra"] if e["key"] == "lens")["value"]
+        say("it flips to its other side", said.get("ok") is True and now == to and bool(wait(lambda: camera()["state"]["connected"], 30)), said.get("error") or now)
     for on in (True, False):
         with of_multicam(f"/api/cameras/{own['id']}/record", key, {"on": on}) as r:
             said = json.load(r)
@@ -158,7 +165,7 @@ def finish(out: Path) -> None:
     sys.exit(bool(failed))
 
 
-def tap(words: str, among: bool = False, below: int = 0) -> bool:
+def tap(words: str, among: bool = False, below: int = 0, was: int = -1) -> bool:
     """Presses what has these words on it, or `among` others, scrolling down for it up to `below` times. A web page gives its words only once it has been asked, so it is asked again."""
     rest = '[^"]*' if among else ""
     for _ in range(5):
@@ -173,10 +180,10 @@ def tap(words: str, among: bool = False, below: int = 0) -> bool:
     left, top, right, bottom = map(int, found.groups())
     if below:                       # further down the page, or behind the bar at the bottom: scrolled to, as a person would
         wide, high = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
-        if bottom <= top or (top + bottom) // 2 > high * 0.85:
+        if bottom <= top or (top + bottom) // 2 > high * 0.85 and top != was:      # one that stays where it was is at the page's end
             shell(f"input swipe {wide // 2} {high * 7 // 10} {wide // 2} {high * 4 // 10} 600")
             time.sleep(1.5)
-            return below > 1 and tap(words, among, below - 1)
+            return below > 1 and tap(words, among, below - 1, top)
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
     return True
 
