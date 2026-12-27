@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.2.5",
+  "version": "0.2.6",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -108,9 +108,10 @@ function axes() {
 }
 function controls() {
   if (!ready) return;
+  const main = kept.left === null || kept.right === null;      // under the cameras too, until they were pressed
   device.controls([
-    { key: 'left', label: 'It’s at the left end', type: 'button' },
-    { key: 'right', label: 'It’s at the right end', type: 'button' },
+    { key: 'left', label: 'It’s at the left end', type: 'button', main },
+    { key: 'right', label: 'It’s at the right end', type: 'button', main },
     { key: 'round', label: 'The camera faces the other way', type: 'switch', value: !!kept.round },
     { key: 'model', label: 'Which one', type: 'choice', options: Object.keys(LENGTHS) },
   ]);
@@ -272,7 +273,7 @@ kit({
   async set(key, value) {
     if (line) throw new Error('Wait until it stands still.');
     if (!device.pretend && (look || due || still || !known)) throw new Error('Wait a second, until it has said where it is.');
-    if ((key === 'left' || key === 'right') && !device.pretend) { kept[key] = kept.steps; ends(); at.slide = place(kept.steps); axes(); console.log(`its ends: left ${kept.left}, right ${kept.right}, ${STEPS.slide.toFixed(0)} steps a cm`); }
+    if ((key === 'left' || key === 'right') && !device.pretend) { kept[key] = kept.steps; ends(); at.slide = place(kept.steps); axes(); controls(); console.log(`its ends: left ${kept.left}, right ${kept.right}, ${STEPS.slide.toFixed(0)} steps a cm`); }
     if (key === 'round') { kept.round = !!value; at.slide = LENGTHS[kept.model] - at.slide; }
     if (key === 'model') { kept.model = String(value); keep(); device.lost('Connecting again, for the other length.'); return; }
     device.note(hint());
