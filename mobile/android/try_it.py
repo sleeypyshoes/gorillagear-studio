@@ -122,8 +122,8 @@ def finish(out: Path) -> None:
     sys.exit(bool(failed))
 
 
-def tap(words: str, among: bool = False) -> bool:
-    """Presses what has these words on it, or `among` others. A web page gives its words only once it has been asked, so it is asked again."""
+def tap(words: str, among: bool = False, below: int = 0) -> bool:
+    """Presses what has these words on it, or `among` others, scrolling down for it up to `below` times. A web page gives its words only once it has been asked, so it is asked again."""
     rest = '[^"]*' if among else ""
     for _ in range(5):
         said = shell("rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml 2>&1", check=False)
@@ -135,6 +135,12 @@ def tap(words: str, among: bool = False) -> bool:
         print(said, re.findall(r'(?:text|content-desc)="([^"]+)"', shell("cat /sdcard/screen.xml 2>&1", check=False))[:40])
         return False
     left, top, right, bottom = map(int, found.groups())
+    if below:                       # further down the page, or behind the bar at the bottom: scrolled to, as a person would
+        wide, high = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+        if bottom <= top or (top + bottom) // 2 > high * 0.85:
+            shell(f"input swipe {wide // 2} {high * 7 // 10} {wide // 2} {high * 4 // 10} 600")
+            time.sleep(1.5)
+            return below > 1 and tap(words, among, below - 1)
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
     return True
 
@@ -268,13 +274,13 @@ def main() -> None:
     time.sleep(1)
     say("Studio's page has Interview", tap("Interview"))
     time.sleep(3)
-    say("the call screen can be opened", tap("Open the call screen"))
+    say("the call screen can be opened", tap("Open the call screen", below=8))
     time.sleep(12)
     picture(a.out, "5b-call")
-    say("it can use the camera and the microphone", tap("Ready"))
+    say("it can use the camera and the microphone", tap("Ready", below=8))
     time.sleep(5)
     picture(a.out, "5c-call")
-    say("and leads back", tap("Back to Studio"))
+    say("and leads back", tap("Back to Studio", below=8))
 
     # The phone as a camera, with the emulator's pretend one. Only the app itself or root may open that screen
     if "root" in adb("root", check=False).stdout.decode():
