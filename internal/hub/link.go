@@ -106,17 +106,23 @@ func (h *Hub) otherState(ctx context.Context) (State, error) {
 	return st, err
 }
 
-func (h *Hub) openOnOther(ctx context.Context, id, view string) (Opened, error) {
+// openOnOther gets a page of the other machine ready. enter: the window is on this machine, so it may use this machine's
+// sign-in there. Somebody at another device has to enter the PIN of that machine themselves.
+func (h *Hub) openOnOther(ctx context.Context, id, view string, enter bool) (Opened, error) {
 	var to Opened
-	ask := map[string]string{"mode": "window", "view": view}
+	ask := map[string]any{"mode": "window", "view": view, "enter": enter}
 	if err := h.other(ctx, "POST", "/api/apps/"+url.PathEscape(id)+"/open", ask, &to); err != nil {
 		return Opened{}, err
 	}
 	// Only ever open a page on the machine that was linked.
-	link, _ := url.Parse(h.snapshot().Link)
+	base := h.snapshot().Link
+	link, _ := url.Parse(base)
 	page, err := url.Parse(to.URL)
 	if err != nil || link == nil || page.Scheme != "http" || page.Hostname() != link.Hostname() {
 		return Opened{}, problem(http.StatusBadGateway, "The other machine's answer wasn't understood.")
+	}
+	if to.Enter != "" {
+		to.Enter = enterAt(base, to.Enter)
 	}
 	return to, nil
 }

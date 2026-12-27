@@ -31,7 +31,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.20.0"
+	Version = "0.21.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -82,6 +82,7 @@ type Hub struct {
 	Replaced chan struct{} // closed once an update has put another hub in this one's place
 
 	guesses  guesses
+	entries  entries // for the windows of a linked machine
 	guests   guests
 	linkedMu sync.Mutex
 	linked   linkedMachine // what the linked machine said it is called
@@ -109,17 +110,18 @@ type Hub struct {
 	// Replaced in tests.
 	start     func(name string, args ...string) error
 	last      func(name string, args ...string) (string, error)
-	networks  func() []net.Addr                        // the networks this machine is on
-	openPage  func(url string, fullscreen *bool) error // nil: as last time
+	networks  func() []net.Addr                               // the networks this machine is on
+	openPage  func(url, first string, fullscreen *bool) error // first: where it goes before that, if anywhere. nil: as last time
 	openFile  func(path string) error
 	hasScreen func() bool
+	hasKiosk  func() bool // a prompter's screen, on a machine with no desktop
 	installer installer
 }
 
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
 		guesses: guesses{now: time.Now},
-		start:   desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen,
+		start:   desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
@@ -155,7 +157,7 @@ func (h *Hub) snapshot() Settings {
 
 // Show opens the hub's own window, or brings it back as asked if it is open.
 func (h *Hub) Show(full *bool) error {
-	return h.openPage(suite.LocalURL(h.Port())+"/", full)
+	return h.openPage(suite.LocalURL(h.Port())+"/", "", full)
 }
 
 // openToNetwork says whether other devices may use this hub.

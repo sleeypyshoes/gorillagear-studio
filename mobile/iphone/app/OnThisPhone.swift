@@ -63,6 +63,7 @@ enum OnThisPhone {
             "GORILLAGEAR_PARTS": parts.path,
             "GORILLAGEAR_DOOR_KEY": key,
             "GORILLAGEAR_SOUND": "program",
+            "GORILLAGEAR_ONE_PROGRAM": "1",
             "GORILLAGEAR_DEVICE": UIDevice.current.model,
             "GORILLAGEAR_OWN_CAMERA": "127.0.0.1:8090",
             "GORILLAGEAR_OWN_CLIPS": clips.path,

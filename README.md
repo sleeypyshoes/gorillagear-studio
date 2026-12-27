@@ -58,11 +58,13 @@ A producer can write to you while you talk: **Message on the call screen**, on t
 
 The call screen opens on Studio's own machine, or on the device you are using: **Open it on this device** uses the camera and microphone there, so a Raspberry Pi needs no screen. A browser only allows that over https, so it comes by the guest's door, with a key of its own that changes with every interview, and warns you once as it does your guest. What it records is sent to Studio like the guest's.
 
+On a Raspberry Pi with only the prompter's screen, **On the prompter's screen** puts the call over the script. Nobody has to touch it: it starts by itself, borrows the prompter's microphone (PiPrompter 0.32.0 or newer), and goes away when the interview is over. It never opens over a read.
+
 Each side is recorded by its own browser, on its own device, and sent in pieces while you talk. If the connection drops, both carry on recording and the rest is sent afterwards; if the guest's browser closes, the same link carries on. Studio also keeps the sound of the call: AnySync needs it to line the two sides up, as neither has the other in it. Everything goes in one folder beside your shoots, with the words the guest agreed to in `Consent.txt`.
 
 It works on your own network only. The guest's page is a small server of its own (port 8443, only open while there is an interview) with nothing else of Studio behind it, and it refuses anyone from outside the network. A browser only allows a camera over https, and a home address can't have a public certificate, so the guest's browser warns them once before the page opens. The call goes straight between the two browsers, with no server in between.
 
-Needs Chrome, Edge or Chromium for your side, and Chrome, Edge or Safari for the guest. `node internal/hub/interview.test.mjs <the built hub>` runs whole interviews with made-up cameras. `interview-device.test.mjs` does the same from another device's address, with Studio on a machine with no screen. Not tried yet: real cameras, a real Raspberry Pi, an iPhone or Safari, and long recordings.
+Needs Chrome, Edge or Chromium for your side, and Chrome, Edge or Safari for the guest. `node internal/hub/interview.test.mjs <the built hub>` runs whole interviews with made-up cameras. `interview-device.test.mjs` does the same from another device's address, with Studio on a machine with no screen, and `interview-prompter.test.mjs` on a stand-in for a prompter's screen (Linux, needs `cage` and `grim`). Not tried yet: real cameras, a real Raspberry Pi, an iPhone or Safari, and long recordings.
 
 ## Projects
 
@@ -89,6 +91,8 @@ Cameras, lights, sliders, gimbals and scenes that were set up on one linked mach
 - **The settings of the prompter, of Sync and Studio's colours come along by themselves**, with nothing to press: a change on one machine is on the other a few seconds later, or as soon as that part is open there and not in the middle of a read. For each setting the latest change counts. What belongs to one machine stays there: text size, mirroring and margins, because they fit one screen and its glass, microphones and speakers, folders, PINs and keys. If both machines had their own choice before they first met, each keeps it until one is changed.
 
 `internal/hub/setup.go` has how it works, and `internal/hub/carried.go` for the settings. `cameras-used.json` in the shared folder says whose turn it is, and Multicam goes by that. How two set-ups become one is in Multicam's `docs/carry.md`, and `tests/e2e_carry.py` there runs two of each. It has been tried with pretend cameras and kit only, both machines on one computer.
+
+The windows of a linked machine, with two Studios and the real PiPrompter and Multicam in a browser: `node internal/hub/enter.test.mjs <the built hub> <the autocue command> <the multicam command>`.
 
 The settings, with two Studios and the real PiPrompter and AnySync in a browser: `node internal/hub/carried.test.mjs <the built hub> <the autocue command> <AnySync's src/main/main.js>`.
 
@@ -158,7 +162,7 @@ The links to GORILLAGEAR's hire, where they show and that they can be turned off
 
 ## Who can use it
 
-A Pi is open to its own network. A computer isn't until you turn on "Use from other devices". You can add a PIN in Settings: each device enters it once, and you can sign any of them out. With no PIN, only devices on the machine's own network get in, and plug-ins are added and removed on the machine itself. Commands from other websites are refused.
+A Pi is open to its own network. A computer isn't until you turn on "Use from other devices". You can add a PIN in Settings: each device enters it once, and you can sign any of them out. A linked machine enters it once as well: the windows its Studio opens from there are signed in by a code that works once, for two minutes, and are signed out with it. With no PIN, only devices on the machine's own network get in, and plug-ins are added and removed on the machine itself. Commands from other websites are refused.
 
 A plug-in page can't open files, footage or the hub, and can't load or send anything the normal way. A dishonest one could still leak small amounts of what the app tells it, by hiding it in the address of a connection it asks for. We haven't found a way to stop that in a browser.
 

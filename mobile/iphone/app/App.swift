@@ -146,7 +146,12 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         found.spacing = 10
         fill([found, field, button("Join") { [weak self] in self?.typed(say) }, say, button("Back") { [weak self] in self?.offer() }])
         search = Task { [weak self] in
-            let all = await Studios.find()
+            // The first search ever is refused while the iPad still asks whether Studio may use the local network, and nothing says when it was allowed
+            var all = await Studios.find()
+            for _ in 0..<4 where all.isEmpty && !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
+                all = await Studios.find()
+            }
             guard let self, !Task.isCancelled else { return }
             say.text = all.isEmpty ? "None found. Check that both are on the same Wi-Fi and that Studio may use your local network (Settings, Apps), or type the address."
                 : "Pick one, or type an address."
