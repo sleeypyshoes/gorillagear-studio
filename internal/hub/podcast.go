@@ -35,6 +35,7 @@ type podcasts struct {
 	path string
 
 	acting sync.Mutex // one thing at a time is asked of the apps
+	asking sync.Mutex // Multicam is being asked for Auto
 
 	mu      sync.Mutex // of what is below
 	show    podcast.Show
@@ -42,6 +43,7 @@ type podcasts struct {
 	tried   time.Time // when they were last asked for
 	mixing  string    // which mix is being made (Mix.Of), "" for none
 	mixSaid string    // why there is none
+	auto    bool      // Multicam is still to be asked to follow whoever is talking
 }
 
 func newPodcasts(dir string) *podcasts {
@@ -180,9 +182,32 @@ func (h *Hub) podcastNow(ctx context.Context) podNow {
 		} `json:"switcher"`
 	}
 	if h.app(ctx, "multicam", "GET", "/api/switcher", nil, &got) == nil {
-		out.Multicam, out.Auto, out.Live = true, got.Switcher.Auto, got.Switcher.Camera
+		out.Multicam, out.Auto, out.Live = true, got.Switcher.Auto || h.startAuto(ctx), got.Switcher.Camera
 	}
 	return out
+}
+
+// startAuto has a new podcast begin on Auto, once Multicam is there to be asked, unless someone has chosen by then.
+func (h *Hub) startAuto(ctx context.Context) bool {
+	p := h.podcast
+	if !p.asking.TryLock() {
+		return false
+	}
+	defer p.asking.Unlock()
+	p.mu.Lock()
+	wanted := p.auto
+	p.mu.Unlock()
+	if !wanted || h.app(ctx, "multicam", "POST", "/api/switcher", object{"on": true, "auto": true}, nil) != nil {
+		return false // it films without that too
+	}
+	p.chose()
+	return true
+}
+
+func (p *podcasts) chose() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.auto = false
 }
 
 func openRoom(s podcast.Setup) object {
@@ -376,9 +401,9 @@ func (h *Hub) podcastDo(ctx context.Context, ask podAsk) error {
 			return err
 		}
 		p.mu.Lock()
-		p.mixing, p.mixSaid, p.opening, p.tried = "", "", "", time.Time{}
+		p.mixing, p.mixSaid, p.opening, p.tried, p.auto = "", "", "", time.Time{}, true
 		p.mu.Unlock()
-		h.app(ctx, "multicam", "POST", "/api/switcher", object{"on": true, "auto": true}, nil) // it films without that too
+		h.startAuto(ctx)
 		return nil
 	case "leave":
 		err := p.change(func(s *podcast.Show) error {
@@ -412,8 +437,10 @@ func (h *Hub) podcastDo(ctx context.Context, ask podAsk) error {
 	case "rename":
 		return p.change(func(s *podcast.Show) error { return s.Rename(ask.At, ask.Name) })
 	case "live":
+		p.chose()
 		return h.askPart(ctx, "multicam", "POST", "/api/switch", object{"camera_id": ask.Camera, "countdown": false}, nil)
 	case "auto":
+		p.chose()
 		return h.askPart(ctx, "multicam", "POST", "/api/switcher", object{"on": true, "auto": ask.Auto}, nil)
 	case "mix":
 		return h.podcastMix(ctx)

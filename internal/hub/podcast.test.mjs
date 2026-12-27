@@ -87,6 +87,7 @@ try {
   await page.screenshot({ path: join(pictures, '1-set-up.png'), fullPage: true });
 
   await page.click('[data-do=podgo]:not([disabled])');
+  for (let i = 0; !switcher.auto && i < 50; i++) await new Promise((ok) => setTimeout(ok, 100)); // the click doesn't wait for Studio
   assert.equal(switcher.auto, true, 'Auto from the start');
   await page.click('[data-what=record]:not([disabled])');
   await page.waitForSelector('[data-what=stop]');

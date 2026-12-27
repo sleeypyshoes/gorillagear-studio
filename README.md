@@ -74,7 +74,15 @@ On a Raspberry Pi with only the prompter's screen, **On the prompter's screen** 
 
 Each side is recorded by its own browser, on its own device, and sent in pieces while you talk. If the connection drops, both carry on recording and the rest is sent afterwards; if the guest's browser closes, the same link carries on. Studio also keeps the sound of the call: AnySync needs it to line the two sides up, as neither has the other in it. Everything goes in one folder beside your shoots, with the words the guest agreed to in `Consent.txt`.
 
-It works on your own network only. The guest's page is a small server of its own (port 8443, only open while there is an interview) with nothing else of Studio behind it, and it refuses anyone from outside the network. A browser only allows a camera over https, and a home address can't have a public certificate, so the guest's browser warns them once before the page opens. The call goes straight between the two browsers, with no server in between.
+**Where's your guest?** chooses how far the link reaches.
+
+**On my Wi-Fi** opens nothing to the internet. The guest's page is a small server of its own (port 8443, only open while there is an interview) with nothing else of Studio behind it, and it refuses anyone from outside the network. A browser only allows a camera over https, and a home address can't have a public certificate, so the guest's browser warns them once before the page opens. The call goes straight between the two browsers, with no server in between.
+
+**Anywhere** uses a meeting point of your own: a small program (`internal/meet/worker.js`) that Studio puts in your Cloudflare account, which is free for this. **Set it up** on the Podcast page goes through it, and the key you paste is used once and not kept. The guest opens an ordinary https page with no warning. The meeting point passes on that page and introduces the two browsers, only while there is an interview, and reaches nothing else of Studio. Nothing is opened on your router.
+
+The picture, the sound and the guest's recording then go straight between the two devices, so each can see the other's internet address. Some networks don't allow that. Cloudflare's relay gets past them, and can't see what it carries: the first 1,000 GB a month are free, and after that Cloudflare charges. It is optional. The guest's recording comes in through your call screen, so keep that open until it says it's all here. If it closes, open it again.
+
+`node internal/hub/interview-away.test.mjs <the built hub>` runs one through the real meeting point on one computer (needs `miniflare` 4, its folder in `MINIFLARE`). It was also tried between two made-up home networks, directly and through a relay. Not tried yet: Cloudflare itself and two real networks.
 
 Needs Chrome, Edge or Chromium for your side, and Chrome, Edge or Safari for the guest. `node internal/hub/interview.test.mjs <the built hub>` runs whole interviews with made-up cameras. `interview-device.test.mjs` does the same from another device's address, with Studio on a machine with no screen, and `interview-prompter.test.mjs` on a stand-in for a prompter's screen (Linux, needs `cage` and `grim`). Not tried yet: real cameras, a real Raspberry Pi, an iPhone or Safari, and long recordings.
 

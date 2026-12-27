@@ -52,6 +52,9 @@ export class Call {
     return this.#found.list;
   }
 
+  /** Whether there's a relay for when no direct way works. */
+  get relayed() { return !!this.#found?.list?.some((s) => [s.urls].flat().some((u) => u.startsWith('turn'))); }
+
   /** The picture and sound to send. They can change during a call. */
   async use(stream) {
     this.stream = stream;
@@ -84,6 +87,7 @@ export class Call {
     pc.onicecandidate = ({ candidate }) => candidate && this.#post({ call: id, ice: candidate }).catch(() => {});
     pc.onconnectionstatechange = () => {
       if (pc !== this.pc) return;
+      if (pc.connectionState === 'connected') this.blocked = false; else if (pc.connectionState === 'failed') this.blocked = true; // no way between the two networks
       this.state(pc.connectionState);
       if (pc.connectionState !== 'failed' && pc.connectionState !== 'disconnected') return;
       const wait = pc.connectionState === 'failed' ? 500 : 5000;

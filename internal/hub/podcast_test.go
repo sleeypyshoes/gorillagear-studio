@@ -203,3 +203,22 @@ func TestMusic(t *testing.T) {
 		t.Error("another website could send music")
 	}
 }
+
+func TestAutoWaitsForMulticam(t *testing.T) {
+	h, p, _ := podcastHub(t)
+	look := func() int { ask(h, here, "GET", "/api/podcast/now", ""); return p.was(`/api/switcher {"auto":true`) }
+	p.refuse = "/api/switcher" // Multicam isn't ready yet
+	must(t, h, "/do", `{"do":"new"}`)
+	p.refuse = ""
+	before := p.was("/api/switcher")
+	if look() != before+1 || look() != before+1 {
+		t.Error("Auto wasn't turned on once, when Multicam was there:", p.asked)
+	}
+	p.refuse = "/api/switcher"
+	must(t, h, "/do", `{"do":"new"}`)
+	p.refuse = ""
+	must(t, h, "/do", `{"do":"auto","auto":false}`)
+	if before = p.was("/api/switcher"); look() > before || p.was("/api/switcher") != before {
+		t.Error("someone chose for themselves, and Auto came on all the same:", p.asked)
+	}
+}

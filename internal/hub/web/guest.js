@@ -136,7 +136,7 @@ function draw() {
   const seen = theirs && call.pc?.connectionState === 'connected';
   $('them').hidden = !seen;
   $('say').hidden = !!seen;
-  $('say').textContent = now.lost ? 'The connection has gone. This page keeps trying.' : now.phase === 'knocking' ? `You’re ready. ${about.host} will let you in.` : now.phase && !now.peer ? `Waiting for ${about.host}.` : 'Connecting';
+  $('say').textContent = now.lost ? 'The connection has gone. This page keeps trying.' : now.phase === 'knocking' ? `You’re ready. ${about.host} will let you in.` : now.phase && !now.peer ? `Waiting for ${about.host}.` : call.blocked && about.away ? 'Can’t get through from this network yet. Still trying. Another one, such as your phone’s, may work.' : 'Connecting';
   const c = recordings.count(), p = recordings.problem;
   $('safe').textContent = p || (rec && c.some ? '✓ Safe on this device' : now.stopped ? 'You stopped your recording' : '');
   $('safe').className = p ? 'wrong' : rec ? 'ok' : '';

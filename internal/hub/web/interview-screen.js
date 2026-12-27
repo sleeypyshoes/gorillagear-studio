@@ -260,7 +260,8 @@ function draw() {
   const q = now.questions || [], live = $('them').srcObject && call.pc?.connectionState === 'connected', rec = now.phase === 'recording', name = now.guest || 'Your guest';
   $('them').style.visibility = live ? '' : 'hidden';
   $('say').hidden = !!live;
-  $('say').textContent = now.lost ? 'Studio isn’t answering' : { knocking: `${name} is here`, talking: now.peer ? 'Connecting' : `Waiting for ${name}`, recording: now.peer ? 'Connecting' : `${name} has dropped out. Waiting for them.`, over: theirsComing() ? `Keep this open. ${name}’s recording is still coming in.${howFar()}` : 'That’s a wrap' }[now.phase] || (now.phase ? 'Waiting for your guest' : 'Invite someone from Studio');
+  const connecting = call.blocked && now.away ? `Can’t get through to ${name} yet. Still trying.${call.relayed ? '' : ' Turning on the relay, under Guests from anywhere, gets past most networks.'}` : 'Connecting';
+  $('say').textContent = now.lost ? 'Studio isn’t answering' : { knocking: `${name} is here`, talking: now.peer ? connecting : `Waiting for ${name}`, recording: now.peer ? connecting : `${name} has dropped out. Waiting for them.`, over: theirsComing() ? `Keep this open. ${name}’s recording is still coming in.${howFar()}` : 'That’s a wrap' }[now.phase] || (now.phase ? 'Waiting for your guest' : 'Invite someone from Studio');
   const talk = now.phase && now.phase !== 'over';
   $('note').textContent = talk ? now.message || '' : '';
   $('now').textContent = talk ? q[now.at] || '' : '';
