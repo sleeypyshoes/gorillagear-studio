@@ -61,16 +61,21 @@ void StartPython(NSString *home, NSArray<NSString *> *words) {
     });
 }
 
-static void (^sound)(int);
+static void (^sound)(int), (^camera)(int);
 
 void AnswerSound(void (^answer)(int)) { sound = [answer copy]; }
+void AnswerCamera(void (^answer)(int)) { camera = [answer copy]; }
 
-/// For sounddevice.py, which finds it by name: a socket with the app's sound at the other end, or -1.
-__attribute__((used, visibility("default"))) int StudioSoundDoor(void) {
+/// A socket with the app at the other end, or -1.
+static int door(void (^answer)(int)) {
     int ends[2], yes = 1;
-    if (!sound || socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) return -1;
+    if (!answer || socketpair(AF_UNIX, SOCK_STREAM, 0, ends)) return -1;
     for (int i = 0; i < 2; i++) setsockopt(ends[i], SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes);
     int mine = ends[0];
-    start(^{ sound(mine); });
+    start(^{ answer(mine); });
     return ends[1];
 }
+
+/// For sounddevice.py and own_camera.py, which find them by name.
+__attribute__((used, visibility("default"))) int StudioSoundDoor(void) { return door(sound); }
+__attribute__((used, visibility("default"))) int StudioCameraDoor(void) { return door(camera); }

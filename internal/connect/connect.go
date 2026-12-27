@@ -23,14 +23,15 @@ import (
 const (
 	Look   = "look"   // see everything it is shown, change nothing
 	Do     = "do"     // also do things, with the person's yes for some
-	Record = "record" // the same, and start and stop recording without asking
+	Record = "record" // the same, and start and stop recording without asking. From before All, for those who chose it
+	All    = "all"    // do what the person asks it to: their asking is the yes
 )
 
 // Known says whether that is something a connection may be set to.
-func Known(can string) bool { return can == Look || can == Do || can == Record }
+func Known(can string) bool { return can == Look || can == Do || can == Record || can == All }
 
 // Does says whether it may do things at all.
-func (a AI) Does() bool { return a.Can == Do || a.Can == Record }
+func (a AI) Does() bool { return a.Can == Do || a.Can == Record || a.Can == All }
 
 const (
 	keyStart  = "ggs_"
@@ -53,6 +54,7 @@ type AI struct {
 type Settings struct {
 	On   bool `json:"on"`
 	Away bool `json:"away"` // the door for a secure address from the internet
+	Sees bool `json:"sees"` // they may have pictures from the cameras. Off until the person says so
 	AIs  []AI `json:"ais"`
 }
 
@@ -95,7 +97,7 @@ func (s Store) change(do func(*Settings) error) error {
 		if now.AIs == nil {
 			now.AIs = []AI{}
 		}
-		for name, v := range map[string]any{"on": now.On, "away": now.Away, "ais": now.AIs} {
+		for name, v := range map[string]any{"on": now.On, "away": now.Away, "sees": now.Sees, "ais": now.AIs} {
 			data, err := json.Marshal(v)
 			if err != nil {
 				return err
@@ -146,6 +148,10 @@ func (s Store) SetOn(on bool) error {
 
 func (s Store) SetAway(on bool) error {
 	return s.change(func(st *Settings) error { st.Away = on; return nil })
+}
+
+func (s Store) SetSees(on bool) error {
+	return s.change(func(st *Settings) error { st.Sees = on; return nil })
 }
 
 // SetCan changes what a connection may do.

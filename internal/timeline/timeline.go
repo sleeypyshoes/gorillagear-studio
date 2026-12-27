@@ -188,7 +188,9 @@ func newest(root *os.Root) (string, bool) {
 			}
 			r := 1
 			if strings.HasSuffix(name, " - premiere.xml") {
-				r = 3
+				r = 4
+			} else if strings.HasSuffix(name, " - audition.xml") {
+				r = 3 // a voiceover's cut. The one beside it, Takes, is every run whole
 			} else if strings.HasSuffix(name, " synced.xml") {
 				r = 2
 			}
@@ -274,11 +276,14 @@ func load(dir, prefix string) (recording, int, bool) {
 func finder(dir string) func(string) (string, bool) {
 	var byName map[string][]string
 	return func(address string) (string, bool) {
-		u, err := url.Parse(address)
-		if err != nil || u.Scheme != "file" {
-			return address, false
+		was := address // PiPrompter gives a voiceover's sound by its name alone, so that the folder can be moved
+		if strings.Contains(address, ":") {
+			u, err := url.Parse(address)
+			if err != nil || u.Scheme != "file" {
+				return address, false
+			}
+			was = u.Path
 		}
-		was := u.Path
 		local := was
 		if len(was) > 2 && was[0] == '/' && was[2] == ':' {
 			local = was[1:] // /D:/Shoots

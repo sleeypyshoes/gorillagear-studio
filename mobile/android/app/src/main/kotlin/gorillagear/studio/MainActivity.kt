@@ -75,6 +75,10 @@ class MainActivity : ComponentActivity() {
     /** HERE, another Studio's address, or "" while it is being chosen. */
     private var where = ""
 
+    /** This phone's own camera, for the Multicam that runs here. */
+    private var camera: OwnCamera? = null
+    private val askCamera = registerForActivityResult(ActivityResultContracts.RequestPermission()) { camera?.allowed() }
+
     /** The microphone is asked for once, before the service starts: Android says what a service is for only while the app is in front. */
     private val ask = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { begin() }
 
@@ -127,6 +131,7 @@ class MainActivity : ComponentActivity() {
     private fun offer() {
         where = ""
         loaded = false
+        ownCamera(false)
         search?.cancel()
         start.isVisible = true
         choose.isVisible = true
@@ -175,6 +180,7 @@ class MainActivity : ComponentActivity() {
         search?.cancel()
         where = to
         loaded = false
+        ownCamera(to == HERE)
         kept.edit { putString("where", to) }
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(root.windowToken, 0)
         choose.isVisible = false
@@ -198,6 +204,11 @@ class MainActivity : ComponentActivity() {
     }
 
     // ------------------------------------------------------------------------------------------------- this phone's own
+
+    private fun ownCamera(wanted: Boolean) {
+        if (!wanted) camera?.close().also { camera = null }
+        else if (camera == null) camera = OwnCamera(this, (application as App).key) { askCamera.launch(Manifest.permission.CAMERA) }
+    }
 
     private fun begin() {
         startForegroundService(Intent(this, StudioService::class.java))
@@ -413,7 +424,13 @@ class MainActivity : ComponentActivity() {
         if (hasFocus) hideBars()
     }
 
+    override fun onConfigurationChanged(now: android.content.res.Configuration) {
+        super.onConfigurationChanged(now)
+        camera?.turned()
+    }
+
     override fun onDestroy() {
+        camera?.close()
         page?.destroy()
         super.onDestroy()
     }

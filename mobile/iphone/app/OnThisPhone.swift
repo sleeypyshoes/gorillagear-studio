@@ -40,6 +40,9 @@ enum OnThisPhone {
             try files.createSymbolicLink(at: takes, withDestinationURL: seen)
         }
 
+        // What this device's own camera records, until PiPrompter puts it with its session
+        let clips = shoots.appendingPathComponent("Camera")
+
         // The notes Studio goes by. All of them run already, so there is nothing for it to start
         for from in ["piprompter/autocue", "multicam/multicam", "anysync"] {
             let data = try Data(contentsOf: code.appendingPathComponent(from + "/suite-app.json"))
@@ -60,6 +63,9 @@ enum OnThisPhone {
             "GORILLAGEAR_PARTS": parts.path,
             "GORILLAGEAR_DOOR_KEY": key,
             "GORILLAGEAR_SOUND": "program",
+            "GORILLAGEAR_DEVICE": UIDevice.current.model,
+            "GORILLAGEAR_OWN_CAMERA": "127.0.0.1:8090",
+            "GORILLAGEAR_OWN_CLIPS": clips.path,
             "GORILLAGEAR_VOSK": "",
             "GORILLAGEAR_VIDEO": Bundle.main.privateFrameworksPath! + "/StudioVideo.framework/StudioVideo",
             "AUTOCUE_MODELS": code.appendingPathComponent("models").path,
@@ -68,6 +74,8 @@ enum OnThisPhone {
         for (name, value) in surroundings { setenv(name, value, 1) }
         started = true
         AnswerSound { SoundDoor.answer($0) }
+        OwnCamera.clips = clips
+        AnswerCamera { OwnCamera.answer($0) }
         StartStudio(surroundings.map { "\($0)=\($1)" }, ["studio", "-service", "-installed", "-kind", "iphone", "-machine", UIDevice.current.model.lowercased()])
         // The microphone first: PiPrompter opens it as it starts, and answers nobody while the question is on the screen
         let python = Bundle.main.resourceURL!.appendingPathComponent("python").path, words = ["python3", code.appendingPathComponent("all_in_one.py").path, code.path]

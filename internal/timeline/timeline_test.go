@@ -153,7 +153,7 @@ func TestWhichTimeline(t *testing.T) {
 	if got := names(); got != ErrNone.Error() {
 		t.Error("a damaged one can't be used:", got)
 	}
-	for _, name := range []string{"Bike synced.xml", "Bike - Premiere.xml"} { // the better one wins
+	for _, name := range []string{"Bike - Takes.xml", "Bike synced.xml", "Bike - Audition.xml", "Bike - Premiere.xml"} { // the better one wins
 		write(t, filepath.Join(dir, "XML", name), fmt.Sprintf(one, name))
 		if got := names(); got != name {
 			t.Errorf("got %s, want %s", got, name)
@@ -165,8 +165,11 @@ func TestFootageThatHasMoved(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "Footage", "Wide", "C1.MP4"), "x")
 	close := write(t, filepath.Join(dir, "Footage", "Close up", "C1.MP4"), "x")
+	voice := write(t, filepath.Join(dir, "Audio", "Facts, 100% - Sound 2 Cleaned.wav"), "x")
 	find := finder(dir)
 	for was, want := range map[string]string{
+		"Facts, 100% - Sound 2 Cleaned.wav":                              Address(voice), // a voiceover's sound has only its name
+		"Facts - Sound 3.wav":                                            "",
 		"file://localhost/home/pi/Shoots/Bike/Footage/Close%20up/C1.MP4": Address(close),
 		"file://localhost/D:/Shoots/Bike/Footage/Close%20up/C1.MP4":      Address(close),
 		Address(close):                      Address(close),

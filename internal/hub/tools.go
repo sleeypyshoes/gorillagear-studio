@@ -42,25 +42,27 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "The machine Studio is on and the one linked to it, their apps (installed, open, busy recording or prompting) and their latest shoots with how each is getting on. Start here.",
 			Do:          plainTool(h.toolStatus)},
 		{Name: "get_shoot", Title: "Look at a shoot", Reads: true, Required: []string{"shoot"},
-			Description: "One shoot on this machine: each step, what went wrong, its cameras and takes, and the full paths of its folder, its edit and its timelines.",
+			Description: "One shoot on this machine: each step, what went wrong, its devices, the takes of its cameras (camera_takes), the prompter's own sound for it with each file's length and path, and the full paths of its folder, its edit and its timelines.",
 			Input:       object{"shoot": text("The shoot's key, from studio_status")}, Do: withArgs(h.toolShoot)},
 		{Name: "list_sessions", Title: "List recordings", Reads: true,
-			Description: "PiPrompter's sessions on this machine, newest first: name, script, takes, whether each is backed up, and how far its copying, edit, sync and upload are.",
+			Description: "PiPrompter's sessions on this machine, newest first: name, project, reads (how many times lines were read; this isn't a count of files), whether each is backed up, and how far its copying, edit, sync and upload are.",
 			Do:          plainTool(h.toolSessions)},
 		{Name: "list_scripts", Title: "List scripts", Reads: true,
-			Description: "PiPrompter's projects and scripts, and which script is on the prompter.",
+			Description: "PiPrompter's projects and scripts, the script that is loaded, and what the prompter's screen really shows with the line it is at. A project's id is the same one list_projects gives. One that is archived has been put away.",
 			Do:          plainTool(h.toolScripts)},
 		{Name: "read_script", Title: "Read a script", Reads: true, Required: []string{"filename", "source"},
 			Description: "The words of one script, in Markdown.",
 			Input:       object{"filename": text("From list_scripts"), "source": pick("From list_scripts", "saved", "extras", "samples")}, Do: withArgs(h.toolRead)},
 		{Name: "camera_status", Title: "See the cameras", Reads: true,
-			Description: "Multicam's cameras: connected, recording, battery, space left and settings, which one is live, and the take being recorded.",
+			Description: "Multicam's cameras: connected, recording, battery, space left, settings and the choices for each, which one is live, and the take being recorded.",
 			Do:          plainTool(h.toolCameras)},
 		{Name: "list_takes", Title: "List takes", Reads: true,
 			Description: "Multicam's takes, newest first: when each began and ended, and how many camera switches and marks it has.",
 			Do:          plainTool(h.toolTakes)},
 	}
+	list = append(list, h.assistReads()...)
 	list = append(list, h.projectReads()...)
+	list = append(list, h.kitReads()...)
 	list = append(list, h.subtitleTools(who)...)
 	list = append(list, h.premiereTools(who)...)
 	if !who.Does() {
@@ -68,38 +70,41 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	}
 	ask := asker{h, who}
 	recording := "Waits for the person's yes."
-	if who.Can == connect.Record {
+	if who.Can != connect.Do {
 		recording = "The person lets you do this without asking, so only do it when they tell you to."
 	}
 	list = append(list, ask.projectTools()...)
 	list = append(list, ask.fetchTools()...)
+	list = append(list, ask.assistTools(recording)...)
+	list = append(list, ask.kitTools()...)
+	list = append(list, ask.afterTools()...)
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
 			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
 			Input:       object{"app": text("The app's id, from studio_status, such as piprompter")}, Do: withArgs(ask.openApp)},
 		mcp.Tool{Name: "add_script", Title: "Add a script", Required: []string{"name", "text"},
 			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud.",
-			Input:       object{"name": text("What to call it"), "text": text("The whole script"), "project": text("A project's id from list_scripts. Leave it out for none")}, Do: withArgs(ask.addScript)},
+			Input:       object{"name": text("What to call it"), "text": text("The whole script"), "project": text("A project's id. Leave it out for none")}, Do: withArgs(ask.addScript)},
 		mcp.Tool{Name: "show_script", Title: "Put a script on the prompter", Required: []string{"filename", "source"},
-			Description: "Put a script on the prompter, ready to read. Refused while somebody is reading.",
+			Description: "Put a script on the prompter, ready to read, and see that the screen really shows it. Refused while somebody is reading.",
 			Input:       object{"filename": text("From list_scripts"), "source": pick("From list_scripts", "saved", "extras", "samples")}, Do: withArgs(ask.showScript)},
 		mcp.Tool{Name: "add_project", Title: "Start a new project", Required: []string{"name"},
-			Description: "Make a project in PiPrompter and switch to it. It shows in Studio's projects too, where add_part gives it parts. Refused while somebody is reading.",
+			Description: "Make a project, in Studio and in PiPrompter, and switch the prompter to it. It answers with the project's id, which every other tool takes. Then add_part gives it parts.",
 			Input:       object{"name": text("What to call it")}, Do: withArgs(ask.addProject)},
 		mcp.Tool{Name: "control_prompter", Title: "Run the prompter", Required: []string{"do"}, Risky: true,
-			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script. Start, stop, top and freestyle start or end a recording. " + recording,
+			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. " + recording,
 			Input:       object{"do": pick("What to do", "start", "stop", "top", "again", "pause", "resume", "freestyle")}, Do: withArgs(ask.prompter)},
 		mcp.Tool{Name: "sync_shoot", Title: "Sync a shoot", Required: []string{"shoot"},
 			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot.",
-			Input:       object{"shoot": text("The shoot's key, from studio_status")}, Do: withArgs(ask.sync)},
+			Input:       object{"shoot": text("The shoot's key, from studio_status"), "again": yesNo("true: from the start, even if its sync is up to date. For one that came out wrong")}, Do: withArgs(ask.sync)},
 		mcp.Tool{Name: "work_on_session", Title: "Work on a recording", Required: []string{"session", "what"}, Risky: true,
-			Description: "Have PiPrompter do the work on a session that comes after filming: copy the clips and make the edit, or that and the sync, or all of it and the upload. Anything that ends in an upload waits for the person's yes.",
+			Description: "Have PiPrompter do the work on a session that comes after filming: copy the clips and make the edit, or that and the sync, or all of it and the upload. Only finish with an upload when the person asks for one.",
 			Input:       object{"session": text("The session's id, from list_sessions"), "what": pick("How far to go", "edit", "sync", "upload")}, Do: withArgs(ask.work)},
 		mcp.Tool{Name: "record_cameras", Title: "Start or stop recording", Required: []string{"recording"}, Risky: true,
 			Description: "Start or stop recording on every camera in Multicam, without the prompter. " + recording,
 			Input:       object{"recording": object{"type": "boolean", "description": "true starts, false stops"}}, Do: withArgs(ask.record)},
 		mcp.Tool{Name: "check_request", Title: "Check for a yes", Required: []string{"request"}, Reads: true,
-			Description: "How something that waits for the person's yes is getting on. It holds on for up to 20 seconds.",
+			Description: "How something that waits for the person's yes in Studio is getting on. It holds on for up to 20 seconds.",
 			Input:       object{"request": text("The id you were given")}, Do: withArgs(ask.check)},
 	)
 }
@@ -170,7 +175,11 @@ func (h *Hub) app(ctx context.Context, id, method, path string, send, get any) e
 			return mcp.Refusal(a.Name + " said: " + clean(p.Error))
 		case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusMethodNotAllowed:
 			needs := "a newer version"
-			if v := since[id+" "+path]; v != "" {
+			v := since[id+" "+path]
+			if strings.HasPrefix(path, "/assist") {
+				v = "0.30.0"
+			}
+			if v != "" {
 				needs = v + " or newer"
 			}
 			return mcp.Refusal(fmt.Sprintf("%s %s on %s is too old for that: it needs %s. Nothing is wrong with the connection. Tell the person to update %s there.", a.Name, a.Version, h.Machine, needs, a.Name))
@@ -251,7 +260,7 @@ type shootArgs struct {
 	Shoot string `json:"shoot"`
 }
 
-func (h *Hub) toolShoot(_ context.Context, a shootArgs) (any, error) {
+func (h *Hub) toolShoot(ctx context.Context, a shootArgs) (any, error) {
 	s, err := h.shoot(a.Shoot)
 	if err != nil {
 		return nil, err
@@ -261,7 +270,7 @@ func (h *Hub) toolShoot(_ context.Context, a shootArgs) (any, error) {
 		takes = append(takes, object{"id": t.ID, "start": t.Start, "end": t.End, "cameras": t.Cameras, "switches": len(t.Cuts)})
 	}
 	out := object{"machine": h.Machine, "shoot": s.Key, "name": s.Name, "started": s.Started, "status": told(s.Status), "worked_on_by": s.Machine,
-		"steps": s.Steps, "notes": s.Notes, "devices": s.Devices, "takes": takes, "folder": s.Dir, "timelines": shoots.Timelines(s.Dir)}
+		"steps": s.Steps, "notes": s.Notes, "devices": s.Devices, "camera_takes": takes, "prompter_sound": h.soundOf(ctx, s), "folder": s.Dir, "timelines": shoots.Timelines(s.Dir)}
 	if s.Edit != "" {
 		out["edit"] = s.Edit
 	}
@@ -309,9 +318,12 @@ func (h *Hub) toolSessions(ctx context.Context) (any, error) {
 		return nil, err
 	}
 	names := map[string]string{"clean": "clean sound", "enhance": "better sound", "ingest": "copy clips", "conform": "edit", "sync": "sync", "deliver": "upload"}
-	out := []object{}
+	out, one := []object{}, map[string]string{}
+	for _, p := range h.theirProjects(ctx) {
+		one[p.ID] = p.one()
+	}
 	for _, s := range list[:min(len(list), 40)] {
-		v := object{"session": s.Stamp, "name": s.Name, "updated": int64(s.Updated * 1000), "lines": s.Lines, "takes": s.Takes, "kind": s.Mode, "project": s.Project,
+		v := object{"session": s.Stamp, "name": s.Name, "updated": int64(s.Updated * 1000), "lines": s.Lines, "reads": s.Takes, "kind": s.Mode, "project": cmp.Or(one[s.Project], s.Project),
 			"on_drive": s.Drive, "on_computer": s.Computer, "only_on_drive": s.Cleared}
 		for _, j := range work.Jobs {
 			if j.Stamp != s.Stamp {
@@ -337,11 +349,8 @@ func (h *Hub) toolSessions(ctx context.Context) (any, error) {
 
 func (h *Hub) toolScripts(ctx context.Context) (any, error) {
 	var got struct {
-		Projects []struct {
-			ID   string `json:"id"`
-			Name string `json:"name"`
-		} `json:"projects"`
-		Scripts []struct {
+		Projects []theirProject `json:"projects"`
+		Scripts  []struct {
 			Title    string   `json:"title"`
 			Filename string   `json:"filename"`
 			Source   string   `json:"source"`
@@ -357,10 +366,20 @@ func (h *Hub) toolScripts(ctx context.Context) (any, error) {
 	}
 	all := len(got.Scripts)
 	got.Scripts = got.Scripts[:min(all, 300)]
+	one, list := map[string]string{}, []object{}
+	for _, p := range got.Projects {
+		one[p.ID] = p.one()
+		list = append(list, object{"id": p.one(), "name": p.Name, "archived": p.Archived, "in_studio": p.Studio != ""})
+	}
 	for i := range got.Scripts {
 		got.Scripts[i].Edited *= 1000
+		got.Scripts[i].Project = cmp.Or(one[got.Scripts[i].Project], got.Scripts[i].Project)
 	}
-	return object{"projects": got.Projects, "scripts": got.Scripts, "all": all, "on_prompter": got.Loaded, "being_read": got.Prompting}, nil
+	out := object{"projects": list, "scripts": got.Scripts, "all": all, "on_prompter": got.Loaded, "being_read": got.Prompting}
+	if now, err := h.now(ctx); err == nil { // an older prompter can't say
+		out["on_screen"] = object{"script": now["script"], "screens": now["screens"], "problems": now["problems"]}
+	}
+	return out, nil
 }
 
 type scriptArgs struct {
@@ -409,6 +428,7 @@ func (h *Hub) toolCameras(ctx context.Context) (any, error) {
 				Charging       any            `json:"charging"`
 				Storage        any            `json:"storage"`
 				Settings       map[string]any `json:"settings"`
+				Options        map[string]any `json:"options"`
 			} `json:"state"`
 		} `json:"cameras"`
 	}
@@ -418,7 +438,7 @@ func (h *Hub) toolCameras(ctx context.Context) (any, error) {
 	cams := []object{}
 	for _, c := range got.Cameras {
 		v := object{"id": c.ID, "name": c.Name, "on": c.Enabled, "on_hold": c.Held, "connected": c.State.Connected, "model": c.State.Model, "lens": c.State.Lens,
-			"recording": c.State.Recording, "battery": c.State.Battery, "charging": c.State.Charging, "storage": c.State.Storage, "settings": c.State.Settings}
+			"recording": c.State.Recording, "battery": c.State.Battery, "charging": c.State.Charging, "storage": c.State.Storage, "settings": c.State.Settings, "choices": c.State.Options}
 		if c.State.Unsure {
 			v["recording"] = "not sure: look at the camera"
 		}
@@ -460,23 +480,33 @@ func (a asker) did(what string, result any, err error) (any, error) {
 	return result, err
 }
 
+// wait does something after a yes in Studio, or straight away for an AI whose person lets it do what they ask.
 func (a asker) wait(key, what, note string, do func(context.Context) (any, error)) (any, error) {
+	if a.who.Can == connect.All {
+		// It isn't left half done if the AI stops listening
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		said, err := do(ctx)
+		return a.did(what, said, err)
+	}
 	r, err := a.asked.ask(a.who, key, what, note, do)
 	if err != nil {
 		return nil, err
 	}
-	where := "in GORILLAGEAR Studio on " + a.Machine
+	a.asked.offers(r.ID)
+	go a.tellAsks()
+	where := "in GORILLAGEAR Studio on " + a.Machine + ", or on the prompter or its remote"
 	if a.openToNetwork(a.snapshot()) {
 		where += fmt.Sprintf(", or from another device at http://%s.local:%d", a.Machine, a.Port())
 	}
-	return object{"state": waiting, "request": r.ID, "what": r.What, "where": where,
+	return object{"state": waiting, "request": r.ID, "what": r.What, "where": where, "to_stop_asking": mayAlways,
 		"next": "Nothing has happened yet. Tell the person what is waiting and where, then call check_request with this id."}, nil
 }
 
 // recording does something that starts or ends a recording: after a yes, or
 // straight away for an AI the person lets record without asking.
 func (a asker) recording(ctx context.Context, key, what string, do func(context.Context) (any, error)) (any, error) {
-	if a.who.Can != connect.Record {
+	if a.asksToRecord() {
 		return a.wait(key, what, "", do)
 	}
 	said, err := do(ctx)
@@ -532,6 +562,7 @@ func (a asker) addScript(ctx context.Context, args struct {
 		Source   string `json:"source"`
 		Title    string `json:"title"`
 	}
+	args.Project = a.prompterID(ctx, args.Project)
 	err := a.app(ctx, "piprompter", "POST", "/scripts", args, &made)
 	return a.did("Add the script “"+short(cmp.Or(made.Title, args.Name), 60)+"”", made, err)
 }
@@ -541,8 +572,15 @@ func (a asker) showScript(ctx context.Context, args scriptArgs) (any, error) {
 		return nil, err
 	}
 	err := a.app(ctx, "piprompter", "POST", "/scripts/open", args, nil)
+	out := object{"on_prompter": args.Filename}
+	if err == nil {
+		a.show("prompter")
+		if now := a.settled(ctx); now != nil {
+			out["on_screen"], out["screens"], out["problems"] = now["script"], now["screens"], now["problems"]
+		}
+	}
 	name := strings.TrimSuffix(filepath.Base(args.Filename), ".md")
-	return a.did("Put “"+short(name, 60)+"” on the prompter", object{"on_prompter": args.Filename}, err)
+	return a.did("Put “"+short(name, 60)+"” on the prompter", out, err)
 }
 
 func (a asker) addProject(ctx context.Context, args struct {
@@ -552,9 +590,31 @@ func (a asker) addProject(ctx context.Context, args struct {
 	if name == "" {
 		return nil, mcp.Refusal("Say what to call it.")
 	}
-	var got object
-	err := a.app(ctx, "piprompter", "POST", "/control", object{"do": "new_project", "name": name}, &got)
-	return a.did("Start the project “"+name+"”", got, err)
+	if v, err := a.running().Look(nil); err == nil {
+		for _, p := range v.Projects {
+			if strings.EqualFold(p.Name, name) && !p.Archived {
+				return nil, mcp.Refusal("There's a project called that already. Its id is " + p.ID + ".")
+			}
+		}
+	}
+	// PiPrompter makes it in Studio too. If it isn't open, is busy or couldn't, Studio does, and tells it when it can
+	var got struct {
+		ID     string `json:"id"`
+		Studio string `json:"studio"`
+	}
+	why := a.app(ctx, "piprompter", "POST", "/control", object{"do": "new_project", "name": name}, &got)
+	id := got.Studio
+	if _, _, err := a.running().Order(id); err != nil {
+		if id, err = a.running().Add(name); err != nil {
+			return a.did("Start the project “"+name+"”", nil, asRefusal(err))
+		}
+		a.tellPrompter(ctx)
+	}
+	out := object{"project": id, "name": name, "next": "add_part gives it parts."}
+	if why != nil {
+		out["prompter"] = "It is in Studio. The prompter wasn't switched to it: " + why.Error()
+	}
+	return a.did("Start the project “"+name+"”", out, nil)
 }
 
 func (a asker) prompter(ctx context.Context, args struct {
@@ -568,6 +628,13 @@ func (a asker) prompter(ctx context.Context, args struct {
 	do := func(ctx context.Context) (any, error) {
 		var got object
 		err := a.app(ctx, "piprompter", "POST", "/control", object{"do": args.Do}, &got)
+		switch {
+		case err != nil:
+		case args.Do == "stop":
+			got["next"] = "check_recording says how it went, and what to read again."
+		case args.Do == "start" || args.Do == "top" || args.Do == "freestyle":
+			a.show("prompter")
+		}
 		return got, err
 	}
 	switch args.Do {
@@ -578,7 +645,10 @@ func (a asker) prompter(ctx context.Context, args struct {
 	return a.recording(ctx, "prompter "+args.Do, what, do)
 }
 
-func (a asker) sync(ctx context.Context, args shootArgs) (any, error) {
+func (a asker) sync(ctx context.Context, args struct {
+	Shoot string `json:"shoot"`
+	Again bool   `json:"again"`
+}) (any, error) {
 	s, err := a.shoot(args.Shoot)
 	if err != nil {
 		return nil, err
@@ -589,7 +659,11 @@ func (a asker) sync(ctx context.Context, args shootArgs) (any, error) {
 	case shoots.Newer, shoots.Damaged:
 		return nil, mcp.Refusal("That shoot can't be synced from here: " + told(s.Status) + ".")
 	}
-	err = a.startSync(ctx, s)
+	var more []string
+	if args.Again {
+		more = []string{"--again"}
+	}
+	err = a.startSync(ctx, s, more...)
 	if errors.Is(err, errNoAnySync) || errors.Is(err, errJustSynced) {
 		return nil, err
 	}
@@ -602,7 +676,7 @@ const (
 )
 
 // startSync has AnySync sync a folder, in the background.
-func (h *Hub) startSync(ctx context.Context, s shoots.Shoot) error {
+func (h *Hub) startSync(ctx context.Context, s shoots.Shoot, more ...string) error {
 	app, ok := find(h.Apps(ctx), "anysync")
 	if !ok || !app.Installed || len(app.Launch) == 0 {
 		return errNoAnySync
@@ -612,7 +686,7 @@ func (h *Hub) startSync(ctx context.Context, s shoots.Shoot) error {
 	if time.Since(h.synced[s.Dir]) < syncAgain {
 		return errJustSynced
 	}
-	if h.start(app.Launch[0], append(slices.Clone(app.Launch[1:]), "--sync", s.Dir)...) != nil {
+	if h.start(app.Launch[0], append(append(slices.Clone(app.Launch[1:]), "--sync", s.Dir), more...)...) != nil {
 		return mcp.Refusal("AnySync couldn't be started.")
 	}
 	if h.synced == nil {

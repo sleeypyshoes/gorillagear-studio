@@ -109,6 +109,9 @@ class Runtime(private val context: Context, private val key: String) {
         "GORILLAGEAR_SOUND" to soundDoor,
         "GORILLAGEAR_PHONE" to listOf(Build.MANUFACTURER, Build.MODEL).joinToString(" "),
         "GORILLAGEAR_DOOR_KEY" to key,
+        "GORILLAGEAR_DEVICE" to device(context),
+        "GORILLAGEAR_OWN_CAMERA" to "127.0.0.1:${OwnCamera.PORT}",
+        "GORILLAGEAR_OWN_CLIPS" to OwnCamera.clips(context).path,
         "NODE_OPTIONS" to "--require=${File(root, "door.js")}",
         "AUTOCUE_MODELS" to File(root, "models").path,
         "PIPROMPTER_HOME" to File(home, "PiPrompter").path,
@@ -168,5 +171,8 @@ class Runtime(private val context: Context, private val key: String) {
         val PROGRAMS = mapOf("gorillagear-studio" to "studio", "python3" to "python", "node" to "node", "ffmpeg" to "ffmpeg", "ffprobe" to "ffprobe")
     }
 }
+
+/** What to call it: "This phone". */
+fun device(context: Context) = if (context.resources.configuration.smallestScreenWidthDp >= 600) "tablet" else "phone"
 
 data class Program(val name: String, val command: List<String>, val folder: File)

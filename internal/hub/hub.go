@@ -29,7 +29,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.17.0"
+	Version = "0.19.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -60,6 +60,8 @@ type Hub struct {
 	ordering sync.Mutex // held while Multicam is told a running order, so that the newest is the last it hears
 
 	telling sync.Mutex // the same, for PiPrompter and the projects
+	asking  sync.Mutex // the same, for PiPrompter and what an AI wants a yes for
+	goTo    *Go        // the page of Studio's window an AI turned to last
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
@@ -80,6 +82,7 @@ type Hub struct {
 	guesses  guesses
 	guests   guests
 	asked    requests     // what the connected AIs want a yes for
+	toClear  sync.Map     // footage an AI has been told to check about in the chat: AI and recording -> toClear
 	away     *http.Server // the door for the internet, while it is open
 	awayPort int
 	signIns  signIns // of AIs that come in by it

@@ -72,6 +72,22 @@ class RelayServerTest {
     }
 
     @Test
+    fun `with a key it answers nobody else on the phone`() = runBlocking {
+        val port = ServerSocket(0).use { it.localPort }
+        val own = RelayServer(FakePhone(), "1", port, door = "secret")
+        own.start()
+        try {
+            fun ask(key: String?) = HttpClient.newHttpClient().send(HttpRequest.newBuilder(URI("http://127.0.0.1:$port/api/state"))
+                .apply { if (key != null) header("X-Gorillagear-Door", key) }.build(), HttpResponse.BodyHandlers.ofString()).statusCode()
+            assertEquals(403, ask(null))
+            assertEquals(403, ask("guess"))
+            assertEquals(200, ask("secret"))
+        } finally {
+            own.stop()
+        }
+    }
+
+    @Test
     fun `only local addresses`() {
         listOf("127.0.0.1", "192.168.1.5", "10.43.0.7", "::1", "fe80::1%wlan0", "fd12::3").forEach { assertTrue(isLocal(it), it) }
         listOf("8.8.8.8", "2001:db8::1", "example.com", "").forEach { assertFalse(isLocal(it), it) }
