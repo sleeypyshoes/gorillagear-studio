@@ -92,7 +92,7 @@ sleep 4
 picture ipad-Files
 for what in Script Home Interview Recording Back List "This iPad again"; do grep -q "TOUR $what ok" ipad.txt && got=0 || got=1; say $got "$what, all in the one window (ipad)"; done
 grep -q "HANDED shareddocuments ok" ipad.txt && got=0 || got=1; say $got "a shoot's folder is shown in Files (ipad)"
-grep -E "TOUR|HANDED" ipad.txt | cut -c1-600
+grep -E "TOUR|HANDED|WENT" ipad.txt | cut -c1-600
 for port in 8070 8000 8080 8060; do answers $port > /dev/null && got=0 || got=1; say $got "$port still answers (ipad)"; done
 grep REFUSED said.txt ipad.txt && say 1 "nothing a real one would end the app for" || say 0 "nothing a real one would end the app for"
 grep TRIED said.txt || true         # first, and whole: two engines can write on one line

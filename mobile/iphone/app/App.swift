@@ -333,6 +333,9 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
     }
 
     func webView(_ v: WKWebView, didCommit navigation: WKNavigation!) {
+        #if targetEnvironment(simulator)
+        print("WENT \(v.url?.host ?? "")\(v.url?.path ?? "")")
+        #endif
         guard showing != nil else { return }
         page.isHidden = false
         stack.isHidden = true
@@ -389,7 +392,9 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         _ = await press("#studio-home")
         _ = await wait("Home", "location.port === '8070' && document.querySelector('.nav')")
         _ = try? await v.callAsyncJavaScript("await fetch('/api/interview/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Try', host: 'Sam', questions: ['One?', 'Two?'] }) })", contentWorld: .page)
+        _ = try? await v.evaluateJavaScript("window.before = true")        // a slow load would take the next page's place
         v.load(URLRequest(url: OnThisPhone.address))
+        _ = await wait("A fresh page", "!window.before && document.querySelector('.nav')")
         await pause(3)
         _ = await wait("Interview page", "(() => { const b = document.querySelector('[data-to=interview]'); if (b) b.click(); else document.querySelector('[data-do=more]')?.click(); return document.querySelector('[data-do=ivscreen]'); })()")
         _ = await press("[data-do=ivscreen]")
