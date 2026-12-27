@@ -21,10 +21,11 @@ type View struct {
 }
 
 type Shown struct {
-	ID    string      `json:"id"`
-	Name  string      `json:"name"`
-	Parts []ShownPart `json:"parts"`
-	Edit  *Made       `json:"edit"` // the last one started, or null
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	Parts    []ShownPart `json:"parts"`
+	Edit     *Made       `json:"edit"`               // the last one started, or null
+	Archived bool        `json:"archived,omitempty"` // put away: shown only in the Archive
 }
 
 type ShownPart struct {
@@ -110,7 +111,7 @@ func (b *book) view(list []shoots.Shoot, now time.Time) View {
 		}
 	}
 	for _, p := range b.projects {
-		shown := Shown{ID: p.ID, Name: p.Name, Parts: []ShownPart{}, Edit: p.Edit}
+		shown := Shown{ID: p.ID, Name: p.Name, Parts: []ShownPart{}, Edit: p.Edit, Archived: p.Archived}
 		for _, part := range p.Parts {
 			recs := append([]Recording{}, in[part.ID]...)
 			slices.SortFunc(recs, func(x, y Recording) int {
@@ -167,6 +168,9 @@ func (v View) guess(s shoots.Shoot) *Guess {
 	name, day := plain(s.Name), Day(s.Started)
 	var same, within, planned []candidate
 	for _, p := range v.Projects {
+		if p.Archived {
+			continue // put away: nothing new is for it
+		}
 		for _, part := range p.Parts {
 			c := candidate{Guess: Guess{p.ID, part.ID, "name"}, filmed: len(part.Recordings) > 0, day: part.Day == day}
 			c.named = strings.Contains(name, plain(p.Name))

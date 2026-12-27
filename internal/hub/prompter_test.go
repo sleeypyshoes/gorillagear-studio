@@ -83,6 +83,12 @@ func TestPiPrompterHearsOfEveryChange(t *testing.T) {
 	does(t, h, "/api/filming", `{}`, 200)
 	until(t, heard, "that filming is over", list(func(l TheirList) bool { return l.Filming == nil }))
 
+	does(t, h, "/api/projects/"+id, `{"archived":true}`, 200)
+	until(t, heard, "that it is put away, under the same name", list(func(l TheirList) bool { return l.Projects[0].Archived && l.Projects[0].Name == "Potato history" }))
+	does(t, h, "/api/projects/"+id, `{"archived":false,"name":"Spuds"}`, 200)
+	until(t, heard, "that it is back, with a new name", list(func(l TheirList) bool { return !l.Projects[0].Archived && l.Projects[0].Name == "Spuds" }))
+	does(t, h, "/api/projects/"+id, `{}`, 400) // no name and nothing else: refused, as before
+
 	if code, said := ask(h, here, "GET", "/api/prompter/projects", ""); code != 200 || !strings.Contains(said, `"Peru.md"`) || !strings.Contains(said, `"filming":null`) {
 		t.Error("what it asks as it starts:", code, said)
 	}

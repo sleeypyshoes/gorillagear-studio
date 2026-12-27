@@ -268,6 +268,29 @@ func TestTakingAPartAway(t *testing.T) {
 	}
 }
 
+func TestTheArchive(t *testing.T) {
+	d := bikeReview(t)
+	intro := filmed("a", "Intro", at(0, 10, 0))
+	if v := d.look(intro); v.Projects[0].Archived || v.Loose[0].Guess == nil {
+		t.Fatalf("a project starts in the list, and is guessed for: %+v", v)
+	}
+	d.ok(d.Archive(d.bike, true))
+	v := d.look(intro)
+	if p := v.Projects[0]; !p.Archived || len(p.Parts) != 4 || p.Name != "Bike review" {
+		t.Errorf("put away, with nothing in it changed: %+v", p)
+	}
+	if g := v.Loose[0].Guess; g != nil {
+		t.Errorf("nothing new is guessed for a project that is put away: %+v", g)
+	}
+	d.ok(d.Archive(d.bike, false))
+	if v := d.look(intro); v.Projects[0].Archived || v.Loose[0].Guess == nil {
+		t.Error("brought back, it is as it was")
+	}
+	if d.Archive("nope", true) == nil {
+		t.Error("a project that isn't there can't be put away")
+	}
+}
+
 func TestTheFile(t *testing.T) {
 	d := bikeReview(t)
 	path := filepath.Join(d.Dir, fileName)

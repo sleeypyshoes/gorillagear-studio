@@ -163,6 +163,24 @@ async function walk(name, width, height, touch, port) {
     assert.match(await page.textContent('.pj-project'), /All 4 parts filmed/);
     await shot('projects');
 
+    // the Archive: a project put away leaves the list, is still there when the Archive is opened, and comes back
+    await page.click('.pj-project');
+    await press('Put in the Archive');
+    await says('Bike review is in the Archive');
+    await page.click('.pj-back');
+    await page.waitForSelector('[data-do=pjarchive]');
+    assert.equal(await page.locator('.pj-project').count(), 0, 'it has left the list');
+    assert.match(await page.textContent('[data-do=pjarchive]'), /Archive: 1 project put away/);
+    await page.click('[data-do=pjarchive]');
+    await page.waitForSelector('.pj-project');
+    assert.match(await page.textContent('.pj-project'), /All 4 parts filmed/, 'nothing in it has changed');
+    await shot('archive');
+    await page.click('.pj-project');
+    await press('Bring back from the Archive');
+    await says('Bike review is back in your projects');
+    await page.click('.pj-back');
+    await page.waitForFunction(() => document.querySelector('.pj-project') && !document.querySelector('[data-do=pjarchive]'));
+
     // clips copied in by hand have no timeline, until AnySync is asked for one
     await page.click('.pj-project');
     await page.click('[data-do=pjsort]');

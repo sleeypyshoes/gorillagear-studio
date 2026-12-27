@@ -85,6 +85,17 @@ func TestTwoMachinesMeet(t *testing.T) {
 	if got := names(t, laptop); got != "Bike review: Ride Hello Verdict;" {
 		t.Error("nothing either did is lost:", got)
 	}
+	// One puts it away, and it is away on both. Brought back on the other, it is back on both.
+	pi.Archive(bike, true)
+	meet(t, laptop, pi)
+	if v, _ := laptop.Look(nil); !v.Projects[0].Archived {
+		t.Error("put away on the Pi, it is put away on the laptop")
+	}
+	laptop.Archive(bike, false)
+	meet(t, pi, laptop)
+	if v, _ := pi.Look(nil); v.Projects[0].Archived {
+		t.Error("brought back on the laptop, it is back on the Pi")
+	}
 	// The Pi changes the name last, though its clock says otherwise.
 	pi.Rename(bike, "The bike")
 	meet(t, laptop, pi)
