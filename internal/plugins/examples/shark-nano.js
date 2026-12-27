@@ -7,15 +7,16 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
 */
 
 // The messages were worked out from recordings of the maker's own app with one slider. Only messages that the app sent are used here:
-// hello and goodbye, the joystick, and setting its keyframe A, as it answers that one with where it is. So keyframe A on the slider is
+// hello and goodbye, the joystick, its keyframes, and playing them. Setting its keyframe A is also how it is asked where it is, so A is
 // always the last place it stood still. While it moves, this adds up how far it was told to go, and puts that right once it stands still.
+// The positions of a move are put in its own keyframes A to H, and it plays them by itself, so nothing adds up however long it goes on.
 
 const WRITE = 'fff2', SAYS = 'fff1';
 const TICK = 100;                                 // ms between messages, as in the app
@@ -87,7 +88,9 @@ function heard(bytes) {
     } else if (body[0] === 0x06 && body[1] === 0x03) {
       const now = hex(body.slice(5));
       if (now !== slots) { slots = now; console.log(`its keyframes: ${now}`); }
-    } else if (body[0] === 0x16) own = Date.now();      // it plays a move of its own, from its screen
+    } else if (body[0] === 0x03 && body[1] === 0x00) stored.fill(null);      // one was set with its own buttons
+    else if (body[0] === 0x16 && body[1] === 0x10) heard_play(body.slice(5));
+    else if (body[0] === 0x16) own = Date.now();
   }
 }
 
@@ -131,7 +134,7 @@ const hex = (list) => list.map((b) => b.toString(16).padStart(2, '0')).join(' ')
 function heard_place(data) {
   if (hex(data) !== heardLast) console.log(`place ${look ? `after ${Date.now() - look.sent} ms` : 'unasked'}: ${hex(data)}`);
   heardLast = hex(data);
-  if (!look || (data.length !== 9 && data.length !== 15) || data[0] !== 0) return;
+  if (!look || (data.length !== 9 && data.length !== 15) || data[0] !== look.slot) return;
   look.said.push(data);
   look.heard = Date.now();
   unsaid = 0;
@@ -150,24 +153,27 @@ function once(data) {
   if (told && single && told.slide) console.log(`slide went ${(gone).toFixed(3)}, told ${asked.toFixed(3)} (seconds at full joystick)`);
   if (told && single && Math.abs(asked) > 0.1 && gone / asked > 0.5 && gone / asked < 1.5) follows = true;
   single = now;
+  if (kept.follows) follows = true;                 // it did the last time
   if (bothEnds() && place(now.slide) > -WRONG.slide && place(now.slide) < LENGTHS[kept.model] + WRONG.slide) follows = true;      // it was measured against its ends before
   if (follows) there(data); else { look = null; told = { from: null, slide: 0, pan: 0, time: 0 }; }
 }
 function there(data) {
-  const { slide, pan } = places(data), was = look.at;
+  const { slide, pan } = places(data), was = look.at, slot = look.slot;
   single = { slide, pan };
   if (told && (told.time || !told.from || Math.abs(slide - told.from.slide) > SAME)) console.log(`went slide ${told.from ? slide - told.from.slide : '?'} pan ${told.from && pan !== null && told.from.pan !== null ? pan - told.from.pan : '?'} in ${(told.time / 1000).toFixed(2)} s, told ${told.slide.toFixed(0)} ${told.pan.toFixed(0)} (stick x s). It is at ${slide} ${pan}`);
   told = { from: { slide, pan }, slide: 0, pan: 0, time: 0 };
   look = null;
   const moved = !(Math.abs(slide - kept.steps) < SAME);
   kept.steps = slide;
-  if (kept.left === null && !known) kept.guess = slide + (kept.round ? LENGTHS[kept.model] - was.slide : was.slide) * STEPS.slide;      // it stays where it was added up to be
+  if (kept.left === null && !known && typeof kept.guess !== 'number') kept.guess = slide + (kept.round ? LENGTHS[kept.model] - was.slide : was.slide) * STEPS.slide;      // it stays where it was added up to be
   const now = { slide: place(slide), pan: pan === null ? was.pan : (AHEAD - pan) / STEPS.pan * PLUS.pan };
   now.pan += Math.round((was.pan - now.pan) / 360) * 360;      // it starts again after a whole turn
   if (known && Date.now() - placed > EVERY / 2) console.log(`put right by ${(now.slide - was.slide).toFixed(3)} cm`);
   placed = Date.now();
   asking = false;
   for (const k of AXES) at[k] += now[k] - was[k];              // it may have set off again in the meantime
+  stored[slot] = { slide, pan: at.pan };
+  kept.follows = true;
   if (!known) { known = true; says(); }
   if (moved) keep(); else if (ready) tell();
   if (line || !goal) return;
@@ -180,6 +186,106 @@ function there(data) {
 }
 const BY_HAND = 700;                              // ms between two looks while its motors are off
 let looked = 0, asking = false;                   // asking: it finds out where the hand left it
+// ----- its own keyframes, and playing them
+const stored = Array(8).fill(null);               // what is in each: {slide: steps, pan}
+let current = [], asks = 0;                       // the positions it was given last. asks: the keyframe that is set when it is asked where it is
+let job = 0, playing = null;                      // job: goes up with each thing it is told to do. playing: {back, legs, leg, turned, part, heard, rate}
+const soft = (part) => part ** 3 - part ** 4 / 2;
+async function until(mine, ms, done, why) {
+  for (const end = Date.now() + ms; !done();) {
+    if (mine !== job) throw null;                 // something else was started
+    if (Date.now() > end) throw new Error(why);
+    await sleep(30);
+  }
+  if (mine !== job) throw null;
+}
+const idle = () => !line && !goal && !due && !look && !still && !ticking;
+async function drive(mine, to) {
+  const far = Object.keys(to).filter((k) => Math.abs(to[k] - at[k]) > OFF[k]);
+  if (far.length) {
+    const from = { ...at }, seconds = 1.5 + Math.max(...far.map((k) => Math.abs(to[k] - at[k]) / SPEED[k] / 0.6)), last = seconds - 1;
+    // Softly: half a second's way is lost at each end
+    const along = (k, start, time) => {
+      const steady = (to[k] - from[k]) / last, t = Math.max(0, Math.min(seconds, time));
+      return t < 1 ? from[k] + steady * soft(t) : t > last ? to[k] - steady * soft(seconds - t) : from[k] + steady * (t - 0.5);
+    };
+    answered = Date.now();
+    count_up();
+    [goal, tries, due] = [{ ...to }, 0, 0];
+    line = { from, to, began: Date.now(), seconds, along };
+  }
+  await until(mine, 60000, idle, 'The slider didn’t get to a position.');
+  if (Object.keys(to).some((k) => Math.abs(to[k] - at[k]) > OFF[k] * 4)) throw new Error('The slider didn’t get to a position.');
+}
+async function keep_there(mine, slot) {
+  await until(mine, 20000, idle, 'The slider doesn’t say where it is.');
+  [seen, repeats, unsaid] = [null, 0, 0];
+  stored[slot] = null;
+  asks = slot;
+  try {
+    await where();
+    await until(mine, 20000, () => stored[slot] || !look && !due, 'The slider doesn’t say where it is.');
+  } finally { asks = 0; }
+  if (!stored[slot]) throw new Error('The slider didn’t take a position.');
+}
+async function put_there(mine, list) {
+  await until(mine, 15000, () => known, 'The slider hasn’t said where it is yet. Move it a little with the joystick.');
+  const near = (i) => stored[i] && slots.slice(i * 3, i * 3 + 2) === '01' && Math.abs(place(stored[i].slide) - list[i].slide) < 0.12
+    && Math.abs(stored[i].pan - (list[i].pan === undefined ? at.pan : list[i].pan)) < 0.6;
+  for (let i = list.length - 1; i > 0; i--) {
+    if (near(i)) continue;
+    await drive(mine, list[i]);
+    await keep_there(mine, i);
+    console.log(`position ${i + 1} is on the slider: ${JSON.stringify(stored[i])}`);
+  }
+  await drive(mine, list[0]);
+  await keep_there(mine, 0);
+  const isSet = (i) => slots.slice(i * 3, i * 3 + 2) === '01';
+  if (slots.split(' ').some((b, i) => i >= list.length && b === '01')) {
+    await send(frame(0x03, 0x03, Array.from({ length: 8 }, (_, i) => (i < list.length ? 2 : 0))));
+    for (let i = list.length; i < 8; i++) stored[i] = null;
+  }
+  await until(mine, 5000, () => slots && Array.from({ length: 8 }, (_, i) => isSet(i) === i < list.length).every(Boolean), 'The slider didn’t keep the positions.');
+  device.path({ ready: true });
+}
+// What it says while it plays: 0, 4 while it does, the leg, 1 on the way back, how far along the leg (0 to 1000)
+function heard_play(data) {
+  const [, mode, leg, back] = data, part = ((data[4] << 8) | data[5]) / 1000, now = Date.now();
+  if (!playing) { own = now; return; }
+  if (mode !== 4) { if (now - playing.began > 1000) ended(); return; }
+  playing.heard = now;
+  Object.assign(playing, { leg, turned: back === 1, part: Math.min(1, part) });
+  answered = now;
+  device.path({ leg, back: back === 1, part: Math.min(1, part) });
+}
+function ended() {
+  const was = playing;
+  playing = null;
+  due = Date.now() + REST;
+  if (was) device.path({ done: true });
+}
+// Between two reports it goes on as fast as it did
+function follow() {
+  const p = playing, now = Date.now(), quiet = now - p.heard;
+  if (quiet > QUIET_PLAY) {
+    if (!p.back && p.leg === p.list.length - 2 && p.part > 0.85) { Object.assign(at, p.list[p.list.length - 1]); ended(); keep(); return; }
+    throw new Error('The slider no longer says how far it is, so it was told to stop.');
+  }
+  const ends = [p.list[p.leg], p.list[p.leg + 1]], [from, to] = p.turned ? ends.reverse() : ends;
+  if (!to || !from) return;
+  const part = Math.min(1, p.part + (p.part > 0.03 ? quiet / 1000 / p.seconds[p.leg] / 0.9 : 0));
+  for (const k of Object.keys(to)) at[k] = from[k] + (to[k] - from[k]) * part;
+  tell();
+}
+async function halt() {
+  job++;
+  if (!playing) return;
+  playing = null;
+  if (device.pretend) return;
+  for (let i = 0; i < 3; i++) { try { await say(0x0d, [0, 0]); break; } catch (error) { if (i === 2) throw error; } }
+  due = Date.now() + 600;
+}
+const QUIET_PLAY = 3500;                          // ms: it says something about every second
 let placed = 0;                                   // when it last said where it is
 const tell = () => device.at({ ...at }, { rest: !device.pretend && (awake === 0 ? asking : known && Date.now() - placed > EVERY) });
 const unsure = () => { placed = Date.now() - EVERY + 30000; tell(); };      // it doesn't say: the move goes on, and it is asked again later
@@ -197,11 +303,12 @@ function place(steps) {
   return kept.round ? LENGTHS[kept.model] - cm : cm;
 }
 async function where() {
+  const slot = asks;
   due = 0;
   looked = Date.now();
   if (awake === 0 && ready && !asking) { asking = true; tell(); }
-  look = { at: { ...at }, said: [], sent: Date.now() };
-  await send(frame(0x03, 0x03, [1, 2, 2, 2, 2, 2, 2, 2]));
+  look = { at: { ...at }, said: [], sent: Date.now(), slot };
+  await send(frame(0x03, 0x03, Array.from({ length: 8 }, (_, i) => (i === slot ? 1 : 2))));
 }
 
 const real = (k, stick) => (k === 'slide' && stick < 0 ? Math.min(0, stick + LESS) : stick);
@@ -233,6 +340,7 @@ async function tick() {
   ticking = true;
   try {
     await ask_on();
+    if (playing) { follow(); return; }
     if (!line) {
       if (still > 0) {                            // let go: said again until it has answered one of these, as the link can be slow
         still--;
@@ -260,6 +368,7 @@ async function tick() {
     tell();
   } catch (error) {
     goal = null;
+    await halt().catch(() => {});
     rest();
     await push({ slide: 0, pan: 0 }).catch(() => {});
     keep();
@@ -282,6 +391,7 @@ kit({
       await say(0x05, control(true));
       await say(0x02, [1]);                       // as the app does
       await push({ slide: 0, pan: 0 });
+      await say(0x0d, [0, 0]);                    // it may still be playing from before the link was lost
       answered = Date.now();
       await sleep(REST);
       await where();
@@ -308,6 +418,7 @@ kit({
 
   async move(to, seconds, along = straight(to, seconds)) {
     if (awake === 0) throw new Error(hint());
+    await halt();
     if (!line) answered = Date.now();
     if (!device.pretend) count_up();
     [goal, tries, due] = [{ ...to }, 0, 0];
@@ -315,8 +426,34 @@ kit({
     if (!device.pretend) await tick();
   },
 
+  // The positions of a move, for its own keyframes: it drives to each that isn't there yet, and then to the first
+  async put(list) {
+    if (awake === 0) throw new Error(hint());
+    await halt();
+    const mine = job;
+    current = list;
+    if (device.pretend) { await this.move(list[0], 1); setTimeout(() => { if (mine === job) device.path({ ready: true }); }, 1400); return; }
+    put_there(mine, list).catch((error) => { if (error) device.lost(error.message); });
+  },
+
+  // It plays them once to the last, or with back there and back until it is stopped
+  async run(seconds, back) {
+    if (awake === 0) throw new Error(hint());
+    job++;
+    playing = null;
+    if (device.pretend) { line = null; playing = { back, list: current, seconds, began: Date.now() }; return; }
+    await until(job, 5000, idle, 'The slider isn’t ready to play.');
+    const parts = Array.from({ length: 7 }, (_, i) => [0, seconds[i] || 15, 255, 0]).flat();
+    await say(0x05, [255, back ? 1 : 0, 255, 255, 255, 255, 255, 255, 255]);
+    await say(0x05, [255, 255, 0, 255, 255, 255, 255, 255, 255]);
+    await say(0x08, parts);
+    playing = { back, list: current, seconds, leg: 0, turned: false, part: 0, heard: Date.now(), began: Date.now() };
+    try { await say(0x0d, [0, 4]); } catch (error) { await halt().catch(() => {}); throw error; }
+  },
+
   async stop() {
     goal = null;
+    await halt();
     rest();
     if (!device.pretend) await push({ slide: 0, pan: 0 });
   },
@@ -331,6 +468,18 @@ kit({
 });
 
 function pretend() {
+  if (playing) {
+    const p = playing, all = p.seconds.reduce((a, b) => a + b, 0), gone = (Date.now() - p.began) / 1000;
+    if (!p.back && gone >= all) { at = { ...at, ...p.list[p.list.length - 1] }; tell(); playing = null; device.path({ done: true }); return; }
+    const turned = Math.floor(gone / all) % 2 === 1;
+    let left = turned ? all - gone % all : gone % all, leg = 0;
+    while (leg < p.seconds.length - 1 && left > p.seconds[leg]) left -= p.seconds[leg++];
+    const way = Math.min(1, left / p.seconds[leg]);
+    for (const k of Object.keys(p.list[leg])) at[k] = p.list[leg][k] + (p.list[leg + 1][k] - p.list[leg][k]) * way;
+    device.path({ leg, back: turned, part: turned ? 1 - way : way });
+    tell();
+    return;
+  }
   if (!line) return;
   goal = null;
   const time = (Date.now() - line.began) / 1000;

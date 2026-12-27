@@ -69,6 +69,12 @@
       }
       say('at', how && how.rest === true ? { at: where, rest: true } : { at: where });
     },
+    path(how) {
+      const { leg, part, back } = how || {}, state = ['ready', 'done'].find((k) => how && how[k] === true);
+      if (state) say('path', { state });
+      else if (Number.isInteger(leg) && leg >= 0 && typeof part === 'number' && part >= 0 && part <= 1) say('path', { state: 'running', leg, part, back: back === true });
+      else wrong('device.path needs {ready: true}, {leg: 0, part: 0.5, back: false} or {done: true}');
+    },
     note(text, how) { say('note', how && how.off === true ? { text: word(text, 200), off: true } : { text: word(text, 200) }); },
     recording(on) { say('recording', { on: on === true }); },
     battery(percent) { if (typeof percent !== 'number' || !(percent >= 0 && percent <= 100)) wrong('device.battery needs a number from 0 to 100'); say('battery', { percent: Math.round(percent) }); },
@@ -116,7 +122,7 @@
     subscribe(id, fn) { const char = word(id, 40).toLowerCase(); listen(char, fn); return ask('subscribe', { char }); },
   });
 
-  const FUNCTIONS = ['connect', 'set', 'move', 'stop', 'light', 'record', 'disconnect'];
+  const FUNCTIONS = ['connect', 'set', 'move', 'stop', 'put', 'run', 'light', 'record', 'disconnect'];
   const define = (name, value) => Object.defineProperty(globalThis, name, { value, writable: false, configurable: false });
   define('device', device);
   define('link', link);
@@ -127,6 +133,7 @@
     for (const name of Object.keys(what)) if (typeof what[name] !== 'function') wrong(`${name} must be a function`);
     if (!what.connect) wrong('kit() needs a connect function');
     if (what.move && !what.stop) wrong('something with move() needs stop() too');
+    if (!what.put !== !what.run || what.run && !what.move) wrong('put() and run() need each other, and move()');
     made = Object.assign({}, what);
   });
   define('setTimeout', (fn, ms) => later(() => fn(), Number(ms) || 0, false));
@@ -181,6 +188,8 @@
       }).catch((e) => say('failed', { error: told(e) }));
     } else if (m.do === 'set') run(m.id, made && made.set, m.key, m.value);
     else if (m.do === 'move') run(m.id, made && made.move, m.to, m.seconds, alongTheWay(m.to, m.seconds, m.ease));
+    else if (m.do === 'put') run(m.id, made && made.put, m.places);
+    else if (m.do === 'run') run(m.id, made && made.run, m.seconds, m.back);
     else if (m.do === 'light') run(m.id, made && made.light, m.state);
     else if (m.do === 'record') run(m.id, made && made.record, m.on);
     else if (m.do === 'stop') run(m.id, made && made.stop);
