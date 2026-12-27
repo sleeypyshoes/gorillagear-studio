@@ -133,7 +133,7 @@ func TestConnectorIsOffUntilSomeoneConnects(t *testing.T) {
 		t.Error("removed, but it answered", code)
 	}
 	write(t, filepath.Join(h.Dir, "connector.json"), `{"on":true,`)
-	if code, _ := ask(h, here, "POST", "/mcp", list, "Authorization", "Bearer "+key); code != 403 {
+	if code, _ := ask(h, here, "POST", "/mcp", list, "Authorization", "Bearer "+key); code != 503 {
 		t.Error("a damaged file let it in", code)
 	}
 }
