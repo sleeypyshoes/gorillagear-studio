@@ -1,17 +1,28 @@
-## What's new in 0.16.0
+## What's new in 0.17.0
 
-**Your projects are on the prompter**
-- Make a project in Studio, with its parts, and it's in Prompter too. Open a part there to write its script, or import one.
-- **From the prompter's own screen:** add a project or a part with the controller, without going back to the computer.
-- **Film this** opens the prompter at that part, and shows which part you're filming. If it has no script yet, it asks for one.
-- **Film this always starts a new recording**, even with a script that's already open, and one script can be used for several parts. Each recording says which project and part it's for, so it goes back into the right place.
-- Prompter needs Studio open to add or change parts. Without Studio it works as it did before.
+**Every project has its own folder**
+- A recording filmed for a part is saved in the project's folder, inside that part. The project's scripts and its **Ready to edit** file are kept there too, so one folder holds the whole video. Older recordings stay where they are and still show.
+- On Google Drive, uploads go into the same project and part folders.
+- **Carry a project to another computer:** fetch it over Wi-Fi or plug in its drive, and Studio there offers to **Add it**, with its parts and recordings in place.
 
-**Fixed:** Show me how no longer stops at the plug-ins page.
+**What is this footage for?**
+- Clips on a card that weren't filmed with the prompter, from an action camera for example, are no longer only guessed at. Prompter asks what they're for, and you pick the project and part before they're copied.
 
-**Not tried on a real shoot yet:** this has been tested with made-up recordings only, not with real cameras or on a real Raspberry Pi.
+**An Archive for projects you've finished with**
+- **Put in the Archive** on a project's page takes it out of the main list in Studio and Prompter. Bring it back at any time. Nothing in it is changed, and nothing is deleted.
 
-It has PiPrompter 0.27.0 inside.
+**An AI can run a project**
+- An AI you've connected in Settings, AI can now see your projects and parts, add a part, start **Film this**, sort a recording into a part, make the edit file, and say what clips on a card are for. It still can't delete anything, and it waits for your yes before anything is uploaded.
+
+**New pictures across Studio**, in the same pixel style as gorillagear.uk. A few move while something is happening, such as syncing or recording.
+
+**Fixed:** a part opened just after Studio starts now finds its scripts by itself.
+
+**Not tried on a real shoot yet:** this has been tested with made-up recordings and a made-up card only, not with real cameras, a real Google Drive or a real Raspberry Pi.
+
+It has PiPrompter 0.28.0 inside.
+
+**New since 0.15.0: your projects are on the prompter.** Make a project in Studio, with its parts, and it's in Prompter too, where you can add a project or a part with the controller. **Film this** opens the prompter at that part and always starts a new recording, which says which project and part it's for.
 
 **New since 0.14.0: scenes.** A scene is your lights, where the gimbals and sliders are, and which camera is live, saved under one name in Cameras. Pick one for each part of a running order, and **Film this** sets the studio up too. **Get ready to film** lists what's connected and shows if a tripod has moved. Scenes have been tested with pretend kit only, so try yours before a shoot that matters, and stay beside anything that moves.
 
