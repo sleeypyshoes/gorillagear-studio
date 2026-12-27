@@ -134,10 +134,10 @@ const DEVICE = '\u0000device';
 function deviceBar(ui) {
   const d = ui.device;
   if (!d) return '';
-  const words = '<h2>Fetch from another device</h2><p class="m">A shoot filmed on a tablet or another computer on this Wi-Fi. Open Studio on it and keep it on its screen. What isn’t edited yet is carried on with here: afterwards, put the cameras’ cards in this machine.</p>';
+  const words = '<h2>Fetch from another device</h2><p class="m">A shoot filmed on a tablet or another computer on this Wi-Fi. On that device, open the prompter, press Add a device, then Let them in, and keep Studio on its screen. What isn’t edited yet is carried on with here: afterwards, put the cameras’ cards in this machine.</p>';
   const found = d.looking ? '<p class="m" aria-live="polite">Looking for devices…</p>'
     : (d.devices || []).length ? `<div class="pj-buttons">${d.devices.map((x) => `<button class="b${d.from === x.address ? ' p' : ''}" data-do="pjthere" data-from="${esc(x.address)}">${esc(x.name)}</button>`).join('')}</div>`
-      : `<p class="m" aria-live="polite">${esc(d.error || 'No other device was found. Is Studio open on its screen, and on this Wi-Fi? You can type its address instead.')}</p>`;
+      : `<p class="m" aria-live="polite">${esc(d.error || 'No other device was found. On it, has Let them in been pressed, under Add a device on the prompter? Is it on this Wi-Fi, with Studio on its screen? You can type the address it shows instead.')}</p>`;
   const typed = `<form class="ask pj-add" data-ask="pjaddress"><input class="field" id="pjaddress" aria-label="The device’s address" placeholder="Its address, such as 192.168.1.20" maxlength="80" autocomplete="off" inputmode="url"><button class="b">Look there</button></form>`;
   const t = d.there;
   const has = (x) => [x.unfinished && `${count(x.unfinished, 'recording')} to carry on with`, x.finished && `${count(x.finished, 'finished recording')}`].filter(Boolean).join(', ') || 'its scripts and edit';
