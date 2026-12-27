@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -45,7 +45,7 @@ function crc(list) {
 let count = 0, at = null, line = null, joy = { slide: 0, pan: 0 }, since = 0, still = 0, ticking = false, answered = 0, quiet = false, zero = 0, waiting = [], own = 0, awake = null;
 let look = null, due = 0, goal = null, tries = 0, told = null;      // look: asked where it is. due: when to ask. told: what the joystick did since the last answer
 const answers = {};                               // counter: what waits for it
-const kept = { model: '460', left: null, right: null, ...(device.kept || {}) };
+const kept = { model: '460', left: null, right: null };
 
 function frame(kind, command, data) {
   count = count % 255 + 1;                        // never 0
@@ -251,6 +251,7 @@ function keep() { if (ready) device.at({ ...at }); device.keep(kept); }
 
 kit({
   async connect() {
+    Object.assign(kept, device.kept);
     ends();
     at = { slide: LENGTHS[kept.model] / 2, pan: 0 };
     since = answered = Date.now();

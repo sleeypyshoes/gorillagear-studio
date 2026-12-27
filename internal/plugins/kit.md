@@ -42,7 +42,7 @@ Call `kit()` once, with the functions you need. Each can be `async`. Throw an `E
 | `device.battery(80)` | Show its battery |
 | `device.recording(true)` | A camera: say that it records, or not. Also when it was started on the camera itself |
 | `device.picture({mjpeg: '/video'})` | A camera: where its live picture is. `{jpeg: '/shot.jpg', fps: 5}` for single pictures. Add `port` and `headers` if needed. Works with `http` only |
-| `device.keep(anything)`, `device.kept` | Remember something small for next time |
+| `device.keep(anything)`, `device.kept` | Remember something small for next time. `device.kept` is there from `connect()` on, not before |
 | `device.options.key` | What I filled in under `fields` |
 | `device.lost('why')` | Say that the device has gone. `connect()` is called again soon |
 | `device.pretend` | `true` in the try-out |
