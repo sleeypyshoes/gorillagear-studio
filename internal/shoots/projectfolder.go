@@ -14,12 +14,14 @@ import (
 //	    1 Intro/          part.json says which part it is
 //	      2026-12-26 2319 Potato intro/
 //	    Unsorted/         filmed for the project, with no part chosen
+//	    Scripts/          a copy of each of the project's scripts
 //	    Edit/             Ready to edit
 //
 // A folder is known by the id in its small file, never by its name.
 const (
 	projectFile  = "project.json"
 	EditFolder   = "Edit"
+	scriptFolder = "Scripts"
 	folderFormat = 1
 )
 
@@ -65,7 +67,7 @@ func homes(roots []string) []string {
 			}
 			parts, _ := os.ReadDir(project)
 			for _, p := range parts {
-				if p.IsDir() && !strings.HasPrefix(p.Name(), ".") && p.Name() != EditFolder {
+				if p.IsDir() && !strings.HasPrefix(p.Name(), ".") && p.Name() != EditFolder && p.Name() != scriptFolder {
 					all = append(all, filepath.Join(project, p.Name()))
 				}
 			}

@@ -19,6 +19,7 @@ func TestRecordingsInAProjectsFolder(t *testing.T) {
 	shoot(filepath.Join(potato, "1 Intro", "2026-12-26 2319 Potato intro"), "intro")
 	shoot(filepath.Join(potato, "Unsorted", "2026-12-27 0900 Chips"), "chips")
 	shoot(filepath.Join(potato, "Edit", "Not a recording"), "edit")
+	shoot(filepath.Join(potato, "Scripts", "Nor is this"), "scripts")
 	shoot(filepath.Join(potato, ".hidden", "No"), "hidden")
 	shoot(filepath.Join(root, "2026-12-25 1000 Loose"), "loose")
 	// A folder that only looks like a project's: nothing in it is looked for
