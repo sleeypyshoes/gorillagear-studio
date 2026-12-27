@@ -9,9 +9,9 @@
 
 **Close a script on the remote.** **Close** puts the script away and leaves an empty pane, with **Choose a script** and **New script** on it. The script stays where it is.
 
-**Settings:** the phones panel is no longer cut short with a scrollbar on Windows, and says in plain words where the PIN is. Some of Prompter's settings could come up folded shut. They now show whole.
+**Settings:** some of Prompter's settings could come up folded shut. They now show whole.
 
-It has PiPrompter 0.32.0, Multicam 0.33.1 and AnySync 0.21.0 inside.
+It has PiPrompter 0.32.0, Multicam 0.33.0 and AnySync 0.21.0 inside.
 
 **New since 0.19.0:** **Fetch from the other machine** brings a project's recordings, scripts and edit over from a linked machine, and **Use them here** brings your cameras, lights and scenes. Your script can call a camera with `[camera: Wide]`. Tried with stand-in machines and pretend kit only.
 
