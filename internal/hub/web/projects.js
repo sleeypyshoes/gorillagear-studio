@@ -52,7 +52,7 @@ const still = (s) => (s?.picture ? `<img class="pj-still" src="/api/scenes/${enc
 
 const field = (id, label, inner) => `<div class="pj-field"><label for="${id}">${label}</label>${inner}</div>`;
 const option = (value, name, picked) => `<option value="${esc(value)}"${picked ? ' selected' : ''}>${esc(name)}</option>`;
-const title = (text, under) => `${text === 'Projects' ? `<div class="titled">${px('projects', 2)}` : ''}<div class="pj-title"><h1 class="j">${text}</h1>${under ? `<p class="m">${under}</p>` : ''}</div>${text === 'Projects' ? '</div>' : ''}`;
+const title = (text, under) => `${text === 'Projects' ? `<div class="titled">${px('projects', 4)}` : ''}<div class="pj-title"><h1 class="j">${text}</h1>${under ? `<p class="m">${under}</p>` : ''}</div>${text === 'Projects' ? '</div>' : ''}`;
 const add = (id, label, hint, button, main) => `<form class="ask pj-add" data-ask="${id}"><input class="field" id="${id}" aria-label="${label}" placeholder="${hint}" maxlength="80" autocomplete="off"><button class="b${main ? ' p' : ''}">${button}</button></form>`;
 
 // ---- The pages

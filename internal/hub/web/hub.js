@@ -154,7 +154,7 @@ function switcher(list) {
   return `<div class="seg two-up" role="group" aria-label="Machine"><span class="thumb" style="transform:translateX(${ui.picked * 100}%)" aria-hidden="true"></span>${list.map((m, i) => `<button data-do="machine" data-to="${i}" aria-pressed="${i === ui.picked}">${icon[group(m.kind)]}<span>${esc(m.label)}</span></button>`).join('')}</div>`;
 }
 
-const heading = (title, text, side = '') => `<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px"><div class="titled">${px('settings', 2)}<div style="display:flex;flex-direction:column;gap:6px"><h1 class="j" style="font-size:38px">${title}</h1><p class="m">${text}</p></div></div>${side}</div>`;
+const heading = (title, text, side = '') => `<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px"><div class="titled">${px('settings', 4)}<div style="display:flex;flex-direction:column;gap:6px"><h1 class="j" style="font-size:38px">${title}</h1><p class="m">${text}</p></div></div>${side}</div>`;
 
 const web = (url) => (/^https:\/\//.test(url || '') ? url : '');
 

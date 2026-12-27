@@ -21,7 +21,7 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 .sw{border:0;background:transparent;color:var(--text);font:600 15px/1 Inter,"Segoe UI",system-ui,sans-serif;min-height:48px;padding:0 4px 0 8px;display:inline-flex;align-items:center;gap:10px;cursor:pointer;flex:none} .track{width:54px;height:30px;border-radius:15px;background:var(--raised-2);position:relative;flex:none} .track::after{content:"";position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:var(--muted);transition:transform .18s ease} .sw[aria-pressed="true"] .track{background:var(--accent)} .sw[aria-pressed="true"] .track::after{transform:translateX(24px);background:var(--on-accent)} .swt{width:26px;text-align:left}
 .qrow{background:var(--raised);border-radius:26px;overflow:hidden;gap:0} .qrow button{border:0;background:transparent;color:var(--text);min-height:52px;cursor:pointer;display:flex;align-items:center} .qrow button:hover{background:var(--raised-2)} .qrow .n{flex:1;min-width:0;gap:13px;padding:0 18px} .qrow .full{width:54px;justify-content:center;border-left:1px solid var(--line);color:var(--muted)} .ai{display:flex;color:var(--accent-text)}
 .hub button:focus-visible{outline:3px solid var(--focus);outline-offset:-3px} .cards{height:190px;color:var(--text)}
-@keyframes slot{0%,25%{transform:none}75%,100%{transform:translateX(26px)}}
+@keyframes slot{0%,25%{transform:none}75%,100%{transform:translateX(24px)}}
 @media (prefers-reduced-motion:reduce){.going-in .px:first-child{animation:none}.thumb,.track::after{transition:none}}
 .pick{flex:1;min-width:0;min-height:76px;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;white-space:normal;padding:10px 20px;background:var(--panel);border:1px solid transparent} .b.pick[aria-pressed="true"]{background:var(--raised);color:var(--text);border-color:var(--line)}
 .half{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
@@ -118,11 +118,10 @@ a.ri{text-decoration:none} .hub a.ri:hover{color:var(--text)} .hub a:focus-visib
 .acts+.hint{margin-top:-14px}
 .qr{width:min(190px,34vh);border-radius:12px}
 /* The pixel art (art.js). It is only ever shown at whole steps, or its pixels come out uneven. */
-.px{--k:1;--on:0;--cell:calc(44px*var(--k));display:block;flex:none;width:var(--cell);height:var(--cell);background:url(pixels.png) calc(var(--x)*-1*var(--cell)) calc((var(--y) + var(--on))*-1*var(--cell))/calc(15*var(--cell)) auto no-repeat;image-rendering:pixelated}
+.px{--k:2;--on:0;--cell:calc(16px*var(--k));display:block;flex:none;width:var(--cell);height:var(--cell);background:url(pixels.png) calc(var(--x)*-1*var(--cell)) calc((var(--y) + var(--on))*-1*var(--cell))/calc(18*var(--cell)) auto no-repeat;image-rendering:pixelated}
 @keyframes px{to{background-position-x:calc(var(--n)*-1*var(--cell))}} .px.moves{animation:px var(--s) steps(var(--n)) infinite}
-:is(.ri[aria-current="page"],.b.p,.two-up [aria-pressed="true"]) .px:not(.moves){--on:2}
-.ri .px{margin:-6px 0 -7px} .b .px,.two-up:not(.big) .px{margin:-6px}
-.titled{display:flex;align-items:center;gap:14px;min-width:0} .titled>.px{margin:-6px -8px -6px -8px} .mach{position:relative;display:block;height:80px} .mach .px+.px{position:absolute;right:-26px;bottom:-6px}
-.cards{display:flex;align-items:center;justify-content:center} .going-in{display:flex;align-items:center} .going-in .px:first-child{animation:slot 1.6s steps(8) infinite alternate} .sm-parts{display:flex;gap:10px}
-@container (max-width:980px){.titled>.px{--k:1!important;margin:-4px -4px -4px -6px}}
+:is(.ri[aria-current="page"],.b.p,.two-up [aria-pressed="true"]) .px:not(.moves){--on:1}
+.b .px{margin:-2px 0} .ri .px{margin:-2px 0 -1px} .titled{display:flex;align-items:center;gap:20px;min-width:0} .mach{position:relative;display:block} .mach .px+.px{position:absolute;right:-34px;bottom:0}
+.cards{display:flex;align-items:center;justify-content:center} .going-in{display:flex;align-items:center;gap:22px} .going-in .px:first-child{animation:slot 1.6s steps(6) infinite alternate} .sm-parts{display:flex;gap:14px}
+@container (max-width:980px){.titled>.px{--k:2!important} .titled{gap:14px} .going-in .px{--k:4!important}}
 @media (prefers-reduced-motion:reduce){.px.moves{animation:none}}

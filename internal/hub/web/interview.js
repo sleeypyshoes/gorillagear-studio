@@ -3,7 +3,7 @@
 import { px } from './art.js';
 import { esc } from './page.js';
 
-const title = (text, under = '') => `${text === 'Interview' ? `<div class="titled">${px('interview', 2)}` : ''}<div class="pj-title"><h1 class="j">${text}</h1>${under && `<p class="m">${under}</p>`}</div>${text === 'Interview' ? '</div>' : ''}`;
+const title = (text, under = '') => `${text === 'Interview' ? `<div class="titled">${px('interview', 4)}` : ''}<div class="pj-title"><h1 class="j">${text}</h1>${under && `<p class="m">${under}</p>`}</div>${text === 'Interview' ? '</div>' : ''}`;
 const button = (what, text, kind = '', more = '') => `<button class="b${kind && ` ${kind}`}" data-do="${what}"${more}>${text}</button>`;
 const dot = (kind, text) => `<p class="iv-state"><i class="${kind}"></i><span>${text}</span></p>`;
 const switchRow = (what, on, text, under) => `<div class="iv-row" style="align-items:center"><div><p style="font-weight:600">${text}</p><p class="m" style="font-size:14px">${under}</p></div><button class="sw" data-do="${what}" aria-pressed="${on}" aria-label="${text}"><span class="track"></span><span class="swt">${on ? 'On' : 'Off'}</span></button></div>`;

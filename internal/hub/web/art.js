@@ -1,15 +1,15 @@
 // Every drawing in the hub: small controls are lines, and the things themselves are pixel art, all on one sheet (pixels.png).
-// The sheet is squares of 44, 15 to a row. Rows 0 and 1 are PICTURES, rows 2 and 3 are the same in pale for a purple ground
-// (hub.css picks), and each row after that is one that moves.
-const PICTURES = ['home', 'projects', 'interview', 'prompter', 'cameras', 'lights', 'sync', 'plugins', 'settings', 'laptop', 'box', 'phone', 'card', 'drive', 'reel',
-  'edit', 'bag', 'parcel', 'lock', 'connect', 'calendar', 'tick', 'warn', 'cloud', 'gimbal'];
-const MOVING = { sync: [4, 6, 1.1], reel: [5, 6, 0.9], cameras: [6, 2, 1.2], connect: [7, 6, 1.5], prompter: [8, 15, 3] }; // row, frames, seconds
+// The sheet is squares of 16, 18 to a row. Row 0 is PICTURES, row 1 is the same in pale for a purple ground (hub.css picks),
+// and each row after that is one that moves.
+const PICTURES = ['home', 'projects', 'interview', 'prompter', 'cameras', 'lights', 'sync', 'plugins', 'settings', 'laptop', 'box', 'card', 'edit', 'bag', 'parcel',
+  'tick', 'warn', 'cloud'];
+const MOVING = { sync: [2, 6, 1.1], reel: [3, 4, 0.6], cameras: [4, 2, 1.2], connect: [5, 6, 1.5], prompter: [6, 9, 2.7] }; // row, frames, seconds
 
-/** A picture. size is in whole steps, so its pixels stay square. */
-export function px(name, size = 1, moves = false) {
-  const at = PICTURES.indexOf(name), [row, frames, seconds] = moves ? MOVING[name] : [];
-  const place = moves ? `--x:0;--y:${row};--n:${frames};--s:${seconds}s` : `--x:${at % 15};--y:${Math.floor(at / 15)}`;
-  return `<span class="px${moves ? ' moves' : ''}" style="${place}${size > 1 ? `;--k:${size}` : ''}" aria-hidden="true"></span>`;
+/** A picture, drawn size times over, so its pixels stay square. */
+export function px(name, size = 2, moves = false) {
+  const [row, frames, seconds] = moves ? MOVING[name] : [];
+  const place = moves ? `--x:0;--y:${row};--n:${frames};--s:${seconds}s` : `--x:${PICTURES.indexOf(name)};--y:0`;
+  return `<span class="px${moves ? ' moves' : ''}" style="${place}${size === 2 ? '' : `;--k:${size}`}" aria-hidden="true"></span>`;
 }
 
 const line = (size, inner, width = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none">${inner}</svg>`;
@@ -46,8 +46,8 @@ export const icon = {
 const DOING = { busy: ['sync', true], rec: ['cameras', true], done: ['tick'], stop: ['warn'], cards: ['card'] };
 export function machine(kind, doing) {
   const [name, moves] = DOING[doing] || [];
-  return `<span class="mach">${px(kind === 'pi' ? 'box' : 'laptop', 2)}${name ? px(name, 1, moves) : ''}</span>`;
+  return `<span class="mach">${px(kind === 'pi' ? 'box' : 'laptop', 4)}${name ? px(name, 2, moves) : ''}</span>`;
 }
 
 // A camera card going into the box.
-export const cards = `<span class="going-in">${px('card', 2)}${px('box', 3)}</span>`;
+export const cards = `<span class="going-in">${px('card', 5)}${px('box', 6)}</span>`;
