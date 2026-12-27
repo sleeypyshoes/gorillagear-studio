@@ -76,6 +76,18 @@ A part can also have a **scene**: lights, gimbals, sliders and the live camera, 
 
 A linked machine keeps the same running orders, so either works alone. They are brought together while the Projects page is open on the machine that has the link. The later change to each thing wins, and an edit stays on the machine that made it (`internal/projects/share.go`).
 
+## One set-up on two machines
+
+Cameras, lights, sliders, gimbals and scenes that were set up on one linked machine come along to the other. **Use them here**, in Settings, Cameras and lights, or on Multicam's own page, brings the newest set-up over and has the other machine let go. One machine uses them at a time, because most cameras, lights and gimbals only listen to one. It is never done in the middle of a recording.
+
+- **The PIN is needed once.** A set-up has the passwords of cameras and the keys of the lights in it, so a machine only gives it to one that was signed in with its PIN, also while that PIN is off. On its way it is locked (X25519 and AES-GCM), so nobody who listens on the Wi-Fi can read it. That does not prove which machine is at the other end: somebody on your network who can pose as your other machine could still get it.
+- **What stays on each machine:** cameras on its own USB cable or built into it, its preview quality, screen, sound device and folders. A Mac, iPhone or iPad gives Bluetooth devices addresses of its own, so there each is found once, and Studio says which.
+- **A plug-in that controls kit comes along switched off**, because what it may do is agreed to on each machine.
+- **With the other machine off** Studio asks, then goes on without it. When it is back it lets go, and what was new on it comes along.
+- The settings of PiPrompter and AnySync don't come along yet.
+
+`internal/hub/setup.go` has how it works. `cameras-used.json` in the shared folder says whose turn it is, and Multicam goes by that. How two set-ups become one is in Multicam's `docs/carry.md`, and `tests/e2e_carry.py` there runs two of each. It has been tried with pretend cameras and kit only, both machines on one computer.
+
 ## One Settings
 
 There is one Settings, with ten entries. Six are for everything: This machine, Wi-Fi and devices, Storage, After filming, Accounts and AI, Plug-ins. Four are for a part: Prompter, Sound, Cameras and lights, Sync and edit. It opens at the part you came from, with a way back, and the search finds every setting in it. What is changed in the middle of a shoot stays beside the script or the camera.

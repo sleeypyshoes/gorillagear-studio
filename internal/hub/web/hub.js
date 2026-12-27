@@ -281,6 +281,17 @@ const does = {
     if (document.getElementById('find')) document.getElementById('find').value = '';
     show(); refresh(); scrollTo(0, 0);
   },
+  usehere: async () => {
+    Object.assign(ui, { moving: true, brought: [] });
+    show();
+    try {
+      let said = await call('/api/setup/here', {});
+      if (said.ask && confirm(`${said.ask}\n\nUse them here anyway?`)) said = await call('/api/setup/here', { force: true });
+      if (!said.ask) { ui.brought = said.notes || []; say('Your cameras and lights are used here now'); }
+    } catch (e) { say(e.message); }
+    ui.moving = false;
+    await refresh();
+  },
   allsettings: () => { ui.setOpen = false; show(); scrollTo(0, 0); },
   setback: () => does.page({ to: ui.from }),
   toapps: () => { toSettings(ui, 'machine'); show(); refresh(); scrollTo(0, 0); },
