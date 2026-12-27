@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -95,8 +95,17 @@ let slots = '';                                   // which of its own keyframes 
 const hint = () => {
   if (awake === 0) return 'It may be in free mode, where its motors are off. Press its two buttons to end that.';
   if (!known && !device.pretend) return 'It hasn’t said where it is yet. Move it a little with the joystick.';
-  return kept.left === null ? 'Slide it to its left end with the joystick, then press “It’s at the left end”. The same on the right.' : '';
+  return kept.left === null ? 'Slide it gently to its left end with the joystick, then press “It’s at the left end”. The same on the right.'
+    : kept.right === null ? 'Now slide it gently to its right end, and press “It’s at the right end”.' : '';
 };
+// Until both its ends are known it isn't held back at either, or a person couldn't take it there
+function axes() {
+  const all = LENGTHS[kept.model], free = !device.pretend && (kept.left === null || kept.right === null);
+  device.axes([
+    { key: 'slide', label: 'Slide', min: free ? -all : 0, max: free ? 2 * all : all, unit: 'cm', fastest: SPEED.slide * 0.8 },
+    { key: 'pan', label: 'Pan', min: -TURN, max: TURN, unit: '°', fastest: SPEED.pan * 0.8 },
+  ]);
+}
 function controls() {
   if (!ready) return;
   device.controls([
@@ -245,10 +254,7 @@ kit({
       for (let i = 0; i < 20 && !known; i++) await sleep(50);
       if (!known && look && look.said.length) once(look.said[look.said.length - 1]);
     }
-    device.axes([
-      { key: 'slide', label: 'Slide', min: 0, max: LENGTHS[kept.model], unit: 'cm', fastest: SPEED.slide * 0.8 },
-      { key: 'pan', label: 'Pan', min: -TURN, max: TURN, unit: '°', fastest: SPEED.pan * 0.8 },
-    ]);
+    axes();
     ready = true;
     controls();
     device.show({ model: kept.model, round: !!kept.round });
@@ -260,7 +266,7 @@ kit({
   async set(key, value) {
     if (line) throw new Error('Wait until it stands still.');
     if (!device.pretend && (look || due || still || !known)) throw new Error('Wait a second, until it has said where it is.');
-    if ((key === 'left' || key === 'right') && !device.pretend) { kept[key] = kept.steps; ends(); at.slide = place(kept.steps); }
+    if ((key === 'left' || key === 'right') && !device.pretend) { kept[key] = kept.steps; ends(); at.slide = place(kept.steps); axes(); console.log(`its ends: left ${kept.left}, right ${kept.right}, ${STEPS.slide.toFixed(0)} steps a cm`); }
     if (key === 'round') { kept.round = !!value; at.slide = LENGTHS[kept.model] - at.slide; }
     if (key === 'model') { kept.model = String(value); keep(); device.lost('Connecting again, for the other length.'); return; }
     device.note(hint());
