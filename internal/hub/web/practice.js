@@ -107,7 +107,7 @@ export async function answer(path, send) {
   if (path === '/api/scripts') return { scripts: ['Intro', 'Verdict'].map((title) => ({ title, filename: `${title}.md`, source: 'saved' })) };
   if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })) };
   if (what === 'recordings') return place(id, send);
-  if (path === '/api/plugins') return { features: made.features.map((f) => ({ ...f })), plugins: made.plugins.map((p) => ({ ...p })) };
+  if (path === '/api/plugins') return { features: made.features.map((f) => ({ ...f })), plugins: made.plugins.map((p) => ({ ...p })), examples: [] };
   if (path === '/api/ai') return { error: 'This is where you’d add your own AI. Leave the practice first.' };
   if (path === '/api/connector') return { error: 'This is where you’d connect the AI you already use. Leave the practice first.' };
   if (path === '/api/interview') return { error: 'This is where you’d invite a guest by a link. Leave the practice first.' };

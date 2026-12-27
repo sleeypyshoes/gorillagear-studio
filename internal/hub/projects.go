@@ -108,6 +108,7 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 	})
 
 	h.sceneRoutes(mux)
+	h.prompterRoutes(mux)
 
 	mux.HandleFunc("POST /api/filming", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.film(r)
@@ -168,6 +169,7 @@ func (h *Hub) film(r *http.Request) (Filmed, error) {
 	if err != nil {
 		return Filmed{}, err
 	}
+	h.tellPrompter(r.Context()) // before its script, which it then knows is for this part
 	var v Filmed
 	if part.Script != nil {
 		err := h.quiet(r.Context())

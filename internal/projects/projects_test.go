@@ -316,3 +316,39 @@ func TestClipsCopiedByHand(t *testing.T) {
 		t.Error("it stays in its part, once:", v, err)
 	}
 }
+
+func TestARecordingSaysWhichPartItIsFor(t *testing.T) {
+	d := bikeReview(t)
+	if _, err := d.Film(d.bike, d.part["Intro"]); err != nil {
+		t.Fatal(err)
+	}
+	says := func(id, project, part string) shoots.Shoot {
+		s := filmed(id, "Untitled", at(0, 9, 5))
+		s.For = shoots.For{Project: project, Part: part}
+		return s
+	}
+	list := []shoots.Shoot{says("ride", d.bike, d.part["First ride"]), says("elsewhere", "nobody", "knows"), filmed("silent", "Untitled", at(0, 9, 5))}
+	v, err := d.Look(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := map[string]string{}
+	for _, p := range v.Projects[0].Parts {
+		for _, r := range p.Recordings {
+			in[r.ID] = p.Name
+		}
+	}
+	if len(in) != 2 || in["ride"] != "First ride" || in["silent"] != "Intro" {
+		t.Error("what it says comes before the time, which is only for one that says nothing:", in)
+	}
+	if len(v.Loose) != 1 || v.Loose[0].ID != "elsewhere" {
+		t.Error("one for a part that isn't known here waits to be sorted:", v.Loose)
+	}
+	// Moved by hand, it stays moved.
+	if err := d.Put(list[0], d.bike, d.part["Verdict"], false); err != nil {
+		t.Fatal(err)
+	}
+	if v, _ = d.Look(list); len(v.Projects[0].Parts[3].Recordings) != 1 {
+		t.Error("it went back to the part it says")
+	}
+}
