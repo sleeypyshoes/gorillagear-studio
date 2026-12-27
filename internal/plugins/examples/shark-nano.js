@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -26,7 +26,7 @@ const SPEED = { slide: RATE / STEPS.slide, pan: RATE / STEPS.pan };      // cm a
 const PLUS = { slide: 1, pan: 1 };                // 1 if more is to the right, seen from the front of the slider, or -1 (pan NOT CHECKED YET)
 const MOST = 100, QUIET = 1500;                   // the furthest the joystick goes, and ms without an answer before it is stopped
 const LENGTHS = { 460: 23, 660: 43, 860: 63 };    // how far each model slides, in cm
-const LESS = 1.5;                                 // to the left it goes this much slower than the joystick says (measured on one slider)
+const LESS = 1;                                   // to the left it goes this much slower than the joystick says (measured on one slider)
 const TURN = 180;
 const REPEAT = 20;                                // how often it is told to let go, at most
 const REST = 400;                                 // ms after letting go before it is asked where it is
