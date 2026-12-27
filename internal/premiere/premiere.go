@@ -24,7 +24,7 @@ import (
 
 // tools is everything Studio may ask it for.
 var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence", "import_fcp_xml",
-	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "list_stock_titles", "add_title", "adjust_audio_levels", "mute_track",
+	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "list_stock_titles", "add_title", "adjust_audio_levels", "mute_track", "export_frame",
 	"inspect_operation_recovery", "acknowledge_operation_recovery"}
 
 const (
@@ -129,7 +129,7 @@ func surroundings(from []string) []string {
 	}
 	return append(out,
 		"PREMIERE_MCP_TOOL_LIST="+strings.Join(tools, ","),
-		"PREMIERE_MCP_CAPABILITIES=inspect,edit,filesystem",
+		"PREMIERE_MCP_CAPABILITIES=inspect,edit,export,filesystem",
 		"PREMIERE_MCP_PROTOCOL_MODE=legacy",
 		"PREMIERE_BRIDGE_MODE=cep",
 		"PREMIERE_CONTEXT_BACKEND=memory",
@@ -599,6 +599,31 @@ func (p *Program) Level(ctx context.Context, at Place, clip string, db float64) 
 func (p *Program) Mute(ctx context.Context, at Place, track int, off bool) error {
 	var got any
 	return p.ask(ctx, "mute_track", at.with(map[string]any{"track_index": track, "muted": off}), &got)
+}
+
+// Still is the picture at a moment of the timeline on screen, as a JPEG. The
+// file it goes through is in Studio's folder, for the same reason as the titles.
+func (p *Program) Still(ctx context.Context, at Place, from float64) ([]byte, error) {
+	folder := filepath.Join(p.Dir, "premiere stills")
+	if err := os.MkdirAll(folder, 0o700); err != nil {
+		return nil, err
+	}
+	own, err := os.MkdirTemp(folder, "look-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(own)
+	file := filepath.Join(own, "still.jpg")
+	var got any
+	if err := p.ask(ctx, "export_frame", at.with(map[string]any{"output_path": file, "time_seconds": from}), &got); err != nil {
+		return nil, err
+	}
+	f, err := os.Open(file)
+	if err != nil {
+		return nil, Failed("it didn't write the picture where it was asked to")
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, mostSaid))
 }
 
 // Lock is what the program sets after a change it can't vouch for: it then

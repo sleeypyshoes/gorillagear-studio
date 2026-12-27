@@ -234,6 +234,7 @@ The Windows installer has a tick for it, off to begin with. It puts [premiere-pr
 - `premiere_open_edit` brings a project's finished edit into the project open in Premiere, after a backup, so nobody has to look for the file. `premiere_project` lists the edits Studio has made.
 - `premiere_cut` keeps or removes pieces on every track at once and closes the gaps.
 - `premiere_templates` lists the graphics templates with words in them on this computer: the ones that come with Premiere and the ones installed in it (`Adobe/Common/Motion Graphics Templates`). `premiere_template` puts one above the pictures with the AI's words in it.
+- `premiere_look` shows the AI still pictures from its copy, so it can check what a graphic covers. They are made by Premiere, shrunk, sent to the connected AI and deleted. It hasn't been tried in a real Premiere yet.
 - `premiere_title` adds a title above the pictures, `premiere_sound` sets a sound track's level or switches it off, and `premiere_subtitles` adds a subtitle track from what is said.
 - After a change that fails, nothing more is changed until the person has looked at the timeline and pressed Yes in Studio (`premiere_carry_on`).
 
