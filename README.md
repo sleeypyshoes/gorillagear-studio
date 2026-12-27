@@ -92,7 +92,7 @@ The frame is named `studio`, and its address is the part's own page with `settin
 | Studio, to a part's ordinary page | `{type: 'studio', shown, go, settings: true}` | This Studio has the one Settings, so the page can leave its own out |
 | The settings | `{type: 'studio-settings', height}` | How tall they are. 0 is none in this entry |
 | The settings | `{type: 'studio-settings', has: [{entry, name, words}]}` | Every setting there is, for the search |
-| The settings | `{type: 'studio-settings', at}` | How far down the one looked for is |
+| The settings | `{type: 'studio-settings', at}` | How far down the one looked for is, or something that was just opened there: Studio goes to it |
 | Any page of a part | `{type: 'studio-open', settings, find}` | Open Settings at this entry |
 
 The entries are called `machine`, `devices`, `storage`, `after`, `accounts`, `plugins`, `prompter`, `sound`, `cameras` and `sync`. `clips` isn't in the list: it is the clips coming in, which open from Home. A part from before this never says how tall it is. After twelve seconds Studio says that it needs an update, with the way to its own settings. A newer part in an older Studio is never told `settings: true`, and keeps its own.

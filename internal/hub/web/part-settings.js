@@ -102,8 +102,8 @@ addEventListener('message', (e) => {
     if (first) redraw();
     seen();
   }
-  const at = Number(e.data.at); // where the setting that was looked for is
-  if (at >= 0 && find) { scrollTo({ top: f.el.getBoundingClientRect().top + scrollY + at - innerHeight / 3 }); find = ''; }
+  const at = Number(e.data.at); // where the setting that was looked for is, or the form that a press there opened
+  if (at >= 0 && wanted.includes(app)) { scrollTo({ top: f.el.getBoundingClientRect().top + scrollY + at - innerHeight / 3 }); find = ''; }
   if (Array.isArray(e.data.has)) {
     const text = (x, most) => String(x ?? '').slice(0, most);
     localStorage.setItem(`settings.${app}`, JSON.stringify(e.data.has.slice(0, 300).map((s) => ({ entry: text(s?.entry, 20), name: text(s?.name, 80), words: text(s?.words, 300) }))));

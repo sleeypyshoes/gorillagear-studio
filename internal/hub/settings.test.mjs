@@ -76,6 +76,10 @@ if (process.argv[2] === 'stand-in') {
       await f.waitForFunction(() => told.some((m) => m.find === 'Eye-line marker'));
       await page.waitForFunction(() => scrollY > 300);
       await f.waitForFunction(() => told.some((m) => m.type === 'studio-view' && m.top > 0));   // what lies over it can follow
+      // and to what a press in the part's own page opened, with nothing looked for
+      await page.evaluate(() => scrollTo(0, 0));
+      await f.evaluate(() => parent.postMessage({ type: 'studio-settings', at: 1200 }, '*'));
+      await page.waitForFunction(() => scrollY > 300);
       assert.equal(await page.inputValue('#find'), '');
       await page.fill('#find', 'zzzz'); await shot('3-nothing-found'); await fits('nothing found'); await page.fill('#find', '');
 

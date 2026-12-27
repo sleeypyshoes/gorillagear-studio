@@ -143,3 +143,4 @@ a.ri{text-decoration:none} .hub a.ri:hover{color:var(--text)} .hub a:focus-visib
 @media (max-width:600px){.more{grid-template-columns:repeat(3,1fr)} .in-settings .main{padding:0 14px} .set-find{order:3;flex:1 1 100%;margin:0} .in-settings .tools{margin-left:auto} .set-hd h2{font-size:30px}
   .set-page{display:block} .set-list{position:static;max-height:none;overflow:visible} .set-list button{min-height:52px;background:var(--panel);border-radius:0} .set-list button[aria-current=page]{background:var(--panel);color:var(--text)} .set-list span{display:inline;color:var(--muted)} .set-list p+button{border-radius:16px 16px 0 0} .set-list button:last-child,.set-list button:has(+p){border-radius:0 0 16px 16px}
   .set-page:not(.open) .set-body,.set-page.open .set-list{display:none} .set-up{display:inline-flex} .card>h2,.hit{padding-left:20px;padding-right:20px} .set{padding:14px 20px}}
+.set .field{min-height:46px}
