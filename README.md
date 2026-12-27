@@ -135,6 +135,12 @@ Studio as the app on an iPhone or iPad shows it, all in one window: `node intern
 
 Trying a plug-in that controls kit: `node internal/hub/kit.test.mjs /tmp/hub`.
 
+Add a device, with the PIN in large figures: `node internal/hub/add-device.test.mjs /tmp/hub`. Its PIN is only for this machine's own screen and for devices that signed in with it, on its own network (`adddevice.go`).
+
+Coming in without the PIN (`letin.go`): a device presses Ask to come in, and one press of Allow lets it in for good, from this machine, the prompter's own screen or a device that is already in. Both show the same number. Asking works on the home network only. For an app: `POST /api/ask {name, kind}` gives `{state, number, machine}` and sets the cookie, and `GET /api/ask` then says `waiting`, `in` or `no`, or nothing once it is no longer asking. Kinds are phone, tablet, handheld, computer and pi.
+
+Studios find each other (`finder.go`): `GET /api/found` tries port 8070 on the neighbouring addresses of the home network, and `POST /api/join {address}` asks one to connect. On a phone or tablet the same list is at the top of Home, to go from one Studio to another; each lets it in once. Inside the phone app (`GorillaGearSwitch/1 (iPad)` in the user agent) it adds `gorillagear://here`, the device's own Studio, and `gorillagear://studios`, the app's list. A Studio is found only while it lets other devices in, which a Pi does from the start and a computer does once that is turned on.
+
 The batteries, Wi-Fi and time along the top, at every width: `node internal/hub/status.test.mjs /tmp/hub /tmp/standins`.
 
 The links to GORILLAGEAR's hire, where they show and that they can be turned off: `node internal/hub/hire.test.mjs /tmp/hub /tmp/standins`. The address and its QR code are in `web/hire.js`.
