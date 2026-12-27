@@ -51,6 +51,8 @@ type Project struct {
 	Created int64  `json:"created"`
 	Parts   []Part `json:"parts"`
 	Edit    *Made  `json:"edit,omitempty"`
+	// Put away in the Archive: out of the list of projects in every app, with nothing in it changed.
+	Archived bool `json:"archived,omitempty"`
 }
 
 // Made is the edit that was last started: where its file is, and which
@@ -265,6 +267,17 @@ func (s Store) Rename(id, name string) error {
 		p, err := b.project(id)
 		if err == nil {
 			p.Name = name
+		}
+		return err
+	})
+}
+
+// Archive puts a project away, out of the list in every app, or brings it back. Nothing in it changes.
+func (s Store) Archive(id string, away bool) error {
+	return s.change(func(b *book) error {
+		p, err := b.project(id)
+		if err == nil {
+			p.Archived = away
 		}
 		return err
 	})

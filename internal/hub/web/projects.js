@@ -63,7 +63,7 @@ export function projectsPage({ data, ui, here, linked }) {
   if (ui.sorting) return sortPage(data, ui);
   const project = data.projects.find((p) => p.id === ui.project);
   if (project && ui.editing) return editPage(project, data, ui, here);
-  return project ? orderPage(project, data, ui, here) : allPage(data, linked);
+  return project ? orderPage(project, data, ui, here) : allPage(data, linked, ui);
 }
 
 function strip(project, data) {
@@ -87,12 +87,15 @@ function shared(s, linked) {
   return s.at ? `These are the same on this machine and ${it}. Recordings stay where they are.` : `Checking what’s on ${it}…`;
 }
 
-function allPage(data, linked) {
-  const rows = data.projects.map((p) => `<button class="panel pj-project" data-do="pjopen" data-id="${esc(p.id)}"><span><strong>${esc(p.name)}</strong><span class="m">${summary(p)}</span></span>${p.parts.length ? `<span class="pj-dots" aria-hidden="true">${p.parts.map((x) => `<i class="${x.recordings.length ? 'on' : ''}"></i>`).join('')}</span>` : ''}</button>`).join('');
+function allPage(data, linked, ui = {}) {
+  const row = (p) => `<button class="panel pj-project" data-do="pjopen" data-id="${esc(p.id)}"><span><strong>${esc(p.name)}</strong><span class="m">${summary(p)}</span></span>${p.parts.length ? `<span class="pj-dots" aria-hidden="true">${p.parts.map((x) => `<i class="${x.recordings.length ? 'on' : ''}"></i>`).join('')}</span>` : ''}</button>`;
+  // Projects that were put away are out of the list until the Archive is opened
+  const away = data.projects.filter((p) => p.archived), rows = data.projects.filter((p) => !p.archived).map(row).join('');
+  const archive = !away.length ? '' : `<div class="pj-list"><button class="b q" data-do="pjarchive" aria-expanded="${!!ui.archive}">Archive: ${count(away.length, 'project')} put away</button>${ui.archive ? away.map(row).join('') : ''}</div>`;
   const first = !data.projects.length;
   return title('Projects', first ? 'One project is one video. List its parts, film them on any day and in any order, and each recording goes to its place.' : '')
     + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
-    + add('pjnew', 'Name of the new project', 'Name of the video', first ? 'Start a project' : 'New project', first)
+    + add('pjnew', 'Name of the new project', 'Name of the video', first ? 'Start a project' : 'New project', first) + archive
     + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '')
     + (!first || !data.loose.length ? '' : `<p class="m" style="font-size:14px">You have ${count(data.loose.length, 'recording')} already. Once there’s a project, you can add them to it.</p>`);
 }
@@ -112,7 +115,7 @@ function orderPage(project, data, ui, here) {
   const back = `<button class="b q pj-back" data-do="pjall">${icon.back}Projects</button>`;
   const name = ui.renaming
     ? `<form class="ask pj-add" data-ask="pjrename"><input class="field" id="pjrename" aria-label="Name of the project" value="${esc(project.name)}" maxlength="80" autocomplete="off"><button class="b p">Save</button><button class="b" type="button" data-do="pjrenaming">Cancel</button></form>`
-    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjremove">Remove</button>${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}</div></div>`;
+    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjaway">${project.archived ? 'Bring back from the Archive' : 'Put in the Archive'}</button><button class="b q" data-do="pjremove">Remove</button>${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}</div></div>`;
   if (!project.parts.length) {
     return back + name + `<div class="pj-list"><h2>Running order</h2><p class="m">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p></div>` + add('pjadd', 'Name of the part', 'Name of the first part', 'Add it', true);
   }
@@ -257,6 +260,12 @@ export function projectActions({ ui, call, refresh, show, say, data, openPrompte
       if (ui.part) { findScripts(); findScenes(); }
     },
     pjrenaming: () => { ui.renaming = !ui.renaming; show(); if (ui.renaming) focus('pjrename'); },
+    pjarchive: () => { ui.archive = !ui.archive; show(); },
+    // Nothing in the project changes: it only leaves the list, here and on the prompter, until it is brought back
+    pjaway: async () => {
+      const p = project(), away = !p.archived;
+      if (await act(post(p.id), { archived: away })) say(away ? `${p.name} is in the Archive. Nothing in it has changed.` : `${p.name} is back in your projects.`);
+    },
     pjremove: async () => {
       if (!confirm(`Remove ${project().name}? Its running order goes. Your recordings stay, with no part.`)) return;
       const id = ui.project;

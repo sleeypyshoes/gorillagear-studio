@@ -25,9 +25,10 @@ type TheirPart struct {
 
 // TheirProject is a project as PiPrompter is told it.
 type TheirProject struct {
-	ID    string      `json:"id"`
-	Name  string      `json:"name"`
-	Parts []TheirPart `json:"parts"`
+	ID       string      `json:"id"`
+	Name     string      `json:"name"`
+	Parts    []TheirPart `json:"parts"`
+	Archived bool        `json:"archived"` // put away: PiPrompter shows it in its Archive
 }
 
 // TheirFilming is the part being filmed. From tells one press of Film this from the next, as each makes a recording of its own.
@@ -59,7 +60,7 @@ func (h *Hub) theirList() (TheirList, error) {
 		return list, err
 	}
 	for _, p := range v.Projects {
-		t := TheirProject{ID: p.ID, Name: p.Name, Parts: []TheirPart{}}
+		t := TheirProject{ID: p.ID, Name: p.Name, Parts: []TheirPart{}, Archived: p.Archived}
 		for _, x := range p.Parts {
 			t.Parts = append(t.Parts, TheirPart{ID: x.ID, Name: x.Name, Kind: x.Kind, Day: x.Day, Script: x.Script, Recordings: len(x.Recordings)})
 		}
