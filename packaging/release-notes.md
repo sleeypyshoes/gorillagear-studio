@@ -19,7 +19,7 @@
 
 **Not tried yet:** this was tested on Linux with a made-up voice, pretend cameras, pretend lights and a pretend slider. It hasn't been tried with a real voice or real kit, or on a real Windows computer, Mac or Raspberry Pi.
 
-It has PiPrompter 0.30.0, Multicam 0.30.0 and AnySync 0.20.0 inside.
+It has PiPrompter 0.30.0, Multicam 0.31.0 and AnySync 0.20.0 inside. Multicam 0.31.0 lets you set how Auto chooses the camera: the main one, how often each of the others is used, and how quickly it cuts.
 
 **New since 0.17.0: one Settings for everything**, opened at the part you came from, with a search. There is also a plug-in for the iFootage Shark Slider Nano II, and moves that start and stop softly. Stay beside anything that moves, and keep the first moves small.
 
