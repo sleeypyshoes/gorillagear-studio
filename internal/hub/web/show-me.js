@@ -10,23 +10,26 @@ const at = { step: 0, since: Date.now(), card: '', shown: '' };
 
 // In the menu down the side, or on a phone behind More along the bottom.
 const menu = (page) => `.nav [data-to=${page}], .nav.low [data-do=more][aria-expanded=false]`;
+// In Settings, a phone shows the list or what is open in it, one at a time.
+const opened = (ui, id) => ui.page === 'settings' && ui.set === id && ui.setOpen;
+const entry = (ui, id, what) => (ui.page !== 'settings' ? menu('settings') : opened(ui, id) ? what : `.set-list [data-to=${id}], .set-page.open .set-up`);
 const STEPS = [
   { title: 'Follow your latest shoot', done: () => made.looked === 'edit',
     want: () => (finished() === 1 ? '[data-what=edit]' : ''),
     say: () => (finished() === 1 ? 'It’s ready, and each camera’s cuts are filled in. Press Open the edit.' : 'After filming, your clips are lined up and made into an edit. You can watch it here, or leave it to get on.') },
   { title: 'Everything in one menu', done: () => !!made.opened, want: () => '.nav [data-to=prompter]',
     say: () => `${made.looked ? 'In real use, your editing app would open now. ' : ''}The prompter, cameras, lights and lining up your footage are all in the menu. Press Prompter.` },
-  { title: 'Add a plug-in', done: () => made.plugins.some((p) => p.on), want: (ui) => (ui.page === 'plugins' ? '[data-do=switch]' : menu('plugins')),
-    say: (ui) => (ui.page === 'plugins' ? 'Switch on Take clock. You can also describe one of your own, and have an AI make it.' : `Plug-ins add things Studio doesn’t do yet. Press Plug-ins.`) },
-  { title: 'Use it from your phone', done: () => made.open, want: (ui) => (ui.page !== 'settings' ? menu('settings') : ui.set === 'machine' ? '[data-do=net]' : '[data-do=settab][data-to=machine]'),
-    say: (ui) => (ui.page === 'settings' ? 'Switch on Use from other devices. Your phone or tablet on the same Wi-Fi can then open this page.' : 'Press Settings.') },
+  { title: 'Add a plug-in', done: () => made.plugins.some((p) => p.on), want: (ui) => entry(ui, 'plugins', '[data-do=switch]'),
+    say: (ui) => (opened(ui, 'plugins') ? 'Switch on Take clock. You can also describe one of your own, and have an AI make it.' : `Plug-ins add things Studio doesn’t do yet. ${ui.page === 'settings' ? 'Press Plug-ins.' : 'They’re in Settings, with everything else you set up. Press Settings.'}`) },
+  { title: 'Use it from your phone', done: () => made.open, want: (ui) => entry(ui, 'devices', '[data-do=net]'),
+    say: (ui) => (opened(ui, 'devices') ? 'Switch on Use from other devices. Your phone or tablet on the same Wi-Fi can then open this page.' : ui.page === 'settings' ? 'Press Wi-Fi and devices.' : 'Press Settings.') },
 ];
 
 const button = (does, name, main) => `<button class="b${main ? ' p' : ''}" data-do="${does}">${name}</button>`;
 const cards = {
   welcome: () => `<div class="sm-parts">${px('prompter')}${px('cameras')}${px('lights')}${px('sync')}</div><h2 class="j">Welcome to Studio</h2><p>Your prompter, cameras, lights and synced footage, in one place. Try it with a made-up shoot first. It takes about a minute, and nothing of yours is touched.</p><p class="m">You can come back to it any time: Show me how<span class="sm-short"> (the question mark)</span>, at the top.</p>
 <div class="sm-buttons">${button('showme', 'Show me how', true)}${button('smfolder', 'Choose my shoots folder')}${button('smclose', 'Skip')}</div>`,
-  end: () => `${px('tick', 4)}<h2 class="j">That’s all there is to it</h2><dl><dt>Home</dt><dd>Your latest shoot</dd><dt>The menu</dt><dd>Prompter, Cameras, Lights and Sync</dd><dt>Plug-ins</dt><dd>Add things, or make your own</dd><dt>Settings</dt><dd>What’s installed, folders, colours, your phone and the PIN</dd></dl><p class="m">Prompter, Cameras and Sync each have their own Show me how too.</p>
+  end: () => `${px('tick', 4)}<h2 class="j">That’s all there is to it</h2><dl><dt>Home</dt><dd>Your latest shoot</dd><dt>The menu</dt><dd>Prompter, Cameras, Lights and Sync</dd><dt>Settings</dt><dd>Everything you set up, for every part, with a search</dd></dl><p class="m">Prompter, Cameras and Sync each have their own Show me how too.</p>
 <div class="sm-buttons">${button('smleave', 'Leave practice', true)}${button('smagain', 'Go through it again')}${button('smclose', 'Look around')}</div>`,
 };
 
@@ -75,7 +78,7 @@ export const showMe = {
     smleave: () => { location.assign('/'); },
     smskip: () => { showMe.next(); show(); },
     smclose: () => { at.card = ''; show(); },
-    smfolder: () => { at.card = ''; ui.page = 'settings'; ui.set = 'machine'; show(); document.getElementById('shoots')?.focus(); },
+    smfolder: () => { at.card = ''; ui.page = 'settings'; ui.set = 'storage'; ui.setOpen = true; show(); document.getElementById('shoots')?.focus(); },
     smagain: () => { startAgain(); Object.assign(at, { step: 0, since: Date.now(), card: '' }); ui.page = 'home'; show(); },
   }),
 };

@@ -62,7 +62,7 @@ func (h *Hub) mcp(away bool) http.HandlerFunc {
 			log.Print(err)
 		}
 		if err != nil || !now.On || away && !now.Away {
-			answer(w, nil, problem(http.StatusForbidden, "The connector is off. Turn it on in Studio: Settings, AI."))
+			answer(w, nil, problem(http.StatusForbidden, "The connector is off. Turn it on in Studio: Settings, Accounts and AI."))
 			return
 		}
 		scheme, key, _ := strings.Cut(r.Header.Get("Authorization"), " ")
@@ -77,7 +77,12 @@ func (h *Hub) mcp(away bool) http.HandlerFunc {
 				challenge = `Bearer resource_metadata="` + outside(r) + resourceInfo + `", scope="` + scope + `"`
 			}
 			w.Header().Set("WWW-Authenticate", challenge)
-			answer(w, nil, problem(http.StatusUnauthorized, "That key isn't one of this machine's. Connect the AI again in Studio: Settings, AI."))
+			if away { // the internet isn't told the machine's name
+				answer(w, nil, problem(http.StatusUnauthorized, "That key isn't one of this machine's. Connect the AI again in Studio: Settings, Accounts and AI."))
+				return
+			}
+			answer(w, nil, problem(http.StatusUnauthorized, "%s answered at %s, and that key isn't one of its own. A key only works with the machine that made it: change the address and the key together, or connect the AI again in Studio on %s: Settings, Accounts and AI.",
+				suite.MachineName(), short(r.Host, 80), suite.MachineName()))
 			return
 		}
 		mcp.Server{Name: "gorillagear-studio", Title: "GORILLAGEAR Studio", Version: Version, Instructions: instructions,
@@ -294,8 +299,8 @@ func (h *Hub) extension(w http.ResponseWriter, r *http.Request) {
 			"command": "node", "args": []string{"${__dirname}/server.js"},
 			"env": map[string]string{"STUDIO_ADDRESS": "${user_config.address}", "STUDIO_KEY": "${user_config.key}"}}},
 		"user_config": map[string]any{
-			"key":     map[string]any{"type": "string", "title": "Key", "description": "Studio showed it when you connected Claude: Settings, AI.", "sensitive": true, "required": true},
-			"address": map[string]any{"type": "string", "title": "Address", "description": "Where Studio is. Leave it as it is.", "default": address(r), "required": true}},
+			"key":     map[string]any{"type": "string", "title": "Key", "description": "Studio showed it when you connected Claude: Settings, Accounts and AI.", "sensitive": true, "required": true},
+			"address": map[string]any{"type": "string", "title": "Address", "description": "The machine that made the key. For a key from another machine, change this too: it is shown beside the key.", "default": address(r), "required": true}},
 		"tools": tools, "compatibility": map[string]any{"platforms": []string{"darwin", "win32"}, "runtimes": map[string]string{"node": ">=18"}},
 	}, "", "  ")
 	var out bytes.Buffer

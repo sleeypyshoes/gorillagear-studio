@@ -40,7 +40,7 @@ try {
   assert.equal(await seen(page, '.hint a[href^="https://gorillagear.uk/"]'), 1);
   assert.ok(await page.evaluate(() => { const r = document.querySelector('.rail'); return r.scrollHeight <= r.clientHeight; }), 'the menu fits');
   await page.click('[data-to=settings]');
-  await page.click('[data-do=settab][data-to=about]');
+  await page.click('.set-list [data-to=machine]');
   await picture(page, '2-about');
   assert.equal(await seen(page, '.main a[href^="https://gorillagear.uk/"]'), 1);
   // Hide on Home turns them all off, and Undo brings them back
@@ -56,7 +56,7 @@ try {
   await page.waitForSelector('.job h1');
   assert.equal(await seen(page, '.hire, .hint'), 0, 'still off');
   await page.click('[data-to=settings]');
-  await page.click('[data-do=settab][data-to=about]');
+  await page.click('.set-list [data-to=machine]');
   assert.equal(await seen(page, '.main a[href^="https://gorillagear.uk/"]'), 0);
   await page.click('.main [data-do=hire]');
   await page.waitForSelector('.rail .hire');
@@ -79,7 +79,7 @@ try {
   assert.equal(await seen(page, '.rail .hire'), 0);
   assert.ok(await page.evaluate(() => { const r = document.querySelector('.rail'); return r.scrollHeight <= r.clientHeight; }), 'the menu fits');
   await page.click('[data-to=settings]');
-  await page.click('[data-do=settab][data-to=about]');
+  await page.click('.set-list [data-to=machine]');
   await picture(page, '4-pi-about');
   assert.equal(await seen(page, 'a[href*="gorillagear.uk"]'), 0);
   await page.click('.main [data-to=hire]');
@@ -96,7 +96,7 @@ try {
     assert.equal(await seen(page, '#more .hire'), 1);
     await fits(page);
     await page.click('#more [data-to=settings]');
-    await page.click('[data-do=settab][data-to=about]');
+    await page.click('.set-list [data-to=machine]');
     await picture(page, `7-phone-about-${width}`);
     await fits(page);
     await page.close();

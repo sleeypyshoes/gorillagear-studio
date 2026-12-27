@@ -54,7 +54,9 @@ function stepsFor(c, ui, key, elsewhere) {
       desktop: () => steps([
         '<a class="b" href="/api/connector/GORILLAGEAR-Studio.mcpb" download>Download the extension</a>',
         'In Claude’s desktop app, open Settings, then Extensions. Drag the file in and press Install.',
-        `Paste this key when it asks: ${line(key)}`]) + elsewhere,
+        `Paste this key when it asks: ${line(key)}`,
+        `Check that the address there is this machine’s: ${line(c.address)}`])
+        + small('If Claude already has the Studio extension, open its settings and change the key and the address together. A key only works with the machine that made it.') + elsewhere,
       code: () => `<p>Run this once:</p>${line(`claude mcp add --transport http --scope user studio ${c.address} --header "Authorization: ${bearer}"`)}${elsewhere}`,
       web: () => internet('Claude on the web and on your phone', [
         `On claude.ai, open Customize, then Connectors, and add a custom connector. ${address}`,

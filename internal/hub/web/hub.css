@@ -125,3 +125,22 @@ a.ri{text-decoration:none} .hub a.ri:hover{color:var(--text)} .hub a:focus-visib
 .cards{display:flex;align-items:center;justify-content:center} .going-in{display:flex;align-items:center;gap:22px} .going-in .px:first-child{animation:slot 1.6s steps(6) infinite alternate} .sm-parts{display:flex;gap:14px}
 @container (max-width:980px){.titled>.px{--k:2!important} .titled{gap:14px} .going-in .px{--k:4!important}}
 @media (prefers-reduced-motion:reduce){.px.moves{animation:none}}
+
+/* ---------- The one Settings (settings.js), with the parts' own in frames (part-settings.js). */
+.top h1{font-size:26px} .in-settings .main{max-width:none;padding:0 28px 0 16px} .in-settings .status{display:none} .in-settings .tools{margin-left:0} .set-find{width:260px;margin-left:auto}
+.set-page{display:grid;grid-template-columns:250px minmax(0,1fr);gap:28px;align-items:start}
+.set-list{position:sticky;top:0;max-height:100vh;max-height:100dvh;overflow:auto;padding:0 0 20px;scrollbar-width:none} .set-list p{padding:14px 14px 6px;color:var(--muted);font-size:13px} .set-list p:first-child{padding-top:4px}
+.set-list button{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:46px;padding:0 14px;border:0;border-radius:12px;background:none;color:var(--text);font:600 15px/1.2 Inter,"Segoe UI",system-ui,sans-serif;text-align:left;cursor:pointer} .set-list button:hover{background:var(--raised)} .set-list button[aria-current=page]{background:var(--accent);color:var(--on-accent)} .set-list span{display:none}
+.set-body{width:100%;max-width:860px;padding-bottom:40px;min-width:0} .set-body.wide{max-width:1120px} .set-body>div{display:flex;flex-direction:column;gap:16px} .set-body>[hidden]{display:none} .set-body>#setown:not(:empty)+#setparts{margin-top:16px}
+.set-hd{display:flex;flex-direction:column;gap:4px;padding:2px 0 4px} .set-hd h2{font-size:34px} .set-hd.with{flex-direction:row;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px}
+.card{padding:18px 0 8px} .card>h2{font-size:18px;padding:0 24px 4px} .set-up{display:none;align-self:flex-start} .jobs{display:flex;flex-direction:column;gap:10px;align-items:flex-start;margin-top:10px} .jobs h2{font-size:18px} .jobs p{max-width:720px}
+.hit{display:flex;align-items:center;justify-content:space-between;gap:14px;width:100%;min-height:48px;padding:6px 24px;border:0;background:none;color:var(--text);font:600 15px/1.35 Inter,"Segoe UI",system-ui,sans-serif;text-align:left;cursor:pointer} .hit:hover{background:var(--raised)} .hit span{color:var(--muted)}
+.found{background:var(--raised);border-radius:12px;transition:background-color .3s}
+#setsay{display:flex;flex-direction:column;gap:12px} #setsay:empty{display:none} #setframes{display:flex;flex-direction:column;gap:16px} #setframes iframe{display:block;width:100%;height:0;border:0;background:var(--bg)} #setframes iframe[hidden]{display:none}
+.part-say{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:18px 24px}
+.rail .ri:last-child{position:sticky;bottom:0} .rail .ri:last-child:not([aria-current],:hover){background:var(--side)}
+@media (max-width:980px){.set-page{grid-template-columns:200px minmax(0,1fr);gap:16px} .in-settings .main{padding:0 16px 0 10px} .set-find{width:200px}}
+@media (max-width:600px){.more{grid-template-columns:repeat(3,1fr)} .in-settings .main{padding:0 14px} .set-find{order:3;flex:1 1 100%;margin:0} .in-settings .tools{margin-left:auto} .set-hd h2{font-size:30px}
+  .set-page{display:block} .set-list{position:static;max-height:none;overflow:visible} .set-list button{min-height:52px;background:var(--panel);border-radius:0} .set-list button[aria-current=page]{background:var(--panel);color:var(--text)} .set-list span{display:inline;color:var(--muted)} .set-list p+button{border-radius:16px 16px 0 0} .set-list button:last-child,.set-list button:has(+p){border-radius:0 0 16px 16px}
+  .set-page:not(.open) .set-body,.set-page.open .set-list{display:none} .set-up{display:inline-flex} .card>h2,.hit{padding-left:20px;padding-right:20px} .set{padding:14px 20px}}
+.set .field{min-height:46px}

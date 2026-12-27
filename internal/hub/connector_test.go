@@ -114,7 +114,11 @@ func TestConnectorIsOffUntilSomeoneConnects(t *testing.T) {
 		t.Error("a page is told about the key", body)
 	}
 	for _, bad := range []string{"", "Bearer", "Bearer nope", "Bearer ggs_", "Basic " + key, key} {
-		if code, _ := ask(h, here, "POST", "/mcp", list, "Authorization", bad); code != 401 {
+		code, body := ask(h, here, "POST", "/mcp", list, "Authorization", bad)
+		if code == 401 && !strings.Contains(body, suite.MachineName()+" answered at ") {
+			t.Errorf("the refusal doesn't say which machine it came from: %s", body)
+		}
+		if code != 401 {
 			t.Errorf("%q got in: %d", bad, code)
 		}
 	}

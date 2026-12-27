@@ -249,6 +249,10 @@ def main() -> None:
     time.sleep(3)
     tap("Skip")
     for page, words in (("3-prompter", "Prompter"), ("4-cameras", "Cameras"), ("5-sync", "Sync")):
+        if words == "Sync":         # under More on a phone, where the bar has room for four. From Home, as Cameras has a More of its own
+            for first in ("Home", "More"):
+                tap(first)
+                time.sleep(2)
         say(f"Studio's bar has {words}", tap(words))
         time.sleep(12)
         picture(a.out, page)

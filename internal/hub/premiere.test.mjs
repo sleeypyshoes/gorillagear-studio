@@ -134,7 +134,7 @@ try {
 
   assert.deepEqual(await names(), [], 'off until it is switched on');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'AI', exact: true }).click();
+  await page.click('.set-list [data-to=accounts]');
   await page.click('[data-do=premiere][data-on=true]');
   await page.waitForSelector('[data-do=premiere][aria-pressed=true]');
   await page.screenshot({ path: join(pictures, '1-switch.png') });

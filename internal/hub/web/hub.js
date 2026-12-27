@@ -1,24 +1,25 @@
-import { aiPage } from './ai.js';
 import { icon, logo, px } from './art.js';
-import { AIS, asking, connectPage } from './connect.js';
+import { AIS, asking } from './connect.js';
 import { tryKit } from './kit.js';
-import { hireHint, hireItem, hirePage, hireRows, mayHire } from './hire.js';
+import { hireHint, hireItem, hirePage, mayHire } from './hire.js';
 import { interviewActions, interviewPage } from './interview.js';
 import { openApps } from './open-apps.js';
 import { draw, esc, visit } from './page.js';
-import { copy, play, pluginsPage } from './plugins.js';
+import { partActions, partsDrawn } from './part-settings.js';
+import { copy, play } from './plugins.js';
 import { answer, made, practising } from './practice.js';
 import { projectActions, projectsPage } from './projects.js';
 import { SECTIONS, appSection, sectionActions, sectionOf, sectionPage, sectionsDrawn } from './sections.js';
-import { emptyPanel, shootPanel } from './shoot.js';
+import { CLIPS, clipsPage, entryOf, settingsPage, settingsTop, toSettings } from './settings.js';
+import { clipsTile, emptyPanel, shootPanel } from './shoot.js';
 import { showMe } from './show-me.js';
 import { statusBar } from './status.js';
-import { updateActions, updateRow, updateTile, updatingPage } from './update.js';
+import { updateActions, updateTile, updatingPage } from './update.js';
 
 const el = document.getElementById('hub');
 const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
   tab: 'added', plug: null, step: 0, want: '', forApp: 'multicam', copied: false, answer: '', problem: null, tried: null, plays: 0, setPin: false, way: localStorage.getItem('way') || '', more: false,
-  set: 'machine', kind: 'claude', addAI: false, adding: false, firstAI: null, models: {}, making: null, said: '',
+  set: 'machine', setOpen: false, from: 'home', find: '', look: '', kind: 'claude', addAI: false, adding: false, firstAI: null, models: {}, making: null, said: '',
   newKey: null, which: 'claude', how: 'desktop', connecting: false, keys: false };
 let plugins = null;
 let projects = null; // the running orders on this machine
@@ -28,6 +29,8 @@ let connector = null; // the AIs that may use the suite, without their keys
 let here = null; // the hub that served this page
 let other = null; // the linked machine, or { error }
 let lost = false;
+
+const inSettings = (id) => ui.page === 'settings' && ui.set === id;
 
 // ---- Talking to the hub
 
@@ -52,9 +55,9 @@ async function refresh() {
     lost = false;
     if (ui.page === 'projects') projects = await call('/api/projects').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
     if (ui.page === 'interview') interview = await call('/api/interview').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
-    if (ui.page === 'plugins') plugins = await call('/api/plugins');
-    if (ui.page === 'plugins' || ui.page === 'settings') ai = await call('/api/ai').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
-    if (ui.page === 'settings' && ui.set === 'ai') connector = await call('/api/connector').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
+    if (inSettings('plugins')) plugins = await call('/api/plugins');
+    if (inSettings('plugins') || inSettings('accounts')) ai = await call('/api/ai').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
+    if (inSettings('accounts')) connector = await call('/api/connector').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
     other = here.linked ? await call('/api/state?machine=other').catch((e) => ({ error: e.message })) : null;
   } catch (e) {
     if (e.needsPin) { here = null; askPin(); return; }
@@ -147,70 +150,12 @@ function home(list) {
     ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here && here.folders, hint: mayHire(here, list) ? hireHint(here, shoot, statusOf(shoot, list)) : '' })
     : emptyPanel(list.some((m) => m.own ? here.looking : other.looking), here.here);
   const m = list[ui.picked];
-  return `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, here })}</div>`;
+  return clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, here })}</div>`;
 }
 
 function switcher(list) {
   if (list.length < 2) return '';
   return `<div class="seg two-up" role="group" aria-label="Machine"><span class="thumb" style="transform:translateX(${ui.picked * 100}%)" aria-hidden="true"></span>${list.map((m, i) => `<button data-do="machine" data-to="${i}" aria-pressed="${i === ui.picked}">${icon[group(m.kind)]}<span>${esc(m.label)}</span></button>`).join('')}</div>`;
-}
-
-const heading = (title, text, side = '') => `<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px"><div class="titled">${px('settings', 4)}<div style="display:flex;flex-direction:column;gap:6px"><h1 class="j" style="font-size:38px">${title}</h1><p class="m">${text}</p></div></div>${side}</div>`;
-
-const web = (url) => (/^https:\/\//.test(url || '') ? url : '');
-
-// What is on each machine. Opening them is on Home, and only there.
-function apps(list) {
-  const m = list[ui.picked];
-  const place = m.kind === 'pi' ? 'the Pi' : 'this computer';
-  const rows = m.apps.map((a) => {
-    const meta = a.installed ? [a.version, a.busy.includes('recording') ? 'Recording' : a.busy.includes('prompting') ? 'Prompting' : a.running ? 'Open' : ''].filter(Boolean).join(' · ') || 'Installed'
-      : a.available ? `Not on ${m.here || m.kind === 'pi' ? place : 'that computer'} yet` : `Not out for ${m.kind === 'pi' ? 'the Pi' : m.kind === 'mac' ? 'Mac' : m.kind === 'windows' ? 'Windows' : 'this system'} yet`;
-    return row(esc(a.name), esc(a.what || ''), `<span class="m">${esc(meta)}</span>${!a.installed && web(a.repo) ? `<a class="b" href="${esc(web(a.repo))}" target="_blank" rel="noopener noreferrer">See it on GitHub</a>` : ''}`);
-  }).join('');
-  return `${switcher(list) && `<div>${switcher(list)}</div>`}<div class="panel" style="padding:7px 0">${rows}</div><p class="m" style="font-size:14px">Open them from Home. Each works on its own, and they link up when they’re together.</p>`;
-}
-
-const row = (title, text, control) => `<div class="set"><div style="flex:1 1 260px;min-width:0"><p style="font-weight:600">${title}</p><p class="m" style="font-size:14px">${text}</p></div>${control}</div>`;
-const ask = (id, label, value, hint, button) => `<form class="ask" data-ask="${id}"><input class="field" id="${id}" aria-label="${label}" value="${esc(value)}" placeholder="${hint}" autocomplete="off" spellcheck="false"><button class="b">${button}</button></form>`;
-
-function pinRows(p) {
-  const asking = ui.setPin || p.broken;
-  const text = p.broken ? 'Its file is missing or damaged, so no other device can get in. Set a PIN to put that right.'
-    : !p.chosen ? 'Choose whether other devices need one to use this machine.'
-      : p.on ? `It’s ${esc(p.pin)}. Each device enters it once. Your apps still use their own PINs for now.` : 'Worth it on Wi-Fi you share, or on a machine you hire out.';
-  const control = asking ? ask('newpin', 'New PIN', '', '4 to 8 numbers', 'Set')
-    : !p.chosen ? '<div style="display:flex;gap:8px"><button class="b" data-do="pinoff">No PIN</button><button class="b" data-do="newpin">Set a PIN</button></div>'
-      : `<div style="display:flex;gap:8px">${p.on ? '<button class="b q" data-do="newpin">Change it</button>' : ''}<button class="sw" data-do="pinon" aria-pressed="${p.on}" aria-label="PIN"><span class="track"></span><span class="swt">${p.on ? 'On' : 'Off'}</span></button></div>`;
-  const devices = p.on ? p.devices.map((d) => row(esc(d.name), `Last used ${new Date(d.seen).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`, `<button class="b q" data-do="signout" data-id="${esc(d.id)}">Sign it out</button>`)).join('') : '';
-  return row('PIN', text, control) + devices;
-}
-
-// The year in Premiere's name. The list runs to next year, and keeps a later
-// one that is already saved.
-function premiere() {
-  const last = Math.max(new Date().getFullYear() + 1, here.premiere);
-  const years = Array.from({ length: last - 2020 + 1 }, (_, i) => last - i);
-  return `<select class="field pick-one" id="premiere" aria-label="Which Premiere do you edit with?"><option value="0"${here.premiere ? '' : ' selected'}>Not sure</option>${years.map((y) => `<option value="${y}"${y === here.premiere ? ' selected' : ''}>${y}</option>`).join('')}</select>`;
-}
-
-function settings(list) {
-  const tab = (id, name) => `<button class="b" data-do="settab" data-to="${id}" aria-pressed="${ui.set === id}">${name}</button>`;
-  const tabs = `<div class="seg" style="align-self:flex-start" role="group" aria-label="Show">${tab('machine', 'This machine')}${tab('apps', 'Apps')}${tab('ai', 'AI')}${tab('about', 'About')}</div>`;
-  if (ui.set === 'ai') return heading('Settings', 'AI is optional. Everything works by hand without it.') + tabs + connectPage(connector, ui)
-    + `<div style="display:flex;flex-direction:column;gap:10px;align-items:flex-start;margin-top:10px"><h2 style="font-size:21px">Jobs that run on their own</h2><p class="m" style="max-width:720px">Some features work with no chat open, such as tidying your takes while the machine finishes a shoot. They need a key for an AI, or a local one. Most people can leave this.</p><button class="b" data-do="keys" aria-expanded="${ui.keys}">${ui.keys ? 'Hide it' : 'Set up keys and local AI'}</button></div>`
-    + (!ui.keys ? '' : ai?.error ? `<p>${esc(ai.error)}</p>` : aiPage(ai, ui));
-  if (ui.set === 'apps') return heading('Settings', 'What’s on each machine, and which version.') + tabs + apps(list);
-  if (ui.set === 'about') return heading('Settings', 'What Studio is, and who makes it.') + tabs + `<div class="panel" style="padding:7px 0">${row(`GORILLAGEAR Studio ${esc(here.version)}`, 'Free and open source. Made by GORILLAGEAR, built with Claude.', '<a class="b" href="https://github.com/sleeypyshoes/gorillagear-studio" target="_blank" rel="noopener">See it on GitHub</a>')}${hireRows(here, row)}</div>`;
-  const s = here.settings;
-  const themes = ['midnight', 'purple', 'dark', 'blue', 'light'];
-  const machine = s ? s.folders.map((f) => row(esc(f.path), f.there ? 'Your shoots are kept here.' : 'Not there right now. Is the drive plugged in?', `<button class="b q" data-do="forget" data-path="${esc(f.path)}">Take off the list</button>`)).join('')
-    + row(s.folders.length ? 'Another shoots folder' : 'Shoots', 'A folder your shoots are kept in.', ask('shoots', 'Shoots folder', '', here.machine.kind === 'windows' ? 'D:\\Shoots' : '~/Videos/Shoots', 'Add'))
-    + row('Use from other devices', `Open the hub in a browser on your phone, tablet or laptop, at ${esc(here.machine.name)}.local:${esc(location.port || 80)}`, `<button class="sw" data-do="net" aria-pressed="${here.open_to_network}" aria-label="Use from other devices"><span class="track"></span><span class="swt">${here.open_to_network ? 'On' : 'Off'}</span></button>`)
-    + pinRows(s.pin)
-    + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}.` : 'Link it to see both machines here.', ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link'))
-    + (other?.error?.includes('wants its PIN') ? row('The other machine’s PIN', 'You’ll find it in Settings there.', ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in')) : '') : '';
-  return heading('Settings', s ? 'For Studio on this machine.' : 'Folders and connections are set on the machine itself.') + tabs + `<div class="panel" style="padding:7px 0">${updateRow(here, row)}${machine}${row('Which Premiere do you edit with?', 'On the computer you edit on. Your edits are then made to open in it.', premiere())}${row('Colours', 'The same in every app that follows them.', `<div class="seg" role="group" aria-label="Colours">${themes.map((t) => `<button class="b" data-do="theme" data-to="${t}" aria-pressed="${here.theme === t}">${t[0].toUpperCase() + t.slice(1)}</button>`).join('')}</div>`)}</div>`;
 }
 
 function show() {
@@ -223,27 +168,49 @@ function show() {
   const busy = (app, what) => own.apps.some((x) => x.id === app && x.busy.includes(what));
   const item = (id, name, drawing, live = '') => `<button class="ri${live ? ' live' : ''}" data-do="page" data-to="${id}"${ui.page === id ? ' aria-current="page"' : ''}>${drawing}<span>${name}</span>${live ? `<i role="img" aria-label="${live}"></i>` : ''}</button>`;
   const parts = Object.fromEntries(SECTIONS.map((s) => [s.id, item(s.id, s.name, icon[s.icon], busy(s.app, 'recording') && s.id !== 'lights' ? 'Recording' : '')]));
-  const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), interview: item('interview', 'Interview', icon.interview), plugins: item('plugins', 'Plug-ins', icon.plugins), settings: item('settings', 'Settings', icon.settings) };
+  const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), interview: item('interview', 'Interview', icon.interview), settings: item('settings', 'Settings', icon.settings) };
   const hire = mayHire(here, list) ? hireItem(here, ui.page) : '';
-  const more = ['projects', 'interview', 'lights', 'plugins', 'settings', 'hire'];
-  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}${pages.interview}<hr>${Object.values(parts).join('')}<hr class="gap">${hire}${pages.plugins}${pages.settings}</nav>`;
-  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${parts.prompter}${parts.cameras}${parts.sync}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span></button></nav>${ui.more ? `<div class="more nav" id="more">${pages.projects}${pages.interview}${parts.lights}${pages.plugins}${pages.settings}${hire}</div>` : ''}`;
+  const more = ['lights', 'interview', 'sync', 'settings', 'hire'];
+  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.interview}${parts.sync}<hr class="gap">${hire}${pages.settings}</nav>`;
+  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span></button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.interview}${parts.sync}${pages.settings}${hire}</div>` : ''}`;
   const link = lost ? ['var(--error-text)', 'Hub not answering'] : other?.machine ? ['var(--ok)', `${other.machine.kind === 'pi' ? 'Pi' : other.machine.name} connected`] : other ? ['var(--warn)', 'Other machine not answering'] : null;
   el.dataset.ggTheme = here.theme;
   showMe.check();
   const { strip, card } = showMe.html(ui);
   const tools = `${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}${here.here && !here.windows ? '' : `<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button>`}`;
   el.classList.toggle('in-section', !!section);
-  draw(el, `${rail}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}><div class="brand">${logo}<span class="j">Studio</span></div>${statusBar(list[0].status)}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'interview' ? interviewPage({ data: interview, ui, here }) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : ui.page === 'hire' ? hirePage() : settings(list))}</main><div id="frames"${section ? '' : ' hidden'}></div>
+  el.classList.toggle('in-settings', ui.page === 'settings');
+  const top = ui.page === 'settings' ? settingsTop(ui) : ui.page === 'clips' ? `<h1 class="j">${CLIPS.name}</h1><button class="b" data-do="page" data-to="home">Back to Home</button>` : `<div class="brand">${logo}<span class="j">Studio</span></div>`;
+  draw(el, `${rail}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(list[0].status)}<div class="tools">${tools}</div></header>
+<main class="main" id="${section ? 'section' : ui.page}">${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'interview' ? interviewPage({ data: interview, ui, here }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, list, switcher: switcher(list), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">Undo</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${card}`);
-  if (!updating) sectionsDrawn(ui, here, { call, show });
+  if (!updating) sectionsDrawn(ui, here, { call, show, settings });
+  partsDrawn(updating ? null : ui.page === 'clips' ? CLIPS : ui.page === 'settings' && !ui.find.trim() ? entryOf(ui.set) : null, here, { call, show, settings, find: ui.look });
+  lookFor();
   tryKit(document.getElementById('trykit'), ui.tried, call);
   nameFull();
   showMe.drawn(el, ui);
 }
 
 // ---- Doing things
+
+// A setting that was found: Studio's own are on the page already. One in a part is looked for by the part.
+function lookFor() {
+  if (!ui.look) return;
+  const words = ui.look.toLowerCase(), line = [...document.querySelectorAll('#setown .set, #setown h2, #setown h3')].find((x) => x.textContent.toLowerCase().includes(words));
+  ui.look = '';
+  if (!line) return;
+  line.classList.add('found');
+  setTimeout(() => line.scrollIntoView({ block: 'center' }));
+  setTimeout(() => line.classList.remove('found'), 2500);
+}
+
+// Asked for by a part: one of its own settings, or another part's.
+function settings(id, find = '') {
+  toSettings(ui, id);
+  ui.look = find;
+  show(); refresh(); scrollTo(0, 0);
+}
 
 async function openApp(id, mode, view = '') {
   const m = machines()[ui.picked];
@@ -288,7 +255,7 @@ async function make() {
     const t = await call('/api/build/make', { app: ui.forApp, want: ui.want }, job.stop.signal);
     if (t.said) ui.said = t.said;
     else if (t.problem) ui.said = `It made something that doesn’t work: ${t.problem}. Try again, or describe it differently.`;
-    else { ui.tried = t; if (ui.page === 'plugins' && ui.step === 2) ui.step = 3; else say(`${t.plugin.name} is ready to try`); }
+    else { ui.tried = t; if (inSettings('plugins') && ui.step === 2) ui.step = 3; else say(`${t.plugin.name} is ready to try`); }
   } catch (e) {
     say(job.stop.signal.aborted ? 'Stopped' : e.message);
   }
@@ -308,9 +275,16 @@ const does = {
   ...projectPages.does,
   ...updateActions({ ui, call, refresh, say, show }),
   undo: () => { const undo = ui.undo; ui.note = ''; ui.undo = null; return undo?.(); },
-  settab: (d) => { ui.set = d.to; show(); refresh(); },
-  toapps: () => { ui.page = 'settings'; ui.set = 'apps'; show(); scrollTo(0, 0); },
-  toai: () => { ui.page = 'settings'; ui.set = 'ai'; ui.keys = true; show(); refresh(); scrollTo(0, 0); },
+  ...partActions(() => show()),
+  entry: (d) => {
+    Object.assign(ui, { set: d.to, setOpen: true, find: '', look: d.find || '', step: 0 });
+    if (document.getElementById('find')) document.getElementById('find').value = '';
+    show(); refresh(); scrollTo(0, 0);
+  },
+  allsettings: () => { ui.setOpen = false; show(); scrollTo(0, 0); },
+  setback: () => does.page({ to: ui.from }),
+  toapps: () => { toSettings(ui, 'machine'); show(); refresh(); scrollTo(0, 0); },
+  toai: () => { toSettings(ui, 'accounts'); ui.keys = true; show(); refresh(); scrollTo(0, 0); },
   keys: () => { ui.keys = !ui.keys; show(); },
   connecting: () => { ui.connecting = !ui.connecting; show(); },
   which: (d) => { ui.which = d.to; show(); },
@@ -355,7 +329,7 @@ const does = {
   fixadded: async (d) => say(await copy(plugins.plugins.find((p) => p.id === d.id).fix) ? 'Message copied. Give it to your AI' : 'This browser won’t copy. Try another one'),
   ...sectionActions({ ui, call, show, say, openApp }),
   more: () => { ui.more = !ui.more; show(); },
-  page: (d) => { ui.more = false; ui.go = ''; if (practising && sectionOf(d.to)) made.opened = d.to; if (d.to === 'projects') projectPages.start(); ui.page = d.to; ui.step = 0; show(); refresh(); scrollTo(0, 0); },
+  page: (d) => { ui.more = false; ui.go = ''; if (practising && sectionOf(d.to)) made.opened = d.to; if (d.to === 'projects') projectPages.start(); if (d.to === 'settings') toSettings(ui, d.at); else ui.page = d.to; ui.step = 0; show(); refresh(); scrollTo(0, 0); },
   machine: (d) => { ui.picked = Number(d.to); show(); },
   open: (d) => openApp(d.app, d.mode, d.view),
   shoot: (d) => call(`/api/shoots/${d.key}/open`, { what: d.what }).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
@@ -396,7 +370,7 @@ const does = {
     } catch (e) { say(e.message); }
   },
   theme: (d) => save({ theme: d.to }),
-  hire: () => { const on = !here.hire; return save({ hire: on }).then((ok) => { if (ok && !on && ui.page === 'home') say('Hire links are off. They’re in Settings, About.', () => save({ hire: true })); }); },
+  hire: () => { const on = !here.hire; return save({ hire: on }).then((ok) => { if (ok && !on && ui.page === 'home') say('Hire links are off. They’re in Settings, This machine.', () => save({ hire: true })); }); },
   forget: (d) => save({ remove_shoots: d.path }, 'Taken off the list. The folder itself is still there'),
   pinon: () => { if (here.settings.pin.pin) return change('/api/pin', { on: !here.settings.pin.on }); ui.setPin = true; show(); },
   pinoff: () => change('/api/pin', { on: false }),
@@ -497,7 +471,7 @@ el.addEventListener('focusin', async ({ target: { dataset: d } }) => {
   if (!d.model || ui.models[d.model]) return;
   try { ui.models[d.model] = (await call(`/api/ai/providers/${d.model}/test`, {})).models; show(); } catch (e) { say(e.message); }
 });
-el.addEventListener('input', (e) => { if (e.target.dataset.keep) { ui[e.target.dataset.keep] = e.target.value; ui.copied = false; } });
+el.addEventListener('input', (e) => { if (e.target.id === 'find') { ui.find = e.target.value; show(); } if (e.target.dataset.keep) { ui[e.target.dataset.keep] = e.target.value; ui.copied = false; } });
 el.addEventListener('load', (e) => { if (e.target.id === 'tryframe' && ui.tried) play(e.target, ui.tried.play); }, true);
 el.addEventListener('submit', (e) => {
   e.preventDefault();
