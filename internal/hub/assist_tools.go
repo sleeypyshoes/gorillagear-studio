@@ -89,7 +89,7 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 			Description: "Delete a saved script. Only when the person asks for it. A copy is kept: undo_delete brings it back.",
 			Input:       object{"filename": text("From list_scripts. Only one whose source is saved")}, Do: withArgs(a.deleteScript)},
 		{Name: "undo_delete", Title: "Bring something back", Required: []string{"undo"},
-			Description: "Put back a project, a part or a script that was deleted, a script's old words, or a recording's takes as they were before correct_recording.",
+			Description: "Put back a project, a part or a script that was deleted, a look or a scene that was deleted or saved again, a script's old words, or a recording's takes as they were before correct_recording.",
 			Input:       object{"undo": text("The undo you were given when it was deleted or changed")}, Do: withArgs(a.undo)},
 		{Name: "clear_prompter", Title: "Clear the prompter",
 			Description: "Take the script off the prompter's screen. The script itself stays. Refused while somebody is reading.",
@@ -702,6 +702,9 @@ func (a asker) undo(ctx context.Context, args struct {
 		var got scriptChanged
 		err := a.assistDo(ctx, "restore_script", object{"before": is[1], "filename": is[2], "project": is[3]}, &got)
 		return a.did("Bring back a script as it was", object{"filename": got.Filename, "source": got.Source, "title": got.Title}, err)
+	}
+	if is, ok := isUndo(args.Undo, "setup", 2); ok {
+		return a.setupBack(ctx, is[1])
 	}
 	if is, ok := isUndo(args.Undo, "correction", 3); ok {
 		var got object
