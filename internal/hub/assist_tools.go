@@ -351,8 +351,10 @@ func (a asker) script(ctx context.Context, want scriptFor, project string) (*pro
 			return &s, nil
 		}
 	}
-	return nil, mcp.Refusal("There's no script with that filename. Look at list_scripts.")
+	return nil, noSuchScript
 }
+
+const noSuchScript = mcp.Refusal("There's no script with that filename. Look at list_scripts.")
 
 // known is PiPrompter's id for a project, or none if it doesn't know it yet.
 func (a asker) known(ctx context.Context, project string) string {
@@ -625,6 +627,11 @@ func (a asker) deleteScript(ctx context.Context, args struct {
 func (a asker) undo(ctx context.Context, args struct {
 	Undo string `json:"undo"`
 }) (any, error) {
+	from, undo := undoFrom(args.Undo)
+	if from != "" && !sameMachine(from, a.Machine) {
+		return nil, mcp.Refusal("That was done on " + from + ", which isn't linked to " + a.Machine + " now. Nothing was done.")
+	}
+	args.Undo = undo
 	is := strings.Split(args.Undo, "|")
 	switch {
 	case is[0] == "project" && len(is) == 2:
