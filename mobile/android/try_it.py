@@ -165,7 +165,7 @@ def finish(out: Path) -> None:
     sys.exit(bool(failed))
 
 
-def tap(words: str, among: bool = False, below: int = 0) -> bool:
+def tap(words: str, among: bool = False, below: int = 0, was: int = -1) -> bool:
     """Presses what has these words on it, or `among` others, scrolling down for it up to `below` times. A web page gives its words only once it has been asked, so it is asked again."""
     rest = '[^"]*' if among else ""
     for _ in range(5):
@@ -180,10 +180,10 @@ def tap(words: str, among: bool = False, below: int = 0) -> bool:
     left, top, right, bottom = map(int, found.groups())
     if below:                       # further down the page, or behind the bar at the bottom: scrolled to, as a person would
         wide, high = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
-        if bottom <= top or (top + bottom) // 2 > high * 0.85:
+        if bottom <= top or (top + bottom) // 2 > high * 0.85 and top != was:      # one that stays where it was is at the page's end
             shell(f"input swipe {wide // 2} {high * 7 // 10} {wide // 2} {high * 4 // 10} 600")
             time.sleep(1.5)
-            return below > 1 and tap(words, among, below - 1)
+            return below > 1 and tap(words, among, below - 1, top)
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
     return True
 
