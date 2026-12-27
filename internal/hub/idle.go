@@ -60,6 +60,9 @@ func (h *Hub) tend(stop <-chan struct{}) {
 			return
 		case <-tick.C:
 			h.settleInterview()
+			if h.podcast.recording() {
+				h.podcastNow(context.Background()) // it goes on if the prompter was started again, with nobody looking
+			}
 			if !h.seen.within(idleAfter) && !h.updating.busy() {
 				h.closeIdle()
 			}

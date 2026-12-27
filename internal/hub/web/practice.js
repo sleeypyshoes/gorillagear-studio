@@ -23,7 +23,7 @@ const practiceProjects = () => ({
 
 const fresh = () => ({
   since: Date.now(), opened: '', looked: '',
-  theme: themes.includes(asked) ? asked : 'midnight', premiere: 0, open: false,
+  theme: themes.includes(asked) ? asked : 'midnight', premiere: 0, sound: '', open: false,
   folders: [{ path: 'Practice shoots', there: true }],
   pin: { on: false, chosen: true, pin: '', devices: [] },
   features: [feature('piprompter', 'PiPrompter', 'captions', 'Live captions'), feature('multicam', 'Multicam', 'switching', 'Live switching'), feature('multicam', 'Multicam', 'monitoring', 'Monitoring tools')],
@@ -51,11 +51,12 @@ const status = { batteries: [{ name: 'V-lock', percent: 82, charging: false, min
 
 const state = () => ({ machine: { name: 'your-computer', kind: 'computer' }, here: true, windows: true, folders: true, linked: false, looking: true, version: 'practice',
   apps: [{ ...app('piprompter', 'PiPrompter', 'A teleprompter that follows your voice'), remote: '/remote' }, app('multicam', 'Multicam', 'See, record and switch all your cameras'), app('anysync', 'AnySync', 'Lines up your footage and sound')],
-  shoots: [shoot()], status, theme: made.theme, premiere: made.premiere, open_to_network: made.open, settings: { link: '', folders: made.folders, pin: made.pin } });
+  shoots: [shoot()], status, theme: made.theme, premiere: made.premiere, editors: { sound: made.sound || 'premiere', chosen: made.sound, here: [], all: [['audition', 'Adobe Audition'], ['reaper', 'REAPER'], ['premiere', 'Premiere Pro'], ['resolve', 'DaVinci Resolve']].map(([id, name]) => ({ id, name, steps: '' })) }, open_to_network: made.open, settings: { link: '', folders: made.folders, pin: made.pin } });
 
 function settings(change) {
   if ('theme' in change) made.theme = change.theme;
   if ('premiere' in change) made.premiere = change.premiere;
+  if ('sound_editor' in change) made.sound = change.sound_editor;
   if ('open_to_network' in change) made.open = change.open_to_network;
   if ('add_shoots' in change || 'link' in change) refuse();
   if ('remove_shoots' in change) made.folders = made.folders.filter((f) => f.path !== change.remove_shoots);
@@ -79,7 +80,7 @@ function runningOrder(path, send) {
     const all = p.parts.flatMap((x) => x.recordings);
     all.forEach((r) => { r.new = false; });
     p.edit = { at: Date.now(), folder: 'Practice shoots', file: `${p.name}.xml` };
-    return { gaps: p.parts.filter((x) => !x.recordings.length).map((x) => x.name), without: [], missing: 0 };
+    return { gaps: p.parts.filter((x) => !x.recordings.length).map((x) => x.name), without: [], left: [], making: [], missing: 0 };
   }
   if (at === undefined) {
     if (path.endsWith('/remove')) { out(p.parts.flatMap((x) => x.recordings)); projects.splice(projects.indexOf(p), 1); } else p.name = send.name;
@@ -101,16 +102,16 @@ function place(id, { project, part: to, aside = false }) {
 /** Answers what the page would have asked the hub. Anything not listed is refused. */
 export async function answer(path, send) {
   const [, , what, id, act] = path.split('/');
-  if (path === '/api/state') return state();
+  if (path.split('?')[0] === '/api/state') return state();
   if (what === 'projects') return runningOrder(path, send);
   if (path === '/api/filming') { made.filming = send.part ? send : null; return {}; }
   if (path === '/api/scripts') return { scripts: ['Intro', 'Verdict'].map((title) => ({ title, filename: `${title}.md`, source: 'saved' })) };
-  if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })) };
+  if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })), looks: [{ id: 'Warm evening', name: 'Warm evening', project: '' }] };
   if (what === 'recordings') return place(id, send);
   if (path === '/api/plugins') return { features: made.features.map((f) => ({ ...f })), plugins: made.plugins.map((p) => ({ ...p })), examples: [] };
   if (path === '/api/ai') return { error: 'This is where you’d add your own AI. Leave the practice first.' };
   if (path === '/api/connector') return { error: 'This is where you’d connect the AI you already use. Leave the practice first.' };
-  if (path === '/api/interview') return { error: 'This is where you’d invite a guest by a link. Leave the practice first.' };
+  if (path === '/api/interview' || path === '/api/podcast') return { error: 'This is where you’d record a podcast, or invite a guest by a link. Leave the practice first.' };
   if (path === '/api/settings') return settings(send);
   if (what === 'apps' && act === 'open') { made.opened = id; return {}; }
   if (what === 'shoots' && act === 'open') { made.looked = send.what; return {}; }

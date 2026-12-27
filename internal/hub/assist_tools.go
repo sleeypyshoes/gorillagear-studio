@@ -25,6 +25,11 @@ func yesNo(what string) object  { return object{"type": "boolean", "description"
 
 const dayWanted = "The day it is planned for, such as 2026-12-31. Empty for no day"
 
+const (
+	partScene = "The scene's id, from studio_kit: film_part then sets up its lights, gimbals, sliders and live camera. It takes the place of a look"
+	partLook  = "Or a look's id: film_part then sets the lights and nothing else"
+)
+
 func (h *Hub) assistReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "recording_status", Title: "See what is being recorded", Reads: true,
@@ -57,13 +62,14 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 	}
 	return []mcp.Tool{
 		{Name: "add_part", Title: "Add a part to a project", Required: []string{"project", "name"},
-			Description: "Add a part to the end of a project's running order, with its day and its script if you have them. Make the project first with add_project.",
+			Description: "Add a part to the end of a project's running order, with its day, its script and its scene or look if you have them. Make the project first with add_project.",
 			Input: with(object{"project": text("The project's id"), "name": text("What the part is called"), "day": text(dayWanted),
-				"kind": pick("How it is filmed. voiceover is read from the prompter for its sound alone, with no cameras. Leave it out for camera", projects.Kinds...)}), Do: withArgs(a.addPart)},
+				"kind": pick("How it is filmed. voiceover is read from the prompter for its sound alone, with no cameras. Leave it out for camera", projects.Kinds...), "scene": text(partScene), "look": text(partLook)}), Do: withArgs(a.addPart)},
 		{Name: "update_part", Title: "Change a part", Required: []string{"project", "part"},
-			Description: "Rename a part, change how it is filmed or the day it is planned for, or move it in the order. Only what you give is changed.",
+			Description: "Rename a part, change how it is filmed the day it is planned for, or the scene or look it is filmed with, or move it in the order. Only what you give is changed.",
 			Input: object{"project": text("The project's id"), "part": text("The part's id"), "name": text("Its new name"), "day": text(dayWanted),
-				"kind": pick("How it is filmed", projects.Kinds...), "position": whole("Its new place in the order: 1 is first")}, Do: withArgs(a.updatePart)},
+				"kind": pick("How it is filmed", projects.Kinds...), "position": whole("Its new place in the order: 1 is first"),
+				"scene": text(partScene + ". none takes it off"), "look": text(partLook + ". none takes it off")}, Do: withArgs(a.updatePart)},
 		{Name: "set_part_script", Title: "Give a part its script", Required: []string{"project", "part"},
 			Description: "Attach a script to a part, change which it is, or take it off. You can write a new script and attach it in one go. film_part then puts it on the prompter.",
 			Input:       with(object{"project": text("The project's id"), "part": text("The part's id"), "remove": yesNo("true: the part has no script any more. The script itself stays")}), Do: withArgs(a.setPartScript)},
@@ -77,7 +83,7 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 			Description: "Take a project and its running order away. No recording or script is deleted, and it says how many are kept. It also deletes one that is only on the prompter, from list_scripts. Only when the person asks for it. undo_delete puts it back. To only put it out of the way, use archive_project.",
 			Input:       object{"project": text("The project's id")}, Do: withArgs(a.deleteProject)},
 		{Name: "update_script", Title: "Edit a script", Required: []string{"filename"},
-			Description: "Give a saved script new words, or another name. The old words are kept, and undo_delete brings them back. On the prompter it changes there too. Read it first with read_script, and give all of its words, with any camera marks, not only the changed ones. " + cameraMarks,
+			Description: "Give a saved script new words, or another name. The old words are kept, and undo_delete brings them back. On the prompter it changes there too. Read it first with read_script, and give all of its words, with any camera marks, not only the changed ones. " + scriptMarks,
 			Input:       object{"filename": text("From list_scripts. Only one whose source is saved"), "text": text("All of its words, in Markdown"), "name": text("Its new name")}, Do: withArgs(a.updateScript)},
 		{Name: "delete_script", Title: "Delete a script", Required: []string{"filename"}, Risky: true,
 			Description: "Delete a saved script. Only when the person asks for it. A copy is kept: undo_delete brings it back.",
@@ -99,9 +105,10 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 			Description: "Have the person read lines again. The prompter shows each in turn, and every new take is saved with the line it belongs to. This records. " + recording + " To only move the script to a line, give go_to, which records nothing by itself. While lines are being read again, go_to goes back to one of them, or adds another. If the words are there and the take was only cut wrong, use correct_recording and read nothing again.",
 			Input: object{"session": text("The recording's id. Leave it out for the one on the prompter"), "lines": object{"type": "array", "items": object{"type": "integer"}, "description": "The lines' numbers, from check_recording. Leave it out for every line that is flagged"},
 				"go_to": whole("Only move the script to this line")}, Do: withArgs(a.redoLine)},
-		{Name: "open_page", Title: "Show a page of Studio", Required: []string{"page"},
-			Description: "Turn Studio's own window on this machine to one of its pages, for the person to see.",
-			Input:       object{"page": pick("Which page", pages...)}, Do: withArgs(a.openPageFor)},
+		{Name: "open_page", Title: "Show a screen of Studio", Required: []string{"page"},
+			Description: "Turn Studio's window on this machine to any of its screens and bring it to the front, for the person to see. prompter is the script as it is read; remote is what runs the prompter, with the takes. It works while recording too. Only say that it is showing when the answer does: showing is true once the screen itself has said so.",
+			Input: object{"page": pick("Which screen. clips is the clips coming in from a card or camera", screenNames...), "settings": pick("With settings: which entry of it", settingsEntries...),
+				"setting": text("With settings: a setting there to go to, by its name, such as Voice control")}, Do: withArgs(a.openPageFor)},
 	}
 }
 
@@ -187,7 +194,7 @@ func (h *Hub) toolCheck(ctx context.Context, a struct {
 		return nil, err
 	}
 	lines, ok := got["lines"].([]any)
-	unread, wrong := []any{}, []any{}
+	unread, wrong, twice, next := []any{}, []any{}, []any{}, []string{}
 	noRead := func(line object) bool { // a line that was read and only not kept has something to say of it
 		check, _ := line["check"].(string)
 		return line["takes"] == 0.0 && check == ""
@@ -200,9 +207,20 @@ func (h *Hub) toolCheck(ctx context.Context, a struct {
 		if line["cut_wrong"] != nil {
 			wrong = append(wrong, line["line"])
 		}
+		if line["said_twice"] != nil {
+			twice = append(twice, line["line"])
+		}
 	}
 	if len(wrong) > 0 {
-		got["lines_cut_wrong"], got["next"] = wrong, "The words of lines_cut_wrong are in the sound, and only the take was cut in the wrong place. Don't have them read again: correct_recording with fit puts them right."
+		got["lines_cut_wrong"] = wrong
+		next = append(next, "The words of lines_cut_wrong are in the sound, and only the take was cut in the wrong place. Don't have them read again: correct_recording with fit puts them right.")
+	}
+	if len(twice) > 0 {
+		got["lines_said_twice"] = twice
+		next = append(next, "In lines_said_twice the reader began again: said_twice has the first go, which correct_recording with repeats cuts out. Say which words those are, and that you can cut them.")
+	}
+	if len(next) > 0 {
+		got["next"] = strings.Join(next, " ") + " If correct_recording or play_recording isn't in your list of tools, use_tool runs it."
 	}
 	if len(unread) > 0 {
 		got["lines_with_no_read"] = unread
@@ -378,9 +396,15 @@ func (a asker) addPart(ctx context.Context, args struct {
 	Name    string `json:"name"`
 	Kind    string `json:"kind"`
 	Day     string `json:"day"`
+	Scene   string `json:"scene"`
+	Look    string `json:"look"`
 	scriptFor
 }) (any, error) {
 	if err := dayOK(args.Day); err != nil {
+		return nil, err
+	}
+	scene, look, err := a.sceneOrLook(ctx, args.Scene, args.Look)
+	if err != nil {
 		return nil, err
 	}
 	project := a.studioID(ctx, args.Project)
@@ -394,9 +418,48 @@ func (a asker) addPart(ctx context.Context, args struct {
 	if err != nil {
 		return nil, err
 	}
-	id, err := a.running().AddPart(project, args.Name, args.Kind, projects.Edit{Day: &args.Day, Script: script})
+	id, err := a.running().AddPart(project, args.Name, args.Kind, projects.Edit{Day: &args.Day, Script: script, Scene: scene, Look: look})
 	a.orderChanged(err)
 	return a.did("Add the part “"+short(args.Name, 60)+"” to "+a.projectName(project), object{"part": id, "project": project, "script": script}, asRefusal(err))
+}
+
+// sceneOrLook finds what a part is to be filmed with. "none" takes it off, and nothing given leaves it as it is.
+func (a asker) sceneOrLook(ctx context.Context, scene, look string) (s, l *projects.Scene, err error) {
+	const none = "none"
+	if scene != "" && scene != none && look != "" && look != none {
+		return nil, nil, mcp.Refusal("A part has a scene or a look, not both. A scene has the lights in it.")
+	}
+	switch scene {
+	case "":
+	case none:
+		s = &projects.Scene{}
+	default:
+		all, err := a.scenes(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		i := slices.IndexFunc(all, func(x KnownScene) bool { return x.ID == scene })
+		if i < 0 {
+			return nil, nil, mcp.Refusal("There's no scene with that id. studio_kit lists them.")
+		}
+		s = &projects.Scene{ID: scene, Name: all[i].Name}
+	}
+	switch look {
+	case "":
+	case none:
+		l = &projects.Scene{}
+	default:
+		all, err := a.looks(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		i := slices.IndexFunc(all, func(x KnownLook) bool { return x.ID == look })
+		if i < 0 {
+			return nil, nil, mcp.Refusal("There's no look with that id. studio_kit lists them.")
+		}
+		l = &projects.Scene{ID: look, Name: all[i].Name}
+	}
+	return s, l, nil
 }
 
 func (a asker) partName(project, part string) (string, error) {
@@ -419,8 +482,10 @@ func (a asker) updatePart(ctx context.Context, args struct {
 	Kind     *string `json:"kind"`
 	Day      *string `json:"day"`
 	Position *int    `json:"position"`
+	Scene    string  `json:"scene"`
+	Look     string  `json:"look"`
 }) (any, error) {
-	if args.Name == nil && args.Kind == nil && args.Day == nil && args.Position == nil {
+	if args.Name == nil && args.Kind == nil && args.Day == nil && args.Position == nil && args.Scene == "" && args.Look == "" {
 		return nil, mcp.Refusal("Say what to change.")
 	}
 	if args.Day != nil {
@@ -433,7 +498,11 @@ func (a asker) updatePart(ctx context.Context, args struct {
 	if err != nil {
 		return nil, err
 	}
-	e := projects.Edit{Name: args.Name, Kind: args.Kind, Day: args.Day}
+	scene, look, err := a.sceneOrLook(ctx, args.Scene, args.Look)
+	if err != nil {
+		return nil, err
+	}
+	e := projects.Edit{Name: args.Name, Kind: args.Kind, Day: args.Day, Scene: scene, Look: look}
 	if args.Position != nil {
 		to := *args.Position - 1
 		e.To = &to
@@ -726,46 +795,13 @@ func (a asker) redoLine(ctx context.Context, args struct {
 		err := a.assistDo(ctx, "redo", object{"recording": args.Session, "lines": args.Lines}, &got)
 		if err == nil {
 			a.show("prompter")
+			quietNow(got)
 		}
 		return got, err
 	})
 }
 
-// ---- Studio's own window
-
-var pages = []string{"home", "projects", "prompter", "cameras", "lights", "interview", "sync", "settings"}
-
-// Go is a page an AI has turned Studio to. Each window goes there once.
-type Go struct {
-	Page string `json:"page"`
-	At   int64  `json:"at"`
-}
-
-func (h *Hub) show(page string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.goTo = &Go{page, time.Now().UnixMilli()}
-}
-
-// going is the page to turn to, if that was asked for just now.
-func (h *Hub) going() *Go {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.goTo == nil || time.Since(time.UnixMilli(h.goTo.At)) > 15*time.Second {
-		return nil
-	}
-	return h.goTo
-}
-
-func (a asker) openPageFor(_ context.Context, args struct {
-	Page string `json:"page"`
-}) (any, error) {
-	if !slices.Contains(pages, args.Page) {
-		return nil, mcp.Refusal("Pick one of: " + strings.Join(pages, ", ") + ".")
-	}
-	a.show(args.Page)
-	return object{"showing": args.Page, "note": "Studio's window turns to it within a few seconds, if one is open on this machine."}, nil
-}
+// ---- What is on the screen
 
 // settled waits a moment for the prompter's screen to say that it shows the script it was given, and says how that went.
 func (a asker) settled(ctx context.Context) object {

@@ -23,7 +23,7 @@ func seconds(what string) object {
 	return object{"type": "number", "minimum": 0, "description": what + ", in seconds"}
 }
 
-const ownCopy = "One of your own copies, from premiere_copy_timeline"
+const ownCopy = "One of your own copies, from premiere_copy_timeline or premiere_open_edit"
 
 func (a asker) premiereEdits() []mcp.Tool {
 	piece := object{"type": "object", "additionalProperties": false, "required": []string{"start", "end"},
@@ -81,7 +81,7 @@ func (a asker) own(ctx context.Context, timeline string) (premiere.Place, premie
 	}
 	i := slices.IndexFunc(p.Timelines, func(t premiere.Timeline) bool { return t.ID != "" && t.ID == timeline })
 	if i < 0 || !a.mayEdit(p, timeline) {
-		return premiere.Place{}, none, mcp.Refusal("You may only change a copy you made. Ask for one with premiere_copy_timeline. After Studio has been closed, that means a new one.")
+		return premiere.Place{}, none, mcp.Refusal("You may only change a copy you made. Ask for one with premiere_copy_timeline, or bring one of Studio's edits in with premiere_open_edit. After Studio has been closed, that means a new one.")
 	}
 	at := premiere.Place{Project: p.Path, Timeline: timeline}
 	return at, p.Timelines[i], premiereSays(a.premiere.Show(ctx, at))

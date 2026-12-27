@@ -1,6 +1,7 @@
 package interview
 
 import (
+	"bytes"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
@@ -38,11 +39,24 @@ type Door struct {
 	Nearby func(*http.Request) bool
 	Host   map[string]func(*http.Request) (any, error) // what else the host's end asks for, by method and path
 	Camera http.HandlerFunc                            // the host's cameras in Multicam, by {id}
+	Find   func(*http.Request) (any, error)            // what the two browsers find each other by
+}
+
+// Away is the way in for a guest who is somewhere else, by the meeting point (internal/meet). It has the guest's side only,
+// and takes no recordings: those go straight across to the call screen, which hands them on.
+func (d *Door) Away() http.Handler {
+	far := &Door{Room: d.Room, Files: d.Files, Find: d.Find, Nearby: func(*http.Request) bool { return d.Room.Away() }}
+	mux := http.NewServeMux()
+	far.guest(mux, true)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		plain(w)
+		mux.ServeHTTP(w, r)
+	})
 }
 
 // What the pages are made of, by the name it has there.
 var guestFiles = map[string]string{
-	"guest.js": "text/javascript", "interview-call.js": "text/javascript", "interview-record.js": "text/javascript",
+	"guest.js": "text/javascript", "interview-call.js": "text/javascript", "interview-across.js": "text/javascript", "interview-record.js": "text/javascript",
 	"interview.html": "text/html; charset=utf-8", "interview-screen.js": "text/javascript", "page.js": "text/javascript", "interview-screen.css": "text/css",
 	"guest.css": "text/css", "theme.css": "text/css", "icon.svg": "image/svg+xml", "fonts/inter.woff2": "font/woff2", "fonts/jost.woff2": "font/woff2",
 }
@@ -52,11 +66,15 @@ const guestCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsaf
 const tokenHeader, hostHeader = "X-Guest", "X-Host"
 
 func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	plain(w)
+	d.routes().ServeHTTP(w, r)
+}
+
+func plain(w http.ResponseWriter) {
 	w.Header().Set("Content-Security-Policy", guestCSP)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	w.Header().Set("X-Robots-Tag", "noindex")
-	d.routes().ServeHTTP(w, r)
 }
 
 func (d *Door) routes() http.Handler {
@@ -70,9 +88,41 @@ func (d *Door) routes() http.Handler {
 		}
 		d.file(w, name, kind)
 	})
+	d.guest(mux, false)
+	for _, list := range []map[string]func(*http.Request) (any, error){d.Room.PageRoutes(HostSide), d.Host} {
+		for path, do := range list {
+			method, rest, _ := strings.Cut(path, " ")
+			mux.HandleFunc(method+" /host"+rest, d.answer(func(r *http.Request) bool { return d.Room.Hosts(r.Header.Get(hostHeader)) }, do))
+		}
+	}
+	mux.HandleFunc("GET /host/camera/{id}", func(w http.ResponseWriter, r *http.Request) { // a picture can't bring a header
+		if d.Camera == nil || !d.Nearby(r) || !d.Room.Hosts(r.URL.Query().Get("key")) {
+			http.NotFound(w, r)
+			return
+		}
+		d.Camera(w, r)
+	})
+	return mux
+}
+
+// guest is the guest's side. From away the page's own files are under its link too, as the meeting point only knows that.
+func (d *Door) guest(mux *http.ServeMux, away bool) {
+	mux.HandleFunc("GET /i/{key}/studio/{name...}", func(w http.ResponseWriter, r *http.Request) {
+		name := r.PathValue("name")
+		kind, ok := guestFiles[name]
+		if !ok || !away || !d.Nearby(r) || !d.Room.Knows(r.PathValue("key")) {
+			http.NotFound(w, r)
+			return
+		}
+		d.file(w, name, kind)
+	})
 	mux.HandleFunc("GET /i/{key}", func(w http.ResponseWriter, r *http.Request) {
 		if !d.Nearby(r) {
 			http.NotFound(w, r)
+			return
+		}
+		if away {
+			d.page(w, r.PathValue("key"))
 			return
 		}
 		d.file(w, "guest.html", "text/html; charset=utf-8") // it says so itself if the link has stopped working
@@ -93,24 +143,27 @@ func (d *Door) routes() http.Handler {
 		return map[string]string{"token": token}, err
 	}))
 	mux.HandleFunc("POST /i/{key}/stop", d.ask(true, func(r *http.Request) (any, error) { return struct{}{}, d.Room.StopMine() }))
+	if d.Find != nil {
+		mux.HandleFunc("GET /i/{key}/find", d.ask(true, d.Find))
+	}
 	for path, do := range d.Room.PageRoutes(GuestSide) {
+		if away && path == addPiece {
+			continue
+		}
 		method, rest, _ := strings.Cut(path, " ")
 		mux.HandleFunc(method+" /i/{key}"+rest, d.ask(true, do))
 	}
-	for _, list := range []map[string]func(*http.Request) (any, error){d.Room.PageRoutes(HostSide), d.Host} {
-		for path, do := range list {
-			method, rest, _ := strings.Cut(path, " ")
-			mux.HandleFunc(method+" /host"+rest, d.answer(func(r *http.Request) bool { return d.Room.Hosts(r.Header.Get(hostHeader)) }, do))
-		}
+}
+
+func (d *Door) page(w http.ResponseWriter, key string) {
+	data, err := fs.ReadFile(d.Files, "guest.html")
+	if err != nil || !d.Room.Knows(key) {
+		http.Error(w, "This link has finished. Ask the person who sent it for a new one.", http.StatusGone)
+		return
 	}
-	mux.HandleFunc("GET /host/camera/{id}", func(w http.ResponseWriter, r *http.Request) { // a picture can't bring a header
-		if d.Camera == nil || !d.Nearby(r) || !d.Room.Hosts(r.URL.Query().Get("key")) {
-			http.NotFound(w, r)
-			return
-		}
-		d.Camera(w, r)
-	})
-	return mux
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write(bytes.ReplaceAll(data, []byte(`"/studio/`), []byte(`"/i/`+key+`/studio/`)))
 }
 
 func (d *Door) file(w http.ResponseWriter, name, kind string) {
@@ -177,6 +230,8 @@ func Body(r *http.Request, v any) error {
 	return nil
 }
 
+const addPiece = "POST /pieces/{id}/{n}"
+
 // PageRoutes are what either end of the call asks for, by method and path.
 func (r *Room) PageRoutes(s Side) map[string]func(*http.Request) (any, error) {
 	number := func(q *http.Request, name string) int {
@@ -186,7 +241,21 @@ func (r *Room) PageRoutes(s Side) map[string]func(*http.Request) (any, error) {
 		}
 		return n
 	}
-	return map[string]func(*http.Request) (any, error){
+	add := func(from Side) func(*http.Request) (any, error) {
+		return func(q *http.Request) (any, error) {
+			n, err := strconv.Atoi(q.PathValue("n"))
+			if err != nil || n < 0 {
+				return nil, Problem("That wasn’t understood.")
+			}
+			data, err := io.ReadAll(io.LimitReader(q.Body, MaxPiece+1))
+			if err != nil || len(data) > MaxPiece {
+				return nil, Problem("That piece didn’t arrive whole.")
+			}
+			a := q.URL.Query()
+			return r.Add(from, q.PathValue("id"), n, number(q, "made"), a.Get("type"), a.Get("sum"), data)
+		}
+	}
+	list := map[string]func(*http.Request) (any, error){
 		"POST /sit": func(q *http.Request) (any, error) {
 			var a struct {
 				Page string `json:"page"`
@@ -211,18 +280,7 @@ func (r *Room) PageRoutes(s Side) map[string]func(*http.Request) (any, error) {
 			return struct{}{}, r.Post(s, a.Page, a.To, a.Data)
 		},
 		"GET /pieces/{id}": func(q *http.Request) (any, error) { return r.Got(s, q.PathValue("id")) },
-		"POST /pieces/{id}/{n}": func(q *http.Request) (any, error) {
-			n, err := strconv.Atoi(q.PathValue("n"))
-			if err != nil || n < 0 {
-				return nil, Problem("That wasn’t understood.")
-			}
-			data, err := io.ReadAll(io.LimitReader(q.Body, MaxPiece+1))
-			if err != nil || len(data) > MaxPiece {
-				return nil, Problem("That piece didn’t arrive whole.")
-			}
-			a := q.URL.Query()
-			return r.Add(s, q.PathValue("id"), n, number(q, "made"), a.Get("type"), a.Get("sum"), data)
-		},
+		addPiece:           add(s),
 		"POST /pieces/{id}/end": func(q *http.Request) (any, error) {
 			var a struct {
 				Of  int  `json:"of"`
@@ -234,6 +292,10 @@ func (r *Room) PageRoutes(s Side) map[string]func(*http.Request) (any, error) {
 			return r.End(s, q.PathValue("id"), a.Of, a.Cut)
 		},
 	}
+	if s == HostSide { // the call screen hands on what a guest from away sent it
+		list["POST /passed/{id}/{n}"] = add(GuestSide)
+	}
+	return list
 }
 
 // Certificate is this machine's own, kept so that a guest is asked about it

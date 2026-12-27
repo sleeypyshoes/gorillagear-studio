@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -22,7 +23,7 @@ import (
 )
 
 // tools is everything Studio may ask it for.
-var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence",
+var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence", "import_fcp_xml",
 	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "list_stock_titles", "add_title", "adjust_audio_levels", "mute_track", "export_frame",
 	"inspect_operation_recovery", "acknowledge_operation_recovery"}
 
@@ -369,6 +370,35 @@ func (p *Program) Copy(ctx context.Context, project, id string) (Timeline, error
 		err = Failed("it isn't clear which timeline is the copy")
 	}
 	return Timeline{ID: got.ID, Name: got.Name}, err
+}
+
+// Import brings the timelines of an XML file into the project that is open, and gives the ones that are new. The project must be
+// the one named: another may have been opened since it was last looked at.
+func (p *Program) Import(ctx context.Context, project, file string) ([]Timeline, error) {
+	before, err := p.Project(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if before.Path != project {
+		return nil, Failed("another project is open now, so nothing was brought in")
+	}
+	var got struct {
+		New int `json:"newSequences"`
+	}
+	if err := p.ask(ctx, "import_fcp_xml", map[string]string{"path": file, "mode": "into_open_project"}, &got); err != nil {
+		return nil, err
+	}
+	after, err := p.Project(ctx)
+	if err != nil {
+		return nil, err
+	}
+	made := slices.DeleteFunc(after.Timelines, func(t Timeline) bool {
+		return t.ID == "" || slices.ContainsFunc(before.Timelines, func(old Timeline) bool { return old.ID == t.ID })
+	})
+	if after.Path != project || len(made) == 0 {
+		return nil, Failed("it isn't clear which timelines are new")
+	}
+	return made, nil
 }
 
 // Clip is one piece on a timeline, in seconds.

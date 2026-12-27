@@ -76,8 +76,10 @@ func (h *Hub) routes() http.Handler {
 	})
 	mux.HandleFunc("POST /api/update", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.update(r)) })
 	h.projectRoutes(mux)
+	h.syncRoutes(mux)
 	h.fetchRoutes(mux)
 	h.interviewRoutes(mux)
+	h.podcastRoutes(mux)
 	h.pluginRoutes(mux)
 	h.pinRoutes(mux)
 	h.addDeviceRoutes(mux)
@@ -114,6 +116,7 @@ type State struct {
 	Looking  bool           `json:"looking"` // it knows where shoots are kept
 	Theme    string         `json:"theme"`
 	Premiere int            `json:"premiere"` // a year, or 0 for not sure
+	Editors  Editors        `json:"editors"`
 	Version  string         `json:"version"`
 	Linked   bool           `json:"linked"`
 	Setup    *Setup         `json:"setup,omitempty"`    // which machine uses the cameras and lights, once there are two
@@ -150,12 +153,15 @@ func (h *Hub) state(r *http.Request) State {
 	h.seen.page()
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
 	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
-		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders), Setup: h.setupState()}
+		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Editors: h.editorsNow(), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders), Setup: h.setupState()}
+	st.Editors.Sync = isLocal(r) && h.showsInSync(st.Apps) == nil
 	st.Asks, st.Joined = []Asker{}, []Joined{}
 	if h.mayLetIn(r) {
 		st.Asks, st.Joined = h.askers.waiting(), h.joined()
 	}
 	if st.Here {
+		a, _ := find(st.Apps, thePrompter)
+		h.looked(r, slices.Contains(a.Busy, "prompting"))
 		st.Go = h.going()
 	}
 	if h.mayUpdate(r) {
@@ -445,6 +451,7 @@ func (h *Hub) change(r *http.Request) error {
 		Premiere *int    `json:"premiere"`
 		Open     *bool   `json:"open_to_network"`
 		Hire     *bool   `json:"hire"`
+		Sound    *string `json:"sound_editor"`
 		Add      string  `json:"add_shoots"`
 		Remove   string  `json:"remove_shoots"`
 		Link     *string `json:"link"`
@@ -512,7 +519,13 @@ func (h *Hub) change(r *http.Request) error {
 	if ask.Hire != nil {
 		next.NoHire = !*ask.Hire
 	}
-	if ask.Open == nil && ask.Link == nil && ask.Hire == nil {
+	if ask.Sound != nil {
+		if _, ok := editorNamed(*ask.Sound); !ok && *ask.Sound != "" {
+			return problem(http.StatusBadRequest, "Studio doesn't know that editing program.")
+		}
+		next.SoundEditor = *ask.Sound
+	}
+	if ask.Open == nil && ask.Link == nil && ask.Hire == nil && ask.Sound == nil {
 		return nil
 	}
 	if err := suite.WriteJSON(h.settingsPath(), next); err != nil {

@@ -55,7 +55,8 @@ try {
   page.setDefaultTimeout(15000);
   await page.addInitScript(() => localStorage.setItem('showMeSeen', '1')); // no offer of the guide
   await page.goto(home);
-  await page.click('.rail [data-to=interview]');
+  await page.click('.rail [data-to=podcast]');
+  await page.click('[data-do=podlink]');
   await page.fill('#iv-name', 'On the glass');
   await page.fill('#iv-host', 'Sam');
   await page.fill('#iv-questions', 'How did it start?');

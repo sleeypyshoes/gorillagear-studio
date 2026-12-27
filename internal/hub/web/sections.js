@@ -21,6 +21,9 @@ const ALLOW = 'autoplay; clipboard-write; fullscreen; gamepad; screen-wake-lock'
 /** Which frame a section shows. The prompter has two: its own screen, and the remote that runs it. */
 const frameName = (s, ui) => (s.app === 'piprompter' ? `piprompter-${ui.way}` : s.app);
 
+/** Whether the section on the page is there to be seen. */
+export const sectionOpen = (ui) => { const f = frames.get(frameName(sectionOf(ui.page), ui)); return !!f && f.state === 'open' && !!f.loaded; };
+
 function tellFrame(f, message) {
   if (f?.el && f.state === 'open') f.el.contentWindow?.postMessage({ type: 'studio', ...message }, new URL(f.url).origin);
 }

@@ -20,7 +20,7 @@ func TestMain(m *testing.M) {
 	if how == "" {
 		os.Exit(m.Run())
 	}
-	lines := bufio.NewScanner(os.Stdin)
+	lines, brought := bufio.NewScanner(os.Stdin), false
 	for lines.Scan() {
 		var q struct {
 			ID     int
@@ -48,6 +48,11 @@ func TestMain(m *testing.M) {
 		case how == "silent":
 		case q.Params.Name == "get_project_info":
 			say(true, map[string]any{"name": os.Getenv("PREMIERE_MCP_TOOL_LIST"), "path": fmt.Sprint(os.Getpid())})
+		case q.Params.Name == "import_fcp_xml" && q.Params.Arguments["mode"] == "into_open_project":
+			brought = true
+			say(true, map[string]any{"newSequences": 1})
+		case q.Params.Name == "list_sequences" && brought:
+			say(true, []any{map[string]any{"id": "a", "name": "Main"}, map[string]any{"id": "new", "name": "Birds"}})
 		case q.Params.Name == "list_sequences":
 			say(true, []any{map[string]any{"id": "a", "name": "Main", "end": 12.5}})
 		case q.Params.Name == "duplicate_sequence":
@@ -88,6 +93,20 @@ func TestItAnswersAndStaysOpen(t *testing.T) {
 	}
 	if third, err := p.Project(t.Context()); err != nil || third.Path == got.Path {
 		t.Error("it didn't start again", err)
+	}
+}
+
+func TestBringingAnEditIn(t *testing.T) {
+	p := pretend(t, "b")
+	open, err := p.Project(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Import(t.Context(), "/another.prproj", "/x.xml"); err == nil {
+		t.Error("it went into a project nobody chose")
+	}
+	if made, err := p.Import(t.Context(), open.Path, "/x.xml"); err != nil || len(made) != 1 || made[0].ID != "new" {
+		t.Error("only the new timeline:", made, err)
 	}
 }
 

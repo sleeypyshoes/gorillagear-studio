@@ -205,7 +205,7 @@ func (s Server) answer(ctx context.Context, m message) (object, *failure) {
 	case "tools/list":
 		list := []object{}
 		for _, t := range s.Tools {
-			list = append(list, t.describe())
+			list = append(list, t.Describe())
 		}
 		return object{"tools": list, "ttlMs": 0, "cacheScope": "private"}, nil
 	case "tools/call":
@@ -214,7 +214,8 @@ func (s Server) answer(ctx context.Context, m message) (object, *failure) {
 	return nil, &failure{Code: -32601, Message: "Method not found", status: http.StatusNotFound}
 }
 
-func (t Tool) describe() object {
+// Describe is the tool as the list of them has it.
+func (t Tool) Describe() map[string]any {
 	schema := object{"type": "object", "properties": object{}, "additionalProperties": false}
 	if t.Input != nil {
 		schema["properties"] = t.Input

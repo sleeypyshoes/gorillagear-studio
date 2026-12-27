@@ -47,7 +47,8 @@ try {
   await page.waitForURL('http://127.0.0.1:8388/');
   await page.goto(home);
 
-  await page.click('.rail [data-to=interview]');
+  await page.click('.rail [data-to=podcast]');
+  await page.click('[data-do=podlink]');
   await page.fill('#iv-name', 'Winter rides');
   await page.fill('#iv-host', 'Sam');
   await page.fill('#iv-questions', 'How did it start?\nWhat would you pack?');
@@ -60,7 +61,7 @@ try {
   await page.screenshot({ path: join(pictures, '3-setup.png') });
   await page.click('#setup [data-do=leave]');
   await page.waitForSelector('.rail');
-  await page.click('.rail [data-to=interview]');
+  await page.click('.rail [data-to=podcast]');
   await page.click('[data-do=ivscreen]');
   await page.waitForSelector('#go:not([disabled])');
   await page.click('#go');

@@ -40,6 +40,9 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.running().Look(h.recordings())
+		if err == nil {
+			h.hear(r.Context(), &v)
+		}
 		if !isLocal(r) { // where things are kept is for the machine itself
 			for i := range v.Projects {
 				if e := v.Projects[i].Edit; e != nil {
@@ -56,10 +59,11 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 		}
 		answer(w, struct {
 			projects.View
-			Shared *Sharing       `json:"shared"` // null when no other machine is linked
-			Found  []shoots.Found `json:"found"`
-			Cloud  *Cloud         `json:"cloud"` // null when the projects aren't kept in the cloud
-		}{v, h.meet(), found, h.cloud()}, projectProblem(err))
+			Shared *Sharing            `json:"shared"` // null when no other machine is linked
+			Found  []shoots.Found      `json:"found"`
+			Cloud  *Cloud              `json:"cloud"` // null when the projects aren't kept in the cloud
+			Edits  map[string]editWork `json:"edits"` // the ones that wait for their parts' own edits, by project
+		}{v, h.meet(), found, h.cloud(), h.editsNow()}, projectProblem(err))
 	})
 	mux.HandleFunc("POST /api/projects/found", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -84,8 +88,23 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 		answer(w, v, err)
 	})
 	mux.HandleFunc("POST /api/projects/{id}/edit", func(w http.ResponseWriter, r *http.Request) {
-		v, err := h.makeEdit(r)
+		v, err := h.makeEdit(r, pageWaits)
 		answer(w, v, projectProblem(err))
+	})
+	mux.HandleFunc("POST /api/projects/{id}/edit/open", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Editor string `json:"editor"`
+		}
+		err := body(r, &in)
+		if err == nil && !h.showsFolders(r) {
+			err = problem(http.StatusConflict, "That only opens on the machine the edit is on.")
+		}
+		if err != nil {
+			answer(w, nil, err)
+			return
+		}
+		v, err := h.openInEditor(r.PathValue("id"), in.Editor)
+		answer(w, v, err)
 	})
 	mux.HandleFunc("POST /api/projects/{id}/edit/show", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.showEdit(r)
@@ -176,7 +195,7 @@ func plainRefusal(err error) error {
 	return err
 }
 
-// Filmed tells the page how the script and the scene got on, if the part has them.
+// Filmed tells the page how the script and the scene, or the look, got on, if the part has them.
 type Filmed struct {
 	Script string `json:"script,omitempty"` // "ready", or "not"
 	Why    string `json:"why,omitempty"`
@@ -185,7 +204,7 @@ type Filmed struct {
 }
 
 // film starts filming a part, or finishes if there isn't one. Its script goes on the prompter and its scene
-// is gone to, but filming doesn't depend on either.
+// is gone to, or its look set, but filming doesn't depend on either.
 func (h *Hub) film(r *http.Request) (Filmed, error) {
 	var ask struct {
 		Project string `json:"project"`
@@ -217,12 +236,10 @@ func (h *Hub) film(r *http.Request) (Filmed, error) {
 	}
 	switch {
 	case ask.From == "multicam":
-	case part.Kind == projects.Voiceover: // the cameras and the lights aren't in it
-		h.orderChanged(nil)
-	case part.Scene == nil:
+	case part.Scene == nil && part.Look == nil:
 		h.orderChanged(nil)
 	default:
-		if v.Scene, err = h.setScene(r.Context(), ask.Project, ask.Part); err != nil {
+		if v.Scene, err = h.setScene(r.Context(), ask.Project, part); err != nil {
 			v.Scene, v.Unset = "not", plainRefusal(err).Error()
 		}
 	}

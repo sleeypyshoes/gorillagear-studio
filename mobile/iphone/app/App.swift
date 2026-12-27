@@ -410,7 +410,7 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         v.load(URLRequest(url: OnThisPhone.address))
         _ = await wait("A fresh page", "!window.before && document.querySelector('.nav')")
         await pause(3)
-        _ = await wait("Interview page", "(() => { const b = document.querySelector('[data-to=interview]'); if (b) b.click(); else document.querySelector('[data-do=more]')?.click(); return document.querySelector('[data-do=ivscreen]'); })()")
+        _ = await wait("Interview page", "(() => { const b = document.querySelector('[data-to=podcast]'); if (b) b.click(); else document.querySelector('[data-do=more]')?.click(); return document.querySelector('[data-do=ivscreen]'); })()")
         _ = await press("[data-do=ivscreen]")
         _ = await wait("Interview", "location.pathname === '/interview.html' && document.getElementById('go') && !document.getElementById('go').disabled")
         await pause(6)

@@ -61,3 +61,55 @@ func TestAnAIAndTheLights(t *testing.T) {
 		t.Error(said)
 	}
 }
+
+func TestAnAIAndTheEffectsOfTheLights(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Do)
+	asked := pretendApp(t, h, "multicam", map[string]string{
+		"/api/lights":            `{"lights":[{"id":"k","name":"Shelf","strip":{"first":1,"last":81,"url":"http://10.0.0.9"}}],"looks":[],"animation":{"motion":"glow"},"animations":[{"id":"a1","name":"Shelf glow","motion":"glow","frames":[]}],"places":{"k":[0,0,1,0]},"back":2}`,
+		"/api/scenes":            `{"scenes":[]}`,
+		"/api/kit":               `{}`,
+		"/api/lights/k/effects":  `{"effects":[{"name":"Candle"}]}`,
+		"/api/lights/k/state":    `{}`,
+		"/api/lights/k/strip":    `{}`,
+		"/api/lights/animate":    `{}`,
+		"/api/lights/still":      `{}`,
+		"/api/lights/back":       `{}`,
+		"/api/lights/places":     `{}`,
+		"/api/animations":        `{"id":"a2"}`,
+		"/api/animations/a1/use": `{}`,
+	})
+	said, ok := use(t, h, key, "studio_kit", `{}`)
+	if !ok || !strings.Contains(said, "Shelf glow") || !strings.Contains(said, "81") || !strings.Contains(said, "can_put_back") {
+		t.Fatal(said)
+	}
+	for _, x := range []struct{ tool, args, want string }{ // what only looks isn't in asked
+		{"light_effects", `{"light":"k"}`, ``},
+		{"set_lights", `{"light":"k","effect":"Candle","speed":20,"colours":["#ff8800"],"reverse":false,"more":{"c1":40}}`, `/api/lights/k/state {"effect":{"c1":40,"colours":["#ff8800"],"name":"Candle","reverse":false,"speed":20}}`},
+		{"animate_lights", `{"motion":"glow","seconds":30}`, `/api/lights/animate {"motion":"glow","seconds":30}`},
+		{"animate_lights", `{"change":true,"colours":[]}`, `/api/lights/animate {"change":true,"colours":[]}`},
+		{"animate_lights", `{"motion":"frames","frames":[{"seconds":4,"lights":{"*":["#ff8800"]}}]}`, `"frames":[{"lights":{"*":["#ff8800"]},"seconds":4}]`},
+		{"animate_lights", `{"saved":"a1"}`, `/api/animations/a1/use `},
+		{"animate_lights", `{"stop":true}`, `/api/lights/still `},
+		{"save_animation", `{"name":"Evening"}`, `/api/animations {"name":"Evening","replace":false}`},
+		{"arrange_lights", `{"light":"k","place":[0,0.2,0.6,0.2]}`, `/api/lights/places {"k":[0,0.2,0.6,0.2]}`},
+		{"arrange_lights", `{"light":"k","first_led":1,"last_led":80}`, `/api/lights/k/strip {"first":1,"last":80}`},
+		{"lights_back", `{}`, `/api/lights/back `},
+	} {
+		*asked = nil
+		if said, ok := use(t, h, key, x.tool, x.args); !ok || !strings.Contains(strings.Join(*asked, "\n"), x.want) {
+			t.Error(x.tool, x.args, said, *asked)
+		}
+	}
+	for tool, all := range map[string][]string{
+		"set_lights":     {`{"effect":"Candle"}`, `{"light":"k","more":{"on":true}}`},
+		"animate_lights": {`{}`, `{"seconds":3}`, `{"stop":true,"motion":"glow"}`, `{"saved":"a1","seconds":3}`},
+		"arrange_lights": {`{"light":"k"}`, `{"light":"k","first_led":4}`},
+	} {
+		for _, args := range all {
+			if said, ok := use(t, h, key, tool, args); ok {
+				t.Error("not clear enough to do:", tool, args, said)
+			}
+		}
+	}
+}

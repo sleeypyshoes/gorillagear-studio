@@ -272,6 +272,12 @@ func load(dir, prefix string) (recording, int, bool) {
 	return r, missing, true
 }
 
+// Has says whether a recording has a timeline that can be used.
+func Has(dir string) bool {
+	_, _, ok := load(dir, "")
+	return ok
+}
+
 // finder says where a clip is on this machine. The timeline may have been made on another one.
 func finder(dir string) func(string) (string, bool) {
 	var byName map[string][]string
@@ -404,7 +410,7 @@ func Join(name string, parts []Part, whole bool) ([]byte, Report, error) {
 				long := frames(gapFor)
 				why := "Still to film"
 				if len(l.Folders) > 0 {
-					why = "No timeline yet"
+					why = "Recorded but not edited yet"
 				}
 				marks = append(marks, el("marker", leaf("name", why+": "+label), leaf("comment", "A gap, ready for this part"), leaf("in", at), leaf("out", at+long)))
 				at += long
