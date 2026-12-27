@@ -24,7 +24,7 @@ export function pluginsPage(data, ui, ai, here) {
 }
 
 // The plug-ins that come with Studio, until they are added.
-const example = (data) => (data.examples.length ? `<section class="panel" style="padding:22px 26px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px"><div style="flex:1 1 320px;display:flex;flex-direction:column;gap:4px"><h2 style="font-size:17px">Plug-ins can add kit</h2><p class="m">Cameras, lights, sliders, gimbals and other devices. Try the one for a DJI RS 4, or one for kit that isn’t there. Nothing real moves while you try it here.</p></div><div class="opts">${data.examples.map((e) => `<button class="b" data-do="tryexample" data-to="${esc(e.id)}">Try the ${esc(e.name.replace(/^Pretend/, 'pretend'))}</button>`).join('')}</div></section>` : '');
+const example = (data) => (data.examples.length ? `<section class="panel" style="padding:22px 26px;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px"><div style="flex:1 1 320px;display:flex;flex-direction:column;gap:4px"><h2 style="font-size:17px">Plug-ins can add kit</h2><p class="m">Cameras, lights, sliders, gimbals and other devices. Try the ones for a DJI RS 4 or an iFootage Shark Slider Nano II, or one for kit that isn’t there. Nothing real moves while you try it here.</p></div><div class="opts">${data.examples.map((e) => `<button class="b" data-do="tryexample" data-to="${esc(e.id)}">Try the ${esc(e.name.replace(/^Pretend/, 'pretend'))}</button>`).join('')}</div></section>` : '');
 
 // Where it turns up once it is on.
 const WHERE = { camera: 'To add your camera, open Cameras, press Cameras at the top and pick this under Type.', light: 'To add your light, open Lights.' };
