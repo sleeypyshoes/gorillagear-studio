@@ -153,6 +153,7 @@ function once(data) {
 }
 function there(data) {
   const { slide, pan } = places(data), was = look.at;
+  single = { slide, pan };
   if (told) console.log(`went slide ${told.from ? slide - told.from.slide : '?'} pan ${told.from && pan !== null && told.from.pan !== null ? pan - told.from.pan : '?'} in ${(told.time / 1000).toFixed(2)} s, told ${told.slide.toFixed(0)} ${told.pan.toFixed(0)} (stick x s). It is at ${slide} ${pan}`);
   told = { from: { slide, pan }, slide: 0, pan: 0, time: 0 };
   look = null;
