@@ -58,11 +58,13 @@ A producer can write to you while you talk: **Message on the call screen**, on t
 
 The call screen opens on Studio's own machine, or on the device you are using: **Open it on this device** uses the camera and microphone there, so a Raspberry Pi needs no screen. A browser only allows that over https, so it comes by the guest's door, with a key of its own that changes with every interview, and warns you once as it does your guest. What it records is sent to Studio like the guest's.
 
+On a Raspberry Pi with only the prompter's screen, **On the prompter's screen** puts the call over the script. Nobody has to touch it: it starts by itself, borrows the prompter's microphone (PiPrompter 0.32.0 or newer), and goes away when the interview is over. It never opens over a read.
+
 Each side is recorded by its own browser, on its own device, and sent in pieces while you talk. If the connection drops, both carry on recording and the rest is sent afterwards; if the guest's browser closes, the same link carries on. Studio also keeps the sound of the call: AnySync needs it to line the two sides up, as neither has the other in it. Everything goes in one folder beside your shoots, with the words the guest agreed to in `Consent.txt`.
 
 It works on your own network only. The guest's page is a small server of its own (port 8443, only open while there is an interview) with nothing else of Studio behind it, and it refuses anyone from outside the network. A browser only allows a camera over https, and a home address can't have a public certificate, so the guest's browser warns them once before the page opens. The call goes straight between the two browsers, with no server in between.
 
-Needs Chrome, Edge or Chromium for your side, and Chrome, Edge or Safari for the guest. `node internal/hub/interview.test.mjs <the built hub>` runs whole interviews with made-up cameras. `interview-device.test.mjs` does the same from another device's address, with Studio on a machine with no screen. Not tried yet: real cameras, a real Raspberry Pi, an iPhone or Safari, and long recordings.
+Needs Chrome, Edge or Chromium for your side, and Chrome, Edge or Safari for the guest. `node internal/hub/interview.test.mjs <the built hub>` runs whole interviews with made-up cameras. `interview-device.test.mjs` does the same from another device's address, with Studio on a machine with no screen, and `interview-prompter.test.mjs` on a stand-in for a prompter's screen (Linux, needs `cage` and `grim`). Not tried yet: real cameras, a real Raspberry Pi, an iPhone or Safari, and long recordings.
 
 ## Projects
 

@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -101,6 +102,7 @@ type interviewState struct {
 	Multicam  bool            `json:"multicam"`
 	Ready     bool            `json:"ready"`                    // it's known where shoots go
 	Screen    bool            `json:"can_open_screen"`          // there is a screen to put the call on: this machine's, or on a phone the page itself
+	Prompter  bool            `json:"on_prompter"`              // and that screen is the prompter's, on a machine with no desktop
 	This      string          `json:"on_this_device,omitempty"` // the call screen for the device that asks, with its own camera and microphone
 	Lined     bool            `json:"lined_up"`
 	Sync      string          `json:"sync_problem,omitempty"`
@@ -110,7 +112,8 @@ type interviewState struct {
 func (h *Hub) interviewState(r *http.Request) interviewState {
 	h.settleInterview()
 	s, v := h.callSettings(), h.guests.room.Look()
-	st := interviewState{Interview: v, Host: s.Host, Mirror: s.Mirror, Cameras: s.cameras(), Screen: h.hasScreen() || h.onPhone() && isLocal(r)}
+	st := interviewState{Interview: v, Host: s.Host, Mirror: s.Mirror, Cameras: s.cameras(), Prompter: h.hasKiosk()}
+	st.Screen = h.hasScreen() || st.Prompter || h.onPhone() && isLocal(r)
 	for _, f := range suite.ShootFolders(h.Dir) {
 		st.Ready = st.Ready || suite.Exists(f)
 	}
@@ -203,6 +206,21 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 		answer(w, h.pictures(r.Context()), nil)
 	})
 	mux.HandleFunc("GET "+at+"/camera/{id}", h.picture)
+	// The call on the prompter's screen asks for the prompter's microphone every few seconds: it opens for one program only.
+	mux.HandleFunc("POST "+at+"/microphone", func(w http.ResponseWriter, r *http.Request) {
+		if !isLocal(r) {
+			answer(w, nil, problem(http.StatusForbidden, "Only this machine's own screen needs that."))
+			return
+		}
+		var got struct {
+			Free bool `json:"free"`
+		}
+		err := h.app(r.Context(), thePrompter, "POST", "/api/lend-microphone", object{"seconds": 20}, &got)
+		if err != nil {
+			log.Printf("The prompter's microphone for the call: %v", err) // it may not have it, or be from before it could lend it
+		}
+		answer(w, got, nil)
+	})
 	for path, do := range room.PageRoutes(interview.HostSide) {
 		method, rest, _ := strings.Cut(path, " ")
 		mux.HandleFunc(method+" "+at+rest, func(w http.ResponseWriter, r *http.Request) {
@@ -303,7 +321,8 @@ func (h *Hub) callScreen(full, local bool) (Opened, error) {
 	if h.onPhone() && !local {
 		return Opened{}, problem(http.StatusConflict, "Open the call screen in the Studio app itself.")
 	}
-	if !h.hasScreen() && !h.onPhone() {
+	kiosk := h.hasKiosk()
+	if !h.hasScreen() && !kiosk && !h.onPhone() {
 		return Opened{}, problem(http.StatusConflict, "This machine has no screen Studio can use.")
 	}
 	if h.guests.room.ScreenOpen() {
@@ -312,7 +331,15 @@ func (h *Hub) callScreen(full, local bool) (Opened, error) {
 	if h.onPhone() {
 		return Opened{URL: "/interview.html?in=app"}, nil
 	}
-	if h.openPage(suite.LocalURL(h.Port())+"/interview.html", &full) != nil {
+	page := suite.LocalURL(h.Port()) + "/interview.html"
+	if kiosk { // over the prompter, with nobody there to press anything: it starts by itself and goes by itself
+		h.forgetApps() // a read may have begun this second
+		if a, ok := find(h.Apps(context.Background()), thePrompter); ok && (slices.Contains(a.Busy, "prompting") || slices.Contains(a.Busy, "recording")) {
+			return Opened{}, problem(http.StatusConflict, "The prompter is in use. Stop it there first.")
+		}
+		page, full = page+"?in=prompter", true
+	}
+	if h.openPage(page, &full) != nil {
 		return Opened{}, problem(http.StatusConflict, "The call screen couldn't be opened. Is Chrome, Edge or Chromium on this machine?")
 	}
 	return Opened{}, nil

@@ -116,3 +116,35 @@ func TestTheCallOnTheDeviceInHand(t *testing.T) {
 		t.Error(text)
 	}
 }
+
+func TestTheCallOnThePromptersScreen(t *testing.T) {
+	h, _ := newHub(t, suite.Pi)
+	defer h.closeDoor()
+	h.guests.first = 18473
+	h.hasScreen = func() bool { return false }
+	h.hasKiosk = func() bool { return true }
+	opened := ""
+	h.openPage = func(address string, full *bool) error { opened = address; return nil }
+	suite.ChangeShootFolders(h.Dir, t.TempDir(), "")
+	if err := h.guests.room.Invite("Rides", "Sam", nil, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, text := ask(h, phone, "GET", "/api/interview", ""); !strings.Contains(text, `"on_prompter":true`) || !strings.Contains(text, `"can_open_screen":true`) {
+		t.Error(text)
+	}
+	answers := map[string]string{"/api/ping": `{"id":"piprompter","busy":["prompting"]}`, "/api/lend-microphone": `{"free":true}`}
+	pretendApp(t, h, "piprompter", answers)
+	if _, err := h.callScreen(true, false); err == nil || opened != "" {
+		t.Error("over a read", err, opened)
+	}
+	answers["/api/ping"] = `{"id":"piprompter","busy":["uploading"]}`
+	if _, err := h.callScreen(true, false); err != nil || !strings.HasSuffix(opened, "/interview.html?in=prompter") {
+		t.Error(err, opened)
+	}
+	if code, text := ask(h, here, "POST", "/api/interview/microphone", "{}"); code != 200 || !strings.Contains(text, `"free":true`) {
+		t.Error(code, text)
+	}
+	if code, _ := ask(h, phone, "POST", "/api/interview/microphone", "{}"); code != 403 {
+		t.Error("another device took the microphone", code)
+	}
+}

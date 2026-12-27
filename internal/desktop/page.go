@@ -36,11 +36,16 @@ type page struct {
 // Chromium-based browser is installed, and in the usual browser otherwise.
 // With full nil, the window is as it was asked for last time.
 func (p *Pages) Open(address string, full *bool) error {
+	kiosk := []string(nil)
 	if !HasScreen() {
-		return errors.New("no screen")
+		if kiosk = kioskScreen(); kiosk == nil {
+			return errors.New("no screen")
+		}
 	}
 	b := browser()
-	if b == "" {
+	if b == "" && kiosk != nil {
+		return errors.New("no browser")
+	} else if b == "" {
 		return openWithSystem(address)
 	}
 	p.mu.Lock()
@@ -57,6 +62,10 @@ func (p *Pages) Open(address string, full *bool) error {
 		closeLeftOver(profile)
 	}
 	next.cmd = exec.Command(b, pageArgs(address, profile, next.full)...)
+	if kiosk != nil {
+		next.cmd.Env = append(os.Environ(), kiosk...)
+		next.cmd.Args = append(next.cmd.Args, kioskArgs...)
+	}
 	detach(next.cmd)
 	if err := next.cmd.Start(); err != nil {
 		return err
