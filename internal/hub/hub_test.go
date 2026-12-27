@@ -25,7 +25,10 @@ func write(t *testing.T, path, text string) {
 	}
 }
 
-type did struct{ started, pages, files []string }
+type did struct {
+	started, pages, files []string
+	first                 string // where the last page was sent first
+}
 
 func newHub(t *testing.T, kind string) (*Hub, *did) {
 	h, d := New(t.TempDir(), kind, "studio-"+kind), &did{}
@@ -33,7 +36,8 @@ func newHub(t *testing.T, kind string) (*Hub, *did) {
 		d.started = append(d.started, strings.Join(args, " "))
 		return nil
 	}
-	h.openPage = func(url string, full *bool) error {
+	h.openPage = func(url, first string, full *bool) error {
+		d.first = first
 		how := "as before"
 		if full != nil {
 			how = strconv.FormatBool(*full)
@@ -43,6 +47,7 @@ func newHub(t *testing.T, kind string) (*Hub, *did) {
 	}
 	h.openFile = func(path string) error { d.files = append(d.files, path); return nil }
 	h.hasScreen = func() bool { return true }
+	h.hasKiosk = func() bool { return false }
 	return h, d
 }
 
