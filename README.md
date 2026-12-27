@@ -84,9 +84,11 @@ Cameras, lights, sliders, gimbals and scenes that were set up on one linked mach
 - **What stays on each machine:** cameras on its own USB cable or built into it, its preview quality, screen, sound device and folders. A Mac, iPhone or iPad gives Bluetooth devices addresses of its own, so there each is found once, and Studio says which.
 - **A plug-in that controls kit comes along switched off**, because what it may do is agreed to on each machine.
 - **With the other machine off** Studio asks, then goes on without it. When it is back it lets go, and what was new on it comes along.
-- The settings of PiPrompter and AnySync don't come along yet.
+- **The settings of the prompter, of Sync and Studio's colours come along by themselves**, with nothing to press: a change on one machine is on the other a few seconds later, or as soon as that part is open there and not in the middle of a read. For each setting the latest change counts. What belongs to one machine stays there: text size, mirroring and margins, because they fit one screen and its glass, microphones and speakers, folders, PINs and keys. If both machines had their own choice before they first met, each keeps it until one is changed.
 
-`internal/hub/setup.go` has how it works. `cameras-used.json` in the shared folder says whose turn it is, and Multicam goes by that. How two set-ups become one is in Multicam's `docs/carry.md`, and `tests/e2e_carry.py` there runs two of each. It has been tried with pretend cameras and kit only, both machines on one computer.
+`internal/hub/setup.go` has how it works, and `internal/hub/carried.go` for the settings. `cameras-used.json` in the shared folder says whose turn it is, and Multicam goes by that. How two set-ups become one is in Multicam's `docs/carry.md`, and `tests/e2e_carry.py` there runs two of each. It has been tried with pretend cameras and kit only, both machines on one computer.
+
+The settings, with two Studios and the real PiPrompter and AnySync in a browser: `node internal/hub/carried.test.mjs <the built hub> <the autocue command> <AnySync's src/main/main.js>`.
 
 ## One Settings
 

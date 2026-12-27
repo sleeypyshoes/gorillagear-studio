@@ -89,7 +89,8 @@ type Hub struct {
 	meeting  bool
 	meetNext time.Time
 	shared   Sharing
-	setup    setup // carrying the cameras and lights over to the linked machine
+	setup    setup      // carrying the cameras and lights over to the linked machine
+	carrying sync.Mutex // held while the lists of settings are read and changed
 	syncMu   sync.Mutex
 	synced   map[string]time.Time // when AnySync was last asked to do a shoot
 	draftMu  sync.Mutex
@@ -188,6 +189,7 @@ func (h *Hub) Listen(port int) error {
 			go h.serve(l)
 			go h.tend(h.closed)
 			go h.keepSetup(h.closed)
+			go h.keepSettings(h.closed)
 			if err := h.settleAway(); err != nil {
 				log.Print(err)
 			}

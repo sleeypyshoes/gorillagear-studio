@@ -118,6 +118,7 @@ func (h *Hub) setupRoutes(mux *http.ServeMux) {
 		}
 		answer(w, said, saved(plainRefusal(err)))
 	})
+	mux.HandleFunc("POST /api/setup/settings", h.settingsRoute)
 	// A set-up has the keys of the lights and the passwords of cameras in it. So these are only for a machine that was signed in
 	// with the PIN, also while the PIN is off.
 	other := func(do func(r *http.Request) (any, error)) http.HandlerFunc {

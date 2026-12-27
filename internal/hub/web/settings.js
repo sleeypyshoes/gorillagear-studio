@@ -113,7 +113,7 @@ const own = {
     if (!s) return '<p>Who may use this machine is set on the machine itself.</p>';
     return card('Phones, tablets and computers', row('Use from other devices', `Open Studio in a browser on your phone, tablet or laptop, at ${esc(here.machine.name)}.local:${esc(location.port || 80)}`, toggle('net', here.open_to_network, 'Use from other devices'))
       + pinRows(s.pin, ui)
-      + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}.` : 'Link it to see both machines here.', ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link'))
+      + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}. Your projects and settings are the same on both.` : 'Link it to see both machines here.', ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link'))
       + (other?.error?.includes('wants its PIN') ? row('The other machine’s PIN', 'You’ll find it in Settings there.', ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in')) : ''));
   },
   storage({ here }) {
