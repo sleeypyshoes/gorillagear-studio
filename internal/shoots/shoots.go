@@ -130,7 +130,7 @@ func (l *Lister) All(roots []string) []Shoot {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	found, seen := []Shoot{}, map[string]cached{}
-	for _, root := range roots {
+	for _, root := range homes(roots) {
 		entries, _ := os.ReadDir(root)
 		for _, e := range entries {
 			dir := filepath.Join(root, e.Name())

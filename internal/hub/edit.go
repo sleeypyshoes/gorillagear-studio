@@ -101,7 +101,14 @@ func (h *Hub) makeEdit(r *http.Request) (timeline.Report, error) {
 	if err != nil {
 		return none, err
 	}
+	// In the project's own folder, if any of this was filmed into it: else beside the shoots, as before
 	folder := filepath.Join(filepath.Dir(rep.Used[0]), editsFolder, fileName(p.Name, 60))
+	for _, dir := range rep.Used {
+		if own, id := shoots.ProjectFolder(dir); id == p.ID {
+			folder = filepath.Join(own, shoots.EditFolder)
+			break
+		}
+	}
 	file, err := writeNew(folder, fileName(name, 100), data)
 	if err != nil {
 		return none, problem(http.StatusInternalServerError, "The edit couldn't be saved. Is the disk full, or read-only?")
