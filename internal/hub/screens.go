@@ -50,6 +50,9 @@ type onScreen struct {
 	reading bool
 }
 
+// anyScreen is for whether a window has said anything at all.
+const anyScreen = ""
+
 func (o *onScreen) says(key string) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -63,7 +66,7 @@ func (o *onScreen) since(key string, t time.Time) bool {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	for k, at := range o.seen { // any place in Settings is Settings
-		if (k == key || strings.HasPrefix(k, key+".")) && at.After(t) {
+		if (key == anyScreen || k == key || strings.HasPrefix(k, key+".")) && at.After(t) {
 			return true
 		}
 	}
@@ -153,9 +156,16 @@ func (a asker) openPageFor(ctx context.Context, args struct {
 				out["showing"] = true
 				break
 			}
-			if now, err := a.now(ctx); err == nil && scriptInView(now) { // the page is there: the script in it, once PiPrompter says so
-				out["showing"] = true
-				break
+			if now, err := a.now(ctx); err == nil { // the page is there: is the script in it?
+				in := scriptInView(now)
+				if out["script_in_view"] = in; in {
+					out["showing"] = true
+					break
+				}
+				if now["doing"] == "stopped" && time.Since(asked) > a.turnsIn/3 { // with nobody reading, its front page may be what is there
+					out["showing"], out["note"] = true, "The prompter's own page is showing, but no script is on it yet. show_script puts one there."
+					break
+				}
 			}
 		}
 		select {
@@ -166,6 +176,8 @@ func (a asker) openPageFor(ctx context.Context, args struct {
 	}
 	if out["showing"] == true {
 		delete(out, "why")
+	} else if a.windows.since(anyScreen, asked) {
+		out["why"] = "Studio is open on " + a.Machine + ", but that page isn't showing yet. It may still be starting. Don't tell the person that it is there: look again with open_page."
 	} else if out["why"] == nil {
 		out["why"] = "No window of Studio on " + a.Machine + " has said that it is showing. It may still be opening, or be behind another window. Don't tell the person that it is there: ask what they see, or look again with open_page."
 	}

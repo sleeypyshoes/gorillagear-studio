@@ -71,6 +71,10 @@ func TestTheScriptIsShowingWhenThePrompterSaysSo(t *testing.T) {
 	if said, _ := use(t, h, key, "open_page", `{"page":"remote"}`); !strings.Contains(said, `"showing":false`) {
 		t.Error("the remote is another screen:", said)
 	}
+	pretendApp(t, h, "piprompter", map[string]string{"/assist": `{"doing":"stopped","screens":[]}`})
+	if said, _ := use(t, h, key, "open_page", `{"page":"prompter"}`); !strings.Contains(said, `"showing":true`) || !strings.Contains(said, `"script_in_view":false`) {
+		t.Error("with nobody reading, its front page is the prompter too:", said)
+	}
 	pretendApp(t, h, "piprompter", map[string]string{"/assist": inView})
 	if said, _ := use(t, h, key, "open_page", `{"page":"prompter"}`); !strings.Contains(said, `"showing":true`) {
 		t.Error(said)
