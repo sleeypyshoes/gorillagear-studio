@@ -63,6 +63,9 @@ func TestAnAIRunsTheLinkedMachine(t *testing.T) {
 	}
 	for _, tool := range got.Result.Tools {
 		m, has := tool.InputSchema.Properties["machine"]
+		if tool.Name == anyTool { // it goes in what that tool is given
+			continue
+		}
 		if has == between[tool.Name] || has && !strings.Contains(m.Description, "studio-windows") {
 			t.Errorf("%s: machine %v %q", tool.Name, has, m.Description)
 		}

@@ -40,7 +40,7 @@ func asRefusal(err error) error {
 func (h *Hub) projectReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "list_projects", Title: "See the projects", Reads: true,
-			Description: "Studio's projects (one project is one video) with their parts in order: each part's id, how it is filmed, its script (with missing, if that script isn't on this machine), and its recordings, with how many takes the cameras made (camera_takes) and how many lines were read on the prompter (reads). Also the part being filmed now, recordings that have no part yet with Studio's guess for each, projects found in a folder that aren't in the list, and clips on a camera card that are waiting to be told what they are for.",
+			Description: "Studio's projects (one project is one video) with their parts in order: each part's id, how it is filmed, its script (with missing, if that script isn't on this machine), and its recordings, with how many takes the cameras made (camera_takes) and how many lines were read on the prompter (reads). Also the part being filmed now, recordings that have no part yet with Studio's guess for each, its length, and the first words said in it (heard). Before you ask where such a recording goes, say in a sentence what it is about from those words, and offer to play it with play_recording. A guess whose why is day only means that it was made on the day that part was planned for: say so. Also projects found in a folder that aren't in the list, and clips on a camera card that are waiting to be told what they are for.",
 			Do:          plainTool(h.toolProjects)},
 	}
 }
@@ -116,7 +116,22 @@ func (h *Hub) toolProjects(ctx context.Context) (any, error) {
 		return nil, asRefusal(err)
 	}
 	found, _ := h.running().Unknown(shoots.ProjectFolders(suite.ShootFolders(h.Dir)))
+	said := h.abouts(ctx, v, true)
+	v.Hear(fits(said))
 	list, loose := h.withReads(ctx, v)
+	for _, l := range loose {
+		id, _ := l["id"].(string)
+		if a, ok := said[id]; ok {
+			heard := object{"seconds": a.Seconds, "words": a.Words}
+			if a.Begins != "" {
+				heard["begins"] = a.Begins
+			}
+			if a.Note != "" {
+				heard["note"] = a.Note
+			}
+			l["heard"] = heard
+		}
+	}
 	out := object{"projects": list, "filming": v.Filming, "no_part_yet": loose, "today": v.Today, "found_in_folders": found}
 	if f, err := h.footage(ctx); err == nil && len(f.For) > 0 && (len(f.Older) > 0 || len(f.List.Rows) > 0) {
 		clips := []object{}

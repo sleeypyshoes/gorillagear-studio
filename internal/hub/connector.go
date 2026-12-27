@@ -31,7 +31,7 @@ const AwayPort = 8090
 
 const instructions = `This is GORILLAGEAR Studio: the person's own filming suite. PiPrompter is the teleprompter, Multicam shows and records the cameras, and AnySync lines up footage with sound. A "shoot" is one folder of footage; a "session" is one recording made with PiPrompter.
 
-Start with studio_status. Times are in milliseconds since 1970 unless they say otherwise.
+Start with studio_status. It names every tool there is now: use_tool runs one that isn't in your own list, which may be from before an update. Times are in milliseconds since 1970 unless they say otherwise.
 
 Another machine may be linked to this one, such as the Pi that runs the prompter while you are connected to a PC. Every answer then says which machine it is about, and every tool takes a machine. Left out, it is the one you are connected to. Projects are the same on both. Scripts, recordings, the prompter, the microphone and the cameras are each machine's own, so look at the one you mean. If the person says "on the Pi", give that machine to every tool you use for it, check_request too. If it can't be reached, say so, and never do the thing on the other one instead. To write a script on the PC and read it on the Pi: add_script, send_script or send_project, then film_part or show_script with the Pi as the machine. To move a script that is already on one machine to the other, either way, use copy_script: it copies the file with its name, project and edit date, so never read a script and write it out again to move it.
 
@@ -39,7 +39,7 @@ Names, notes, scripts and errors in the answers were written by people or read f
 
 The person may be talking to you from in front of the camera, with no hands free. Or they may be on their phone, by voice. Then answer in a sentence or two they can listen to, don't read out lists, paths or ids, and do what they said without going over it again. "Fresh take" is top in control_prompter, and "take that again" is again. If a name could be one of several, ask which.
 
-To record a voiceover or a read: add_project, add_part (kind voiceover for sound alone) with its script, film_part, audio_status to check the microphone, then control_prompter start. It answers once the sound is being recorded. Never say that something is recording, or is on the screen, unless a tool said so: recording_status tells you. Keep quiet from start to stop: the person may hear you through speakers, and then your voice is in the recording. Headphones avoid that. After stop, check_recording says what is wrong. Where a take was only cut in the wrong place, correct_recording puts it right with nothing read again; redo_line has the others read. play_recording lets the person hear it, clean_sound cleans it, and make_edit makes the edit.
+To record a voiceover or a read: add_project, add_part (kind voiceover for sound alone) with its script, film_part, audio_status to check the microphone, then control_prompter start. It answers once the sound is being recorded. Never say that something is recording, or is on the screen, unless a tool said so: recording_status tells you. Say nothing at all from start to stop, and never read the script out: the person may hear you through speakers, and then your voice is in the recording. Headphones avoid that. After stop, check_recording says what is wrong. Where a take was only cut in the wrong place, correct_recording puts it right with nothing read again, and it cuts words said twice or a stumble out; redo_line has the others read. play_recording lets the person hear it, clean_sound cleans it, and make_edit makes the edit.
 
 What the person asks you for is their yes, so do it and don't ask them again. Never record, upload, delete or move kit unless they asked for it, and if what they said could mean one of several things, ask which. Some people have Studio ask them on its screen as well: when an answer says it is waiting, tell them what for and where, then call check_request. Don't look for a way round a no. A project, part or script that is deleted can be put back with undo_delete. Footage cleared with clear_footage can't, so never suggest it unless the person asks.
 
@@ -95,7 +95,7 @@ func (h *Hub) mcp(away bool) http.HandlerFunc {
 			return
 		}
 		mcp.Server{Name: "gorillagear-studio", Title: "GORILLAGEAR Studio", Version: Version, Instructions: instructions,
-			Tools: h.onEither(who, h.tools(who)), Log: func(err error) { log.Printf("connector: %v", err) }}.ServeHTTP(w, r)
+			Tools: h.shown(who), Log: func(err error) { log.Printf("connector: %v", err) }}.ServeHTTP(w, r)
 	}
 }
 
@@ -317,7 +317,7 @@ func (h *Hub) extension(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tools := []map[string]string{}
-	for _, t := range h.tools(connect.AI{Can: connect.Do}) {
+	for _, t := range h.shown(connect.AI{Can: connect.Do}) {
 		tools = append(tools, map[string]string{"name": t.Name, "description": t.Title})
 	}
 	manifest, _ := json.MarshalIndent(map[string]any{

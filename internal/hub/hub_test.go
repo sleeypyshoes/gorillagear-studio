@@ -46,6 +46,7 @@ func newHub(t *testing.T, kind string) (*Hub, *did) {
 		return nil
 	}
 	h.openFile = func(path string) error { d.files = append(d.files, path); return nil }
+	h.turnsIn = 50 * time.Millisecond
 	h.hasScreen = func() bool { return true }
 	h.hasKiosk = func() bool { return false }
 	return h, d

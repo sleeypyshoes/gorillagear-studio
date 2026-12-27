@@ -40,6 +40,9 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 
 	mux.HandleFunc("GET /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.running().Look(h.recordings())
+		if err == nil {
+			h.hear(r.Context(), &v)
+		}
 		if !isLocal(r) { // where things are kept is for the machine itself
 			for i := range v.Projects {
 				if e := v.Projects[i].Edit; e != nil {

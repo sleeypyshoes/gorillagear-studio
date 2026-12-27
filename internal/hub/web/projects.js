@@ -266,13 +266,13 @@ function picked(l, data, ui) {
 
 function why(l, data) {
   const at = data.projects.find((p) => p.id === l.guess.project), part = at.parts.find((p) => p.id === l.guess.part);
-  const reason = { name: `It’s called “${l.name}”.`, script: 'It has the same name as that part’s script.', day: `You planned it for ${dayName(l.day)}.` }[l.guess.why] || '';
+  const reason = { name: `It’s called “${l.name}”.`, script: 'It has the same name as that part’s script.', day: `You planned it for ${dayName(l.day)}.`, words: 'What was said is in that part’s script.' }[l.guess.why] || '';
   return [`Looks like ${part.name}${data.projects.length > 1 ? ` in ${at.name}` : ''}.`, reason];
 }
 
 function card(l, data, ui) {
   const { project, part } = picked(l, data, ui), id = esc(l.id);
-  const [guess, reason] = l.guess ? why(l, data) : l.aside ? ['Not for a project.', 'You can still give it a part.'] : ['Not sure about this one.', 'Its name and day don’t match a part.'];
+  const [guess, reason] = l.guess ? why(l, data) : l.aside ? ['Not for a project.', 'You can still give it a part.'] : ['Not sure about this one.', 'Its name, its day and what was said don’t match a part.'];
   const name = part === NEW ? 'a new part' : project.parts.find((p) => p.id === part)?.name;
   return `<section class="panel pj-card" id="rec-${id}"><div class="pj-head"><h2>${esc(l.name)}</h2><span class="m">${esc([when(l), facts(l)].filter(Boolean).join(', '))}</span></div><p><strong>${esc(guess)}</strong> <span class="m">${esc(reason)}</span></p>
 <div class="pj-fields">${field(`to-${id}`, 'Project', `<select class="field" id="to-${id}" data-pj="project" data-rec="${id}">${data.projects.map((p) => option(p.id, p.name, p === project)).join('')}</select>`)}${field(`in-${id}`, 'Part', `<select class="field" id="in-${id}" data-pj="part" data-rec="${id}">${option('', 'Choose a part', !part)}${project.parts.map((p, i) => option(p.id, `${i + 1}. ${p.name}`, p.id === part)).join('')}${option(NEW, 'A new part', part === NEW)}</select>`)}</div>
