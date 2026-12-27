@@ -41,7 +41,7 @@ sections() {       # sections <what it said> <what the pictures are called>
   done
 }
 sections said.txt i
-for _ in $(seq 90); do if grep -q "TRIED sync" said.txt && grep -q "TRIED camera" said.txt; then break; fi; sleep 3; done
+for _ in $(seq 90); do if grep -q "TRIED sync" said.txt && grep -q "TRIED network" said.txt; then break; fi; sleep 3; done
 for port in 8070 8000 8080 8060; do
   answers $port > /dev/null && got=0 || got=1
   say $got "$port answers"
@@ -50,7 +50,7 @@ for port in 8070 8000 8080 8060; do
   [ "$code" = 403 ] && got=0 || got=1
   say $got "$port keeps other apps on the phone out ($code)"
 done
-for want in "speech ok" "video ok" "video in asyncio ok" "microphone ok" "speaker ok" "sync ok" "camera ok"; do grep -q "TRIED $want" said.txt && got=0 || got=1; say $got "$want"; done
+for want in "speech ok" "video ok" "video in asyncio ok" "microphone ok" "speaker ok" "sync ok" "camera ok" "network ok"; do grep -q "TRIED $want" said.txt && got=0 || got=1; say $got "$want"; done
 ps -axo rss,command | grep '[S]tudio.app/Studio' || say 1 "the app is still open"
 # Joining: another Studio, on this Mac, in place of the phone's own
 xcrun simctl terminate "$phone" $APP
@@ -90,9 +90,9 @@ done
 for _ in $(seq 90); do if grep -q "TOUR over" ipad.txt; then break; fi; sleep 1; done
 sleep 4
 picture ipad-Files
-for what in Script Home Interview Recording Back; do grep -q "TOUR $what ok" ipad.txt && got=0 || got=1; say $got "$what, all in the one window (ipad)"; done
+for what in Script Home Interview Recording Back List "This iPad again"; do grep -q "TOUR $what ok" ipad.txt && got=0 || got=1; say $got "$what, all in the one window (ipad)"; done
 grep -q "HANDED shareddocuments ok" ipad.txt && got=0 || got=1; say $got "a shoot's folder is shown in Files (ipad)"
-grep -E "TOUR|HANDED" ipad.txt | cut -c1-600
+grep -E "TOUR|HANDED|WENT" ipad.txt | cut -c1-600
 for port in 8070 8000 8080 8060; do answers $port > /dev/null && got=0 || got=1; say $got "$port still answers (ipad)"; done
 grep REFUSED said.txt ipad.txt && say 1 "nothing a real one would end the app for" || say 0 "nothing a real one would end the app for"
 grep TRIED said.txt || true         # first, and whole: two engines can write on one line
