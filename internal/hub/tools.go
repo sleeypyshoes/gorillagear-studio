@@ -76,6 +76,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, ask.projectTools()...)
 	list = append(list, ask.assistTools(recording)...)
 	list = append(list, ask.kitTools()...)
+	list = append(list, ask.afterTools()...)
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
 			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
@@ -94,7 +95,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Input:       object{"do": pick("What to do", "start", "stop", "top", "again", "pause", "resume", "freestyle")}, Do: withArgs(ask.prompter)},
 		mcp.Tool{Name: "sync_shoot", Title: "Sync a shoot", Required: []string{"shoot"},
 			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot.",
-			Input:       object{"shoot": text("The shoot's key, from studio_status")}, Do: withArgs(ask.sync)},
+			Input:       object{"shoot": text("The shoot's key, from studio_status"), "again": yesNo("true: from the start, even if its sync is up to date. For one that came out wrong")}, Do: withArgs(ask.sync)},
 		mcp.Tool{Name: "work_on_session", Title: "Work on a recording", Required: []string{"session", "what"}, Risky: true,
 			Description: "Have PiPrompter do the work on a session that comes after filming: copy the clips and make the edit, or that and the sync, or all of it and the upload. Anything that ends in an upload waits for the person's yes.",
 			Input:       object{"session": text("The session's id, from list_sessions"), "what": pick("How far to go", "edit", "sync", "upload")}, Do: withArgs(ask.work)},
@@ -639,7 +640,10 @@ func (a asker) prompter(ctx context.Context, args struct {
 	return a.recording(ctx, "prompter "+args.Do, what, do)
 }
 
-func (a asker) sync(ctx context.Context, args shootArgs) (any, error) {
+func (a asker) sync(ctx context.Context, args struct {
+	Shoot string `json:"shoot"`
+	Again bool   `json:"again"`
+}) (any, error) {
 	s, err := a.shoot(args.Shoot)
 	if err != nil {
 		return nil, err
@@ -650,7 +654,11 @@ func (a asker) sync(ctx context.Context, args shootArgs) (any, error) {
 	case shoots.Newer, shoots.Damaged:
 		return nil, mcp.Refusal("That shoot can't be synced from here: " + told(s.Status) + ".")
 	}
-	err = a.startSync(ctx, s)
+	var more []string
+	if args.Again {
+		more = []string{"--again"}
+	}
+	err = a.startSync(ctx, s, more...)
 	if errors.Is(err, errNoAnySync) || errors.Is(err, errJustSynced) {
 		return nil, err
 	}
@@ -663,7 +671,7 @@ const (
 )
 
 // startSync has AnySync sync a folder, in the background.
-func (h *Hub) startSync(ctx context.Context, s shoots.Shoot) error {
+func (h *Hub) startSync(ctx context.Context, s shoots.Shoot, more ...string) error {
 	app, ok := find(h.Apps(ctx), "anysync")
 	if !ok || !app.Installed || len(app.Launch) == 0 {
 		return errNoAnySync
@@ -673,7 +681,7 @@ func (h *Hub) startSync(ctx context.Context, s shoots.Shoot) error {
 	if time.Since(h.synced[s.Dir]) < syncAgain {
 		return errJustSynced
 	}
-	if h.start(app.Launch[0], append(slices.Clone(app.Launch[1:]), "--sync", s.Dir)...) != nil {
+	if h.start(app.Launch[0], append(append(slices.Clone(app.Launch[1:]), "--sync", s.Dir), more...)...) != nil {
 		return mcp.Refusal("AnySync couldn't be started.")
 	}
 	if h.synced == nil {

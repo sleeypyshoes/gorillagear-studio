@@ -13,7 +13,7 @@ import (
 func (h *Hub) kitReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "studio_kit", Title: "See the lights and scenes", Reads: true,
-			Description: "The lights with how each is set, the saved looks for them, the scenes (lights, gimbals, sliders and live camera saved together), and the gimbals and sliders there are.",
+			Description: "The lights with how each is set, the saved looks for them, the scenes (lights, gimbals, sliders and live camera saved together), the saved camera moves, and the gimbals and sliders there are.",
 			Do:          plainTool(h.toolKit)},
 	}
 }
@@ -26,8 +26,11 @@ func (a asker) kitTools() []mcp.Tool {
 				"brightness": number("Per cent"), "kelvin": number("Colour temperature, such as 5600. Lower is warmer"), "hue": number("0 to 360, for a coloured light"), "saturation": number("Per cent"),
 				"look": text("Or a saved look's id, by itself")}, Do: withArgs(a.setLights)},
 		{Name: "go_to_scene", Title: "Go to a scene", Required: []string{"scene"}, Risky: true,
-			Description: "Set the studio up as a saved scene. Only when the person asks for it: gimbals and sliders in it will move, so nobody may be in their way. If a live camera would have to move, it is refused and the person chooses in Cameras.",
+			Description: "Set the studio up as a saved scene. If gimbals or sliders move in it, it waits for the person's yes, as nobody may be in their way. If a live camera would have to move, it is refused and the person chooses in Cameras.",
 			Input:       object{"scene": text("The scene's id, from studio_kit")}, Do: withArgs(a.goToScene)},
+		{Name: "play_move", Title: "Play a camera move", Required: []string{"move"}, Risky: true,
+			Description: "Play a saved move of the gimbals and sliders, once. It moves real kit, so it waits for the person's yes.",
+			Input:       object{"move": text("The move's id, from studio_kit")}, Do: withArgs(a.playMove)},
 		{Name: "save_setup", Title: "Save the lights or the whole scene", Required: []string{"name", "as"},
 			Description: "Save how the studio is now under a new name: a look is the lights alone; a scene is the lights, where the gimbals and sliders are, and the live camera. It never replaces one that is there.",
 			Input:       object{"name": text("What to call it"), "as": pick("What to save", "look", "scene")}, Do: withArgs(a.saveSetup)},
@@ -58,6 +61,7 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 	}
 	var kit struct {
 		Devices []object `json:"devices"`
+		Moves   []object `json:"moves"`
 	}
 	if err := h.app(ctx, cameras, "GET", "/api/lights", nil, &lights); err != nil {
 		return nil, err
@@ -77,8 +81,12 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 		}
 		return out
 	}
+	list := only(scenes.Scenes, "id", "name", "project")
+	for i, s := range scenes.Scenes {
+		list[i]["moves_kit"] = s["places"] != nil
+	}
 	return object{"lights": only(lights.Lights, "id", "name", "kind", "state", "status", "problem", "kelvin_range"),
-		"looks": only(lights.Looks, "id", "name"), "scenes": only(scenes.Scenes, "id", "name", "project"), "moving_kit": only(kit.Devices, "id", "name", "device", "status", "problem")}, nil
+		"looks": only(lights.Looks, "id", "name"), "scenes": list, "moves": only(kit.Moves, "id", "name", "playing", "problem"), "moving_kit": only(kit.Devices, "id", "name", "device", "status", "problem")}, nil
 }
 
 func (a asker) setLights(ctx context.Context, args struct {
@@ -131,8 +139,55 @@ func (a asker) setLights(ctx context.Context, args struct {
 func (a asker) goToScene(ctx context.Context, args struct {
 	Scene string `json:"scene"`
 }) (any, error) {
-	err := a.app(ctx, cameras, "POST", "/api/scenes/"+url.PathEscape(args.Scene)+"/go", object{}, nil)
-	return a.did("Go to a scene", object{"going": err == nil}, err)
+	var there struct {
+		Scenes []struct {
+			ID     string `json:"id"`
+			Name   string `json:"name"`
+			Places object `json:"places"`
+		} `json:"scenes"`
+	}
+	if err := a.app(ctx, cameras, "GET", "/api/scenes", nil, &there); err != nil {
+		return nil, err
+	}
+	for _, s := range there.Scenes {
+		if s.ID != args.Scene {
+			continue
+		}
+		do := func(ctx context.Context) (any, error) {
+			return object{"going": s.Name}, a.app(ctx, cameras, "POST", "/api/scenes/"+url.PathEscape(s.ID)+"/go", object{}, nil)
+		}
+		what := "go to the scene “" + short(s.Name, 60) + "”"
+		if len(s.Places) > 0 {
+			return a.wait("scene "+s.ID, what, kitMoves, do)
+		}
+		said, err := do(ctx)
+		return a.did(what, said, err)
+	}
+	return nil, mcp.Refusal("There's no scene with that id.")
+}
+
+const kitMoves = "Gimbals or sliders will move. Check that nobody and nothing is in their way."
+
+func (a asker) playMove(ctx context.Context, args struct {
+	Move string `json:"move"`
+}) (any, error) {
+	var kit struct {
+		Moves []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"moves"`
+	}
+	if err := a.app(ctx, cameras, "GET", "/api/kit", nil, &kit); err != nil {
+		return nil, err
+	}
+	for _, m := range kit.Moves {
+		if m.ID == args.Move {
+			return a.wait("move "+m.ID, "play the camera move “"+short(m.Name, 60)+"”", kitMoves, func(ctx context.Context) (any, error) {
+				return object{"playing": m.Name}, a.app(ctx, cameras, "POST", "/api/moves/"+url.PathEscape(m.ID)+"/play", object{}, nil)
+			})
+		}
+	}
+	return nil, mcp.Refusal("There's no move with that id.")
 }
 
 func (a asker) saveSetup(ctx context.Context, args struct {

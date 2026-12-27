@@ -11,10 +11,10 @@ import (
 func TestAnAIAndTheLights(t *testing.T) {
 	h, _ := newHub(t, suite.Windows)
 	key := connectAI(t, h, connect.Do)
-	pretendApp(t, h, "multicam", map[string]string{
+	asked := pretendApp(t, h, "multicam", map[string]string{
 		"/api/lights":            `{"lights":[{"id":"k","name":"Key","state":{"on":true},"kit":{"options":{"address":"10.0.0.9"}}}],"looks":[{"id":"l1","name":"Warm"}]}`,
-		"/api/scenes":            `{"scenes":[{"id":"s1","name":"Desk"}]}`,
-		"/api/kit":               `{"devices":[{"id":"g","name":"Gimbal","device":"gimbal","options":{"address":"10.0.0.8"}}]}`,
+		"/api/scenes":            `{"scenes":[{"id":"s1","name":"Desk"},{"id":"s2","name":"Slide in","places":{"g":{"pan":3}}}]}`,
+		"/api/kit":               `{"devices":[{"id":"g","name":"Gimbal","device":"gimbal","options":{"address":"10.0.0.8"}}],"moves":[{"id":"m1","name":"Push"}]}`,
 		"/api/lights/k/state":    `{}`,
 		"/api/lights/all":        `{}`,
 		"/api/looks/l1/use":      `{}`,
@@ -32,6 +32,14 @@ func TestAnAIAndTheLights(t *testing.T) {
 		if said, ok := use(t, h, key, name, args); !ok {
 			t.Error(name, said)
 		}
+	}
+	for name, args := range map[string]string{"go_to_scene": `{"scene":"s2"}`, "play_move": `{"move":"m1"}`} {
+		if said, ok := use(t, h, key, name, args); !ok || !strings.Contains(said, "waiting") || !strings.Contains(said, "request") {
+			t.Error("real kit moves only after a yes:", name, said)
+		}
+	}
+	if all := strings.Join(*asked, " "); strings.Contains(all, "/s2/go") || strings.Contains(all, "/play") {
+		t.Error(all)
 	}
 	for _, args := range []string{`{"light":"k","kelvin":4500}`, `{"on":false}`, `{"look":"l1"}`} {
 		if said, ok := use(t, h, key, "set_lights", args); !ok {
