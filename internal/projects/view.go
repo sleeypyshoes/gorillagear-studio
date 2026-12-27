@@ -17,6 +17,7 @@ type View struct {
 	Projects []Shown `json:"projects"`
 	Filming  *Window `json:"filming"` // the part being filmed now, or null
 	Loose    []Loose `json:"loose"`   // recordings with no part
+	Archive  []Away  `json:"archive"` // parts and recordings put away by themselves. Projects say so themselves
 	Today    string  `json:"today"`
 }
 
@@ -51,7 +52,6 @@ type Recording struct {
 type Loose struct {
 	Recording
 	Older bool   `json:"older"` // from before any of the projects, so it isn't asked about
-	Aside bool   `json:"aside"`
 	Guess *Guess `json:"guess"`
 }
 
@@ -97,7 +97,7 @@ func recording(s shoots.Shoot) Recording {
 }
 
 func (b *book) view(list []shoots.Shoot, now time.Time) View {
-	v := View{Projects: []Shown{}, Loose: []Loose{}, Today: Day(now.UnixMilli())}
+	v := View{Projects: []Shown{}, Loose: []Loose{}, Archive: []Away{}, Today: Day(now.UnixMilli())}
 	in, here, there := map[string][]Recording{}, map[string]bool{}, map[string]bool{}
 	for _, p := range b.projects {
 		for _, part := range p.Parts {
@@ -106,18 +106,26 @@ func (b *book) view(list []shoots.Shoot, now time.Time) View {
 	}
 	for _, s := range list {
 		here[ID(s)] = true
-		if p := b.placed[ID(s)]; p.Part != "" {
+		if p := b.placed[ID(s)]; p.Part != "" && !p.out() {
 			in[p.Part] = append(in[p.Part], recording(s))
 		}
 	}
 	for id, p := range b.placed {
-		if p.Part != "" && !here[id] {
+		if p.Part != "" && !here[id] && !p.out() {
 			in[p.Part] = append(in[p.Part], Recording{ID: id, Name: p.Name, Started: p.Started, Day: Day(p.Started)})
 		}
 	}
+	for _, a := range b.away() {
+		if a.State == Archived && a.Kind != "project" {
+			v.Archive = append(v.Archive, a)
+		}
+	}
 	for _, p := range b.projects {
+		if p.Deleted > 0 {
+			continue
+		}
 		shown := Shown{ID: p.ID, Name: p.Name, Parts: []ShownPart{}, Edit: p.Edit, Archived: p.Archived}
-		for _, part := range p.Parts {
+		for _, part := range p.shown() {
 			recs := append([]Recording{}, in[part.ID]...)
 			slices.SortFunc(recs, func(x, y Recording) int {
 				return cmp.Or(cmp.Compare(x.Started, y.Started), cmp.Compare(x.ID, y.ID))
@@ -143,11 +151,11 @@ func (b *book) view(list []shoots.Shoot, now time.Time) View {
 	}
 	for _, s := range list {
 		p := b.placed[ID(s)]
-		if there[p.Part] || len(v.Loose) == maxLoose { // one whose part is gone has none
+		if there[p.Part] || p.out() || len(v.Loose) == maxLoose { // one whose part is gone has none
 			continue
 		}
-		l := Loose{Recording: recording(s), Aside: p.Aside, Guess: v.guess(s)}
-		l.Older = !l.Aside && l.Guess == nil && (first == "" || l.Day < first)
+		l := Loose{Recording: recording(s), Guess: v.guess(s)}
+		l.Older = l.Guess == nil && (first == "" || l.Day < first)
 		v.Loose = append(v.Loose, l)
 	}
 	return v
@@ -215,7 +223,7 @@ func (v *View) Hear(said map[string]map[string]float64) {
 	loose := slices.Clone(v.Loose)
 	for i, l := range loose {
 		heard := said[l.ID]
-		if len(heard) == 0 || l.Aside {
+		if len(heard) == 0 {
 			continue
 		}
 		var best *Guess

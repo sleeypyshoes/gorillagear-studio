@@ -16,9 +16,11 @@ async function walk(name, width, height, touch, port) {
   const dir = mkdtempSync(join(tmpdir(), 'hub-projects-')), home = `http://127.0.0.1:${port}/`;
   const running = [spawn(standins, ['-dir', dir, '-scene', 'days'], { stdio: 'ignore' }), spawn(hub, ['--service', '--port', String(port), '--dir', join(dir, 'studio')], { stdio: 'ignore' })];
   const page = await browser.newPage({ viewport: { width, height }, hasTouch: touch, isMobile: touch && width < 600 });
+  page.setDefaultTimeout(15000);
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
-  page.on('dialog', (d) => d.accept());
+  const asked = [];
+  page.on('dialog', (d) => { asked.push(d.message()); return d.accept(); });
   let shots = 0;
   const shot = async (what) => {
     await page.waitForTimeout(150);
@@ -178,23 +180,47 @@ async function walk(name, width, height, touch, port) {
     assert.match(await page.textContent('.pj-project'), /All 4 parts filmed/);
     await shot('projects');
 
-    // the Archive: a project put away leaves the list, is still there when the Archive is opened, and comes back
+    // the Archive: a project put away leaves the list, is kept on a page of its own, and comes back
+    const row = (name) => page.locator('.pj-bar', { hasText: name });
     await page.click('.pj-project');
-    await press('Put in the Archive');
+    await press('Archive');
     await says('Bike review is in the Archive');
     await page.click('.pj-back');
-    await page.waitForSelector('[data-do=pjarchive]');
+    await page.waitForSelector('[data-do=bnopen]');
     assert.equal(await page.locator('.pj-project').count(), 0, 'it has left the list');
-    assert.match(await page.textContent('[data-do=pjarchive]'), /Archive: 1 project put away/);
-    await page.click('[data-do=pjarchive]');
-    await page.waitForSelector('.pj-project');
-    assert.match(await page.textContent('.pj-project'), /All 4 parts filmed/, 'nothing in it has changed');
+    await page.click('[data-do=bnopen][data-what=archive]');
+    await row('Bike review').locator('[data-do=bnback]').waitFor();
+    assert.match(await row('Bike review').textContent(), /Project, with \d+ recordings.*Archived today/, 'and what is in it');
     await shot('archive');
-    await page.click('.pj-project');
-    await press('Bring back from the Archive');
-    await says('Bike review is back in your projects');
+    await row('Bike review').locator('[data-do=bnback]').click();
+    await says('Bike review is back');
     await page.click('.pj-back');
-    await page.waitForFunction(() => document.querySelector('.pj-project') && !document.querySelector('[data-do=pjarchive]'));
+    await page.waitForFunction(() => /All 4 parts filmed/.test(document.querySelector('.pj-project')?.textContent));
+
+    // the recycle bin: a part goes with its recording, after a question that says so, and Undo brings both back
+    await page.click('.pj-project');
+    await page.click('.pj-name:has-text("Verdict")');
+    await page.click('[data-do=pjdrop][data-to=delete]');
+    await says('Verdict is in the recycle bin');
+    assert.match(asked.at(-1), /^Delete Verdict\? Its 1 recording.* goes with it\. You can restore it from the recycle bin\.$/);
+    assert.equal((await parts()).length, 3);
+    await press('Undo');
+    await page.waitForFunction(() => document.querySelectorAll('.pj-part').length === 4);
+    assert.match((await states())[3], /^(Filmed|Being worked on)/, 'its recording is in it again');
+    // a recording by itself goes without a question
+    const before = asked.length;
+    if (!await page.locator('.pj-open').count()) await page.click('.pj-name:has-text("Verdict")');
+    await page.click('.pj-open [data-do=pjrec][data-to=delete]');
+    await says('is in the recycle bin');
+    assert.equal(asked.length, before);
+    await page.click('.pj-back');
+    await page.click('[data-do=bnopen][data-what=bin]');
+    await page.waitForSelector('[data-do=bngone]');
+    await page.waitForFunction(() => !document.querySelector('.note'), null, { timeout: 11000 });
+    await shot('bin');
+    await page.click('[data-do=bnback]');
+    await page.waitForFunction(() => /The recycle bin is empty/.test(document.querySelector('main').textContent));
+    await page.click('.pj-back');
 
     // a project's own folder carried here on a drive: Studio offers to add it, and its parts come in the order of their folders
     const listed = JSON.parse(readFileSync(join(dir, 'studio', 'shoots.json'), 'utf8')).folders[0];
@@ -216,7 +242,7 @@ async function walk(name, width, height, touch, port) {
     await page.locator('.pj-project', { hasText: 'Potato history' }).click();
     await page.waitForSelector('#pjadd');
     assert.deepEqual(await parts(), ['Intro', 'The famine']);
-    await press('Remove');
+    await press('Delete');
     await page.waitForFunction(() => document.querySelectorAll('.pj-project').length === 1 && !document.querySelector('[data-do=pjfound]'), null, { timeout: 8000 });
 
     const send = async (to, path, what) => { const r = await fetch(to + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) }); assert.equal(r.status, 200, await r.clone().text()); return r.json(); };
@@ -255,10 +281,13 @@ async function walk(name, width, height, touch, port) {
     await shot('pi-off');
     await send(home, 'api/settings', { link: '' });
     await page.click('.pj-project');
-    await press('Remove');
-    await says('Removed');
+    await press('Delete');
+    await says('Bike review is in the recycle bin');
+    assert.match(asked.at(-1), /Files you put in its folder yourself stay where they are/);
     await page.waitForSelector('#pjnew');
-    assert.equal((await (await fetch(`${home}api/state`)).json()).shoots.length, 7, 'every recording is still there');
+    await press('Undo');
+    await page.waitForSelector('.pj-project');
+    assert.equal((await (await fetch(`${home}api/state`)).json()).shoots.length, 7, 'every recording is there again');
 
     // the practice does it all without the hub
     await page.goto(`${home}?practice=midnight`);
@@ -272,6 +301,11 @@ async function walk(name, width, height, touch, port) {
     await says('Put in First ride');
     await page.locator('.pj-back').click();
     await add('Outtakes');
+    await page.click('.pj-name:has-text("First ride")');
+    await page.click('[data-do=pjdrop][data-to=delete]');
+    await says('First ride is in the recycle bin');
+    await press('Undo');
+    await page.waitForFunction(() => document.querySelectorAll('.pj-part').length === 4);
     await page.click('.pj-part:last-child .pj-film');
     await page.waitForFunction(() => /Filming today: Outtakes/.test(document.querySelector('.pj-bar').textContent));
     assert.deepEqual(calls, []);
@@ -279,7 +313,7 @@ async function walk(name, width, height, touch, port) {
     console.log('ok  ', name);
   } catch (e) {
     await page.screenshot({ path: join(pictures, `${name}-failed.png`), fullPage: true });
-    throw new Error(`${name}: ${e.message}`);
+    throw new Error(`${name}: ${e.stack.split("\n").filter((l, i) => !i || l.includes("projects.test")).join(" ")}`);
   } finally {
     await page.close();
     running.forEach((p) => p.kill());

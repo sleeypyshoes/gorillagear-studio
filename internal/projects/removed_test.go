@@ -1,58 +1,36 @@
 package projects
 
 import (
+	"encoding/json"
+	"path/filepath"
 	"testing"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
-func TestWhatWasRemovedIsPutBack(t *testing.T) {
+// What a Studio from before the recycle bin removed can still be put back.
+func TestWhatWasRemovedBefore(t *testing.T) {
 	d := bikeReview(t)
-	_, err := d.Film(d.bike, d.part["The bike"])
-	d.ok(err)
-	ride := filmed("r1", "Ride", d.now)
-	_, err = d.Look([]shoots.Shoot{ride})
-	d.ok(err)
-
-	in := func(part string) int {
-		v, err := d.Look([]shoots.Shoot{ride})
+	d.ok(suite.ChangeShared(filepath.Join(d.Dir, removedFile), func(f map[string]json.RawMessage) error {
+		f["removed"] = json.RawMessage(`[
+			{"id":"one","at":5,"project":{"id":"waffles","name":"Waffles","created":1,"parts":[{"id":"w1","name":"Batter","kind":"camera"}]},
+			 "windows":[{"project":"waffles","part":"w1","from":3}],"recordings":{"r1":{"project":"waffles","part":"w1","name":"Mix"}}},
+			{"id":"two","at":6,"part":"gone","project":{"id":"` + d.bike + `","name":"Bike review","created":1,"parts":[{"id":"gone","name":"Brakes","kind":"camera"}]},"windows":[],"recordings":{}}]`)
+		return nil
+	}))
+	if unknown, _ := d.Unknown([]shoots.Found{{ID: "waffles", Name: "Waffles"}}); len(unknown) != 0 {
+		t.Error("its folder isn't offered as one that was found")
+	}
+	for _, id := range []string{"one", "two"} {
+		_, err := d.PutBack(id)
 		d.ok(err)
-		for _, p := range v.Projects {
-			for _, x := range p.Parts {
-				if x.Name == part {
-					return len(x.Recordings)
-				}
-			}
-		}
-		return -1
 	}
-	d.ok(d.RemovePart(d.bike, d.part["The bike"]))
-	if in("The bike") != -1 {
-		t.Fatal("it is still there")
-	}
-	d.now = at(0, 10, 0)
-	// Another part is being filmed when it comes back, and goes on being filmed
-	_, err = d.Film(d.bike, d.part["Verdict"])
-	d.ok(err)
-	last, err := d.Removed()
-	d.ok(err)
-	_, err = d.PutBack(last[0].ID)
-	d.ok(err)
-	p, filming, err := d.Order(d.bike)
-	d.ok(err)
-	if p.Parts[1].Name != "The bike" || len(p.Parts) != 4 || filming != d.part["Verdict"] || in("The bike") != 1 {
-		t.Errorf("it is back in its place with its recording: %+v, filming %s", p.Parts, filming)
-	}
-	if _, err := d.PutBack(last[0].ID); err != ErrGone {
-		t.Error("once is enough:", err)
-	}
-
-	d.ok(d.Remove(d.bike))
-	last, _ = d.Removed()
-	_, err = d.PutBack(last[0].ID)
-	d.ok(err)
-	if p, _, err = d.Order(d.bike); err != nil || len(p.Parts) != 4 || in("The bike") != 1 {
-		t.Error("the whole project is back:", p, err)
+	v := d.look()
+	d.want(order(View{Projects: v.Projects[1:]}), "Batter r1")
+	d.want(order(v), "Brakes, Intro, The bike, First ride, Verdict")
+	if _, err := d.PutBack("one"); err != ErrGone || v.Filming != nil {
+		t.Error("once is enough, and nothing is being filmed because of it:", err)
 	}
 }
 

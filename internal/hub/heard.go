@@ -43,7 +43,7 @@ func (h *Hub) abouts(ctx context.Context, v projects.View, listen bool) map[stri
 		dirs[projects.ID(s)] = stamps[s.Dir]
 	}
 	for _, l := range v.Loose {
-		if s := dirs[l.ID]; s != "" && !l.Aside && len(ask) < aboutMost {
+		if s := dirs[l.ID]; s != "" && len(ask) < aboutMost {
 			ask, ids[s] = append(ask, s), l.ID
 		}
 	}

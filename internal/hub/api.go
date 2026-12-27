@@ -153,7 +153,7 @@ func (h *Hub) theme() string {
 func (h *Hub) state(r *http.Request) State {
 	h.seen.page()
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
-	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
+	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.listed(),
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Editors: h.editorsNow(), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders), Setup: h.setupState()}
 	st.Editors.Sync = isLocal(r) && h.showsInSync(st.Apps) == nil
 	st.Asks, st.Joined = []Asker{}, []Joined{}
@@ -431,7 +431,7 @@ func (h *Hub) openShoot(r *http.Request) (Opened, error) {
 	if !h.showsFolders(r) {
 		return Opened{}, problem(http.StatusConflict, "That only opens on the machine the shoot is on.")
 	}
-	for _, s := range h.lister.List(suite.ShootFolders(h.Dir)) {
+	for _, s := range h.listed() {
 		if s.Key != r.PathValue("key") {
 			continue
 		}

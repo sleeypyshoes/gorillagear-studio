@@ -67,6 +67,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	}
 	list = append(list, h.assistReads()...)
 	list = append(list, h.projectReads()...)
+	list = append(list, h.binReads()...)
 	list = append(list, h.settingsReads()...)
 	list = append(list, h.kitReads()...)
 	list = append(list, h.subtitleTools(who)...)
@@ -88,6 +89,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, ask.settingsTools()...)
 	list = append(list, ask.kitTools()...)
 	list = append(list, ask.setupTools()...)
+	list = append(list, ask.binTools()...)
 	list = append(list, ask.afterTools()...)
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
@@ -158,6 +160,8 @@ var since = map[string]string{
 	"piprompter /api/room":            "0.35.0",
 	"piprompter /api/room/open":       "0.35.0",
 	"piprompter /api/room?devices=1":  "0.35.0",
+	"piprompter /bin":                 "0.37.0",
+	"piprompter /bin/about":           "0.37.0",
 	"piprompter /cloud/orders":        "0.35.0",
 	"piprompter /control":             "0.20.0",
 	"piprompter /fetch":               "0.31.0",
@@ -264,7 +268,7 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 		}
 		return object{"machine": m.Name, "kind": m.Kind, "studio": version, "apps": as, "shoots": ss}
 	}
-	out := object{"this_machine": view(Machine{h.Machine, h.Kind}, h.Apps(ctx), h.lister.List(suite.ShootFolders(h.Dir)), Version)}
+	out := object{"this_machine": view(Machine{h.Machine, h.Kind}, h.Apps(ctx), h.listed(), Version)}
 	if h.snapshot().Link != "" {
 		if st, err := h.otherState(ctx); err != nil {
 			out["linked_machine"] = object{"machine": h.linkedName(), "problem": err.Error() + " Nothing can be seen or done there until it does."}
@@ -287,7 +291,7 @@ func told(status string) string {
 }
 
 func (h *Hub) shoot(key string) (shoots.Shoot, error) {
-	for _, s := range h.lister.List(suite.ShootFolders(h.Dir)) {
+	for _, s := range h.listed() {
 		if s.Key == key {
 			return s, nil
 		}
