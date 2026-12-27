@@ -22,7 +22,7 @@ export function editorPage({ data, ui, here }) {
   if (data.error) return title('Editor') + `<p>${esc(data.error)}</p>`;
   if (!data.now || ui.edSetup) return connect(data, ui, here);
   const e = data.now, tab = ui.edTab || 'edit';
-  if (tab === 'out') return `<button class="b q pj-back" data-do="edtab" data-to="posts">${icon.back}<span>Posts</span></button>${out(data, e)}`;
+  if (tab === 'out') return `<button class="b q pj-back" data-do="edtab" data-to="posts">${icon.back}<span>Posts</span></button>${out(data, e, ui)}`;
   const good = e.videos.filter((v) => v.approved).length;
   const one = (id, name, n = '') => `<button class="b" data-do="edtab" data-to="${id}" aria-pressed="${tab === id}">${name}${n && `<span class="tn">${n}</span>`}</button>`;
   const head = `<div class="pj-head">${title(esc(e.name), `In ${APPS[e.app]}${e.named ? `, with ${esc(e.named)}` : ''}${data.other ? `, on ${esc(data.machine)}` : ''}`)}<div class="pj-buttons">${button('edsetup', 'Change app or AI', 'q')}${button('edother', 'Another project', 'q')}</div></div>
@@ -166,21 +166,51 @@ function posts(data, e, ui) {
 
 // ---- Going out
 
+const listed = (names) => names.join(', ').replace(/, ([^,]*)$/, ' and $1');
+const sendable = (v) => v.approved && v.state === 'made' && !v.old && !v.posted && v.approved > (v.sent || 0) && !['waiting', 'making'].includes(v.sending);
+
+// Postiz, for people who use it: the finished videos go there as drafts.
+function postizPanel(data, e, ui, list) {
+  const p = data.postiz, open = `<a class="b" href="${esc(p.site)}" target="_blank" rel="noopener">Open Postiz</a>`;
+  if (!p.on) {
+    const about = '<p class="m">Postiz posts to YouTube, TikTok, Instagram and Facebook for you. It’s a separate service: a paid plan, or free if you run it yourself.</p>';
+    if (!ui.edPostiz) return `<section class="panel pj-bar" id="ed-postiz"><div class="pj-words"><h2>Use Postiz?</h2>${about}</div>${p.here ? button('edpostiz', 'Connect Postiz') : '<p class="m">Connect it on the computer itself.</p>'}</section>`;
+    return `<form class="panel iv-new" data-ask="edpostiz" id="ed-postiz"><h2>Connect Postiz</h2>${about}<p class="m">In Postiz, open Settings, Developers, Public API, and copy the key. Studio keeps it on this computer and only sends it to Postiz.</p>
+<div class="iv-f"><label for="ed-pkey">Key</label><input class="field" id="ed-pkey" type="password" autocomplete="off" maxlength="300"></div>
+<div class="iv-f"><label for="ed-purl">Address <span class="m opt">Only if you run Postiz yourself</span></label><input class="field" id="ed-purl" autocomplete="off" maxlength="200" placeholder="https://postiz.example.com/api"></div>
+<div class="iv-acts"><button class="b p">Connect</button>${button('edpostiz', 'Not now', 'q')}</div></form>`;
+  }
+  const uses = [...new Set(list.flatMap((v) => v.post.places))], many = uses.map((place) => [place, p.channels.filter((c) => c.place === place)]);
+  const missing = p.looked && !p.problem ? many.filter(([, all]) => !all.length).map(([place]) => place) : [], n = list.filter((v) => sendable(v) && v.post.places.some((x) => !missing.includes(x))).length;
+  const pick = many.filter(([, all]) => all.length > 1).map(([place, all]) => `<div class="iv-f"><label for="ed-ch-${place}">Which ${place}?</label><select class="field" id="ed-ch-${place}" data-edch="${place}"><option value="">Choose one</option>${all.map((c) => `<option value="${esc(c.id)}"${p.choose[place] === c.id ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>`).join('');
+  return `<section class="panel iv-new" id="ed-postiz"><div class="iv-row ed-nowline"><h2>Postiz</h2>${open}</div>${p.problem ? warn(esc(p.problem)) : `<p class="m">They go there as drafts, and nobody sees them yet. You choose who can see each, and when, in Postiz.</p>`}
+${missing.length ? `<p class="m">${listed(missing)} ${missing.length > 1 ? 'aren’t' : 'isn’t'} connected in Postiz, so upload to ${missing.length > 1 ? 'those' : 'that'} by hand.</p>` : ''}${pick}
+<div class="iv-acts">${n ? button('edsend', n === 1 ? 'Send 1 as a draft' : `Send ${n} as drafts`, 'p') : ''}${p.here ? button('edforget', 'Disconnect', 'q') : ''}</div></section>`;
+}
+
 const words = (v) => [v.post.words, v.post.tags].filter(Boolean).join('\n\n');
 
-function out(data, e) {
+function sentTo(v) {
+  if (v.sending === 'waiting') return plain('Waiting to go to Postiz');
+  if (v.sending === 'making') return `<p class="m">Sending it to Postiz, ${v.send_percent || 0}%</p><div class="iv-bar" role="progressbar" aria-label="Sending ${esc(v.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v.send_percent || 0}"><i style="width:${v.send_percent || 0}%"></i></div>`;
+  if (v.sending === 'failed') return `<p class="iv-state n"><i class="warn"></i><span>${esc(v.send_why)}</span></p>`;
+  if (!v.sent || v.posted) return '';
+  return ok(`A draft in Postiz, for ${listed(v.sent_to || [])}`) + (sendable(v) ? '<p class="m">You’ve approved it again since. Sending it again makes a second draft, so delete the old one in Postiz.</p>' : '');
+}
+
+function out(data, e, ui) {
   const byHand = e.app !== 'premiere' || !data.premiere.on, list = e.videos.filter((v) => v.state || byHand && v.approved), busy = list.some((v) => ['waiting', 'making'].includes(v.state));
   if (!list.length) return title('Nothing to upload yet', 'Approve a post first.');
   const row = (v) => {
     const by = ` data-video="${v.id}"`, there = v.state === 'made' || byHand && v.approved;
-    const say = v.state === 'waiting' ? 'Waiting its turn' : v.state === 'making' ? `Premiere is making it, ${v.percent || 0}%` : v.state === 'failed' ? esc(v.why) : v.old ? 'The timeline has changed since this was made. Approve it and make it again.' : `For ${v.post.places.join(', ').replace(/, ([^,]*)$/, ' and $1') || 'nowhere yet'}${v.file ? `. ${esc(v.file)}` : ''}`;
+    const say = v.state === 'waiting' ? 'Waiting its turn' : v.state === 'making' ? `Premiere is making it, ${v.percent || 0}%` : v.state === 'failed' ? esc(v.why) : v.old ? 'The timeline has changed since this was made. Approve it and make it again.' : `For ${listed(v.post.places) || 'nowhere yet'}${v.file ? `. ${esc(v.file)}` : ''}`;
     const bar = v.state === 'making' ? `<div class="iv-bar" role="progressbar" aria-label="${esc(v.name)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${v.percent || 0}"><i style="width:${v.percent || 0}%"></i></div>` : '';
     const acts = there ? `<div class="iv-acts">${button('copytext', 'Copy the title', '', ` data-text="${esc(v.post.title)}"`)}${button('copytext', 'Copy the rest', '', ` data-text="${esc(words(v))}"`)}${v.post.places.map((p) => `<a class="b" href="${UPLOAD[p]}" target="_blank" rel="noopener">Open ${p}</a>`).join('')}${button('edposted', v.posted ? 'Not posted after all' : 'I’ve posted it', v.posted ? 'q' : 'p', `${by} data-on="${v.posted ? '' : 'true'}"`)}</div>` : '';
-    return `<div class="out" id="o-${v.id}">${picture(data, v, v.kind === 'short' ? 'thin' : 'mini')}<div class="pj-words"><strong>${esc(v.post.title || v.name)}</strong><span class="m">${say}</span>${bar}${v.posted ? ok(`Posted, ${clock(v.posted)}`) : ''}${acts}</div></div>`;
+    return `<div class="out" id="o-${v.id}">${picture(data, v, v.kind === 'short' ? 'thin' : 'mini')}<div class="pj-words"><strong>${esc(v.post.title || v.name)}</strong><span class="m">${say}</span>${bar}${v.posted ? ok(`Posted, ${clock(v.posted)}`) : ''}${sentTo(v)}${acts}</div></div>`;
   };
   const folder = data.folder ? button('edfolder', 'Open the folder') : '';
-  const under = busy ? 'Keep Premiere open. You can leave this page.' : byHand ? 'Export each from your editing app, then upload it with these words. Studio doesn’t post anything itself.' : 'The files are in the project’s Finished folder. Studio doesn’t post anything itself: you upload them.';
-  return `<div class="pj-head">${title(busy ? 'Making your videos' : 'Ready to upload', under)}${folder}</div><section class="panel outs">${list.map(row).join('')}</section>`;
+  const under = busy ? 'Keep Premiere open. You can leave this page.' : !byHand && data.postiz.on ? 'The files are in the project’s Finished folder. Upload them yourself, or send them to Postiz as drafts.' : byHand ? 'Export each from your editing app, then upload it with these words. Studio doesn’t post anything itself.' : 'The files are in the project’s Finished folder. Studio doesn’t post anything itself: you upload them.';
+  return `<div class="pj-head">${title(busy ? 'Making your videos' : 'Ready to upload', under)}${folder}</div><section class="panel outs">${list.map(row).join('')}</section>${byHand ? '' : postizPanel(data, e, ui, list)}`;
 }
 
 // ---- Doing things
@@ -246,14 +276,23 @@ export function editorActions({ ui, call, refresh, show, say, data }) {
       edplace: (d) => post('write', () => { const p = typed(find(d.video)), on = p.places.includes(d.to); return { video: d.video, post: { ...p, places: on ? p.places.filter((x) => x !== d.to) : [...p.places, d.to] } }; }),
       edmake: async () => { if (await post('make')) go('out'); },
       edposted: (d) => post('posted', { video: d.video, on: !!d.on }),
+      edpostiz: () => { ui.edPostiz = !ui.edPostiz; show(); document.getElementById('ed-pkey')?.focus(); },
+      edforget: async () => { if (!confirm('Disconnect Postiz? What’s there already stays there.')) return; try { await call('/api/editor/postiz', { forget: true }); } catch (e) { say(e.message); } return refresh(); },
+      edsend: () => post('send'),
       edfolder: async () => { const said = await post('folder'); if (said?.url) location.assign(said.url); },
     },
     changed(field) {
       if (field.id === 'ed-project') { ui.edProject = field.value; show(); }
+      if (field.dataset.edch) post('channel', { place: field.dataset.edch, channel: field.value });
       if (field.dataset.ed) { const v = find(field.dataset.video); if (v) { ui.edVideo = v.id; post('write', () => ({ video: v.id, post: typed(find(v.id)) })); } }
     },
     typing(field) { if (field.dataset.ed === 'title') { const n = document.getElementById('ed-count'); if (n) n.textContent = `${[...field.value].length} of 100`; } },
     sent(id, form) {
+      if (id === 'edpostiz') {
+        say('Trying the key');
+        call('/api/editor/postiz', { key: form.elements['ed-pkey'].value, url: form.elements['ed-purl'].value }).then(() => { ui.edPostiz = false; say('Postiz is connected'); return refresh(); }).catch((e) => say(e.message));
+        return true;
+      }
       if (id !== 'edadd') return false;
       const line = form.elements['ed-line']?.value, name = form.elements['ed-name']?.value.trim(), long = data().now.videos.some((v) => v.kind === 'long');
       post('add', { kind: ui.edKind || (long ? 'short' : 'long'), ...(line ? { timeline: line } : { name: name || '' }) }).then((said) => { if (said) { form.reset(); ui.edKind = ''; ui.edAdd = false; show(); } });

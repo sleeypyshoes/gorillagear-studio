@@ -127,6 +127,12 @@ type Video struct {
 	File    string `json:"file,omitempty"`
 	Old     bool   `json:"old,omitempty"` // the timeline has changed since its file was made
 	Posted  int64  `json:"posted,omitempty"`
+
+	Sending     string   `json:"sending,omitempty"` // to Postiz: waiting, making or failed
+	SendPercent int      `json:"send_percent,omitempty"`
+	SendWhy     string   `json:"send_why,omitempty"`
+	Sent        int64    `json:"sent,omitempty"`
+	SentTo      []string `json:"sent_to,omitempty"`
 }
 
 type Edit struct {
@@ -178,8 +184,12 @@ func Open(dir string) *Store {
 	}
 	for i := range got.Edits {
 		for j := range got.Edits[i].Videos {
-			if v := &got.Edits[i].Videos[j]; v.State == Waiting || v.State == Making {
+			v := &got.Edits[i].Videos[j]
+			if v.State == Waiting || v.State == Making {
 				v.State, v.Why = Failed, "Studio was closed before it was made. Make it again."
+			}
+			if v.Sending == Waiting || v.Sending == Making {
+				v.Sending, v.SendWhy = Failed, "Studio was closed before it was sent. Look in Postiz before you send it again."
 			}
 		}
 	}

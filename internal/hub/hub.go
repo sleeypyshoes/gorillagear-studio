@@ -80,6 +80,7 @@ type Hub struct {
 	hearing  *shoots.Hearing
 	edits    *edits.Store // what the Editor page shows
 	edit     editing
+	drafts   sending
 	eachLook time.Duration // at a video that is being made
 
 	subtitlesMu sync.Mutex // one correction at a time

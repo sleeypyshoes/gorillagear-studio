@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/postiz"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
@@ -25,7 +26,8 @@ import (
 // The Editor page: how an edit is getting on in the person's own app, the
 // videos that come out of it, and their words. An AI fills it in as it works
 // (editor_tools.go), and so can the person. Nothing here is ever published:
-// Premiere makes the files, and the person uploads them.
+// Premiere makes the files, and the person uploads them, or finishes the drafts
+// that were sent to their Postiz (postiz.go).
 
 const (
 	editorAt     = "/api/editor"
@@ -113,6 +115,7 @@ type editorState struct {
 	Busy     bool            `json:"busy"`   // something is being changed in Premiere this moment
 	Folder   bool            `json:"folder"` // the page can open folders here
 	Places   []string        `json:"places"`
+	Postiz   postizState     `json:"postiz"`
 	At       int64           `json:"at"`
 }
 
@@ -131,7 +134,7 @@ type editorProject struct {
 
 func (h *Hub) editorState(r *http.Request) editorState {
 	st := editorState{Machine: h.Machine, Helpers: []editorHelper{}, Projects: []editorProject{}, Edits: h.edits.List(), Busy: h.edit.busy.Load(),
-		Folder: h.showsFolders(r), Places: edits.Places, At: time.Now().UnixMilli()}
+		Folder: h.showsFolders(r), Places: edits.Places, Postiz: h.postizState(r), At: time.Now().UnixMilli()}
 	st.Premiere.Installed, st.Premiere.On = h.premiere.Installed(), h.premiere.On()
 	if c, err := h.connections().Settings(); err == nil && c.On {
 		for _, a := range c.AIs {
@@ -195,6 +198,8 @@ type editorAsk struct {
 	Post    *edits.Post `json:"post"`
 
 	Timeline string `json:"timeline"`
+	Place    string `json:"place"`
+	Channel  string `json:"channel"` // of Postiz
 }
 
 type editorSaid struct {
@@ -210,7 +215,7 @@ func (h *Hub) editorRoutes(mux *http.ServeMux) {
 			ctx, cancel := context.WithTimeout(r.Context(), linkTimeout)
 			defer cancel()
 			if err := h.other(ctx, "GET", editorAt, nil, &theirs); err == nil && (theirs.Premiere.Installed || len(theirs.Edits) > 0) {
-				theirs.Other, theirs.Folder = true, false
+				theirs.Other, theirs.Folder, theirs.Postiz.Here = true, false, false
 				answer(w, theirs, nil)
 				return
 			}
@@ -228,6 +233,13 @@ func (h *Hub) editorRoutes(mux *http.ServeMux) {
 			said, err = h.editorDo(r, ask)
 		}
 		answer(w, said, editorProblem(err))
+	})
+	mux.HandleFunc("POST "+editorAt+"/postiz", func(w http.ResponseWriter, r *http.Request) {
+		err := mayChangeAI(r)
+		if err == nil {
+			err = h.linkPostiz(r)
+		}
+		answer(w, struct{}{}, editorProblem(err))
 	})
 	mux.HandleFunc("GET "+editorAt+"/picture/{id}", func(w http.ResponseWriter, r *http.Request) {
 		id := r.PathValue("id")
@@ -249,11 +261,14 @@ func (h *Hub) pictureOf(id string) string { return filepath.Join(h.Dir, "editor 
 func editorProblem(err error) error {
 	var p edits.Problem
 	var known Problem
+	var theirs postiz.Problem
 	switch {
 	case err == nil || errors.As(err, &known):
 		return err
 	case errors.As(err, &p):
 		return problem(http.StatusConflict, "%s", string(p))
+	case errors.As(err, &theirs):
+		return problem(http.StatusConflict, "%s", string(theirs))
 	case errors.Is(err, premiere.ErrLocked):
 		return problem(http.StatusConflict, "An earlier change in Premiere went wrong, so nothing more can be done there yet. Ask your AI what happened: it can ask you to carry on.")
 	}
@@ -386,6 +401,10 @@ func (h *Hub) editorDo(r *http.Request, ask editorAsk) (said editorSaid, err err
 		})
 	case "make":
 		return said, h.makeVideos(e)
+	case "channel":
+		return said, h.choosePostiz(ask.Place, ask.Channel)
+	case "send":
+		return said, h.sendDrafts(r.Context(), e, ask.Video)
 	case "folder":
 		folder, err := h.finishedFolder(e)
 		if err != nil {
@@ -819,6 +838,7 @@ func (h *Hub) makeWaiting(id string) {
 				now.State = ""
 			default:
 				now.State, now.File, now.Percent, now.Posted = edits.Made, file, 100, 0
+				now.Sending, now.Sent, now.SentTo = "", 0, nil
 				e.Did("", "Made “"+now.Name+"”", time.Now())
 			}
 			return nil

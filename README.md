@@ -111,10 +111,11 @@ A linked machine keeps the same running orders, so either works alone. They are 
 - **Videos:** the long video and the shorts, each a timeline of its own that can still be edited, and each saved as an XML when asked.
 - **Posts:** the title, description, hashtags and places of each. An AI can write them, but only a person approves, from any screen that is let in. Changing the words, or the AI changing the timeline, takes the approval back. An AI can't write over the person's own words unless they ask it to.
 - **Making them:** Premiere makes an MP4 of each approved video, in a `Finished` folder beside the project. Nothing is written over. Then the person uploads them, with the words ready to copy.
+- **Postiz**, optional: for people who use [Postiz](https://postiz.com), or run it themselves, the made videos can go there as drafts. Studio never schedules or publishes one, no AI can send one, and YouTube and TikTok start as private. The key is typed on the machine itself, kept in `ai-keys.json` and sent only to the address it was given for. Postiz takes MP4s up to 1 GB, and no subtitles or thumbnail are sent.
 
 It is kept in `edits.json` in the shared folder. A Pi without Premiere shows the linked machine's edit.
 
-`node internal/hub/editor.test.mjs /tmp/hub` goes through it by hand at four sizes, and `premiere.test.mjs` (Premiere Pro, below) with an AI and a stand-in for Premiere. Not tried in a real Premiere yet: the shorts, their reframing, the XMLs and making the files, and whether a subtitle track ends up in the picture of the MP4. There is no graphics tab yet.
+`node internal/hub/editor.test.mjs /tmp/hub` goes through it by hand at four sizes, and `premiere.test.mjs` (Premiere Pro, below) with an AI and a stand-in for Premiere. Not tried in a real Premiere yet: the shorts, their reframing, the XMLs and making the files, and whether a subtitle track ends up in the picture of the MP4. There is no graphics tab yet. Postiz has only been tried with a stand-in, written from its own code and documents.
 
 ## One set-up on two machines
 
@@ -189,6 +190,7 @@ The links to GORILLAGEAR's hire, where they show and that they can be turned off
 | `internal/shoots` | Reads `shoot.json`, `jobs.json` and take logs. Never writes to a shoot |
 | `internal/projects` | The running orders, which recording goes where, and the guesses |
 | `internal/edits` | The edits on the Editor page: steps, videos, words and approvals |
+| `internal/postiz` | Puts finished videos in a person's Postiz as drafts |
 | `internal/timeline` | Joins the timelines of a project's recordings into one file |
 | `internal/ai` | The person's AIs, their keys, and asking one of them |
 | `internal/connect` | Which AIs may use the connector. Keeps `connector.json`, with sums of the keys and never a key |

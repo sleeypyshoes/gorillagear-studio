@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -405,6 +406,47 @@ try {
   assert.equal(basename(jobs[2].to), 'Why are these brakes so loud.mp4');
   writeFileSync(jobs[2].to, 'a video'); heard_by.onEncoderJobComplete(jobs[2].id, jobs[2].to);
   await page.waitForFunction(() => document.querySelector('h1.j')?.textContent === 'Ready to upload', null, { timeout: 15000 });
+  // To Postiz as drafts, for somebody who uses it: a stand-in with two YouTube channels and no TikTok
+  const drafts = [];
+  let uploads = 0;
+  const postiz = createServer((q, a) => {
+    const say = (what, status = 200) => { a.writeHead(status, { 'Content-Type': 'application/json' }); a.end(JSON.stringify(what)); };
+    const parts = [];
+    q.on('data', (x) => parts.push(x)).on('end', () => {
+      if (q.headers.authorization !== 'its-key') return say({ msg: 'Invalid API key' }, 401);
+      if (q.url === '/public/v1/integrations') return say([{ id: 'yt1', name: 'Bikes', identifier: 'youtube' }, { id: 'yt2', name: 'Second channel', identifier: 'youtube' }]);
+      if (q.url === '/public/v1/upload') { assert.match(Buffer.concat(parts).toString(), /a video/); return say({ id: `m${++uploads}`, path: `https://uploads/${uploads}.mp4` }); }
+      if (q.url === '/public/v1/posts') { drafts.push(JSON.parse(Buffer.concat(parts))); return say([{ postId: '1' }]); }
+      say({}, 404);
+    });
+  });
+  await new Promise((ok) => postiz.listen(port + 1, '127.0.0.1', ok));
+  await page.click('[data-do=edpostiz]');
+  await page.fill('#ed-pkey', 'wrong');
+  await page.fill('#ed-purl', `http://127.0.0.1:${port + 1}`);
+  await page.click('#ed-postiz .p');
+  await page.waitForFunction(() => /doesn’t accept that key/.test(document.querySelector('.note')?.textContent || ''));
+  await page.screenshot({ path: join(pictures, '12-postiz-connect.png') });
+  await page.fill('#ed-pkey', 'its-key');
+  await page.click('#ed-postiz .p');
+  await page.waitForSelector('#ed-ch-YouTube', { timeout: 15000 });
+  assert.match(await page.innerText('#ed-postiz'), /TikTok isn’t connected in Postiz/);
+  assert.ok(!(await (await page.request.get(`http://127.0.0.1:${port}/api/editor`)).text()).includes('its-key'), 'the page never gets the key');
+  await page.click('[data-do=edsend]');
+  await page.waitForFunction(() => /Choose which first/.test(document.querySelector('.note')?.textContent || ''));
+  assert.equal(uploads, 0);
+  await page.selectOption('#ed-ch-YouTube', 'yt2');
+  await page.waitForTimeout(500);
+  await page.locator('#ed-postiz').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(pictures, '13-postiz.png') });
+  await page.click('[data-do=edsend]');
+  await page.waitForFunction(() => document.querySelector('.outs').textContent.split('A draft in Postiz, for YouTube').length === 3, null, { timeout: 15000 });
+  assert.deepEqual(drafts.map((d) => [d.type, d.posts.map((x) => [x.integration.id, x.settings.title, x.settings.type])]), [['draft', [['yt2', 'Is this the best winter bike?', 'private']]], ['draft', [['yt2', 'Why are these brakes so loud?', 'private']]]]);
+  assert.equal(await page.locator('[data-do=edsend]').count(), 0, 'nothing is sent twice');
+  await page.evaluate(() => scrollTo(0, 0));
+  await page.screenshot({ path: join(pictures, '14-postiz-sent.png') });
+  postiz.close();
+
   await page.click(`#o-${brakes.video} [data-do=edposted]`);
   await page.waitForFunction(() => /Posted, \d/.test(document.querySelector('.outs').textContent));
   await page.screenshot({ path: join(pictures, '10-out.png') });
