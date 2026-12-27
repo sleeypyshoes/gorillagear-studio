@@ -48,6 +48,8 @@ function state(p) {
 
 // A scene as Multicam has it now, or as it was when it was chosen.
 const sceneOf = (p, ui) => p.scene && ((Array.isArray(ui.scenes) && ui.scenes.find((s) => s.id === p.scene.id)) || p.scene);
+// The same for a look: how the lights are, and nothing else.
+const lookOf = (p, ui) => p.look && (ui.looks?.find((l) => l.id === p.look.id) || p.look);
 const still = (s) => (s?.picture ? `<img class="pj-still" src="/api/scenes/${encodeURIComponent(s.id)}/pictures/${encodeURIComponent(s.picture)}?${encodeURIComponent(s.saved)}" alt="" loading="lazy">` : '<span class="pj-still"></span>');
 
 const field = (id, label, inner) => `<div class="pj-field"><label for="${id}">${label}</label>${inner}</div>`;
@@ -215,20 +217,23 @@ const film = (p, has) => (p.kind === 'voiceover' ? has ? 'Record more' : 'Record
 
 function partRow(p, i, project, data, ui, here) {
   const open = ui.part === p.id, has = p.recordings.length > 0, now = isFilming(data, project, p), id = esc(p.id);
-  const sub = [KINDS[p.kind], p.script && 'with a script', p.scene && `scene: ${sceneOf(p, ui).name}`, !has && p.day && `planned for ${dayName(p.day)}`].filter(Boolean).join(', ');
+  const sub = [KINDS[p.kind], p.script && 'with a script', p.scene && `scene: ${sceneOf(p, ui).name}`, p.look && `lights: ${lookOf(p, ui).name}`, !has && p.day && `planned for ${dayName(p.day)}`].filter(Boolean).join(', ');
   return `<section class="panel pj-part" id="part-${id}"><div class="pj-line"><button class="pj-name" data-do="pjpart" data-part="${id}" aria-expanded="${open}"><span class="m pj-num">${i + 1}</span>${sceneOf(p, ui)?.picture ? still(sceneOf(p, ui)) : ''}<span class="pj-words"><strong>${esc(p.name)}</strong><span class="m">${esc(sub)}</span></span></button>${state(progress(p, data, project))}${now ? '' : `<button class="b pj-film" data-do="pjfilm" data-part="${id}" aria-label="${p.kind === 'voiceover' ? has ? 'Record more of' : 'Record' : has ? 'Film more of' : 'Film'} ${esc(p.name)}">${film(p, has)}</button>`}</div>${open ? partOpen(p, i, project, data, ui, here) : ''}</section>`;
 }
 
-/** The scenes to choose from: this project's first, then the rest. */
+/** The scenes to choose from, then the looks: this project's first, then the rest. */
 function sceneField(p, project, ui, here) {
-  if (p.kind === 'voiceover' || !p.scene && !here.apps.some((a) => a.id === 'multicam' && a.installed)) return '';
+  if (!p.scene && !p.look && !here.apps.some((a) => a.id === 'multicam' && a.installed)) return '';
   const id = esc(p.id), all = Array.isArray(ui.scenes) ? ui.scenes : [], own = (s) => s.project === project.name;
-  const known = [...all.filter(own), ...all.filter((s) => !own(s))];
+  const first = (list) => [...list.filter(own), ...list.filter((s) => !own(s))], known = first(all), looks = first(ui.looks || []);
   const gone = p.scene && !known.some((s) => s.id === p.scene.id);
-  const tile = (s, picture, under = '') => `<button class="pj-scene" data-do="pjscene" data-part="${id}" data-id="${esc(s.id)}" data-name="${esc(s.name)}" aria-pressed="${(p.scene?.id || '') === s.id}">${picture}<strong>${esc(s.name)}</strong>${under && `<span class="m">${esc(under)}</span>`}</button>`;
-  const tiles = known.length || p.scene ? `<div class="pj-scenes">${tile({ id: '', name: 'No scene' }, still())}${gone ? tile(p.scene, still(), Array.isArray(ui.scenes) ? 'Not on this machine' : '') : ''}${known.map((s) => tile(s, still(s), own(s) ? '' : s.project)).join('')}</div>` : '';
-  const said = typeof ui.scenes === 'string' ? esc(ui.scenes) : !ui.scenes ? 'Looking for your scenes' : known.length ? 'With no scene, the lights and cameras stay as they are.' : 'A scene is your lights, gimbals and live camera, saved together. Set them how you like in Cameras, then save the scene there.';
-  return `<div class="pj-field pj-scenefield" role="group" aria-labelledby="scene-${id}"><span class="pj-label" id="scene-${id}">Scene</span>${tiles}<div class="pj-buttons pj-scenenote"><p class="m pj-note">${said}</p>${known.length || !ui.scenes ? '' : '<button class="b" data-do="pjcameras">Open Cameras</button>'}</div></div>`;
+  const lost = p.look && !looks.some((l) => l.id === p.look.id), elsewhere = Array.isArray(ui.scenes) ? 'Not on this machine' : '';
+  const chosen = (is, s) => (s.id ? p[is]?.id === s.id : !p.scene && !p.look);
+  const tile = (s, picture, under = '', is = 'scene') => `<button class="pj-scene" data-do="pjscene" data-is="${is}" data-part="${id}" data-id="${esc(s.id)}" data-name="${esc(s.name)}" aria-pressed="${chosen(is, s)}">${picture}<strong>${esc(s.name)}</strong>${under && `<span class="m">${esc(under)}</span>`}</button>`;
+  const light = (l, under) => tile(l, '', ['Lights only', under].filter(Boolean).join(', '), 'look');
+  const tiles = known.length || looks.length || p.scene || p.look ? `<div class="pj-scenes">${tile({ id: '', name: 'Leave as it is' }, still())}${gone ? tile(p.scene, still(), elsewhere) : ''}${known.map((s) => tile(s, still(s), own(s) ? '' : s.project)).join('')}${lost ? light(p.look, elsewhere) : ''}${looks.map((l) => light(l, own(l) ? '' : l.project)).join('')}</div>` : '';
+  const said = typeof ui.scenes === 'string' ? esc(ui.scenes) : !ui.scenes ? 'Looking for your scenes' : known.length || looks.length ? 'Filming this part sets it up by itself. A scene has the lights, gimbals and live camera; a look only the lights.' : 'A scene is your lights, gimbals and live camera, saved together. A look is only the lights. Set them how you like in Cameras, then save them there.';
+  return `<div class="pj-field pj-scenefield" role="group" aria-labelledby="scene-${id}"><span class="pj-label" id="scene-${id}">Lights and cameras</span>${tiles}<div class="pj-buttons pj-scenenote"><p class="m pj-note">${said}</p>${known.length || looks.length || !ui.scenes ? '' : '<button class="b" data-do="pjcameras">Open Cameras</button>'}</div></div>`;
 }
 
 function partOpen(p, i, project, data, ui, here) {
@@ -292,7 +297,7 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
     d.asking = false;
     if (ui.device === d) show();
   }
-  Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false, older: false, picks: {}, scripts: null, scenes: null, fetch: null });
+  Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false, older: false, picks: {}, scripts: null, scenes: null, looks: null, fetch: null });
   const project = () => data().projects.find((p) => p.id === ui.project);
   const top = () => { show(); scrollTo(0, 0); };
   const focus = (id) => document.getElementById(id)?.focus();
@@ -321,13 +326,13 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
   }
 
   async function findScenes() {
-    try { ui.scenes = (await call('/api/scenes')).scenes; } catch (e) { ui.scenes = e.message; }
+    try { const got = await call('/api/scenes'); ui.scenes = got.scenes; ui.looks = got.looks || []; } catch (e) { ui.scenes = e.message; }
     show();
   }
 
   const does = {
     pjall: () => { Object.assign(ui, { project: null, part: null, renaming: false }); top(); },
-    pjopen: (d) => { Object.assign(ui, { project: d.id, part: null, renaming: false }); top(); if (project()?.parts.some((p) => p.scene)) findScenes(); },
+    pjopen: (d) => { Object.assign(ui, { project: d.id, part: null, renaming: false }); top(); if (project()?.parts.some((p) => p.scene || p.look)) findScenes(); },
     pjpart: (d) => {
       ui.part = ui.part === d.part && !d.open ? null : d.part;
       show();
@@ -404,19 +409,20 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
     },
     pjfilm: async (d) => {
       const part = project().parts.find((p) => p.id === d.part);
-      if (part.scene) say(`Setting up ${sceneOf(part, ui).name}`);
+      const light = lookOf(part, ui), set = sceneOf(part, ui) || light;
+      if (set) say(`Setting up ${set.name}`);
       const said = await act('/api/filming', { project: ui.project, part: d.part });
       if (!said) return;
       ui.part = null;
-      say([`${part.kind === 'voiceover' ? 'Recording' : 'Filming'} ${part.name}`, said.script === 'ready' && 'Its script is on the prompter', said.script === 'not' && `Its script isn’t up: ${said.why}`, said.scene === 'not' && `Its scene isn’t set: ${said.unset}`].filter(Boolean).map((t) => t.replace(/\.$/, '')).join('. '));
+      say([`${part.kind === 'voiceover' ? 'Recording' : 'Filming'} ${part.name}`, said.script === 'ready' && 'Its script is on the prompter', said.script === 'not' && `Its script isn’t up: ${said.why}`, said.scene === 'not' && `Its ${light ? 'lights aren’t' : 'scene isn’t'} set: ${said.unset}`].filter(Boolean).map((t) => t.replace(/\.$/, '')).join('. '));
       // Where things can be seen moving, and stopped. Multicam asks there if the live camera would have to move.
-      if (part.kind === 'voiceover') openPrompter(); // there are no cameras to look at: the script is what is needed
-      else if (said.scene === 'ready' || said.scene === 'asks') openCameras(said.scene === 'asks' ? 'part' : 'scenes'); else scrollTo(0, 0);
+      if (part.kind === 'voiceover' && said.scene !== 'asks') openPrompter(); // there are no cameras to look at: the script is what is needed
+      else if (said.scene === 'ready' && !light || said.scene === 'asks') openCameras(said.scene === 'asks' ? 'part' : 'scenes'); else scrollTo(0, 0);
     },
     pjfinish: async () => { if (await act('/api/filming')) say('Finished. Anything you filmed is in its part'); },
     pjprompter: () => openPrompter(),
     pjcameras: () => openCameras('scenes'),
-    pjscene: (d) => edit(d.part, { scene: { id: d.id, name: d.id && d.name } }),
+    pjscene: (d) => edit(d.part, d.id ? { [d.is]: { id: d.id, name: d.name } } : { scene: { id: '' }, look: { id: '' } }),
     pjready: async () => { say('Opening Get ready'); if (await act(`${post(ui.project)}/ready`)) { ui.note = ''; openCameras('ready'); } },
     pjmove: async (d) => {
       const at = project().parts.findIndex((p) => p.id === d.part), button = `[data-do=pjmove][data-part="${d.part}"]`;

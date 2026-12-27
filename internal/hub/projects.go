@@ -176,7 +176,7 @@ func plainRefusal(err error) error {
 	return err
 }
 
-// Filmed tells the page how the script and the scene got on, if the part has them.
+// Filmed tells the page how the script and the scene, or the look, got on, if the part has them.
 type Filmed struct {
 	Script string `json:"script,omitempty"` // "ready", or "not"
 	Why    string `json:"why,omitempty"`
@@ -185,7 +185,7 @@ type Filmed struct {
 }
 
 // film starts filming a part, or finishes if there isn't one. Its script goes on the prompter and its scene
-// is gone to, but filming doesn't depend on either.
+// is gone to, or its look set, but filming doesn't depend on either.
 func (h *Hub) film(r *http.Request) (Filmed, error) {
 	var ask struct {
 		Project string `json:"project"`
@@ -217,12 +217,10 @@ func (h *Hub) film(r *http.Request) (Filmed, error) {
 	}
 	switch {
 	case ask.From == "multicam":
-	case part.Kind == projects.Voiceover: // the cameras and the lights aren't in it
-		h.orderChanged(nil)
-	case part.Scene == nil:
+	case part.Scene == nil && part.Look == nil:
 		h.orderChanged(nil)
 	default:
-		if v.Scene, err = h.setScene(r.Context(), ask.Project, ask.Part); err != nil {
+		if v.Scene, err = h.setScene(r.Context(), ask.Project, part); err != nil {
 			v.Scene, v.Unset = "not", plainRefusal(err).Error()
 		}
 	}

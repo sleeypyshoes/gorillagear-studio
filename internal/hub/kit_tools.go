@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"net/url"
+	"slices"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 )
@@ -13,18 +14,45 @@ import (
 func (h *Hub) kitReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "studio_kit", Title: "See the lights and scenes", Reads: true,
-			Description: "The lights with how each is set, the saved looks for them, the scenes (lights, gimbals, sliders and live camera saved together), the saved camera moves, and the gimbals and sliders there are.",
+			Description: "The lights with how each is set and, for an LED strip, its effect and its LEDs; where each light is; the animation that is on and the saved ones; the saved looks, the scenes (lights, gimbals, sliders and live camera saved together), the saved camera moves, and the gimbals and sliders there are.",
 			Do:          plainTool(h.toolKit)},
+		{Name: "light_effects", Title: "See what an LED strip can do", Required: []string{"light"}, Reads: true,
+			Description: "The effects an LED strip offers, with what each of its settings is called there and which of its colours and whether a palette count, and the palettes. Only for a light with a strip in studio_kit.",
+			Input:       object{"light": text("The light's id, from studio_kit")}, Do: withArgs(h.lightEffects)},
 	}
 }
 
 func (a asker) kitTools() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "set_lights", Title: "Set the lights",
-			Description: "Switch one light or all of them on or off, set how bright or warm one is, or use a saved look.",
+			Description: "Switch one light or all of them on or off, set how bright or warm one is, what effect an LED strip plays and how, or use a saved look. An effect's name, palette and what its settings mean come from light_effects. For several lights moving together, use animate_lights. lights_back undoes it.",
 			Input: object{"light": text("A light's id, from studio_kit. Leave it out for all of them, which can only be switched on or off"), "on": yesNo("true is on"),
 				"brightness": number("Per cent"), "kelvin": number("Colour temperature, such as 5600. Lower is warmer"), "hue": number("0 to 360, for a coloured light"), "saturation": number("Per cent"),
-				"look": text("Or a saved look's id, by itself")}, Do: withArgs(a.setLights)},
+				"effect": text("LED strips only: an effect by its name. Solid is none"), "speed": number("The effect's, per cent"), "intensity": number("The effect's, per cent"), "palette": text("The effect's colours, by the palette's name"),
+				"colours": colourList("The effect's second and third colour. The first is the light's own"), "reverse": yesNo("true: the effect runs the other way"), "mirror": yesNo("true: the same from both ends"), "freeze": yesNo("true: it holds still"),
+				"sound": yesNo("Whether the strip's controller listens to sound, for every strip on it. It needs a microphone there"),
+				"more":  object{"type": "object", "description": "The rest of the effect: c1, c2 and c3 in per cent and o1, o2 and o3 true or false, as light_effects names them; grouping and spacing in LEDs"},
+				"look":  text("Or a saved look's id, by itself")}, Do: withArgs(a.setLights)},
+		{Name: "animate_lights", Title: "Move the lights together",
+			Description: "One animation for several lights at once, strips and ordinary lamps alike, along the plan of where they are (places in studio_kit). Give a motion, or your own frames. Keep it slow and gentle unless the person asks otherwise: it is behind somebody on camera. Lamps follow about once a second, so anything quicker only shows on strips. It plays until it is stopped. Show it, ask how it looks, then change it, and save it by name once they like it. Looks and scenes that are saved meanwhile have it in them.",
+			Input: object{"motion": pick("flicker: like candles in one draught; glow: a glow passes from light to light; wave: colours drift along them; swap: they pass their colours on; seesaw: one dims as another brightens; breathe: all up and down; frames: your own", "flicker", "glow", "wave", "swap", "seesaw", "breathe", "frames"),
+				"lights":  object{"type": "array", "items": object{"type": "string"}, "description": "The ids of the lights that take part. Leave it out for every light that is on. Smart plugs can't"},
+				"seconds": number("How long once round takes, 1 to 600. For flicker, higher is calmer"), "depth": number("How much they change, 1 to 100 per cent"), "width": number("How wide a glow is, 5 to 100 per cent of the plan"),
+				"colours": colourList("Up to 8. Leave it out for each light's own"), "direction": pick("Along the plan", "across", "down", "out"), "back": yesNo("glow only. true: there and back, false: round and round"),
+				"frames": object{"type": "array", "description": "For motion frames: each fades into the next over its seconds, and the last into the first", "items": object{"type": "object", "properties": object{
+					"seconds": number("How long the fade to the next takes"),
+					"lights":  object{"type": "object", "description": "By light id, or * for the rest: a list of colours such as #ff8800. One for a lamp. On a strip several are spread from its first LED to its last, up to one for each LED"}}}},
+				"change": yesNo("true: only change what you give in the one that is on"), "saved": text("Or play a saved one: its id, by itself"), "stop": yesNo("Or true: stop it. The lights go back to their own colours and effects")}, Do: withArgs(a.animateLights)},
+		{Name: "save_animation", Title: "Save the animation", Required: []string{"name"},
+			Description: "Save the animation that is on by a name.",
+			Input:       object{"name": text("What to call it"), "replace": yesNo("true: in place of the one of that name, which can't be brought back. Only when the person says so")}, Do: withArgs(a.saveAnimation)},
+		{Name: "arrange_lights", Title: "Say where a light is", Required: []string{"light"},
+			Description: "Put a light on the plan of the room, or correct which LEDs a strip begins and ends at. The plan is as seen from the front: x from 0, left, to 1, right, and y from 0, the top, to 1. Animations move along it.",
+			Input: object{"light": text("The light's id"), "place": object{"type": "array", "items": object{"type": "number"}, "description": "[x, y], or for a strip [x, y, x, y] from its first LED to its last"},
+				"first_led": whole("With last_led: where the strip begins in the whole row, from 1"), "last_led": whole("Where it ends")}, Do: withArgs(a.arrangeLights)},
+		{Name: "lights_back", Title: "Put the lights back",
+			Description: "Set the lights as they were before the last change to them, whoever made it. Again goes back one more, up to 20.",
+			Do:          withArgs(func(ctx context.Context, _ struct{}) (any, error) { return a.lightsBack(ctx) })},
 		{Name: "go_to_scene", Title: "Go to a scene", Required: []string{"scene"}, Risky: true,
 			Description: "Set the studio up as a saved scene. Only when the person asks for it: gimbals and sliders in it move. If a live camera would have to move, it is refused and the person chooses in Cameras.",
 			Input:       object{"scene": text("The scene's id, from studio_kit")}, Do: withArgs(a.goToScene)},
@@ -55,6 +83,11 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 	var lights struct {
 		Lights []object `json:"lights"`
 		Looks  []object `json:"looks"`
+		// From 0.36.0
+		Animations []object `json:"animations"`
+		Animation  object   `json:"animation"`
+		Places     object   `json:"places"`
+		Back       int      `json:"back"`
 	}
 	var scenes struct {
 		Scenes []object `json:"scenes"`
@@ -85,7 +118,8 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 	for i, s := range scenes.Scenes {
 		list[i]["moves_kit"] = s["places"] != nil
 	}
-	return object{"lights": only(lights.Lights, "id", "name", "kind", "state", "status", "problem", "kelvin_range"),
+	return object{"lights": only(lights.Lights, "id", "name", "kind", "state", "status", "problem", "kelvin_range", "strip"),
+		"animation": lights.Animation, "animations": only(lights.Animations, "id", "name", "motion"), "places": lights.Places, "can_put_back": lights.Back,
 		"looks": only(lights.Looks, "id", "name"), "scenes": list, "moves": only(kit.Moves, "id", "name", "playing", "problem"), "moving_kit": only(kit.Devices, "id", "name", "device", "status", "problem")}, nil
 }
 
@@ -97,8 +131,38 @@ func (a asker) setLights(ctx context.Context, args struct {
 	Kelvin     *float64 `json:"kelvin"`
 	Hue        *float64 `json:"hue"`
 	Saturation *float64 `json:"saturation"`
+	Effect     *string  `json:"effect"`
+	Speed      *float64 `json:"speed"`
+	Intensity  *float64 `json:"intensity"`
+	Palette    *string  `json:"palette"`
+	Colours    []string `json:"colours"`
+	Reverse    *bool    `json:"reverse"`
+	Mirror     *bool    `json:"mirror"`
+	Freeze     *bool    `json:"freeze"`
+	Sound      *bool    `json:"sound"`
+	More       object   `json:"more"`
 }) (any, error) {
-	send := object{}
+	send, effect := object{}, object{}
+	for name, v := range args.More {
+		if !slices.Contains([]string{"c1", "c2", "c3", "o1", "o2", "o3", "grouping", "spacing"}, name) {
+			return nil, mcp.Refusal("more only takes c1, c2, c3, o1, o2, o3, grouping and spacing.")
+		}
+		effect[name] = v
+	}
+	give(effect, "name", args.Effect)
+	give(effect, "speed", args.Speed)
+	give(effect, "intensity", args.Intensity)
+	give(effect, "palette", args.Palette)
+	give(effect, "reverse", args.Reverse)
+	give(effect, "mirror", args.Mirror)
+	give(effect, "freeze", args.Freeze)
+	give(effect, "sound", args.Sound)
+	if len(args.Colours) > 0 {
+		effect["colours"] = args.Colours
+	}
+	if len(effect) > 0 {
+		send["effect"] = effect
+	}
 	for name, v := range map[string]*float64{"brightness": args.Brightness, "kelvin": args.Kelvin, "hue": args.Hue, "saturation": args.Saturation} {
 		if v != nil {
 			send[name] = *v
@@ -134,6 +198,108 @@ func (a asker) setLights(ctx context.Context, args struct {
 	}
 	err := a.app(ctx, cameras, "POST", path, send, nil)
 	return a.did(what, object{"asked": err == nil, "next": "studio_kit shows how they are now."}, err)
+}
+
+// give puts a value in what is sent, if there is one.
+func give[T any](o object, name string, v *T) {
+	if v != nil {
+		o[name] = *v
+	}
+}
+
+func colourList(what string) object {
+	return object{"type": "array", "items": object{"type": "string"}, "description": what + ", such as #ff8800"}
+}
+
+func (h *Hub) lightEffects(ctx context.Context, args struct {
+	Light string `json:"light"`
+}) (any, error) {
+	var got object
+	err := h.app(ctx, cameras, "GET", "/api/lights/"+url.PathEscape(args.Light)+"/effects", nil, &got)
+	return got, err
+}
+
+func (a asker) animateLights(ctx context.Context, args struct {
+	Motion    *string  `json:"motion"`
+	Lights    []string `json:"lights"`
+	Seconds   *float64 `json:"seconds"`
+	Depth     *float64 `json:"depth"`
+	Width     *float64 `json:"width"`
+	Colours   []string `json:"colours"`
+	Direction *string  `json:"direction"`
+	Back      *bool    `json:"back"`
+	Frames    []object `json:"frames"`
+	Change    bool     `json:"change"`
+	Saved     string   `json:"saved"`
+	Stop      bool     `json:"stop"`
+}) (any, error) {
+	send := object{}
+	give(send, "motion", args.Motion)
+	give(send, "seconds", args.Seconds)
+	give(send, "depth", args.Depth)
+	give(send, "width", args.Width)
+	give(send, "direction", args.Direction)
+	give(send, "back", args.Back)
+	if args.Lights != nil {
+		send["lights"] = args.Lights
+	}
+	if args.Colours != nil { // an empty list is each light's own
+		send["colours"] = args.Colours
+	}
+	if args.Frames != nil {
+		send["frames"] = args.Frames
+	}
+	path, what := "/api/lights/animate", "Move the lights together"
+	switch {
+	case args.Stop && (args.Saved != "" || args.Change || len(send) > 0), args.Saved != "" && (args.Change || len(send) > 0):
+		return nil, mcp.Refusal("Stop it, play a saved one, or say how it moves: one at a time.")
+	case args.Stop:
+		path, what = "/api/lights/still", "Stop the lights moving"
+	case args.Saved != "":
+		path = "/api/animations/" + url.PathEscape(args.Saved) + "/use"
+	case len(send) == 0:
+		return nil, mcp.Refusal("Say how the lights should move.")
+	case args.Change:
+		send["change"] = true
+	case args.Motion == nil:
+		return nil, mcp.Refusal("Say which motion, or change: true for the one that is on.")
+	}
+	err := a.app(ctx, cameras, "POST", path, send, nil)
+	return a.did(what, object{"asked": err == nil, "next": "studio_kit shows the animation that is on, with all its settings."}, err)
+}
+
+func (a asker) saveAnimation(ctx context.Context, args struct {
+	Name    string `json:"name"`
+	Replace bool   `json:"replace"`
+}) (any, error) {
+	var got struct {
+		ID string `json:"id"`
+	}
+	err := a.app(ctx, cameras, "POST", "/api/animations", object{"name": args.Name, "replace": args.Replace}, &got)
+	return a.did("Save an animation of the lights", object{"id": got.ID}, err)
+}
+
+func (a asker) arrangeLights(ctx context.Context, args struct {
+	Light string    `json:"light"`
+	Place []float64 `json:"place"`
+	First *int      `json:"first_led"`
+	Last  *int      `json:"last_led"`
+}) (any, error) {
+	if (args.First == nil) != (args.Last == nil) || args.Place == nil && args.First == nil {
+		return nil, mcp.Refusal("Say where the light is, or both the first and the last LED of the strip.")
+	}
+	if args.First != nil {
+		if err := a.app(ctx, cameras, "POST", "/api/lights/"+url.PathEscape(args.Light)+"/strip", object{"first": *args.First, "last": *args.Last}, nil); err != nil || args.Place == nil {
+			return a.did("Set where an LED strip begins and ends", object{"set": err == nil}, err)
+		}
+	}
+	err := a.app(ctx, cameras, "PUT", "/api/lights/places", object{args.Light: args.Place}, nil)
+	return a.did("Say where a light is", object{"set": err == nil}, err)
+}
+
+func (a asker) lightsBack(ctx context.Context) (any, error) {
+	err := a.app(ctx, cameras, "POST", "/api/lights/back", object{}, nil)
+	return a.did("Put the lights back as they were", object{"back": err == nil, "next": "studio_kit shows how they are now."}, err)
 }
 
 func (a asker) goToScene(ctx context.Context, args struct {

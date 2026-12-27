@@ -105,7 +105,7 @@ export async function answer(path, send) {
   if (what === 'projects') return runningOrder(path, send);
   if (path === '/api/filming') { made.filming = send.part ? send : null; return {}; }
   if (path === '/api/scripts') return { scripts: ['Intro', 'Verdict'].map((title) => ({ title, filename: `${title}.md`, source: 'saved' })) };
-  if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })) };
+  if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })), looks: [{ id: 'Warm evening', name: 'Warm evening', project: '' }] };
   if (what === 'recordings') return place(id, send);
   if (path === '/api/plugins') return { features: made.features.map((f) => ({ ...f })), plugins: made.plugins.map((p) => ({ ...p })), examples: [] };
   if (path === '/api/ai') return { error: 'This is where you’d add your own AI. Leave the practice first.' };

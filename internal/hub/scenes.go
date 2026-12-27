@@ -22,6 +22,8 @@ type OrderPart struct {
 	Name      string `json:"name"`
 	Scene     string `json:"scene"`
 	SceneName string `json:"scene_name"`
+	Look      string `json:"look,omitempty"` // or only the lights (Multicam 0.36.0)
+	LookName  string `json:"look_name,omitempty"`
 }
 
 // Order is a running order as Multicam is told it.
@@ -44,7 +46,12 @@ type KnownScene struct {
 func (h *Hub) sceneRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/scenes", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.scenes(r.Context())
-		answer(w, map[string][]KnownScene{"scenes": v}, plainRefusal(err))
+		if err != nil {
+			answer(w, nil, plainRefusal(err))
+			return
+		}
+		looks, _ := h.looks(r.Context()) // a Multicam with scenes has looks. If it stops answering in between, the scenes will do
+		answer(w, map[string]any{"scenes": v, "looks": looks}, nil)
 	})
 	mux.HandleFunc("GET /api/scenes/{id}/pictures/{what}", func(w http.ResponseWriter, r *http.Request) {
 		var picture string
@@ -61,6 +68,21 @@ func (h *Hub) sceneRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/projects/{id}/ready", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, struct{}{}, projectProblem(plainRefusal(h.tellOrder(r.Context(), r.PathValue("id")))))
 	})
+}
+
+// KnownLook is one of Multicam's looks: how the lights are, and nothing else.
+type KnownLook struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Project string `json:"project"`
+}
+
+func (h *Hub) looks(ctx context.Context) ([]KnownLook, error) {
+	got := struct {
+		Looks []KnownLook `json:"looks"`
+	}{Looks: []KnownLook{}}
+	err := h.app(ctx, cameras, "GET", "/api/lights", nil, &got)
+	return got.Looks, err
 }
 
 func (h *Hub) scenes(ctx context.Context) ([]KnownScene, error) {
@@ -121,20 +143,28 @@ func (h *Hub) putOrder(ctx context.Context, project string) error {
 		if x.Scene != nil {
 			o.Scene, o.SceneName = x.Scene.ID, x.Scene.Name
 		}
+		if x.Look != nil {
+			o.Look, o.LookName = x.Look.ID, x.Look.Name
+		}
 		order.Parts = append(order.Parts, o)
 	}
 	return h.app(ctx, cameras, "PUT", "/api/scenes/order", order, nil)
 }
 
-// setScene goes to the scene of a part that is being filmed now.
-func (h *Hub) setScene(ctx context.Context, project, part string) (string, error) {
+// setScene goes to the scene of a part that is being filmed now, or sets its look.
+func (h *Hub) setScene(ctx context.Context, project string, part projects.Part) (string, error) {
 	if err := h.tellOrder(ctx, project); err != nil {
 		return "", err
+	}
+	if part.Look != nil { // one from before 0.36.0 would do nothing, and not say so
+		if err := h.app(ctx, cameras, "GET", "/api/removed", nil, nil); err != nil {
+			return "", err
+		}
 	}
 	var said struct {
 		Asks string `json:"asks"`
 	}
-	if err := h.app(ctx, cameras, "POST", "/api/scenes/part", map[string]any{"part": part, "tell": false}, &said); err != nil {
+	if err := h.app(ctx, cameras, "POST", "/api/scenes/part", map[string]any{"part": part.ID, "tell": false}, &said); err != nil {
 		return "", err
 	}
 	if said.Asks != "" {
