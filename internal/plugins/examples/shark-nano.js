@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -76,7 +76,7 @@ function heard(bytes) {
     waiting.splice(0, size);
     if (body[0] === 0x03) {
       answered = Date.now();
-      if (body[1] === 0x03 && body.length === 14) there(body.slice(5));
+      if (body[1] === 0x03) heard_place(body.slice(5));
       if (body[1] === 0x04 && (body[4] - zero + 255) % 255 < 30) quiet = true;
       if (answers[body[4]]) answers[body[4]](body.slice(5));
     } else if (body[0] === 0x06 && body[1] === 0x02) {
@@ -88,14 +88,30 @@ function heard(bytes) {
 
 const way = (k) => PLUS[k] * (k === 'slide' && kept.round ? -1 : 1);
 
+const BLIND = 'It hasn’t said where it is yet. Move it a little with the joystick.';
 const hint = () => (kept.left === null ? 'Slide it to its left end with the joystick, then press “It’s at the left end”. The same on the right.' : '');
 
-// It says where it is, twice: first where it was the time before, then where it is now
-function there(data) {
-  if (!look || data[0] !== 0) return;
+// It says where it is twice when its keyframe A was empty: first where it was some time before, then where it is now.
+// If it says so only once, that counts only after it has been seen to follow a push.
+const MORE = 400, NEVER = 4000;                   // ms to wait for the second one, and for any
+let single = null, follows = false;
+const hex = (list) => list.map((b) => b.toString(16).padStart(2, '0')).join(' ');
+function heard_place(data) {
+  console.log(`place ${look ? `after ${Date.now() - look.sent} ms` : 'unasked'}: ${hex(data)}`);
+  if (!look || data.length !== 9 || data[0] !== 0) return;
   look.said.push(data);
-  if (look.said.length < 2) return;
-  const slide = ((data[4] << 16) | (data[5] << 8) | data[6]) >>> 0, pan = (data[7] << 8) | data[8], was = look.at;
+  look.heard = Date.now();
+  if (look.said.length === 2) there(data);
+}
+const places = (data) => ({ slide: ((data[4] << 16) | (data[5] << 8) | data[6]) >>> 0, pan: (data[7] << 8) | data[8] });
+function once(data) {
+  const now = places(data), gone = told && single && (single.slide - now.slide) / RATE, asked = told && told.slide / 100;
+  if (told && single && Math.abs(asked) > 0.1 && gone / asked > 0.5 && gone / asked < 1.5) follows = true;
+  single = now;
+  if (follows) there(data); else { look = null; told = { from: null, slide: 0, pan: 0, time: 0 }; }
+}
+function there(data) {
+  const { slide, pan } = places(data), was = look.at;
   if (told) console.log(`went slide ${told.from ? slide - told.from.slide : '?'} pan ${told.from ? pan - told.from.pan : '?'} in ${(told.time / 1000).toFixed(2)} s, told ${told.slide.toFixed(0)} ${told.pan.toFixed(0)} (stick x s). It is at ${slide} ${pan}`);
   told = { from: { slide, pan }, slide: 0, pan: 0, time: 0 };
   look = null;
@@ -104,7 +120,7 @@ function there(data) {
   const now = { slide: place(slide), pan: (AHEAD - pan) / STEPS.pan * PLUS.pan };
   now.pan += Math.round((was.pan - now.pan) / 360) * 360;      // it starts again after a whole turn
   for (const k of AXES) at[k] += now[k] - was[k];              // it may have set off again in the meantime
-  known = true;
+  if (!known) { known = true; device.note(hint()); }
   keep();
   if (line || !goal) return;
   if (tries < TRIES && Object.keys(goal).some((k) => Math.abs(goal[k] - at[k]) > OFF[k])) {
@@ -113,7 +129,7 @@ function there(data) {
     answered = Date.now();
   } else goal = null;
 }
-let known = false;
+let known = false, ready = false;                 // ready: its axes are declared
 // The more it says, the further left it is
 function ends() {
   if (kept.left !== null && kept.right !== null) {
@@ -165,7 +181,8 @@ async function tick() {
         if (!still) { keep(); due = Date.now() + REST; }
       } else if (own && Date.now() - own > 2000) { own = 0; due = Date.now(); }
       else if (due && Date.now() >= due) await where();
-      else if (look && Date.now() - look.sent > 1500) { console.log(`it did not say where it is: ${JSON.stringify(look.said)}`); look = null; }
+      else if (look && look.said.length === 1 && Date.now() - look.heard > MORE) once(look.said[0]);
+      else if (look && Date.now() - look.sent > NEVER) { console.log('it did not say where it is'); look = null; }
       return;
     }
     if (Date.now() - answered > QUIET) throw new Error('The slider no longer answers, so it was told to stop.');
@@ -190,7 +207,7 @@ async function tick() {
   }
 }
 function rest() { line = null; still = REPEAT; quiet = false; zero = count % 255 + 1; }
-function keep() { device.at({ ...at }); device.keep(kept); }
+function keep() { if (ready) device.at({ ...at }); device.keep(kept); }
 
 kit({
   async connect() {
@@ -205,13 +222,14 @@ kit({
       answered = Date.now();
       await sleep(REST);
       await where();
-      for (let i = 0; i < 30 && !known; i++) await sleep(50);
-      if (!known) throw new Error('It doesn’t say where it is. Switch it off and on again.');
+      for (let i = 0; i < 20 && !known; i++) await sleep(50);
+      if (!known && look && look.said.length === 1) once(look.said[0]);
     }
     device.axes([
       { key: 'slide', label: 'Slide', min: 0, max: LENGTHS[kept.model], unit: 'cm', fastest: SPEED.slide * 0.8 },
       { key: 'pan', label: 'Pan', min: -TURN, max: TURN, unit: '°', fastest: SPEED.pan * 0.8 },
     ]);
+    ready = true;
     device.controls([
       { key: 'left', label: 'It’s at the left end', type: 'button' },
       { key: 'right', label: 'It’s at the right end', type: 'button' },
@@ -220,13 +238,13 @@ kit({
     ]);
     device.show({ model: kept.model, round: !!kept.round });
     device.at({ ...at });
-    device.note(hint());
+    device.note(known || device.pretend ? hint() : BLIND);
     setInterval(device.pretend ? pretend : tick, device.pretend ? 50 : TICK);
   },
 
   async set(key, value) {
     if (line) throw new Error('Wait until it stands still.');
-    if (look || due || still) throw new Error('Wait a second, until it has said where it is.');
+    if (!device.pretend && (look || due || still || !known)) throw new Error('Wait a second, until it has said where it is.');
     if ((key === 'left' || key === 'right') && !device.pretend) { kept[key] = kept.steps; ends(); at.slide = place(kept.steps); }
     if (key === 'round') { kept.round = !!value; at.slide = LENGTHS[kept.model] - at.slide; }
     if (key === 'model') { kept.model = String(value); keep(); device.lost('Connecting again, for the other length.'); return; }
