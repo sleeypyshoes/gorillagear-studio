@@ -70,12 +70,14 @@ const mgt = (c) => { c.words ??= ['BIKE NAME', '00 kg'].map((said) => JSON.strin
 const track = (name) => { const t = { name, all: [], transitions: { numItems: 0 }, muted: false, isMuted: () => t.muted, setMute: (m) => { t.muted = !!m; }, isLocked: () => false, isTargeted: () => true }; t.clips = list(() => t.all, 'numItems'); return t; };
 const sequences = { numSequences: 0 };
 const captions = [];
+let made_so_far = 0;
 const add = (name, from) => {
-  const s = { name, sequenceID: `id-${sequences.numSequences}`, zeroPoint: '0', timebase: String(FRAME), frameSizeHorizontal: 1920, frameSizeVertical: 1080, markers: { numMarkers: 0, getFirstMarker: () => null },
+  const s = { name, sequenceID: `id-${made_so_far++}`, zeroPoint: '0', timebase: String(FRAME), frameSizeHorizontal: 1920, frameSizeVertical: 1080, markers: { numMarkers: 0, getFirstMarker: () => null },
     v: [1, 2, 3].map((n) => track(`V${n}`)), s: [1, 2].map((n) => track(`A${n}`)),
     importMGT(p, at, v) { const c = clip(s.v[v], p, Number(at), Number(at) + 10 * TICKS, 0); if (p.includes('Bike')) c.getMGTComponent = () => mgt(c); s.v[v].all.push(c); return c; },
     get end() { return String(Math.max(0, ...[...s.v, ...s.s].flatMap((t) => t.all.map((c) => c.b)))); },
-    getSettings: () => ({ videoDisplayFormat: 101, videoFrameRate: time(FRAME) }), insertVideoTrackAt(at, n) { for (; n--;) s.v.splice(at, 0, track('new')); }, linkSelection() {},
+    settings: { videoDisplayFormat: 101, videoFrameRate: time(FRAME), videoFrameWidth: 1920, videoFrameHeight: 1080 }, projectItem: { nodeId: `seq-${sequences.numSequences}-${name}`, name, type: 1 }, getSettings: () => ({ ...s.settings }), setSettings(to) { s.settings = to; s.frameSizeHorizontal = to.videoFrameWidth; s.frameSizeVertical = to.videoFrameHeight; return true; },
+    autoReframeSequence(w, h, preset, called) { const n = add(called, s); n.setSettings({ ...n.settings, videoFrameWidth: Math.floor(1080 * w / h) }); return n; }, exportAsFinalCutProXML(to) { writeFileSync(to, `<xmeml>${s.name}</xmeml>`); return true; }, insertVideoTrackAt(at, n) { for (; n--;) s.v.splice(at, 0, track('new')); }, linkSelection() {},
     getCaptionTracks: () => captions.filter(([id]) => id === s.sequenceID), createCaptionTrack(item) { captions.push([s.sequenceID, readFileSync(item.getMediaPath(), 'utf8')]); return true; }, clone: () => { add(`${s.name} Copy`, s); return true; } };
   s.videoTracks = list(() => s.v, 'numTracks'); s.audioTracks = list(() => s.s, 'numTracks');
   for (const kind of ['v', 's']) from?.[kind].forEach((t, i) => t.all.forEach((c) => s[kind][i].all.push(clip(s[kind][i], c.path, c.a, c.b, c.inside))));
@@ -86,7 +88,12 @@ const bin = [], first = add('Main edit');
 const film = (s) => { s.v[0].all.push(clip(s.v[0], wide, 0, 90 * TICKS, 0)); s.s[0].all.push(clip(s.s[0], wide, 0, 90 * TICKS, 0)); s.s[1].all.push(clip(s.s[1], sound, 5 * TICKS, 85 * TICKS, 0)); };
 film(first); film(add('Main edit')); // two can share a name
 const app = { version: '27.0.0', enableQE() {}, project: { name: 'Lucy.prproj', path: file, documentID: 'd', sequences, activeSequence: first,
-  rootItem: { children: list(() => bin, 'numItems') }, importFiles([p]) { bin.push({ nodeId: `b${bin.length}`, name: p, type: 1, getMediaPath: () => p }); return true; } } };
+  rootItem: { children: list(() => bin, 'numItems') },
+  deleteSequence(s) { const all = Array.from({ length: sequences.numSequences }, (_, i) => sequences[i]).filter((x) => x !== s); for (let i = 0; i < sequences.numSequences; i++) delete sequences[i]; all.forEach((x, i) => { sequences[i] = x; }); sequences.numSequences = all.length; return true; }, importFiles([p]) { bin.push({ nodeId: `b${bin.length}`, name: p, type: 1, getMediaPath: () => p }); return true; } } };
+// Adobe Media Encoder: a job says how it is getting on when the test says so
+const jobs = [], heard_by = {};
+app.encoder = { ENCODE_ENTIRE: 0, ENCODE_IN_TO_OUT: 1, ENCODE_WORKAREA: 2, launchEncoder: () => true, isRunning: () => true, startBatch: () => true, bind: (what, f) => { heard_by[what] = f; }, setEmbeddedXMPEnabled() {}, setSidecarXMPEnabled() {},
+  encodeSequence(s, to, preset) { jobs.push({ id: `job-${jobs.length + 1}`, name: s.name, to, preset }); return jobs.at(-1).id; } };
 const razor = (t) => ({ isSyncLocked: () => true, isLocked: () => false, razor(code) {
   const [h, m, sec, f] = code.split(/[:;]/).map(Number), at = ((h * 3600 + m * 60 + sec) * 25 + f) * FRAME;
   for (const c of [...t.all]) if (c.a < at && c.b > at) { t.all.splice(t.all.indexOf(c) + 1, 0, clip(t, c.path, at, c.b, c.inside + at - c.a)); c.b = at; }
@@ -97,16 +104,21 @@ let photo;
 const qe = { project: { getActiveSequence: () => ({ name: app.project.activeSequence.name, exportFrameJPEG(code, to) { stills.push([app.project.activeSequence.sequenceID, code]); writeFileSync(`${to}.jpg`, photo); return true; }, getVideoTrackAt: (i) => razor(app.project.activeSequence.v[i]), getAudioTrackAt: (i) => razor(app.project.activeSequence.s[i]) }) } };
 const $ = { os: 'test', evalFile: (f) => vm.runInContext(readFileSync(f.fsName || f, 'utf8'), engine) };
 class OnDisk {
-  constructor(p) { this.fsName = p; }
+  static get myDocuments() { return new OnDisk(join(dir, 'documents')); }
+  constructor(p) { this.fsName = p.replace('C:\\Program Files\\Adobe', join(dir, 'adobe')); }
+  get displayName() { return this.name; }
   get exists() { return existsSync(this.fsName); }
   get length() { return this.exists ? statSync(this.fsName).size : 0; }
   get name() { return basename(this.fsName); }
   get parent() { return new OnDisk(dirname(this.fsName)); }
-  getFiles() { return readdirSync(this.fsName).map((n) => new OnDisk(join(this.fsName, n))); }
+  getFiles(only) { return readdirSync(this.fsName).map((n) => new (statSync(join(this.fsName, n)).isDirectory() ? AFolder : OnDisk)(join(this.fsName, n))).filter(only || (() => true)); }
   remove() { rmSync(this.fsName); return true; }
   rename(n) { renameSync(this.fsName, join(dirname(this.fsName), n)); return true; }
 }
-const engine = vm.createContext({ app, qe, $, Sequence: { CAPTION_FORMAT_SUBTITLE: 1 }, Time: function Time() { this.ticks = '0'; }, File: OnDisk, Folder: OnDisk });
+class AFolder extends OnDisk {}
+const presets = join(dir, 'adobe', 'Adobe Media Encoder 2027', 'MediaIO', 'systempresets');
+for (const [folder, name] of [['4E49434B_48323634', 'Match Source - Adaptive Low Bitrate'], ['4E49434B_48323634', 'Match Source - Adaptive High Bitrate'], ['3F3F3F3F_4D6F6F56', 'Match Source - H264 High']]) { mkdirSync(join(presets, folder), { recursive: true }); writeFileSync(join(presets, folder, `${name}.epr`), '<PremiereData Version="3"/>'); }
+const engine = vm.createContext({ app, qe, $, Sequence: { CAPTION_FORMAT_SUBTITLE: 1 }, Time: function Time() { this.ticks = '0'; }, File: OnDisk, Folder: AFolder });
 $.global = vm.runInContext('this', engine);
 const ran = [];
 let broken = false;
@@ -151,7 +163,7 @@ try {
   await page.click('[data-do=premiere][data-on=true]');
   await page.waitForSelector('[data-do=premiere][aria-pressed=true]');
   await page.screenshot({ path: join(pictures, '1-switch.png') });
-  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_copy_timeline', 'premiere_open_edit', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_template', 'premiere_look', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on']);
+  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_copy_timeline', 'premiere_open_edit', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_template', 'premiere_look', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on', 'premiere_short', 'premiere_xml']);
   assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates'], 'one that may only look');
 
   const before = await call('premiere_project');
@@ -291,6 +303,132 @@ try {
   }
   assert.match((await call('premiere_listen', { timeline: other, track: 2 })).refused, /no sound files/);
   assert.equal((await call('premiere_listen', { timeline: 'id-0', track: 1 })).state, 'done', 'what PiPrompter filmed needs no listening');
+
+  // ---- The Editor page has followed all of it
+  const back = first.sequenceID;
+  await page.getByRole('button', { name: 'Editor', exact: true }).click();
+  await page.waitForSelector('#ed-log');
+  const log = async () => page.locator('#ed-log .did').allInnerTexts().then((l) => l.map((t) => t.split('\n').filter(Boolean)[1]));
+  let done_so_far = await log();
+  for (const line of ['Made a copy of “Something else” to work on', 'Cut: 1:30 became 0:05', '“Specialized "Tarmac"” at 0:02', 'Subtitles, 2 lines', 'It couldn’t change the sound of a copy in Premiere']) assert.ok(done_so_far.includes(line), `${line} in ${JSON.stringify(done_so_far)}`);
+  assert.match(await page.innerText('#ed-now h2'), /Claude is/);
+  await page.waitForSelector('.lanes .ln');
+  await page.screenshot({ path: join(pictures, '4-editor.png') });
+
+  // Three shorts out of the last copy, each a tall timeline of its own, and nothing left over
+  const count = sequences.numSequences, whole = JSON.stringify(shape(app.project.sequences[3]));
+  assert.match((await call('premiere_short', { timeline: second, name: 'Too long', length: 1, pieces: [{ start: 0, end: 5 }] })).refused, /out of date/);
+  assert.match((await call('premiere_short', { timeline: 'id-0', name: 'Not theirs', length: 90, pieces: [{ start: 0, end: 5 }] })).refused, /copy you made/);
+  const shortOne = await call('premiere_short', { timeline: second, name: 'The brakes', length: 62, pieces: [{ start: 10, end: 22 }, { start: 30, end: 38 }] });
+  assert.ok(!shortOne.refused, shortOne.refused);
+  assert.deepEqual([shortOne.seconds, shortOne.width, shortOne.height, shortOne.left_over], [20, 1080, 1920, undefined], JSON.stringify(shortOne));
+  assert.equal(sequences.numSequences, count + 1, 'the wide copy on the way to it is gone');
+  const tall = sequences[count];
+  assert.deepEqual([tall.name, tall.frameSizeHorizontal, tall.frameSizeVertical], ['The brakes', 1080, 1920]);
+  assert.equal(JSON.stringify(shape(sequences[3])), whole, 'the copy it came from is as it was');
+  const shortTwo = await call('premiere_short', { timeline: second, name: 'The climb', length: 62, pieces: [{ start: 40, end: 55 }] });
+
+  const status = await call('editor_status');
+  assert.deepEqual(status.videos.map((v) => [v.kind, v.name, v.approved]), [['long', 'Main edit Copy', false], ['short', 'The brakes', false], ['short', 'The climb', false]], JSON.stringify(status));
+  const [film_, brakes, climb] = status.videos;
+  assert.ok((await call('editor_post', { video: brakes.video, title: 'x'.repeat(101), description: '', hashtags: '' })).refused);
+  for (const [v, title] of [[film_, 'Is this the best winter bike?'], [brakes, 'These brakes are loud'], [climb, 'Up the hill in one go']]) {
+    const said = await call('editor_post', { video: v.video, title, description: `About ${v.name}.`, hashtags: '#cycling #bikes', places: v.kind === 'long' ? ['YouTube'] : ['YouTube', 'TikTok'] });
+    assert.equal(said.approved, false, JSON.stringify(said));
+  }
+  await call('editor_progress', { ready: true });
+  await page.waitForFunction(() => document.querySelector('#ed-now h2').textContent === 'The edit is ready to watch');
+  await page.screenshot({ path: join(pictures, '5-ready.png') });
+
+  // Taking over: nothing of the AI's gets in until Carry on, and then only once it has looked
+  await call('editor_progress', { step: 'sound', state: 'now' });
+  await page.click('[data-do=edpause]');
+  await page.waitForSelector('[data-do=edresume]');
+  assert.match((await call('premiere_sound', { timeline: second, track: 1, db: -6 })).refused, /taken over/);
+  ({ request } = await call('premiere_copy_timeline', { timeline: 'id-0' }));
+  await page.click(`#ask-${request} [data-yes=true]`);
+  assert.match((await call('check_request', { request })).why, /taken over/);
+  await page.screenshot({ path: join(pictures, '6-taken-over.png') });
+  const longOne = [...Array(sequences.numSequences).keys()].map((n) => sequences[n]).find((s) => s.sequenceID === second);
+  for (const t of [...longOne.v, ...longOne.s]) while (t.all.length && t.all.at(-1).b > 50 * TICKS) t.all.pop(); // the person's own cut
+  await page.click('[data-do=edresume]');
+  await page.waitForSelector('[data-do=edpause]');
+  let again; // Studio has its own look first
+  do { await new Promise((ok) => setTimeout(ok, 300)); again = (await call('premiere_sound', { timeline: second, track: 1, db: -6 })).refused; } while (/still busy/.test(again));
+  assert.match(again, /Read it again/);
+  await call('premiere_timeline', { timeline: second });
+  assert.equal((await call('premiere_sound', { timeline: second, track: 1, db: -6 })).db, -6);
+
+  // The videos
+  await page.click('.ed-tabs [data-to=videos]');
+  await page.waitForSelector('.sh img');
+  await page.screenshot({ path: join(pictures, '7-videos.png') });
+  tall.v[0].all.pop(); tall.s[0].all.pop(); // the person trims a short
+  for (const t of [...tall.v, ...tall.s]) while (t.all.length && t.all.at(-1).b > 12.5 * TICKS) t.all.pop();
+  await page.click('[data-do=edlook]');
+  await page.waitForFunction(() => /“The brakes” is .* shorter now/.test(document.querySelector('.note')?.textContent || ''), null, { timeout: 15000 });
+  await page.click(`#v-${brakes.video} [data-do=edxml]`);
+  const finished = join(dir, 'Finished');
+  await page.waitForFunction(() => /Finished folder/.test(document.querySelector('.note')?.textContent || ''), null, { timeout: 15000 });
+  assert.equal(readFileSync(join(finished, 'The brakes.xml'), 'utf8'), '<xmeml>The brakes</xmeml>');
+
+  // The posts: the person changes one, approves two, and only those are made
+  await page.click(`#v-${brakes.video} [data-do=edpost]`);
+  const field = (what, v) => `#ed-${what}-${v.video}`;
+  assert.equal(await page.inputValue(field('title', brakes)), 'These brakes are loud');
+  await page.fill(field('title', brakes), 'Why are these brakes so loud?');
+  await page.screenshot({ path: join(pictures, '8-posts.png') });
+  await page.click('#ed-post [data-do=edapprove]');
+  await page.waitForFunction(() => /Here’s the next one/.test(document.querySelector('.note')?.textContent || ''));
+  assert.match((await call('editor_post', { video: brakes.video, title: 'Mine now', description: '', hashtags: '' })).refused, /themself/);
+  let now_ = (await call('editor_status')).videos;
+  assert.deepEqual(now_.map((v) => [v.title, v.approved]), [['Is this the best winter bike?', false], ['Why are these brakes so loud?', true], ['Up the hill in one go', false]]);
+  await page.waitForSelector(field('title', film_));
+  await page.click('#ed-post [data-do=edapprove]');
+  await page.waitForSelector(field('title', climb));
+  await page.waitForFunction(() => /2 of 3 approved/.test(document.querySelector('#ed-next h2').textContent));
+  await page.click('[data-do=edmake]');
+  await page.waitForSelector('.outs');
+  const until = async (what) => { for (let i = 0; !what(); i++) { assert.ok(i < 200, String(what)); await new Promise((ok) => setTimeout(ok, 100)); } };
+  await until(() => jobs.length === 1);
+  assert.equal(basename(jobs[0].to), 'Is this the best winter bike.mp4');
+  assert.match(jobs[0].preset, /Match Source - Adaptive High Bitrate\.epr$/);
+  heard_by.onEncoderJobProgress(jobs[0].id, 0.4);
+  await page.waitForFunction(() => /making it, 40%/.test(document.querySelector('.outs').textContent), null, { timeout: 15000 });
+  await page.screenshot({ path: join(pictures, '9-making.png') });
+  writeFileSync(jobs[0].to, 'a video'); heard_by.onEncoderJobComplete(jobs[0].id, jobs[0].to);
+  await until(() => jobs.length === 2);
+  heard_by.onEncoderJobError(jobs[1].id, 'the disk is full');
+  await page.waitForFunction(() => /didn’t make it/.test(document.querySelector('.outs').textContent), null, { timeout: 15000 });
+  await page.click('.pj-back'); await page.click('[data-do=edmake]');
+  await until(() => jobs.length === 3);
+  assert.equal(basename(jobs[2].to), 'Why are these brakes so loud.mp4');
+  writeFileSync(jobs[2].to, 'a video'); heard_by.onEncoderJobComplete(jobs[2].id, jobs[2].to);
+  await page.waitForFunction(() => document.querySelector('h1.j')?.textContent === 'Ready to upload', null, { timeout: 15000 });
+  await page.click(`#o-${brakes.video} [data-do=edposted]`);
+  await page.waitForFunction(() => /Posted, \d/.test(document.querySelector('.outs').textContent));
+  await page.screenshot({ path: join(pictures, '10-out.png') });
+  assert.equal(jobs.length, 3, 'the one that was not approved is left alone');
+
+  // A change to a video takes its approval back, and says its file is an old one
+  assert.ok(!(await call('premiere_sound', { timeline: second, track: 1, db: -3 })).refused);
+  assert.equal((await call('editor_status')).videos[0].approved, false);
+  await page.waitForFunction(() => /changed since this was made/.test(document.querySelector('.outs').textContent));
+  assert.equal(first.sequenceID, back);
+
+  // On a phone, and on a small screen: nothing wider than the screen
+  for (const [w, h, called] of [[390, 844, 'phone'], [1024, 600, 'small']]) {
+    await page.setViewportSize({ width: w, height: h });
+    await page.click('.pj-back');
+    for (const tab of ['edit', 'videos', 'posts']) {
+      await page.click(`.ed-tabs [data-to=${tab}]`);
+      await page.waitForTimeout(150);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `${called} ${tab}`);
+      await page.screenshot({ path: join(pictures, `11-${called}-${tab}.png`) });
+    }
+    await page.click('[data-do=edtab][data-to=out]');
+    await page.screenshot({ path: join(pictures, `11-${called}-out.png`) });
+  }
 
   await post('api/connector/switch', { premiere: false });
   assert.deepEqual(await names(), []);

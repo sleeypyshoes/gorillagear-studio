@@ -21,6 +21,7 @@ export const icon = {
   apps: line(20, '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
   projects: px('projects'),
   interview: px('interview'),
+  editor: px('edit'),
   up: line(20, '<path d="M6 14l6-6 6 6"/>'),
   down: line(20, '<path d="M6 10l6 6 6-6"/>'),
   back: line(20, '<path d="M15 5l-7 7 7 7"/>'),
