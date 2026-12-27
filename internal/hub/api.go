@@ -448,13 +448,19 @@ func (h *Hub) change(r *http.Request) error {
 		Add      string  `json:"add_shoots"`
 		Remove   string  `json:"remove_shoots"`
 		Link     *string `json:"link"`
+		Cloud    *bool   `json:"cloud"`
 		PIN      string  `json:"link_pin"` // the other machine's
 	}
 	if err := body(r, &ask); err != nil {
 		return err
 	}
-	if !isLocal(r) && (ask.Open != nil || ask.Add != "" || ask.Remove != "" || ask.Link != nil) {
+	if !isLocal(r) && (ask.Open != nil || ask.Add != "" || ask.Remove != "" || ask.Link != nil || ask.Cloud != nil) {
 		return problem(http.StatusForbidden, "Change that on the machine itself.")
+	}
+	if ask.Cloud != nil {
+		if err := h.setCloud(*ask.Cloud); err != nil {
+			return err
+		}
 	}
 	next := h.snapshot()
 	if ask.Theme != nil {

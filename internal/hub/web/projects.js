@@ -63,7 +63,7 @@ export function projectsPage({ data, ui, here, linked }) {
   if (ui.sorting) return sortPage(data, ui);
   const project = data.projects.find((p) => p.id === ui.project);
   if (project && ui.editing) return editPage(project, data, ui, here);
-  return project ? orderPage(project, data, ui, here) : allPage(data, linked, ui);
+  return project ? orderPage(project, data, ui, here) : allPage(data, linked, ui, here);
 }
 
 function strip(project, data) {
@@ -92,7 +92,22 @@ function shared(s, linked) {
   return s.at ? `These are the same on this machine and ${it}. Recordings stay where they are.` : `Checking what’s on ${it}…`;
 }
 
-function allPage(data, linked, ui = {}) {
+// The projects kept in the person's own cloud too, so every device they sign in on has them
+function cloudBar(c, here, ui) {
+  const own = here?.here; // turned on and off on the machine itself
+  if (!c) {
+    if (!own) return '';
+    return `<section class="panel pj-bar" aria-label="Projects in the cloud"><div class="pj-words"><h2>Have your projects on every device</h2><p class="m">Keeps your projects, parts and running orders in your own Google Drive, so they are there wherever you open Studio. Recordings stay where they are.</p>${ui.cloudError ? `<p class="m" aria-live="polite">${esc(ui.cloudError)}</p>` : ''}</div><button class="b" data-do="pjcloud" data-on="1">Turn on</button></section>`;
+  }
+  const others = c.devices || [];
+  const words = c.error ? `${esc(c.error)} You can carry on here, and your changes go up when it works again.`
+    : !c.at ? 'Checking your Google Drive…'
+      : others.length ? `Your projects are in your Google Drive, the same here and on ${esc(list(others))}.`
+        : 'Your projects are in your Google Drive. Turn this on, on your other devices, with the same Google sign-in, and they appear there.';
+  return `<section class="panel pj-bar" aria-label="Projects in the cloud"><div class="pj-words"><h2>On every device</h2><p class="m" aria-live="polite">${words}</p></div>${own ? '<button class="b q" data-do="pjcloud">Turn off</button>' : ''}</section>`;
+}
+
+function allPage(data, linked, ui = {}, here = null) {
   const row = (p) => `<button class="panel pj-project" data-do="pjopen" data-id="${esc(p.id)}"><span><strong>${esc(p.name)}</strong><span class="m">${summary(p)}</span></span>${p.parts.length ? `<span class="pj-dots" aria-hidden="true">${p.parts.map((x) => `<i class="${x.recordings.length ? 'on' : ''}"></i>`).join('')}</span>` : ''}</button>`;
   // Projects that were put away are out of the list until the Archive is opened
   const away = data.projects.filter((p) => p.archived), rows = data.projects.filter((p) => !p.archived).map(row).join('');
@@ -103,6 +118,7 @@ function allPage(data, linked, ui = {}) {
     + add('pjnew', 'Name of the new project', 'Name of the video', first ? 'Start a project' : 'New project', first) + archive
     + (ui.device ? deviceBar(ui) : `<div class="pj-buttons"><button class="b q" data-do="pjdevice"${ui.fetch?.going ? ' disabled' : ''}>Fetch from another device</button></div>`)
     + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '')
+    + cloudBar(data.cloud, here, ui)
     + (!first || !data.loose.length ? '' : `<p class="m" style="font-size:14px">You have ${count(data.loose.length, 'recording')} already. Once there’s a project, you can add them to it.</p>`);
 }
 
@@ -337,6 +353,12 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       await refresh();
     },
     pjfetched: () => { ui.fetch = null; show(); },
+    // The projects in the person's cloud too: on or off, for this machine
+    pjcloud: async (d) => {
+      ui.cloudError = '';
+      try { await call('/api/settings', { cloud: !!d.on }); } catch (e) { ui.cloudError = e.message; }
+      await refresh();
+    },
     // A device that isn't the linked machine: PiPrompter here looks for prompters on this network
     pjdevice: async () => {
       if (ui.device) { ui.device = null; show(); return; }
