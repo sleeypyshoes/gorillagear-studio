@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -83,7 +83,7 @@ function heard(bytes) {
       if (body[1] === 0x04 && (body[4] - zero + 255) % 255 < 30) quiet = true;
       if (answers[body[4]]) answers[body[4]](body.slice(5));
     } else if (body[0] === 0x06 && body[1] === 0x02) {
-      if (awake !== body[5]) { awake = body[5]; device.note(hint()); }
+      if (awake !== body[5]) { awake = body[5]; console.log(`its motors: ${awake}`); says(); if (awake !== 0) due = Date.now() + REST; }
     } else if (body[0] === 0x06 && body[1] === 0x03) {
       const now = hex(body.slice(5));
       if (now !== slots) { slots = now; console.log(`its keyframes: ${now}`); }
@@ -97,11 +97,12 @@ const way = (k) => PLUS[k] * (k === 'slide' && kept.round ? -1 : 1);
 
 let slots = '';                                   // which of its own keyframes are set, 01 for each, A first
 const hint = () => {
-  if (awake === 0) return 'It may be in free mode, where its motors are off. Press its two buttons to end that.';
+  if (awake === 0) return 'Its motors are off, so you can slide it by hand. Press its two buttons together to turn them on again';
   if (!known && !device.pretend) return 'It hasn’t said where it is yet. Move it a little with the joystick.';
   return kept.left === null ? 'Slide it gently to its left end with the joystick, then press “It’s at the left end”. The same on the right.'
     : kept.right === null ? 'Now slide it gently to its right end, and press “It’s at the right end”.' : '';
 };
+const says = () => device.note(hint(), { off: awake === 0 });
 // Until both its ends are known it isn't held back at either, or a person couldn't take it there
 function axes() {
   const all = LENGTHS[kept.model], free = !device.pretend && (kept.left === null || kept.right === null);
@@ -125,10 +126,11 @@ function controls() {
 // If it says so only once, that counts only after it has been seen to follow a push, or once both its ends are known.
 const MORE = 400, NEVER = 500, ASKS = 8;                   // ms to wait for the second one, and for any. It often answers only when asked again
 const SAME = 60;                                  // steps
-let seen = null, repeats = 0, unsaid = 0, single = null, follows = false;
+let heardLast = '', seen = null, repeats = 0, unsaid = 0, single = null, follows = false;
 const hex = (list) => list.map((b) => b.toString(16).padStart(2, '0')).join(' ');
 function heard_place(data) {
-  console.log(`place ${look ? `after ${Date.now() - look.sent} ms` : 'unasked'}: ${hex(data)}`);
+  if (hex(data) !== heardLast) console.log(`place ${look ? `after ${Date.now() - look.sent} ms` : 'unasked'}: ${hex(data)}`);
+  heardLast = hex(data);
   if (!look || (data.length !== 9 && data.length !== 15) || data[0] !== 0) return;
   look.said.push(data);
   look.heard = Date.now();
@@ -145,7 +147,7 @@ function again(data) {
 }
 function once(data) {
   const now = places(data), gone = told && single && (single.slide - now.slide) / RATE, asked = told && told.slide / 100;
-  if (told && single) console.log(`slide went ${(gone).toFixed(3)}, told ${asked.toFixed(3)} (seconds at full joystick)`);
+  if (told && single && told.slide) console.log(`slide went ${(gone).toFixed(3)}, told ${asked.toFixed(3)} (seconds at full joystick)`);
   if (told && single && Math.abs(asked) > 0.1 && gone / asked > 0.5 && gone / asked < 1.5) follows = true;
   single = now;
   if (bothEnds() && place(now.slide) > -WRONG.slide && place(now.slide) < LENGTHS[kept.model] + WRONG.slide) follows = true;      // it was measured against its ends before
@@ -154,18 +156,20 @@ function once(data) {
 function there(data) {
   const { slide, pan } = places(data), was = look.at;
   single = { slide, pan };
-  if (told) console.log(`went slide ${told.from ? slide - told.from.slide : '?'} pan ${told.from && pan !== null && told.from.pan !== null ? pan - told.from.pan : '?'} in ${(told.time / 1000).toFixed(2)} s, told ${told.slide.toFixed(0)} ${told.pan.toFixed(0)} (stick x s). It is at ${slide} ${pan}`);
+  if (told && (told.time || !told.from || Math.abs(slide - told.from.slide) > SAME)) console.log(`went slide ${told.from ? slide - told.from.slide : '?'} pan ${told.from && pan !== null && told.from.pan !== null ? pan - told.from.pan : '?'} in ${(told.time / 1000).toFixed(2)} s, told ${told.slide.toFixed(0)} ${told.pan.toFixed(0)} (stick x s). It is at ${slide} ${pan}`);
   told = { from: { slide, pan }, slide: 0, pan: 0, time: 0 };
   look = null;
+  const moved = !(Math.abs(slide - kept.steps) < SAME);
   kept.steps = slide;
   if (kept.left === null && !known) kept.guess = slide + (kept.round ? LENGTHS[kept.model] - was.slide : was.slide) * STEPS.slide;      // it stays where it was added up to be
   const now = { slide: place(slide), pan: pan === null ? was.pan : (AHEAD - pan) / STEPS.pan * PLUS.pan };
   now.pan += Math.round((was.pan - now.pan) / 360) * 360;      // it starts again after a whole turn
   if (known && Date.now() - placed > EVERY / 2) console.log(`put right by ${(now.slide - was.slide).toFixed(3)} cm`);
   placed = Date.now();
+  asking = false;
   for (const k of AXES) at[k] += now[k] - was[k];              // it may have set off again in the meantime
-  if (!known) { known = true; device.note(hint()); }
-  keep();
+  if (!known) { known = true; says(); }
+  if (moved) keep(); else if (ready) tell();
   if (line || !goal) return;
   if (tries < TRIES && Object.keys(goal).some((k) => Math.abs(goal[k] - at[k]) > OFF[k]) && Object.keys(goal).every((k) => Math.abs(goal[k] - at[k]) < WRONG[k])) {
     tries++;
@@ -174,8 +178,10 @@ function there(data) {
     answered = Date.now();
   } else goal = null;
 }
+const BY_HAND = 700;                              // ms between two looks while its motors are off
+let looked = 0, asking = false;                   // asking: it finds out where the hand left it
 let placed = 0;                                   // when it last said where it is
-const tell = () => device.at({ ...at }, { rest: !device.pretend && known && Date.now() - placed > EVERY });
+const tell = () => device.at({ ...at }, { rest: !device.pretend && (awake === 0 ? asking : known && Date.now() - placed > EVERY) });
 const unsure = () => { placed = Date.now() - EVERY + 30000; tell(); };      // it doesn't say: the move goes on, and it is asked again later
 let known = false, ready = false;                 // ready: its axes are declared
 // The more it says, the further left it is
@@ -192,6 +198,8 @@ function place(steps) {
 }
 async function where() {
   due = 0;
+  looked = Date.now();
+  if (awake === 0 && ready && !asking) { asking = true; tell(); }
   look = { at: { ...at }, said: [], sent: Date.now() };
   await send(frame(0x03, 0x03, [1, 2, 2, 2, 2, 2, 2, 2]));
 }
@@ -233,6 +241,7 @@ async function tick() {
         if (!still) { keep(); due = Date.now() + REST; }
       } else if (own && Date.now() - own > 2000) { own = 0; due = Date.now(); }
       else if (due && Date.now() >= due) await where();
+      else if (awake === 0 && !look && Date.now() - looked > BY_HAND) { repeats = unsaid = 0; seen = null; due = Date.now(); }      // it follows the hand that slides it
       else if (look && look.said.length && (look.said[0].length > 9 || Date.now() - look.heard > MORE)) again(look.said[look.said.length - 1]);
       else if (look && Date.now() - look.sent > NEVER) { look = null; if (++unsaid < ASKS) due = Date.now(); else { console.log('it did not say where it is'); unsure(); } }
       return;
@@ -245,7 +254,8 @@ async function tick() {
       const steps = (next - at[k]) / (TICK / 1000) / (SPEED[k] / 100) * way(k);
       want[k] = Math.max(-MOST, Math.min(MOST, Math.round(k === 'slide' && steps < -0.5 ? steps - LESS : steps)));
     }
-    if (time >= line.seconds && AXES.every((k) => !want[k]) || time > line.seconds + 2) rest();
+    if (awake === 0) { goal = null; rest(); [want.slide, want.pan] = [0, 0]; }
+    else if (time >= line.seconds && AXES.every((k) => !want[k]) || time > line.seconds + 2) rest();
     await push(want);
     tell();
   } catch (error) {
@@ -282,7 +292,7 @@ kit({
     controls();
     device.show({ model: kept.model, round: !!kept.round });
     tell();
-    device.note(hint());
+    says();
     setInterval(device.pretend ? pretend : tick, device.pretend ? 50 : TICK);
   },
 
@@ -292,11 +302,12 @@ kit({
     if ((key === 'left' || key === 'right') && !device.pretend) { kept[key] = kept.steps; ends(); at.slide = place(kept.steps); axes(); controls(); console.log(`its ends: left ${kept.left}, right ${kept.right}, ${STEPS.slide.toFixed(0)} steps a cm`); }
     if (key === 'round') { kept.round = !!value; at.slide = LENGTHS[kept.model] - at.slide; }
     if (key === 'model') { kept.model = String(value); keep(); device.lost('Connecting again, for the other length.'); return; }
-    device.note(hint());
+    says();
     keep();
   },
 
   async move(to, seconds, along = straight(to, seconds)) {
+    if (awake === 0) throw new Error(hint());
     if (!line) answered = Date.now();
     if (!device.pretend) count_up();
     [goal, tries, due] = [{ ...to }, 0, 0];

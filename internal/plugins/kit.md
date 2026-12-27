@@ -39,6 +39,7 @@ Call `kit()` once, with the functions you need. Each can be `async`. Throw an `E
 | `device.controls([...])` | Say which controls there are. Each has a `key`, a `label` and a `type`: `range` (with `min`, `max`, `step`, `unit`), `switch`, `choice` (with `options`), `button`, `hold` (`true` while I hold it down, then `false`), `text` (only shown). Add `value` for how it is now, and `main: true` for the few that belong beside the camera pictures |
 | `device.show({key: value})` | Show new values |
 | `device.note('text')` | Show a short sentence |
+| `device.note('Its motors are off. …', {off: true})` | For something that moves: it can't move until a person does what the sentence says, such as when its motors are off so that it can be moved by hand. Multicam shows the sentence large, stops what moves together with it, and starts nothing on it. Say `device.note('')` once it can move again. Keep saying where it is with `device.at` in the meantime, as positions can be added by hand: with `{rest: true}` when you start to look where it is, and without it once you know |
 | `device.battery(80)` | Show its battery |
 | `device.recording(true)` | A camera: say that it records, or not. Also when it was started on the camera itself |
 | `device.picture({mjpeg: '/video'})` | A camera: where its live picture is. `{jpeg: '/shot.jpg', fps: 5}` for single pictures. Add `port` and `headers` if needed. Works with `http` only |

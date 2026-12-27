@@ -69,7 +69,7 @@
       }
       say('at', how && how.rest === true ? { at: where, rest: true } : { at: where });
     },
-    note(text) { say('note', { text: word(text, 200) }); },
+    note(text, how) { say('note', how && how.off === true ? { text: word(text, 200), off: true } : { text: word(text, 200) }); },
     recording(on) { say('recording', { on: on === true }); },
     battery(percent) { if (typeof percent !== 'number' || !(percent >= 0 && percent <= 100)) wrong('device.battery needs a number from 0 to 100'); say('battery', { percent: Math.round(percent) }); },
     picture(p) {
