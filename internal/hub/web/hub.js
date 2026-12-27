@@ -4,7 +4,8 @@ import { tryKit } from './kit.js';
 import { addButton, addDevice } from './add-device.js';
 import { devices, door, hello, lettingIn, sent, whichStudio, waitingOnes } from './letin.js';
 import { hireHint, hireItem, hirePage, mayHire } from './hire.js';
-import { interviewActions, interviewPage } from './interview.js';
+import { interviewActions } from './interview.js';
+import { podcastActions, podcastDrawn, podcastPage } from './podcast.js';
 import { openApps } from './open-apps.js';
 import { draw, esc, visit } from './page.js';
 import { partActions, partsDrawn } from './part-settings.js';
@@ -26,6 +27,7 @@ const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
 let plugins = null;
 let projects = null; // the running orders on this machine
 let interview = null; // the one there is now, if any
+let podcast = null; // and the same of a podcast in the room
 let ai = null; // the AIs, without their keys
 let connector = null; // the AIs that may use the suite, without their keys
 let here = null; // the hub that served this page
@@ -61,7 +63,7 @@ async function refresh() {
       went = now.go.at;
     } else went ??= 0;
     if (ui.page === 'projects') projects = await call('/api/projects').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
-    if (ui.page === 'interview') interview = await call('/api/interview').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
+    if (ui.page === 'podcast') [interview, podcast] = await Promise.all(['/api/interview', '/api/podcast'].map((x) => call(x).catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; })));
     if (inSettings('plugins')) plugins = await call('/api/plugins');
     if (inSettings('plugins') || inSettings('accounts')) ai = await call('/api/ai').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
     if (inSettings('accounts')) connector = await call('/api/connector').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
@@ -181,11 +183,11 @@ function show() {
   const busy = (app, what) => own.apps.some((x) => x.id === app && x.busy.includes(what));
   const item = (id, name, drawing, live = '') => `<button class="ri${live ? ' live' : ''}" data-do="page" data-to="${id}"${ui.page === id ? ' aria-current="page"' : ''}>${drawing}<span>${name}</span>${live ? `<i role="img" aria-label="${live}"></i>` : ''}</button>`;
   const parts = Object.fromEntries(SECTIONS.map((s) => [s.id, item(s.id, s.name, icon[s.icon], busy(s.app, 'recording') && s.id !== 'lights' ? 'Recording' : '')]));
-  const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), interview: item('interview', 'Interview', icon.interview), settings: item('settings', 'Settings', icon.settings) };
+  const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), podcast: item('podcast', 'Podcast', icon.interview), settings: item('settings', 'Settings', icon.settings) };
   const hire = mayHire(here, list) ? hireItem(here, ui.page) : '';
-  const more = ['lights', 'interview', 'sync', 'settings', 'hire'];
-  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.interview}${parts.sync}<hr class="gap">${hire}${addButton('ri')}${pages.settings}</nav>`;
-  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span></button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.interview}${parts.sync}${pages.settings}${addButton('ri')}${hire}</div>` : ''}`;
+  const more = ['lights', 'podcast', 'sync', 'settings', 'hire'];
+  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.podcast}${parts.sync}<hr class="gap">${hire}${addButton('ri')}${pages.settings}</nav>`;
+  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span></button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.podcast}${parts.sync}${pages.settings}${addButton('ri')}${hire}</div>` : ''}`;
   const link = lost ? ['var(--error-text)', 'Hub not answering'] : other?.machine ? ['var(--ok)', `${other.machine.kind === 'pi' ? 'Pi' : other.machine.name} connected`] : other ? ['var(--warn)', 'Other machine not answering'] : null;
   el.dataset.ggTheme = here.theme;
   showMe.check();
@@ -195,11 +197,12 @@ function show() {
   el.classList.toggle('in-settings', ui.page === 'settings');
   const top = ui.page === 'settings' ? settingsTop(ui) : ui.page === 'clips' ? `<h1 class="j">${CLIPS.name}</h1><button class="b" data-do="page" data-to="home">Back to Home</button>` : `<div class="brand">${logo}<span class="j">Studio</span></div>`;
   draw(el, `${rail}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(list[0].status)}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, other))}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'interview' ? interviewPage({ data: interview, ui, here }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, list, switcher: switcher(list), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
+<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, other))}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, list, switcher: switcher(list), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">Undo</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${card}`);
   if (!updating) sectionsDrawn(ui, here, { call, show, settings });
   partsDrawn(updating ? null : ui.page === 'clips' ? CLIPS : ui.page === 'settings' && !ui.find.trim() ? entryOf(ui.set) : null, here, { call, show, settings, find: ui.look });
   lookFor();
+  podcastDrawn({ data: podcast, ui, call, show, refresh });
   tryKit(document.getElementById('trykit'), ui.tried, call);
   nameFull();
   showMe.drawn(el, ui);
@@ -282,9 +285,11 @@ const projectPages = projectActions({ ui, call, refresh, show, say, data: () => 
   openPrompter: () => { ui.way = here.here ? 'prompter' : 'remote'; return does.page({ to: 'prompter' }); } });
 
 const interviewPages = interviewActions({ ui, call, refresh, show, say, copy, data: () => interview });
+const podcastPages = podcastActions({ ui, call, refresh, show, say, data: () => podcast });
 
 const does = {
   ...interviewPages.does,
+  ...podcastPages.does,
   ...projectPages.does,
   ...updateActions({ ui, call, refresh, say, show }),
   undo: () => { const undo = ui.undo; ui.note = ''; ui.undo = null; return undo?.(); },
@@ -494,6 +499,7 @@ el.addEventListener('click', async (e) => {
 el.addEventListener('change', (e) => {
   const { value, dataset: d } = e.target;
   projectPages.changed(e.target);
+  podcastPages.changed(e.target);
   if (e.target.id === 'pickshoot') { ui.shoot = value; show(); }
   if (e.target.id === 'premiere') save({ premiere: Number(value) });
   if (d.can) change(`/api/connector/ais/${d.can}/can`, { can: value });
@@ -512,7 +518,7 @@ el.addEventListener('submit', (e) => {
   const id = e.target.dataset.ask;
   if (id === 'ai') { addAI(e.target); return; }
   if (id === 'connect') { connect(e.target); return; }
-  if (projectPages.sent(id, e.target) || interviewPages.sent(id, e.target)) return;
+  if (projectPages.sent(id, e.target) || interviewPages.sent(id, e.target) || podcastPages.sent(id)) return;
   const value = e.target.elements[id].value.trim();
   if (id === 'pin') {
     call('/api/login', { pin: value, ...sent() }).then(refresh, (err) => { e.target.reset(); askPin(err.message); });

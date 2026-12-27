@@ -30,8 +30,8 @@ export const ENTRIES = [
 // Not in the list: the clips coming in, which Home opens.
 export const CLIPS = { id: 'clips', name: 'Clips coming in', say: 'From a card, or from a camera over Wi-Fi.', parts: [{ app: 'piprompter' }] };
 
-const OPENS = { prompter: 'prompter', cameras: 'cameras', lights: 'cameras', interview: 'sound', sync: 'sync', projects: 'storage' };
-const PAGES = { prompter: 'Prompter', cameras: 'Cameras', lights: 'Lights', interview: 'Interview', sync: 'Sync', projects: 'Projects', clips: 'clips' };
+const OPENS = { prompter: 'prompter', cameras: 'cameras', lights: 'cameras', podcast: 'sound', sync: 'sync', projects: 'storage' };
+const PAGES = { prompter: 'Prompter', cameras: 'Cameras', lights: 'Lights', podcast: 'Podcast', sync: 'Sync', projects: 'Projects', clips: 'clips' };
 export const entryOf = (id) => ENTRIES.find((e) => e.id === id);
 
 /** Goes to Settings: at an entry, or at the one for the page someone was on. */

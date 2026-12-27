@@ -355,25 +355,20 @@ func (r *Room) Note(change func(*Talk)) error {
 
 const badInName = `<>:"/\|?*.`
 
-// folder makes the interview's place among the shoots, once.
-func (r *Room) folder(now time.Time) error {
-	t := r.talk
-	if t.Folder != "" && suite.Exists(t.Folder) {
-		return nil
-	}
-	root := r.root()
+// NewFolder makes a place among the shoots for a recording with that name, begun now.
+func NewFolder(root, name string, now time.Time, space func(string) (uint64, bool)) (string, error) {
 	if root == "" {
-		return Problem("The folder for your shoots isn’t there. Is its drive plugged in?")
+		return "", Problem("The folder for your shoots isn’t there. Is its drive plugged in?")
 	}
-	if free, ok := r.Free(root); ok && free < leastFree {
-		return Problem("There’s less than 2 GB left where your shoots are kept. Make some room first.")
+	if free, ok := space(root); ok && free < leastFree {
+		return "", Problem("There’s less than 2 GB left where your shoots are kept. Make some room first.")
 	}
-	name := strings.TrimSpace(strings.Map(func(c rune) rune {
+	name = strings.Map(func(c rune) rune {
 		if strings.ContainsRune(badInName, c) {
 			return ' '
 		}
 		return c
-	}, t.Name))
+	}, name)
 	base := strings.TrimSpace(now.Format("2006-01-02 1504 ") + strings.Join(strings.Fields(name), " "))
 	for i := 1; i < 100; i++ {
 		dir := filepath.Join(root, base)
@@ -386,18 +381,31 @@ func (r *Room) folder(now time.Time) error {
 		}
 		if err != nil {
 			log.Print(err)
-			return Problem("A folder for the interview couldn’t be made where your shoots are kept.")
+			return "", Problem("A folder for the recording couldn’t be made where your shoots are kept.")
 		}
-		t.Folder = dir
-		if c := t.Consent; c != nil {
-			said := fmt.Sprintf("%s agreed on %s:\n\n%s\n", c.Name, time.UnixMilli(c.At).Format("2 January 2006 at 15:04"), c.To)
-			if err := os.WriteFile(filepath.Join(dir, "Consent.txt"), []byte(said), 0o644); err != nil {
-				return Problem("Your guest’s consent couldn’t be saved, so nothing was recorded.")
-			}
-		}
+		return dir, nil
+	}
+	return "", Problem("There are too many recordings with that name today.")
+}
+
+// folder makes the interview's place among the shoots, once.
+func (r *Room) folder(now time.Time) error {
+	t := r.talk
+	if t.Folder != "" && suite.Exists(t.Folder) {
 		return nil
 	}
-	return Problem("There are too many interviews with that name today.")
+	dir, err := NewFolder(r.root(), t.Name, now, r.Free)
+	if err != nil {
+		return err
+	}
+	t.Folder = dir
+	if c := t.Consent; c != nil {
+		said := fmt.Sprintf("%s agreed on %s:\n\n%s\n", c.Name, time.UnixMilli(c.At).Format("2 January 2006 at 15:04"), c.To)
+		if err := os.WriteFile(filepath.Join(dir, "Consent.txt"), []byte(said), 0o644); err != nil {
+			return Problem("Your guest’s consent couldn’t be saved, so nothing was recorded.")
+		}
+	}
+	return nil
 }
 
 func (t *Talk) id() string {

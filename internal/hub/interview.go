@@ -272,9 +272,9 @@ func (h *Hub) hostRoutes() map[string]func(*http.Request) (any, error) {
 	}
 }
 
-// isPiece is the one thing pages send that isn't JSON. As a kind of its own, another website can't send it unasked either.
+// isPiece is what pages send that isn't JSON: recordings, and the podcast's music. As a kind of its own, another website can't send it unasked either.
 func isPiece(r *http.Request, kind string) bool {
-	return kind == "application/octet-stream" && strings.HasPrefix(r.URL.Path, "/api/interview/pieces/")
+	return kind == "application/octet-stream" && (strings.HasPrefix(r.URL.Path, "/api/interview/pieces/") || r.URL.Path == musicPath)
 }
 
 func (h *Hub) interviewDo(ask interview.Do) error {

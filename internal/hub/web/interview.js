@@ -1,29 +1,26 @@
-// The Interview page: invite a guest by a link, let them in, record, and go through the questions. It can be open on a phone
-// while the call itself is on the machine's own screen (interview-screen.js).
-import { px } from './art.js';
+// The Podcast page with a guest by a link (podcast.js has the rest): invite them, let them in, record, and go through the
+// questions. It can be open on a phone while the call itself is on the machine's own screen (interview-screen.js).
 import { esc, visit } from './page.js';
 
-const title = (text, under = '') => `${text === 'Interview' ? `<div class="titled">${px('interview', 4)}` : ''}<div class="pj-title"><h1 class="j">${text}</h1>${under && `<p class="m">${under}</p>`}</div>${text === 'Interview' ? '</div>' : ''}`;
-const button = (what, text, kind = '', more = '') => `<button class="b${kind && ` ${kind}`}" data-do="${what}"${more}>${text}</button>`;
-const dot = (kind, text) => `<p class="iv-state"><i class="${kind}"></i><span>${text}</span></p>`;
-const switchRow = (what, on, text, under) => `<div class="iv-row" style="align-items:center"><div><p style="font-weight:600">${text}</p><p class="m" style="font-size:14px">${under}</p></div><button class="sw" data-do="${what}" aria-pressed="${on}" aria-label="${text}"><span class="track"></span><span class="swt">${on ? 'On' : 'Off'}</span></button></div>`;
+export const title = (text, under = '') => `<div class="pj-title"><h1 class="j">${text}</h1>${under && `<p class="m">${under}</p>`}</div>`;
+export const button = (what, text, kind = '', more = '') => `<button class="b${kind && ` ${kind}`}" data-do="${what}"${more}>${text}</button>`;
+export const dot = (kind, text) => `<p class="iv-state"><i class="${kind}"></i><span>${text}</span></p>`;
+export const switchRow = (what, on, text, under, more = '') => `<div class="iv-row" style="align-items:center"><div><p style="font-weight:600">${text}</p><p class="m" style="font-size:14px">${under}</p></div><button class="sw" data-do="${what}"${more} aria-pressed="${on}" aria-label="${text}"><span class="track"></span><span class="swt">${on ? 'On' : 'Off'}</span></button></div>`;
 
 export function interviewPage({ data, ui, here }) {
-  if (!data) return '';
-  if (data.error) return title('Interview') + `<p>${esc(data.error)}</p>`;
   const v = data.interview;
-  if (!v || ui.ivNew) return invite(data, ui);
+  if (!v || ui.who) return invite(data);
   return (v.phase === 'over' ? after : during)(v, data, ui, here);
 }
 
-function invite(data, ui) {
-  const head = title('Interview', 'Send someone a link and talk to them on the prompter. Each of you is recorded on your own device, so a bad connection doesn’t spoil it.');
+function invite(data) {
+  const head = title('A guest by link', 'Send someone a link and talk to them on the prompter. Each of you is recorded on your own device, so a bad connection doesn’t spoil it.');
   if (!data.ready) return `${head}<section class="panel iv-new"><h2>Where do your shoots go?</h2><p>The interview is saved beside them. Choose the folder in Settings first.</p><div class="iv-acts">${button('page', 'Go to Settings', 'p', ' data-to="settings" data-at="storage"')}</div></section>`;
   return `${head}<form class="panel iv-new" data-ask="interview" id="iv-new">
 <div class="iv-f"><label for="iv-name">What’s it about?</label><input class="field" id="iv-name" maxlength="80" autocomplete="off" placeholder="Winter rides"><span class="m">Your guest sees this.</span></div>
 <div class="iv-f"><label for="iv-host">Your name</label><input class="field" id="iv-host" maxlength="60" autocomplete="off" value="${esc(data.host)}"></div>
 <div class="iv-f"><label for="iv-questions">Your questions, one on each line</label><textarea class="field" id="iv-questions" placeholder="How did it start?"></textarea><span class="m">They show under your guest’s picture. Your guest never sees them. You can leave this empty.</span></div>
-<div class="iv-acts"><button class="b p">Make the link</button>${ui.ivNew ? button('ivback', 'Back', 'q') : ''}</div>
+<div class="iv-acts"><button class="b p">Make the link</button>${button('podwho', 'Back', 'q')}</div>
 <p class="m" style="font-size:14px">For now this works on your own Wi-Fi only: your guest has to be on it too. Nothing is opened to the internet.</p></form>`;
 }
 
@@ -63,7 +60,7 @@ function screenPart(v, data, here) {
   return `<section class="panel"><h2>Your side</h2>${open}${switchRow('ivmirror', data.mirror, 'Mirrored for the glass', 'On when you read it through a prompter’s glass.')}${data.multicam ? switchRow('ivcameras', data.cameras, 'Record my cameras too', 'Record starts and stops every camera in Multicam.') : ''}</section>`;
 }
 
-const minutes = (from, to) => { const s = Math.max(0, Math.floor((to - from) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+export const minutes = (from, to) => { const s = Math.max(0, Math.floor((to - from) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 function during(v, data, ui, here) {
   const name = esc(v.guest || 'Your guest'), rec = v.phase === 'recording', take = v.takes.at(-1);
@@ -86,7 +83,7 @@ function progress(v) {
 }
 
 function after(v, data, ui, here) {
-  const again = `<div class="iv-acts">${button('ivnew', 'New interview', v.waiting ? '' : 'p')}</div>`;
+  const again = `<div class="iv-acts">${button('podwho', 'New recording', v.waiting ? '' : 'p')}</div>`;
   if (!v.takes.length) return title(esc(v.name), 'The interview is over. Nothing was recorded.') + again;
   const folder = `<p class="m">In your shoots, in “${esc(data.folder)}”.</p>${here.folders ? `<div class="iv-acts">${button('ivfolder', 'Open the folder')}</div>` : ''}`;
   const rest = v.waiting ? `<section class="panel"><h2>Still being sent</h2><p>Ask ${esc(v.guest)} to keep their page open. If they closed it, the same link carries on from where it was.</p><div class="iv-acts">${button('ivfinish', 'Finish without the rest', 'q')}</div></section>`
@@ -112,12 +109,10 @@ export function interviewActions({ ui, call, refresh, show, say, data }) {
       ivcameras: () => post('/settings', { cameras: !data().cameras }),
       ivfolder: () => post('/folder', {}),
       ivsync: () => post('/sync', {}),
-      ivnew: () => { ui.ivNew = true; show(); },
-      ivback: () => { ui.ivNew = false; show(); },
     },
     sent(id, form) {
       if (id === 'interview') {
-        post('/invite', { name: form.elements['iv-name'].value, host: form.elements['iv-host'].value, questions: lines(form.elements['iv-questions'].value) }).then((ok) => { if (ok) { ui.ivNew = ui.ivEdit = false; show(); } });
+        post('/invite', { name: form.elements['iv-name'].value, host: form.elements['iv-host'].value, questions: lines(form.elements['iv-questions'].value) }).then((ok) => { if (ok) { ui.who = ''; ui.ivEdit = false; show(); } });
         return true;
       }
       if (id === 'ivmessage') {

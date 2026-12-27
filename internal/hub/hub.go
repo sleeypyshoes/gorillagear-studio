@@ -88,6 +88,7 @@ type Hub struct {
 	joining  joining
 	entries  entries // for the windows of a linked machine
 	guests   guests
+	podcast  *podcasts
 	linkedMu sync.Mutex
 	linked   linkedMachine // what the linked machine said it is called
 	asked    requests      // what the connected AIs want a yes for
@@ -145,6 +146,7 @@ func New(dir, kind, machine string) *Hub {
 		f.Close()
 	}
 	h.guests = newGuests(h)
+	h.podcast = newPodcasts(h.interviewDir())
 	h.setup.key, _ = ecdh.X25519().GenerateKey(rand.Reader) // never fails: see crypto/rand
 	h.afterUpdate()
 	h.server = &http.Server{Handler: h.routes(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}

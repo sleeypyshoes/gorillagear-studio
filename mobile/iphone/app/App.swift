@@ -350,7 +350,7 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         _ = try? await v.callAsyncJavaScript("await fetch('/api/interview/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Try', host: 'Sam', questions: ['One?', 'Two?'] }) })", contentWorld: .page)
         v.load(URLRequest(url: OnThisPhone.address))
         await pause(3)
-        _ = await wait("Interview page", "(() => { const b = document.querySelector('[data-to=interview]'); if (b) b.click(); else document.querySelector('[data-do=more]')?.click(); return document.querySelector('[data-do=ivscreen]'); })()")
+        _ = await wait("Interview page", "(() => { const b = document.querySelector('[data-to=podcast]'); if (b) b.click(); else document.querySelector('[data-do=more]')?.click(); return document.querySelector('[data-do=ivscreen]'); })()")
         _ = await press("[data-do=ivscreen]")
         _ = await wait("Interview", "location.pathname === '/interview.html' && document.getElementById('go') && !document.getElementById('go').disabled")
         await pause(6)

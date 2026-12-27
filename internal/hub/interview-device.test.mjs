@@ -34,7 +34,8 @@ try {
   const laptop = await mine.newContext({ ignoreHTTPSErrors: true, viewport: { width: 1280, height: 800 } });
   const page = watch(await laptop.newPage(), 'studio');
   await page.goto(home);
-  await page.click('.rail [data-to=interview]');
+  await page.click('.rail [data-to=podcast]');
+  await page.click('[data-do=podlink]');
   await page.fill('#iv-name', 'From the remote');
   await page.fill('#iv-host', 'Sam');
   await page.fill('#iv-questions', 'How did it start?\nWhat next?');
@@ -80,7 +81,8 @@ try {
 
   // the next interview has another key: this page's stops working
   const old = screen.url();
-  await page.click('text=New interview');
+  await page.click('text=New recording');
+  await page.click('[data-do=podlink]');
   await page.fill('#iv-name', 'Another');
   await page.click('text=Make the link');
   await page.getByText('Open it on this device').waitFor();

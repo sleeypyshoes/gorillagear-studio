@@ -50,11 +50,23 @@ them itself: after `fetch.py --newest`, run `build_pi.py --lock`. `packaging/try
 
 The hub, and each app it opens, has one window of its own, in Chrome, Edge or Chromium. F11 or the button switches between a window and full screen. On a Mac, F11 belongs to the Mac: use the button, or Ctrl+Cmd+F.
 
+## Podcasts
+
+**Podcast** starts with who's taking part: everyone in the room, or one guest by a link (Interviews, below).
+
+In the room, each person has a microphone and a camera. PiPrompter (0.35.0 or newer) records the sound, a file for each person, and works out who is talking. Multicam films, and its Auto stays on whoever that is, or on the camera of the whole room while two talk at once. Press a picture to choose yourself. Without cameras it records sound only.
+
+All the microphones go into one box: an audio interface, or a wireless receiver that shows up with an input for each. Separate USB microphones each keep their own time and drift apart, so they can't be used together.
+
+Pressing a question starts a chapter, and **Mark a chapter** adds one anywhere. Afterwards the chapters can be renamed and copied for a YouTube description. The sound-only version is one `.m4a` with everyone at the same loudness, the chapters inside, and your own music at each end if you like. The cameras' clips are still copied in by hand, a folder for each camera, before AnySync lines them up.
+
+`node internal/hub/podcast.test.mjs <the built hub>` goes through one with stand-ins for PiPrompter and Multicam. Not tried yet: a real interface, real microphones and cameras, a real Raspberry Pi, and long recordings. A room and a guest by link at once isn't built.
+
 ## Interviews
 
-**Interview** makes a link for one guest. They open it in their browser, agree to be recorded, and wait to be let in. Their picture then fills the call screen, with your questions under it, so on a prompter you look into the lens while you talk. The questions are never sent to the guest. A clicker, a pedal or the arrow keys go through them, and so does the Interview page on a phone.
+**Podcast**, then **Someone by link**, makes a link for one guest. They open it in their browser, agree to be recorded, and wait to be let in. Their picture then fills the call screen, with your questions under it, so on a prompter you look into the lens while you talk. The questions are never sent to the guest. A clicker, a pedal or the arrow keys go through them, and so does the Podcast page on a phone.
 
-A producer can write to you while you talk: **Message on the call screen**, on the Interview page of any device you have let into Studio, puts a line above your question, such as "Five minutes left". The guest is never sent it. It stays until someone takes it off, or until you go to the next question.
+A producer can write to you while you talk: **Message on the call screen**, on the Podcast page of any device you have let into Studio, puts a line above your question, such as "Five minutes left". The guest is never sent it. It stays until someone takes it off, or until you go to the next question.
 
 The call screen opens on Studio's own machine, or on the device you are using: **Open it on this device** uses the camera and microphone there, so a Raspberry Pi needs no screen. A browser only allows that over https, so it comes by the guest's door, with a key of its own that changes with every interview, and warns you once as it does your guest. What it records is sent to Studio like the guest's.
 

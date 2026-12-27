@@ -730,7 +730,7 @@ func (a asker) redoLine(ctx context.Context, args struct {
 
 // ---- Studio's own window
 
-var pages = []string{"home", "projects", "prompter", "cameras", "lights", "interview", "sync", "settings"}
+var pages = []string{"home", "projects", "prompter", "cameras", "lights", "podcast", "sync", "settings"}
 
 // Go is a page an AI has turned Studio to. Each window goes there once.
 type Go struct {
