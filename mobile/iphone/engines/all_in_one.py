@@ -13,6 +13,7 @@ del os.sendfile
 
 import argparse
 import asyncio
+import contextlib
 import runpy
 import signal
 import sys
@@ -64,12 +65,71 @@ def multicam() -> None:
     runpy.run_module("multicam", run_name="__main__", alter_sys=False)
 
 
+def own_camera() -> None:
+    import own_camera as camera
+    camera.main()
+
+
 def run(what) -> None:
     try:
         what()
     except BaseException:       # noqa: BLE001 - said, whatever it was
         traceback.print_exc()
     print(what.__name__, "stopped", flush=True)
+
+
+async def filmed() -> str:
+    """This device's own camera (a pretend one in the simulator), all the way from Multicam's button to PiPrompter's sessions."""
+    import aiohttp
+    clips, sessions, at = Path(os.environ["GORILLAGEAR_OWN_CLIPS"]), Path(os.environ["PIPROMPTER_HOME"]) / "takes", "http://127.0.0.1:8080"
+    async with aiohttp.ClientSession() as ask:
+        async def camera() -> dict:
+            async with ask.get(at + "/api/state") as r:
+                return next((c for c in (await r.json())["cameras"] if c["driver"] == "device"), {})
+
+        async def until(what, seconds: float):
+            for _ in range(int(seconds * 2)):
+                with contextlib.suppress(aiohttp.ClientError, asyncio.TimeoutError):
+                    if got := await what():
+                        return got
+                await asyncio.sleep(0.5)
+            return None
+
+        async def post(what: str, **body) -> dict:
+            async with ask.post(f"{at}/api/cameras/{own['id']}/{what}", json=body) as r:
+                return await r.json(content_type=None)
+
+        own = await until(camera, 120)
+        if not own:
+            return "is not in Multicam's list"
+        if own["state"]["connected"]:
+            return "was on before anyone turned it on"
+        await post("enabled", on=True)
+
+        async def ready() -> bool:
+            return (await camera())["state"]["connected"]
+        if not await until(ready, 20):
+            return f"didn't open: {(await camera())['state']}"
+        async with ask.get(f"{at}/stream/{own['id']}") as r:
+            got = await asyncio.wait_for(r.content.readexactly(20000), 20)
+            if b"\xff\xd8" not in got:
+                return "sends no picture"
+        said = await post("record", on=True)
+        if not said.get("ok"):
+            return f"didn't record: {said}"
+        await asyncio.sleep(12)
+        said = await post("record", on=False)
+        if not said.get("ok"):
+            return f"didn't stop: {said}"
+
+        async def filed() -> list[Path]:
+            return [p for p in sessions.resolve().rglob("*.mov") if p.stat().st_size > 10000]
+        found = await until(filed, 150)
+        await post("enabled", on=False)
+        if not found:
+            return f"filmed, and it was not put with a session: {[str(p) for p in clips.rglob('*')]}"
+        left = [p.name for p in clips.rglob("*.mov")]
+        return f"ok {found[0].relative_to(sessions.resolve())}" if not left else f"is kept twice: {left}"
 
 
 def tried() -> None:
@@ -108,6 +168,7 @@ def tried() -> None:
         speaker.stop()
         speaker.close()
         print("TRIED speaker", "ok" if 0.8 < time.monotonic() - began < 15 else "took", round(time.monotonic() - began, 1), flush=True)
+        print("TRIED camera", asyncio.run(filmed()), flush=True)
     except Exception:      # noqa: BLE001
         traceback.print_exc()
 
@@ -117,7 +178,7 @@ sys.path[:0] = [str(code / "piprompter"), str(code / "multicam")]
 alone()
 door.install()
 video.install()
-threads = [threading.Thread(target=run, args=(what,), name=what.__name__, daemon=True) for what in (piprompter, multicam)]
+threads = [threading.Thread(target=run, args=(what,), name=what.__name__, daemon=True) for what in (own_camera, piprompter, multicam)]
 for t in threads:
     t.start()
 if os.environ.get("GORILLAGEAR_TRY"):
