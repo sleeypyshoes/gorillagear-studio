@@ -25,6 +25,7 @@ import (
 // tools is everything Studio may ask it for.
 var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence", "import_fcp_xml",
 	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "list_stock_titles", "add_title", "adjust_audio_levels", "mute_track", "export_frame",
+	"auto_reframe_sequence", "delete_sequence", "export_as_fcp_xml", "get_encoder_presets", "export_sequence_job_start", "get_export_job_status",
 	"inspect_operation_recovery", "acknowledge_operation_recovery"}
 
 const (
@@ -624,6 +625,99 @@ func (p *Program) Still(ctx context.Context, at Place, from float64) ([]byte, er
 	}
 	defer f.Close()
 	return io.ReadAll(io.LimitReader(f, mostSaid))
+}
+
+// Reframe makes a new timeline of another shape from one, with Premiere's own Auto Reframe keeping what matters in the picture.
+func (p *Program) Reframe(ctx context.Context, at Place, name string, width, height int) (Timeline, error) {
+	var got struct {
+		ID   string `json:"id"`
+		Name string `json:"name"`
+	}
+	err := p.ask(ctx, "auto_reframe_sequence", at.with(map[string]any{"sequence_id": at.Timeline, "target_width": width, "target_height": height, "new_name": name}), &got)
+	if err == nil && (got.ID == "" || got.ID == at.Timeline) {
+		err = Failed("it isn't clear which timeline is the new one")
+	}
+	return Timeline{ID: got.ID, Name: got.Name}, err
+}
+
+// Delete takes a timeline out of the project. Only for one that Studio made a moment ago, on the way to another.
+func (p *Program) Delete(ctx context.Context, at Place) error {
+	var got any
+	return p.ask(ctx, "delete_sequence", at.with(map[string]any{"sequence_id": at.Timeline}), &got)
+}
+
+// XML writes the timeline on screen to a file that other editing apps can open. Premiere may then show a report of the effects
+// such a file can't hold, and does nothing else until it is closed: then report is true.
+func (p *Program) XML(ctx context.Context, at Place, file string) (report bool, err error) {
+	var got struct {
+		Verified bool `json:"verified"`
+		Written  bool `json:"xmlWritten"`
+	}
+	err = p.ask(ctx, "export_as_fcp_xml", at.with(map[string]any{"output_path": file, "timeout_minutes": 10}), &got)
+	return got.Written && !got.Verified, err
+}
+
+// preset is Adobe's own way to make an MP4 as big and as fast as the timeline, or the nearest to it there is.
+func (p *Program) preset(ctx context.Context) (string, error) {
+	var got struct {
+		Presets []struct {
+			Name string `json:"name"`
+			Path string `json:"path"`
+		} `json:"presets"`
+	}
+	if err := p.ask(ctx, "get_encoder_presets", map[string]any{"format": "H.264"}, &got); err != nil {
+		return "", err
+	}
+	best, most := "", 0
+	for _, v := range got.Presets {
+		name, path := strings.ToLower(v.Name), strings.ToLower(v.Path)
+		worth := 0
+		if strings.Contains(path, "_48323634") && strings.Contains(name, "match source") { // Adobe's folder of the ones that write MP4
+			worth = 1
+			if strings.Contains(name, "high") {
+				worth = 2
+				if strings.HasPrefix(name, "match source") {
+					worth = 3
+				}
+			}
+		}
+		if worth > most {
+			best, most = v.Path, worth
+		}
+	}
+	if best == "" {
+		return "", Failed("Adobe Media Encoder's usual settings for an MP4 weren't found. Is it installed?")
+	}
+	return best, nil
+}
+
+// Make asks Adobe Media Encoder for the video of the timeline on screen, and says which job it is. It never writes over a file.
+func (p *Program) Make(ctx context.Context, at Place, file string) (string, error) {
+	preset, err := p.preset(ctx)
+	if err != nil {
+		return "", err
+	}
+	var got struct {
+		Job string `json:"jobId"`
+	}
+	err = p.ask(ctx, "export_sequence_job_start", at.with(map[string]any{"output_path": file, "preset_path": preset}), &got)
+	if err == nil && got.Job == "" {
+		err = Failed("it didn't say which job it is")
+	}
+	return got.Job, err
+}
+
+// Job is how a video that is being made is getting on.
+type Job struct {
+	Status  string   `json:"status"`   // queued, encoding, finalizing, completed, failed, cancelled or unknown
+	Sure    bool     `json:"terminal"` // it won't change any more. A file made with no word from Media Encoder is complete, but not sure
+	Percent *float64 `json:"progressPercent"`
+	Why     string   `json:"reason"`
+}
+
+func (p *Program) Making(ctx context.Context, job string) (Job, error) {
+	var got Job
+	return got, p.ask(ctx, "get_export_job_status", map[string]any{"job_id": job, "stability_window_ms": 500}, &got)
 }
 
 // Lock is what the program sets after a change it can't vouch for: it then

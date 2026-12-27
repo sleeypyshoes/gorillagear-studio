@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
@@ -51,7 +52,8 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 	list = append(list, mcp.Tool{Name: "premiere_open_edit", Title: "Bring a project's edit into Premiere", Required: []string{"project"}, Risky: true,
 		Description: "Bring the finished edit of one of Studio's projects into the project open in Premiere Pro, so there is no file to look for. Its timelines come in as new ones, which you may then work on. The project's file is backed up first, and what is in it already isn't changed. The edit has to be made first, with make_edit. premiere_project lists the edits there are.",
 		Input:       object{"project": text("The Studio project's id, from premiere_project or list_projects")}, Do: withArgs((asker{h, who}).premiereOpenEdit)})
-	return append(list, (asker{h, who}).premiereEdits()...)
+	list = append(list, (asker{h, who}).premiereEdits()...)
+	return append(list, (asker{h, who}).premiereVideos()...)
 }
 
 // editsForPremiere are Studio's projects with an edit on this machine, the newest first.
@@ -99,6 +101,9 @@ func (a asker) premiereOpenEdit(ctx context.Context, args struct {
 		if !a.premiere.On() {
 			return nil, mcp.Refusal("Premiere has been switched off in Studio.")
 		}
+		if err := a.mayWork(was.Path, ""); err != nil {
+			return nil, err
+		}
 		backup, err := a.premiere.Backup(ctx, was.Path)
 		if err != nil {
 			return nil, premiereSays(err)
@@ -107,13 +112,20 @@ func (a asker) premiereOpenEdit(ctx context.Context, args struct {
 		if err != nil {
 			return nil, premiereSays(err)
 		}
-		list := []object{}
+		list, longest := []object{}, made[0]
 		a.copiesMu.Lock()
 		for _, t := range made {
 			a.copies = append(a.copies, workCopy{ai: a.who.ID, project: was.Path, timeline: t.ID})
 			list = append(list, object{"timeline": t.ID, "name": t.Name, "seconds": t.Length})
+			if t.Length > longest.Length {
+				longest = t
+			}
 		}
 		a.copiesMu.Unlock()
+		a.worked(worked{project: was.Path, studio: p.ID, what: "Brought “" + short(p.Edit.File, 60) + "” into Premiere"}, func(e *edits.Edit) error {
+			_, err := e.Add(edits.Long, longest.Name, longest.ID, longest.Length)
+			return err
+		})
 		return object{"project": was.Name, "timelines": list, "backup": backup,
 			"next": "These are yours to edit. The longest holds the whole video, with each part's own timeline inside it: to change what is in a part, work on that part's timeline."}, nil
 	})
@@ -175,6 +187,7 @@ func (h *Hub) premiereTimeline(ctx context.Context, args struct {
 	if err != nil {
 		return nil, premiereSays(err)
 	}
+	h.readTimeline(args.Timeline)
 	return got, nil
 }
 
@@ -213,6 +226,9 @@ func (a asker) premiereCopy(ctx context.Context, args struct {
 		if p.Path != was.Path || t.Name != timeline.Name {
 			return nil, mcp.Refusal("The project or the timeline has changed since that was asked. Nothing was done.")
 		}
+		if err := a.mayWork(p.Path, ""); err != nil {
+			return nil, err
+		}
 		backup, err := a.premiere.Backup(ctx, p.Path)
 		if err != nil {
 			return nil, premiereSays(err)
@@ -227,6 +243,15 @@ func (a asker) premiereCopy(ctx context.Context, args struct {
 		a.copiesMu.Lock()
 		a.copies = append(a.copies, workCopy{ai: a.who.ID, project: p.Path, timeline: made.ID})
 		a.copiesMu.Unlock()
+		a.worked(worked{project: p.Path, what: "Made a copy of “" + short(t.Name, 60) + "” to work on"}, func(e *edits.Edit) error {
+			if v := e.On(t.ID); v != nil && v.Kind == edits.Short { // a new go at a short
+				v.Timeline = made.ID
+				v.Changed()
+				return nil
+			}
+			_, err := e.Add(edits.Long, made.Name, made.ID, t.Length)
+			return err
+		})
 		return object{"timeline": made.ID, "name": made.Name, "copy_of": t.Name, "backup": backup}, nil
 	})
 }

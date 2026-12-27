@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
@@ -71,6 +72,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, h.kitReads()...)
 	list = append(list, h.subtitleTools(who)...)
 	list = append(list, h.premiereTools(who)...)
+	list = append(list, h.editorTools(who)...)
 	if !who.Does() {
 		return list
 	}
@@ -516,6 +518,9 @@ func (a asker) did(what string, result any, err error) (any, error) {
 	how := "Done"
 	if err != nil {
 		how = "It didn’t work"
+		if strings.HasSuffix(what, "Premiere") {
+			a.onPage(func(e *edits.Edit) error { e.Did(a.who.Name, "It couldn’t "+what, time.Now()); return nil })
+		}
 	}
 	a.asked.noted(a.who.Name, what, how)
 	return result, err
