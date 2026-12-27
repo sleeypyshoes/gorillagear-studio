@@ -149,6 +149,9 @@ func pretend(studio, root, id, machine string, busy bool) func() {
 		mux.HandleFunc("POST /scripts/open", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "{}") })
 	}
 	if id == "multicam" {
+		mux.HandleFunc("GET /api/lights", func(w http.ResponseWriter, r *http.Request) {
+			json.NewEncoder(w).Encode(m{"lights": []m{}, "looks": []m{{"id": "evening", "name": "Evening glow", "project": "Bike review"}, {"id": "day", "name": "Daylight", "project": ""}}})
+		})
 		mux.HandleFunc("GET /api/scenes", func(w http.ResponseWriter, r *http.Request) {
 			scenes := []m{}
 			for _, name := range []string{"At the desk", "Bike on the stand", "Close shots"} {

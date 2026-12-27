@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
@@ -112,4 +114,70 @@ func TestMulticamHearsWhenItsRunningOrderChanges(t *testing.T) {
 	hears("a scene", "/api/projects/"+id+"/parts/"+part, `{"scene":{"id":"desk","name":"Desk"}}`, `"scene":"desk"`)
 	hears("another project's change tells it the same again", "/api/projects/"+other, `{"name":"Bags"}`, `"name":"Bikes"`)
 	hears("removing it", "/api/projects/"+id+"/remove", `{}`, "/api/scenes/order {}")
+}
+
+func TestAPartWithALook(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Do)
+	id := made(t, h, "/api/projects", `{"name":"Bike review"}`)
+	answers := map[string]string{
+		"/api/scenes":       `{"scenes":[{"id":"desk","name":"Desk"}],"order":null}`,
+		"/api/lights":       `{"looks":[{"id":"warm","name":"Warm evening","project":""}]}`,
+		"/api/scenes/order": `{}`,
+		"/api/scenes/part":  `{}`,
+		"/api/removed":      `{}`,
+	}
+	asked := pretendApp(t, h, "multicam", answers)
+	said, ok := use(t, h, key, "add_part", `{"project":"`+id+`","name":"Voice","kind":"voiceover","look":"warm"}`)
+	if !ok {
+		t.Fatal(said)
+	}
+	p, _, _ := h.running().Order(id)
+	part := p.Parts[0]
+	if part.Look == nil || part.Look.Name != "Warm evening" || part.Scene != nil {
+		t.Fatal(part)
+	}
+	if said, _ := use(t, h, key, "list_projects", `{}`); !strings.Contains(said, "Warm evening") {
+		t.Error(said)
+	}
+	time.Sleep(200 * time.Millisecond) // what the change set going
+	film := `{"project":"` + id + `","part":"` + part.ID + `"}`
+	*asked = nil
+	if said := does(t, h, "/api/filming", film, 200); !strings.Contains(said, `"scene":"ready"`) {
+		t.Error("a voiceover sets its lights too:", said)
+	}
+	contains(t, "what Multicam heard", strings.Join(*asked, "\n"), `"look":"warm","look_name":"Warm evening"`, "/api/scenes/part ")
+
+	// One takes the place of the other
+	change := func(args string) projects.Part {
+		t.Helper()
+		if said, ok := use(t, h, key, "update_part", `{"project":"`+id+`","part":"`+part.ID+`",`+args+`}`); !ok {
+			t.Error(args, said)
+		}
+		p, _, _ := h.running().Order(id)
+		return p.Parts[0]
+	}
+	if x := change(`"scene":"desk"`); x.Scene == nil || x.Scene.Name != "Desk" || x.Look != nil {
+		t.Error(x)
+	}
+	if x := change(`"look":"warm"`); x.Look == nil || x.Scene != nil {
+		t.Error(x)
+	}
+	if x := change(`"scene":"none"`); x.Look == nil {
+		t.Error("taking a scene off leaves a look:", x)
+	}
+	if x := change(`"look":"none"`); x.Look != nil || x.Scene != nil {
+		t.Error(x)
+	}
+	for _, args := range []string{`"look":"gone"`, `"scene":"gone"`, `"scene":"desk","look":"warm"`} {
+		if said, ok := use(t, h, key, "update_part", `{"project":"`+id+`","part":"`+part.ID+`",`+args+`}`); ok {
+			t.Error(args, said)
+		}
+	}
+	// A Multicam from before looks in a running order says so, and doesn't pretend
+	change(`"look":"warm"`)
+	delete(answers, "/api/removed")
+	if said := does(t, h, "/api/filming", film, 200); !strings.Contains(said, `"scene":"not"`) {
+		t.Error(said)
+	}
 }

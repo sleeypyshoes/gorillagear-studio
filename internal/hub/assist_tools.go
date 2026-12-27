@@ -25,6 +25,11 @@ func yesNo(what string) object  { return object{"type": "boolean", "description"
 
 const dayWanted = "The day it is planned for, such as 2026-12-31. Empty for no day"
 
+const (
+	partScene = "The scene's id, from studio_kit: film_part then sets up its lights, gimbals, sliders and live camera. It takes the place of a look"
+	partLook  = "Or a look's id: film_part then sets the lights and nothing else"
+)
+
 func (h *Hub) assistReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "recording_status", Title: "See what is being recorded", Reads: true,
@@ -57,13 +62,14 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 	}
 	return []mcp.Tool{
 		{Name: "add_part", Title: "Add a part to a project", Required: []string{"project", "name"},
-			Description: "Add a part to the end of a project's running order, with its day and its script if you have them. Make the project first with add_project.",
+			Description: "Add a part to the end of a project's running order, with its day, its script and its scene or look if you have them. Make the project first with add_project.",
 			Input: with(object{"project": text("The project's id"), "name": text("What the part is called"), "day": text(dayWanted),
-				"kind": pick("How it is filmed. voiceover is read from the prompter for its sound alone, with no cameras. Leave it out for camera", projects.Kinds...)}), Do: withArgs(a.addPart)},
+				"kind": pick("How it is filmed. voiceover is read from the prompter for its sound alone, with no cameras. Leave it out for camera", projects.Kinds...), "scene": text(partScene), "look": text(partLook)}), Do: withArgs(a.addPart)},
 		{Name: "update_part", Title: "Change a part", Required: []string{"project", "part"},
-			Description: "Rename a part, change how it is filmed or the day it is planned for, or move it in the order. Only what you give is changed.",
+			Description: "Rename a part, change how it is filmed the day it is planned for, or the scene or look it is filmed with, or move it in the order. Only what you give is changed.",
 			Input: object{"project": text("The project's id"), "part": text("The part's id"), "name": text("Its new name"), "day": text(dayWanted),
-				"kind": pick("How it is filmed", projects.Kinds...), "position": whole("Its new place in the order: 1 is first")}, Do: withArgs(a.updatePart)},
+				"kind": pick("How it is filmed", projects.Kinds...), "position": whole("Its new place in the order: 1 is first"),
+				"scene": text(partScene + ". none takes it off"), "look": text(partLook + ". none takes it off")}, Do: withArgs(a.updatePart)},
 		{Name: "set_part_script", Title: "Give a part its script", Required: []string{"project", "part"},
 			Description: "Attach a script to a part, change which it is, or take it off. You can write a new script and attach it in one go. film_part then puts it on the prompter.",
 			Input:       with(object{"project": text("The project's id"), "part": text("The part's id"), "remove": yesNo("true: the part has no script any more. The script itself stays")}), Do: withArgs(a.setPartScript)},
@@ -378,9 +384,15 @@ func (a asker) addPart(ctx context.Context, args struct {
 	Name    string `json:"name"`
 	Kind    string `json:"kind"`
 	Day     string `json:"day"`
+	Scene   string `json:"scene"`
+	Look    string `json:"look"`
 	scriptFor
 }) (any, error) {
 	if err := dayOK(args.Day); err != nil {
+		return nil, err
+	}
+	scene, look, err := a.sceneOrLook(ctx, args.Scene, args.Look)
+	if err != nil {
 		return nil, err
 	}
 	project := a.studioID(ctx, args.Project)
@@ -394,9 +406,48 @@ func (a asker) addPart(ctx context.Context, args struct {
 	if err != nil {
 		return nil, err
 	}
-	id, err := a.running().AddPart(project, args.Name, args.Kind, projects.Edit{Day: &args.Day, Script: script})
+	id, err := a.running().AddPart(project, args.Name, args.Kind, projects.Edit{Day: &args.Day, Script: script, Scene: scene, Look: look})
 	a.orderChanged(err)
 	return a.did("Add the part “"+short(args.Name, 60)+"” to "+a.projectName(project), object{"part": id, "project": project, "script": script}, asRefusal(err))
+}
+
+// sceneOrLook finds what a part is to be filmed with. "none" takes it off, and nothing given leaves it as it is.
+func (a asker) sceneOrLook(ctx context.Context, scene, look string) (s, l *projects.Scene, err error) {
+	const none = "none"
+	if scene != "" && scene != none && look != "" && look != none {
+		return nil, nil, mcp.Refusal("A part has a scene or a look, not both. A scene has the lights in it.")
+	}
+	switch scene {
+	case "":
+	case none:
+		s = &projects.Scene{}
+	default:
+		all, err := a.scenes(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		i := slices.IndexFunc(all, func(x KnownScene) bool { return x.ID == scene })
+		if i < 0 {
+			return nil, nil, mcp.Refusal("There's no scene with that id. studio_kit lists them.")
+		}
+		s = &projects.Scene{ID: scene, Name: all[i].Name}
+	}
+	switch look {
+	case "":
+	case none:
+		l = &projects.Scene{}
+	default:
+		all, err := a.looks(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		i := slices.IndexFunc(all, func(x KnownLook) bool { return x.ID == look })
+		if i < 0 {
+			return nil, nil, mcp.Refusal("There's no look with that id. studio_kit lists them.")
+		}
+		l = &projects.Scene{ID: look, Name: all[i].Name}
+	}
+	return s, l, nil
 }
 
 func (a asker) partName(project, part string) (string, error) {
@@ -419,8 +470,10 @@ func (a asker) updatePart(ctx context.Context, args struct {
 	Kind     *string `json:"kind"`
 	Day      *string `json:"day"`
 	Position *int    `json:"position"`
+	Scene    string  `json:"scene"`
+	Look     string  `json:"look"`
 }) (any, error) {
-	if args.Name == nil && args.Kind == nil && args.Day == nil && args.Position == nil {
+	if args.Name == nil && args.Kind == nil && args.Day == nil && args.Position == nil && args.Scene == "" && args.Look == "" {
 		return nil, mcp.Refusal("Say what to change.")
 	}
 	if args.Day != nil {
@@ -433,7 +486,11 @@ func (a asker) updatePart(ctx context.Context, args struct {
 	if err != nil {
 		return nil, err
 	}
-	e := projects.Edit{Name: args.Name, Kind: args.Kind, Day: args.Day}
+	scene, look, err := a.sceneOrLook(ctx, args.Scene, args.Look)
+	if err != nil {
+		return nil, err
+	}
+	e := projects.Edit{Name: args.Name, Kind: args.Kind, Day: args.Day, Scene: scene, Look: look}
 	if args.Position != nil {
 		to := *args.Position - 1
 		e.To = &to

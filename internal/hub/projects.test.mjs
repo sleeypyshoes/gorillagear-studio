@@ -73,7 +73,12 @@ async function walk(name, width, height, touch, port) {
     assert.equal(await page.locator('.pj-scene[aria-pressed=true] strong').textContent(), 'Bike on the stand');
     await page.waitForSelector('[data-do=pjready]');
     await shot('a-part');
-    await page.click('.pj-scene:has-text("No scene")');
+    await page.click('.pj-scene:has-text("Evening glow")'); // a look takes the scene's place
+    await page.waitForFunction(() => /lights: Evening glow/.test(document.querySelectorAll('.pj-name')[1].textContent));
+    assert.deepEqual(await page.locator('.pj-scene[aria-pressed=true] strong').allTextContents(), ['Evening glow']);
+    await shot('a-part-with-a-look');
+    await page.click('.pj-scene:has-text("Leave as it is")');
+    await page.waitForFunction(() => !/lights: |scene: /.test(document.querySelectorAll('.pj-name')[1].textContent));
     await page.waitForFunction(() => !document.querySelector('[data-do=pjready]'));
     await page.click('.pj-name:has-text("The bike")');
     // a planned day, and typing that isn't lost to the page looking again

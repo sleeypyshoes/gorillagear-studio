@@ -137,6 +137,11 @@ const appAnswer = 8 << 20
 
 // since is the first version of an app that answers there.
 var since = map[string]string{
+	"multicam /api/animations":        "0.36.0",
+	"multicam /api/lights/animate":    "0.36.0",
+	"multicam /api/lights/back":       "0.36.0",
+	"multicam /api/lights/places":     "0.36.0",
+	"multicam /api/lights/still":      "0.36.0",
 	"multicam /api/removed":           "0.36.0",
 	"multicam /api/scenes":            "0.28.0",
 	"multicam /api/scenes/order":      "0.28.0",
