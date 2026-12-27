@@ -116,6 +116,14 @@ func TestProjectsInTheCloud(t *testing.T) {
 	// Not signed in: the prompter's words reach the page
 	pretendApp(t, pc, "piprompter", map[string]string{"/cloud/orders": `409 {"error":"Not signed in to Google Drive on this device."}`})
 	pc.cloudMu.Lock()
+	for range 200 { // the look before this one may still be on its way
+		if !pc.clouding {
+			break
+		}
+		pc.cloudMu.Unlock()
+		time.Sleep(10 * time.Millisecond)
+		pc.cloudMu.Lock()
+	}
 	pc.cloudNext, pc.cloudState.At = time.Time{}, 0
 	pc.cloudMu.Unlock()
 	if _, c := cloudOf(t, pc); c == nil || c["error"] != "Not signed in to Google Drive on this device." {
