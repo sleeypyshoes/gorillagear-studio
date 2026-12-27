@@ -26,6 +26,7 @@ export const icon = {
   back: line(20, '<path d="M15 5l-7 7 7 7"/>'),
   plugins: px('plugins'),
   settings: px('settings'),
+  add: line(20, '<rect x="3" y="2.5" width="10" height="19" rx="2.5"/><path d="M7 18h2M19 8.5v7M15.5 12h7"/>'),
   full: line(18, '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>'),
   tick: line(18, '<path d="M5 12.5l4.5 4.5L19 7.5"/>', 2.6),
   warn: line(20, '<path d="M12 4L2.8 20h18.4z M12 10v4.5M12 17.4v.1"/>'),

@@ -1,6 +1,7 @@
 import { icon, logo, px } from './art.js';
 import { AIS, asking } from './connect.js';
 import { tryKit } from './kit.js';
+import { addButton, addDevice } from './add-device.js';
 import { hireHint, hireItem, hirePage, mayHire } from './hire.js';
 import { interviewActions, interviewPage } from './interview.js';
 import { openApps } from './open-apps.js';
@@ -78,7 +79,7 @@ async function refresh() {
 // The only thing a device sees before it signs in.
 function askPin(problem = '') {
   if (document.getElementById('pin') && !problem) return;
-  draw(el, `<main class="main" id="signin" style="align-items:center;justify-content:center"><form data-ask="pin" class="panel" style="padding:32px;display:flex;flex-direction:column;gap:20px;width:100%;max-width:380px"><div class="brand">${logo}<span class="j">Studio</span></div><label for="pin"><span class="j" style="font-size:32px">Enter the PIN.</span><br><span class="m">It’s in the hub’s Settings, on the machine itself.</span></label><input class="field" id="pin" inputmode="numeric" autocomplete="off" maxlength="8" style="font-size:24px;letter-spacing:.2em"><p role="alert" style="color:var(--error-text);min-height:1.45em">${esc(problem)}</p><button class="b p">Go in</button></form></main>`);
+  draw(el, `<main class="main" id="signin" style="align-items:center;justify-content:center"><form data-ask="pin" class="panel" style="padding:32px;display:flex;flex-direction:column;gap:20px;width:100%;max-width:380px"><div class="brand">${logo}<span class="j">Studio</span></div><label for="pin"><span class="j" style="font-size:32px">Enter the PIN.</span><br><span class="m">On a device that’s already in, or on the machine itself, press <b>Add a device</b>.</span></label><input class="field" id="pin" inputmode="numeric" autocomplete="off" maxlength="8" style="font-size:24px;letter-spacing:.2em"><p role="alert" style="color:var(--error-text);min-height:1.45em">${esc(problem)}</p><button class="b p">Go in</button></form></main>`);
   document.getElementById('pin').focus();
 }
 
@@ -176,13 +177,13 @@ function show() {
   const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), interview: item('interview', 'Interview', icon.interview), settings: item('settings', 'Settings', icon.settings) };
   const hire = mayHire(here, list) ? hireItem(here, ui.page) : '';
   const more = ['lights', 'interview', 'sync', 'settings', 'hire'];
-  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.interview}${parts.sync}<hr class="gap">${hire}${pages.settings}</nav>`;
-  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span></button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.interview}${parts.sync}${pages.settings}${hire}</div>` : ''}`;
+  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.interview}${parts.sync}<hr class="gap">${hire}${addButton('ri')}${pages.settings}</nav>`;
+  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span></button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.interview}${parts.sync}${pages.settings}${addButton('ri')}${hire}</div>` : ''}`;
   const link = lost ? ['var(--error-text)', 'Hub not answering'] : other?.machine ? ['var(--ok)', `${other.machine.kind === 'pi' ? 'Pi' : other.machine.name} connected`] : other ? ['var(--warn)', 'Other machine not answering'] : null;
   el.dataset.ggTheme = here.theme;
   showMe.check();
   const { strip, card } = showMe.html(ui);
-  const tools = `${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}${here.here && !here.windows ? '' : `<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button>`}`;
+  const tools = `${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}${ui.page === 'home' ? addButton('b p add-home') : ''}${here.here && !here.windows ? '' : `<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button>`}`;
   el.classList.toggle('in-section', !!section);
   el.classList.toggle('in-settings', ui.page === 'settings');
   const top = ui.page === 'settings' ? settingsTop(ui) : ui.page === 'clips' ? `<h1 class="j">${CLIPS.name}</h1><button class="b" data-do="page" data-to="home">Back to Home</button>` : `<div class="brand">${logo}<span class="j">Studio</span></div>`;
@@ -299,6 +300,12 @@ const does = {
   },
   allsettings: () => { ui.setOpen = false; show(); scrollTo(0, 0); },
   setback: () => does.page({ to: ui.from }),
+  adddevice: () => {
+    ui.more = false;
+    if (practising) return say('This is where you’d add a phone or tablet. Leave the practice first.');
+    addDevice({ call, theme: here.theme, settings, linked: other?.machine ? { here: here.machine.name, other: other.machine.name } : null });
+    show();
+  },
   toapps: () => { toSettings(ui, 'machine'); show(); refresh(); scrollTo(0, 0); },
   toai: () => { toSettings(ui, 'accounts'); ui.keys = true; show(); refresh(); scrollTo(0, 0); },
   keys: () => { ui.keys = !ui.keys; show(); },

@@ -76,6 +76,7 @@ func (h *Hub) routes() http.Handler {
 	h.interviewRoutes(mux)
 	h.pluginRoutes(mux)
 	h.pinRoutes(mux)
+	h.addDeviceRoutes(mux)
 	h.setupRoutes(mux)
 	h.aiRoutes(mux)
 	h.connectorRoutes(mux)

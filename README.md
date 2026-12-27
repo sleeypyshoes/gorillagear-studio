@@ -129,6 +129,8 @@ Studio as the app on an iPhone or iPad shows it, all in one window: `node intern
 
 Trying a plug-in that controls kit: `node internal/hub/kit.test.mjs /tmp/hub`.
 
+Add a device, with the PIN in large figures: `node internal/hub/add-device.test.mjs /tmp/hub`. Its PIN is only for this machine's own screen and for devices that signed in with it, on its own network (`adddevice.go`).
+
 The batteries, Wi-Fi and time along the top, at every width: `node internal/hub/status.test.mjs /tmp/hub /tmp/standins`.
 
 The links to GORILLAGEAR's hire, where they show and that they can be turned off: `node internal/hub/hire.test.mjs /tmp/hub /tmp/standins`. The address and its QR code are in `web/hire.js`.
