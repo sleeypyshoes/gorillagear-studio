@@ -4,6 +4,8 @@ package hub
 
 import (
 	"context"
+	"crypto/ecdh"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -90,6 +92,8 @@ type Hub struct {
 	meeting  bool
 	meetNext time.Time
 	shared   Sharing
+	setup    setup      // carrying the cameras and lights over to the linked machine
+	carrying sync.Mutex // held while the lists of settings are read and changed
 	syncMu   sync.Mutex
 	synced   map[string]time.Time // when AnySync was last asked to do a shoot
 	draftMu  sync.Mutex
@@ -102,6 +106,7 @@ type Hub struct {
 
 	// Replaced in tests.
 	start     func(name string, args ...string) error
+	last      func(name string, args ...string) (string, error)
 	networks  func() []net.Addr                        // the networks this machine is on
 	openPage  func(url string, fullscreen *bool) error // nil: as last time
 	openFile  func(path string) error
@@ -112,7 +117,7 @@ type Hub struct {
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
 		guesses: guesses{now: time.Now},
-		start:   desktop.Start, openFile: desktop.File, hasScreen: desktop.HasScreen,
+		start:   desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
@@ -132,6 +137,7 @@ func New(dir, kind, machine string) *Hub {
 		f.Close()
 	}
 	h.guests = newGuests(h)
+	h.setup.key, _ = ecdh.X25519().GenerateKey(rand.Reader) // never fails: see crypto/rand
 	h.afterUpdate()
 	h.server = &http.Server{Handler: h.routes(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}
 	return h
@@ -186,6 +192,8 @@ func (h *Hub) Listen(port int) error {
 			h.mu.Unlock()
 			go h.serve(l)
 			go h.tend(h.closed)
+			go h.keepSetup(h.closed)
+			go h.keepSettings(h.closed)
 			if err := h.settleAway(); err != nil {
 				log.Print(err)
 			}

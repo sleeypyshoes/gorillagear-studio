@@ -271,6 +271,25 @@ func (s Store) has(id string) bool {
 // Save adds a plug-in the person made, switched on. The switch is written last,
 // so a power cut can't leave half of one switched on.
 func (s Store) Save(d Draft) error {
+	if err := s.write(d); err != nil {
+		return err
+	}
+	return s.Switch(d.ID, true)
+}
+
+// Keep adds a plug-in from the person's other machine, switched off: what it may do is agreed to on each machine. One that is
+// here already is left as it is.
+func (s Store) Keep(d Draft) error {
+	if _, err := os.Stat(s.folder(d.ID)); err == nil || !idRule.MatchString(d.ID) {
+		return nil
+	}
+	if err := s.set(entry{part: "plugins", id: d.ID, value: false}); err != nil {
+		return err
+	}
+	return s.write(d)
+}
+
+func (s Store) write(d Draft) error {
 	if err := d.Check(); err != nil {
 		return err
 	}
@@ -285,10 +304,7 @@ func (s Store) Save(d Draft) error {
 			}
 		}
 	}
-	if err := suite.WriteJSON(filepath.Join(dir, "suite-app.json"), d.Plugin); err != nil {
-		return err
-	}
-	return s.Switch(d.ID, true)
+	return suite.WriteJSON(filepath.Join(dir, "suite-app.json"), d.Plugin)
 }
 
 // Remove deletes a plug-in's own folder and its switch.

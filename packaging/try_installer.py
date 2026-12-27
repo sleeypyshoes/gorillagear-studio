@@ -41,7 +41,7 @@ def apps() -> dict[str, dict]:
     return {a["id"]: a for a in ask("/api/state")["apps"]}
 
 
-def waited(what, seconds: float = 90) -> bool:
+def waited(what, seconds: float = 90, every: float = 1) -> bool:
     until = time.monotonic() + seconds
     while time.monotonic() < until:
         try:
@@ -49,7 +49,7 @@ def waited(what, seconds: float = 90) -> bool:
                 return True
         except OSError:
             pass
-        time.sleep(1)
+        time.sleep(every)
     return False
 
 

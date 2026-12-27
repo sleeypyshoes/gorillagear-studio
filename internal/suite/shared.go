@@ -11,6 +11,9 @@ import (
 
 type fields = map[string]json.RawMessage
 
+// ReadShared reads such a file.
+func ReadShared(path string, v any) error { return readFile(path, v) }
+
 // ChangeShared changes one part of a file all the apps share: it takes the
 // lock, reads the file again, keeps whatever it doesn't know, and saves in one
 // step. A damaged file is left alone.

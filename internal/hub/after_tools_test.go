@@ -2,8 +2,11 @@ package hub
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
@@ -62,5 +65,77 @@ func TestAnAIAfterFilming(t *testing.T) {
 	}
 	if use(t, h, key, "clear_footage", `{"do":"clear","session":"a","code":"`+first.Code+`"}`); len(*asked) != before+1 {
 		t.Error("a code works once")
+	}
+}
+
+func TestAnAIMovesACameraInASync(t *testing.T) {
+	h, d := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Do)
+	exe, _ := os.Executable()
+	launch, _ := json.Marshal([]string{exe})
+	app := func(version string) {
+		write(t, filepath.Join(h.Dir, "apps", "anysync.json"), `{"id":"anysync","name":"AnySync","kind":"app","version":"`+version+`","launch":`+string(launch)+`}`)
+		h.forgetApps()
+	}
+	folder := t.TempDir()
+	suite.ChangeShootFolders(h.Dir, folder, "")
+	dir := filepath.Join(folder, "Bike [2]")
+	write(t, filepath.Join(dir, "shoot.json"), `{"format":"shoot","version":1,"id":"x","name":"Bike"}`)
+	shoot := h.lister.List([]string{folder})[0].Key
+	var ran []string
+	answer := `{"result":"ready","notes":[]}`
+	h.last = func(_ string, args ...string) (string, error) {
+		ran = append(ran, strings.Join(args, " "))
+		return answer, nil
+	}
+	move := func(more string) (string, bool) {
+		return use(t, h, key, "adjust_sync", `{"shoot":"`+shoot+`",`+more+`}`)
+	}
+
+	app("0.20.0")
+	if said, ok := move(`"what":"Wide","frames":3`); ok || !strings.Contains(said, "0.21.0") {
+		t.Error("an AnySync that would leave the move out:", said)
+	}
+	app("0.21.0")
+	if said, ok := move(`"what":"Wide","frames":3`); ok || !strings.Contains(said, "hasn't synced") {
+		t.Error("nothing to move yet:", said)
+	}
+	write(t, filepath.Join(dir, "Misc", "AnySync", "sync.json"), `{}`)
+	for _, wrong := range []string{`"what":"Wide"`, `"what":" ","frames":3`, `"what":"Wide","frames":3,"seconds":1`} {
+		if said, ok := move(wrong); ok {
+			t.Error(wrong, said)
+		}
+	}
+	if len(ran) != 0 {
+		t.Fatal(ran)
+	}
+	for _, c := range [][2]string{{`"what":"Wide","frames":3`, "Wide=3f"}, {`"what":"C0001.MP4","seconds":-0.5`, "C0001.MP4=-0.5"}} {
+		if said, ok := move(c[0]); !ok || ran[len(ran)-1] != "--sync "+dir+" --move "+c[1] || !strings.Contains(said, `"moved":true`) {
+			t.Error("one after the other:", said, ran)
+		}
+	}
+	answer = `{"result":"stopped","notes":["Nothing here is called Drone. The tracks are Wide, Close."]}`
+	if said, ok := move(`"what":"Drone","frames":3`); ok || !strings.Contains(said, "The tracks are Wide") {
+		t.Error("AnySync's own words:", said)
+	}
+	// While AnySync is syncing it, a move would be lost.
+	past := time.Now().Add(-time.Minute)
+	os.Chtimes(filepath.Join(dir, "Misc", "AnySync", "sync.json"), past, past)
+	if said, ok := use(t, h, key, "sync_shoot", `{"shoot":"`+shoot+`","again":true}`); !ok || len(d.started) != 1 {
+		t.Fatal(said)
+	}
+	if said, ok := move(`"what":"Wide","frames":3`); ok || !strings.Contains(said, "still working") {
+		t.Error("in the middle of a sync:", said)
+	}
+	if said, ok := use(t, h, connectAI(t, h, connect.Look), "adjust_sync", `{"shoot":"`+shoot+`","what":"Wide","frames":3}`); ok {
+		t.Error("only looking", said)
+	}
+}
+
+func TestWhichVersionIsOlder(t *testing.T) {
+	for v, want := range map[string]bool{"0.20.9": true, "0.21.0": false, "0.21.1": false, "0.3.0": true, "1.0.0": false, "": true, "0.21": true, "x.1.2": true} {
+		if older(v, "0.21.0") != want {
+			t.Error(v)
+		}
 	}
 }

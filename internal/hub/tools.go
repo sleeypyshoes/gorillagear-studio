@@ -29,6 +29,9 @@ const (
 	syncAgain     = 10 * time.Minute // how long AnySync is given before a shoot may be asked for again
 )
 
+// cameraMarks is what PiPrompter 0.31.0 and newer know.
+const cameraMarks = "To cut to a camera at a word, put a mark straight before it: [camera: Wide] by its name in camera_status, [camera: 2] by its number, or [camera: auto] to let Multicam choose again. It works while Multicam's Auto is on and is never read aloud. Leave the marks out unless the person wants them."
+
 func text(what string) object { return object{"type": "string", "description": what} }
 
 func pick(what string, from ...string) object {
@@ -83,7 +86,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
 			Input:       object{"app": text("The app's id, from studio_status, such as piprompter")}, Do: withArgs(ask.openApp)},
 		mcp.Tool{Name: "add_script", Title: "Add a script", Required: []string{"name", "text"},
-			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud.",
+			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud, but for camera marks. " + cameraMarks,
 			Input:       object{"name": text("What to call it"), "text": text("The whole script"), "project": text("A project's id. Leave it out for none")}, Do: withArgs(ask.addScript)},
 		mcp.Tool{Name: "show_script", Title: "Put a script on the prompter", Required: []string{"filename", "source"},
 			Description: "Put a script on the prompter, ready to read, and see that the screen really shows it. Refused while somebody is reading.",
@@ -95,7 +98,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. " + recording,
 			Input:       object{"do": pick("What to do", "start", "stop", "top", "again", "pause", "resume", "freestyle")}, Do: withArgs(ask.prompter)},
 		mcp.Tool{Name: "sync_shoot", Title: "Sync a shoot", Required: []string{"shoot"},
-			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot.",
+			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot. To move a camera or a clip by a set amount afterwards, use adjust_sync.",
 			Input:       object{"shoot": text("The shoot's key, from studio_status"), "again": yesNo("true: from the start, even if its sync is up to date. For one that came out wrong")}, Do: withArgs(ask.sync)},
 		mcp.Tool{Name: "work_on_session", Title: "Work on a recording", Required: []string{"session", "what"}, Risky: true,
 			Description: "Have PiPrompter do the work on a session that comes after filming: copy the clips and make the edit, or that and the sync, or all of it and the upload. Only finish with an upload when the person asks for one.",
@@ -131,11 +134,17 @@ const appAnswer = 8 << 20
 
 // since is the first version of an app that answers there.
 var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0",
-	"multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0"}
+	"multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0",
+	"multicam /api/setup/give": "0.33.0", "multicam /api/setup/take": "0.33.0"}
 
 // app asks one of the apps on this machine. The hub asks as a program on the
 // machine itself, so what an AI may have is decided here, not there.
 func (h *Hub) app(ctx context.Context, id, method, path string, send, get any) error {
+	return h.appUpTo(ctx, appAnswer, id, method, path, send, get)
+}
+
+// appUpTo is the same, for an answer of up to most bytes.
+func (h *Hub) appUpTo(ctx context.Context, most int, id, method, path string, send, get any) error {
 	a, ok := find(h.Apps(ctx), id)
 	if !ok || !a.Installed {
 		return mcp.Refusal(cmp.Or(a.Name, id) + " isn't on this machine.")
@@ -161,8 +170,8 @@ func (h *Hub) app(ctx context.Context, id, method, path string, send, get any) e
 		return mcp.Refusal(a.Name + " didn't answer.")
 	}
 	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, appAnswer+1))
-	if err != nil || len(body) > appAnswer {
+	body, err := io.ReadAll(io.LimitReader(res.Body, int64(most)+1))
+	if err != nil || len(body) > most {
 		return mcp.Refusal(a.Name + "'s answer couldn't be read.")
 	}
 	if res.StatusCode != http.StatusOK {
@@ -645,19 +654,28 @@ func (a asker) prompter(ctx context.Context, args struct {
 	return a.recording(ctx, "prompter "+args.Do, what, do)
 }
 
+// toSync is a shoot that AnySync may be given now.
+func (a asker) toSync(key string) (shoots.Shoot, error) {
+	s, err := a.shoot(key)
+	if err != nil {
+		return s, err
+	}
+	switch s.Status {
+	case shoots.Working, shoots.Queued, shoots.CutOff:
+		return s, mcp.Refusal("That shoot is being worked on already.")
+	case shoots.Newer, shoots.Damaged:
+		return s, mcp.Refusal("That shoot can't be synced from here: " + told(s.Status) + ".")
+	}
+	return s, nil
+}
+
 func (a asker) sync(ctx context.Context, args struct {
 	Shoot string `json:"shoot"`
 	Again bool   `json:"again"`
 }) (any, error) {
-	s, err := a.shoot(args.Shoot)
+	s, err := a.toSync(args.Shoot)
 	if err != nil {
 		return nil, err
-	}
-	switch s.Status {
-	case shoots.Working, shoots.Queued, shoots.CutOff:
-		return nil, mcp.Refusal("That shoot is being worked on already.")
-	case shoots.Newer, shoots.Damaged:
-		return nil, mcp.Refusal("That shoot can't be synced from here: " + told(s.Status) + ".")
 	}
 	var more []string
 	if args.Again {
