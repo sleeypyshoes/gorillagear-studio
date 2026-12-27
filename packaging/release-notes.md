@@ -1,21 +1,19 @@
-## What's new in 0.20.0
+## What's new in 0.21.0
 
-**Start on one machine, finish on another**
-- With another machine linked, a project has **Fetch from the other machine**. Its finished recordings, its scripts and its **Ready to edit** file come over, into the same parts, and a bar shows how far it has got.
-- Nothing on the other machine is changed, and anything you've changed here is left as it is.
-- Both machines need this version, with Prompter open on both. An AI you've connected can fetch a project too.
-- Tried between two stand-in machines on one computer, not between a real Raspberry Pi and a laptop.
+**Interviews from the device in your hand**
+- The Interview page has **Open it on this device**. The call opens there and uses that device's camera and microphone, so a Raspberry Pi needs no screen. What it records is saved on Studio's machine. Your browser warns you once that the connection isn't private, as your guest's does.
+- With a screen plugged into the Pi, **On the prompter's screen** puts the call over the script. It starts by itself, never opens over a read, and goes away when the interview is over.
+- Tried with made-up cameras and a stand-in for the Pi's screen only, on one computer. Still for one guest on your own Wi-Fi.
 
-**Set your cameras and lights up once**
-- Press **Use them here**, in Settings, Cameras and lights, on the machine you are at. Your cameras, lights and scenes come along, and the other machine lets go of them. The other machine's PIN is needed once.
-- The prompter's and Sync's settings are the same on both linked machines by themselves.
-- Tried with pretend cameras and kit only, both machines on one computer.
+**No second PIN between linked machines.** The Pi's prompter, script and cameras open from a linked computer without asking for the PIN again. Both machines need this version.
 
-**Your script can call a camera.** Put `[camera: Wide]` before some words in a script, and Multicam cuts to that camera when you get there, while it is choosing the camera by itself.
+**Close a script on the remote.** **Close** puts the script away and leaves an empty pane, with **Choose a script** and **New script** on it. The script stays where it is.
 
-**More for an AI you've connected:** Claude can move a camera in a sync when you ask, such as three frames later, and can put camera marks in a script.
+**Settings:** the phones panel is no longer cut short with a scrollbar on Windows, and says in plain words where the PIN is. Some of Prompter's settings could come up folded shut. They now show whole.
 
-It has PiPrompter 0.31.0, Multicam 0.33.0 and AnySync 0.21.0 inside.
+It has PiPrompter 0.32.0, Multicam 0.33.1 and AnySync 0.21.0 inside.
+
+**New since 0.19.0:** **Fetch from the other machine** brings a project's recordings, scripts and edit over from a linked machine, and **Use them here** brings your cameras, lights and scenes. Your script can call a camera with `[camera: Wide]`. Tried with stand-in machines and pretend kit only.
 
 **New since 0.18.0: run a whole voiceover by talking to Claude**, or another AI you've connected. It makes the project, checks the microphone, starts and stops the read, says which lines to read again and makes the edit. Set it to **Do what I ask** in Settings, Accounts and AI, and nothing stops to ask you on the screen. It can also set the lights, use a scene and choose the live camera, and **See through the cameras** once you switch that on. Update linked machines together. This was tested with a made-up voice and pretend kit only.
 
@@ -48,11 +46,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.18.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.21.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.18.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.18.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.21.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.21.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.18.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.18.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.18.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.21.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.21.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.21.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 

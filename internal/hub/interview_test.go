@@ -124,7 +124,7 @@ func TestTheCallOnThePromptersScreen(t *testing.T) {
 	h.hasScreen = func() bool { return false }
 	h.hasKiosk = func() bool { return true }
 	opened := ""
-	h.openPage = func(address string, full *bool) error { opened = address; return nil }
+	h.openPage = func(address, first string, full *bool) error { opened = address; return nil }
 	suite.ChangeShootFolders(h.Dir, t.TempDir(), "")
 	if err := h.guests.room.Invite("Rides", "Sam", nil, 0, false); err != nil {
 		t.Fatal(err)

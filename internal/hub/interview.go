@@ -339,7 +339,7 @@ func (h *Hub) callScreen(full, local bool) (Opened, error) {
 		}
 		page, full = page+"?in=prompter", true
 	}
-	if h.openPage(page, &full) != nil {
+	if h.openPage(page, "", &full) != nil {
 		return Opened{}, problem(http.StatusConflict, "The call screen couldn't be opened. Is Chrome, Edge or Chromium on this machine?")
 	}
 	return Opened{}, nil

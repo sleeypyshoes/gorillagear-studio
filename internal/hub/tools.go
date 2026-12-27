@@ -548,7 +548,7 @@ func (a asker) openApp(ctx context.Context, args struct {
 		defer a.forgetApps()
 		err = a.start(app.Launch[0], append(slices.Clone(app.Launch[1:]), "--window")...)
 	case app.Running && app.HasPage:
-		err = a.openPage(suite.LocalURL(app.Port)+app.Page, &window)
+		err = a.openPage(suite.LocalURL(app.Port)+app.Page, "", &window)
 	default:
 		return nil, mcp.Refusal(app.Name + " isn't answering. Restarting the machine usually fixes that.")
 	}
