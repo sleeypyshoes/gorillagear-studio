@@ -1,5 +1,5 @@
 // The plug-ins page: what's added, what's built in, and making a new one.
-import { icon } from './art.js';
+import { icon, px } from './art.js';
 import { esc } from './page.js';
 
 const APPS = [['multicam', 'Multicam'], ['piprompter', 'PiPrompter'], ['anysync', 'AnySync']];
@@ -8,7 +8,7 @@ const DEVICE = { camera: 'A camera', light: 'A light', slider: 'A slider', gimba
 const kind = (p) => `${p.type === 'kit' ? DEVICE[p.kit.device] : p.type === 'pack' ? 'Settings' : 'A panel'} for ${p.for.map(appName).join(' and ')}`;
 const pressed = (on) => `aria-pressed="${!!on}"`;
 const toggle = (attrs, on, label) => `<button class="sw" ${attrs} data-on="${!on}" ${pressed(on)} aria-label="${esc(label)}"><span class="track"></span><span class="swt">${on ? 'On' : 'Off'}</span></button>`;
-const heading = (title, text, side = '') => `<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px"><div style="display:flex;flex-direction:column;gap:6px"><h1 class="j" style="font-size:38px">${title}</h1><p class="m">${text}</p></div>${side}</div>`;
+const heading = (title, text, side = '') => `<div style="display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px"><div class="titled">${px('plugins', 2)}<div style="display:flex;flex-direction:column;gap:6px"><h1 class="j" style="font-size:38px">${title}</h1><p class="m">${text}</p></div></div>${side}</div>`;
 const wants = (list) => (list.length ? `<div style="display:flex;flex-direction:column;gap:8px"><h3 style="font-size:15px">It asks to</h3>${list.map((w) => `<p>${esc(w)}</p>`).join('')}</div>` : '<p>It doesn’t ask for anything.</p>');
 
 // What a person should know before switching one on.
@@ -68,7 +68,7 @@ function own(ui, ai) {
   if (!ai.build) return ai.can_change ? card('Make it here', 'Add your own AI once, and the hub can make plug-ins for you.', '<div><button class="b" data-do="toai">Add an AI</button></div>') : '';
   const seconds = ui.making ? Math.floor((Date.now() - ui.making.since) / 1000) : 0;
   const inside = ai.no_build ? `<p>${esc(ai.no_build)}</p>`
-    : ui.making ? `<p role="status">${esc(ai.build)} is making it. ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}</p><div><button class="b" data-do="stop">Stop</button></div>`
+    : ui.making ? `<div class="titled">${px('connect', 2, true)}<p role="status">${esc(ai.build)} is making it. ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}</p></div><div><button class="b" data-do="stop">Stop</button></div>`
       : `${ui.said ? `<div role="status" class="dotrow"><span style="color:var(--warn);display:flex">${icon.warn}</span><p style="white-space:pre-line;overflow-wrap:anywhere">${esc(ui.said)}</p></div>` : ''}<div><button class="b p" data-do="make">Make it with ${esc(ai.build)}</button></div>`;
   return card('Make it here', `Your description and the rules for plug-ins go to ${esc(ai.build)}, and nothing else. Any charge goes on your account with them.`, inside);
 }

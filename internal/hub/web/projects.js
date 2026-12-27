@@ -1,5 +1,5 @@
 // Projects: one video each, with its parts in order, and the page for sorting recordings into them.
-import { icon } from './art.js';
+import { icon, px } from './art.js';
 import { esc } from './page.js';
 
 const KINDS = { camera: 'To camera', freestyle: 'Freestyle', interview: 'Interview' };
@@ -52,7 +52,7 @@ const still = (s) => (s?.picture ? `<img class="pj-still" src="/api/scenes/${enc
 
 const field = (id, label, inner) => `<div class="pj-field"><label for="${id}">${label}</label>${inner}</div>`;
 const option = (value, name, picked) => `<option value="${esc(value)}"${picked ? ' selected' : ''}>${esc(name)}</option>`;
-const title = (text, under) => `<div class="pj-title"><h1 class="j">${text}</h1>${under ? `<p class="m">${under}</p>` : ''}</div>`;
+const title = (text, under) => `${text === 'Projects' ? `<div class="titled">${px('projects', 2)}` : ''}<div class="pj-title"><h1 class="j">${text}</h1>${under ? `<p class="m">${under}</p>` : ''}</div>${text === 'Projects' ? '</div>' : ''}`;
 const add = (id, label, hint, button, main) => `<form class="ask pj-add" data-ask="${id}"><input class="field" id="${id}" aria-label="${label}" placeholder="${hint}" maxlength="80" autocomplete="off"><button class="b${main ? ' p' : ''}">${button}</button></form>`;
 
 // ---- The pages
