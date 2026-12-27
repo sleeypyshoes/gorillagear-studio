@@ -3,6 +3,12 @@
 const entity = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
 export const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => entity[c]);
 
+/** Goes to an address that Studio gave because it couldn't open it in a window: another of its pages, or a folder in an iPhone's Files app. */
+export function visit(url) {
+  if (!/^(http:\/\/|\/(?!\/)|shareddocuments:\/\/\/)/.test(url)) throw new Error('That address wasn’t understood.');
+  location.assign(url);
+}
+
 // Changes the page to match html and leaves everything else alone, so typing,
 // focus and moving parts survive an update.
 export function draw(el, html) {

@@ -100,7 +100,7 @@ type interviewState struct {
 	Cameras   bool            `json:"cameras"` // start them too
 	Multicam  bool            `json:"multicam"`
 	Ready     bool            `json:"ready"`           // it's known where shoots go
-	Screen    bool            `json:"can_open_screen"` // this machine has a screen to put the call on
+	Screen    bool            `json:"can_open_screen"` // there is a screen to put the call on: this machine's, or on a phone the page itself
 	Lined     bool            `json:"lined_up"`
 	Sync      string          `json:"sync_problem,omitempty"`
 	Folder    string          `json:"folder,omitempty"`
@@ -109,7 +109,7 @@ type interviewState struct {
 func (h *Hub) interviewState(r *http.Request) interviewState {
 	h.settleInterview()
 	s, v := h.callSettings(), h.guests.room.Look()
-	st := interviewState{Interview: v, Host: s.Host, Mirror: s.Mirror, Cameras: s.cameras(), Screen: h.hasScreen()}
+	st := interviewState{Interview: v, Host: s.Host, Mirror: s.Mirror, Cameras: s.cameras(), Screen: h.hasScreen() || h.onPhone() && isLocal(r)}
 	for _, f := range suite.ShootFolders(h.Dir) {
 		st.Ready = st.Ready || suite.Exists(f)
 	}
@@ -186,21 +186,25 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 		var ask struct {
 			Full bool `json:"fullscreen"`
 		}
+		var v Opened
 		err := body(r, &ask)
 		if err == nil {
-			err = h.callScreen(ask.Full)
+			v, err = h.callScreen(ask.Full, isLocal(r))
 		}
-		answer(w, struct{}{}, err)
+		answer(w, v, err)
 	})
 	mux.HandleFunc("POST "+at+"/folder", func(w http.ResponseWriter, r *http.Request) {
 		v := room.Look()
+		var at Opened
 		var err error
-		if !isLocal(r) || !h.hasScreen() {
+		if !h.showsFolders(r) {
 			err = problem(http.StatusConflict, "The folder only opens on the machine it's on.")
-		} else if v == nil || v.Folder == "" || h.openFile(v.Folder) != nil {
+		} else if v == nil || v.Folder == "" {
 			err = problem(http.StatusConflict, "That folder couldn't be opened. Is its drive plugged in?")
+		} else {
+			at, err = h.showFolder(v.Folder)
 		}
-		answer(w, struct{}{}, err)
+		answer(w, at, err)
 	})
 	mux.HandleFunc("POST "+at+"/sync", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.syncInterview(r.Context())) })
 	mux.HandleFunc("GET "+at+"/cameras", func(w http.ResponseWriter, r *http.Request) {
@@ -261,17 +265,24 @@ func (h *Hub) camerasToo(on bool) {
 }
 
 // callScreen puts the call on this machine's own screen. One that is there is left alone: it is what records the host.
-func (h *Hub) callScreen(full bool) error {
-	if !h.hasScreen() {
-		return problem(http.StatusConflict, "This machine has no screen Studio can use.")
+// In the app on a phone the page that asked becomes it.
+func (h *Hub) callScreen(full, local bool) (Opened, error) {
+	if h.onPhone() && !local {
+		return Opened{}, problem(http.StatusConflict, "Open the call screen in the Studio app itself.")
+	}
+	if !h.hasScreen() && !h.onPhone() {
+		return Opened{}, problem(http.StatusConflict, "This machine has no screen Studio can use.")
 	}
 	if h.guests.room.ScreenOpen() {
-		return problem(http.StatusConflict, "The call screen is open already.")
+		return Opened{}, problem(http.StatusConflict, "The call screen is open already.")
+	}
+	if h.onPhone() {
+		return Opened{URL: "/interview.html?in=app"}, nil
 	}
 	if h.openPage(suite.LocalURL(h.Port())+"/interview.html", &full) != nil {
-		return problem(http.StatusConflict, "The call screen couldn't be opened. Is Chrome, Edge or Chromium on this machine?")
+		return Opened{}, problem(http.StatusConflict, "The call screen couldn't be opened. Is Chrome, Edge or Chromium on this machine?")
 	}
-	return nil
+	return Opened{}, nil
 }
 
 type livePicture struct {

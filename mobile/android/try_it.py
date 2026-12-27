@@ -122,11 +122,12 @@ def finish(out: Path) -> None:
     sys.exit(bool(failed))
 
 
-def tap(words: str) -> bool:
-    """Presses what has these words on it. A web page gives its words only once it has been asked, so it is asked again."""
+def tap(words: str, among: bool = False, below: int = 0) -> bool:
+    """Presses what has these words on it, or `among` others, scrolling down for it up to `below` times. A web page gives its words only once it has been asked, so it is asked again."""
+    rest = '[^"]*' if among else ""
     for _ in range(5):
         said = shell("rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml 2>&1", check=False)
-        found = re.search(rf'(?:text|content-desc)="{re.escape(words)}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/screen.xml", check=False))
+        found = re.search(rf'(?:text|content-desc)="{rest}{re.escape(words)}{rest}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/screen.xml", check=False))
         if found:
             break
         time.sleep(2)
@@ -134,6 +135,12 @@ def tap(words: str) -> bool:
         print(said, re.findall(r'(?:text|content-desc)="([^"]+)"', shell("cat /sdcard/screen.xml 2>&1", check=False))[:40])
         return False
     left, top, right, bottom = map(int, found.groups())
+    if below:                       # further down the page, or behind the bar at the bottom: scrolled to, as a person would
+        wide, high = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
+        if bottom <= top or (top + bottom) // 2 > high * 0.85:
+            shell(f"input swipe {wide // 2} {high * 7 // 10} {wide // 2} {high * 4 // 10} 600")
+            time.sleep(1.5)
+            return below > 1 and tap(words, among, below - 1)
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
     return True
 
@@ -249,6 +256,35 @@ def main() -> None:
         say(f"Studio's bar has {words}", tap(words))
         time.sleep(12)
         picture(a.out, page)
+
+    # What opens a window on a computer. A phone has the one, so each takes the page's place and leads back
+    say("Studio's page has Home", tap("Home"))
+    time.sleep(3)
+    say("Home has the script", tap("Script full screen"))
+    time.sleep(12)
+    picture(a.out, "5a-script")
+    say("PiPrompter's welcome can be skipped", tap("I know my way round", among=True))
+    time.sleep(3)
+    say("the script takes the screen, and leads back", tap("Home"))
+    time.sleep(6)
+    ask = urllib.request.Request(f"http://127.0.0.1:{10000 + SERVERS['studio']}/api/interview/invite", json.dumps({"name": "Try", "host": "Sam", "questions": ["One?", "Two?"]}).encode(),
+                                 method="POST", headers={"X-Gorillagear-Door": key, "Content-Type": "application/json", "Host": "127.0.0.1:8070"})
+    try:
+        with urllib.request.urlopen(ask, timeout=20) as r:
+            say("a new phone can hold an interview", r.status == 200)
+    except urllib.error.HTTPError as e:
+        say("a new phone can hold an interview", False, e.read().decode(errors="replace"))
+    tap("More")
+    time.sleep(1)
+    say("Studio's page has Interview", tap("Interview"))
+    time.sleep(3)
+    say("the call screen can be opened", tap("Open the call screen", below=8))
+    time.sleep(12)
+    picture(a.out, "5b-call")
+    say("it can use the camera and the microphone", tap("Ready", below=8))
+    time.sleep(5)
+    picture(a.out, "5c-call")
+    say("and leads back", tap("Back to Studio", below=8))
 
     # The phone as a camera, with the emulator's pretend one. Only the app itself or root may open that screen
     if "root" in adb("root", check=False).stdout.decode():

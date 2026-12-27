@@ -81,6 +81,7 @@ func main() {
 	}
 
 	h := hub.New(*dir, *kind, *name)
+	h.ShootsOnPhone()
 	if err := h.Listen(*port); err != nil {
 		log.Fatalf("No free port from %d: %v", *port, err)
 	}

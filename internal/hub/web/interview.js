@@ -1,7 +1,7 @@
 // The Interview page: invite a guest by a link, let them in, record, and go through the questions. It can be open on a phone
 // while the call itself is on the machine's own screen (interview-screen.js).
 import { px } from './art.js';
-import { esc } from './page.js';
+import { esc, visit } from './page.js';
 
 const title = (text, under = '') => `${text === 'Interview' ? `<div class="titled">${px('interview', 4)}` : ''}<div class="pj-title"><h1 class="j">${text}</h1>${under && `<p class="m">${under}</p>`}</div>${text === 'Interview' ? '</div>' : ''}`;
 const button = (what, text, kind = '', more = '') => `<button class="b${kind && ` ${kind}`}" data-do="${what}"${more}>${text}</button>`;
@@ -49,22 +49,22 @@ function messages(v) {
 <p class="m">${v.screen ? 'Your guest never sees it. It stays until you take it off, or until the next question.' : 'The call screen isn’t open, so nobody will see it yet.'}</p></section>`;
 }
 
-function screenPart(v, data) {
-  const open = v.screen ? dot('ok', 'The call screen is open') : `${dot('warn', 'The call screen isn’t open')}<p class="m">It shows your guest and your questions, and it’s what records your side.</p>${data.can_open_screen ? `<div class="iv-acts">${button('ivscreen', 'Open the call screen', 'p', ' data-full="true"')}${button('ivscreen', 'In a window', '', ' data-full="false"')}</div>` : '<p>This machine has no screen Studio can use.</p>'}`;
+function screenPart(v, data, here) {
+  const open = v.screen ? dot('ok', 'The call screen is open') : `${dot('warn', 'The call screen isn’t open')}<p class="m">It shows your guest and your questions, and it’s what records your side.</p>${data.can_open_screen ? `<div class="iv-acts">${button('ivscreen', 'Open the call screen', 'p', ' data-full="true"')}${here.here && !here.windows ? '' : button('ivscreen', 'In a window', '', ' data-full="false"')}</div>` : `<p>${['iphone', 'android'].includes(here.machine.kind) ? 'Open it in the Studio app itself, on this page.' : 'This machine has no screen Studio can use.'}</p>`}`;
   return `<section class="panel"><h2>Your side</h2>${open}${switchRow('ivmirror', data.mirror, 'Mirrored for the glass', 'On when you read it through a prompter’s glass.')}${data.multicam ? switchRow('ivcameras', data.cameras, 'Record my cameras too', 'Record starts and stops every camera in Multicam.') : ''}</section>`;
 }
 
 const minutes = (from, to) => { const s = Math.max(0, Math.floor((to - from) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
-function during(v, data, ui) {
+function during(v, data, ui, here) {
   const name = esc(v.guest || 'Your guest'), rec = v.phase === 'recording', take = v.takes.at(-1);
-  if (v.phase === 'invited') return title(esc(v.name), 'Waiting for your guest.') + `<div class="iv"><div>${link(v, data)}</div><div>${screenPart(v, data)}${questionList(v, ui)}<div>${button('ivclose', 'Cancel this interview', 'q')}</div></div></div>`;
+  if (v.phase === 'invited') return title(esc(v.name), 'Waiting for your guest.') + `<div class="iv"><div>${link(v, data)}</div><div>${screenPart(v, data, here)}${questionList(v, ui)}<div>${button('ivclose', 'Cancel this interview', 'q')}</div></div></div>`;
   const phones = `<p class="m">${v.headphones ? `${name} says they’re wearing headphones.` : `${name} isn’t wearing headphones, so your voice may be in their recording.`}</p>`;
   const main = v.phase === 'knocking' ? `<section class="panel"><h2>${name} is here</h2><p>They’ve agreed to be recorded.</p>${phones}<div class="iv-acts">${button('ivdo', 'Let them in', 'p', ' data-what="letin"')}${button('ivdo', 'Not now', '', ' data-what="refuse"')}</div></section>`
     : `<section class="panel">${rec ? dot('rec', `Recording <span class="iv-time">${minutes(take.start, v.now)}</span>`) : dot(v.guest_here ? 'ok' : 'warn', v.guest_here ? `${name} is in the call` : `${name} has dropped out. The same link brings them back.`)}
 ${rec && !v.guest_here ? `<p>${name}’s page isn’t answering. Their device should still be recording, and it’s sent when they’re back.</p>` : ''}${rec && v.stopped ? `<p>${name} stopped their own recording. You still have the call’s sound.</p>` : ''}${rec ? '' : phones}
 <div class="iv-acts">${rec ? button('ivdo', 'Stop recording', 'p', ' data-what="stop"') : button('ivdo', v.takes.length ? 'Record again' : 'Record', 'r', ' data-what="record"')}${rec ? '' : button('ivend', 'End the interview')}</div></section>`;
-  return title(esc(v.name), `With ${name}.`) + `<div class="iv"><div>${main}${v.phase === 'knocking' ? '' : messages(v)}${questionList(v, ui)}</div><div>${screenPart(v, data)}${v.recordings.length ? progress(v) : ''}</div></div>`;
+  return title(esc(v.name), `With ${name}.`) + `<div class="iv"><div>${main}${v.phase === 'knocking' ? '' : messages(v)}${questionList(v, ui)}</div><div>${screenPart(v, data, here)}${v.recordings.length ? progress(v) : ''}</div></div>`;
 }
 
 const order = ['guest', 'host', 'call'];
@@ -79,7 +79,7 @@ function progress(v) {
 function after(v, data, ui, here) {
   const again = `<div class="iv-acts">${button('ivnew', 'New interview', v.waiting ? '' : 'p')}</div>`;
   if (!v.takes.length) return title(esc(v.name), 'The interview is over. Nothing was recorded.') + again;
-  const folder = `<p class="m">In your shoots, in “${esc(data.folder)}”.</p>${here.here ? `<div class="iv-acts">${button('ivfolder', 'Open the folder')}</div>` : ''}`;
+  const folder = `<p class="m">In your shoots, in “${esc(data.folder)}”.</p>${here.folders ? `<div class="iv-acts">${button('ivfolder', 'Open the folder')}</div>` : ''}`;
   const rest = v.waiting ? `<section class="panel"><h2>Still being sent</h2><p>Ask ${esc(v.guest)} to keep their page open. If they closed it, the same link carries on from where it was.</p><div class="iv-acts">${button('ivfinish', 'Finish without the rest', 'q')}</div></section>`
     : `<section class="panel"><h2>${data.lined_up ? 'Lined up' : v.synced ? 'Being lined up' : 'Everything is here'}</h2>${data.lined_up ? '<p>AnySync has made the timeline. It’s in SYNCS, in the interview’s folder.</p>' : v.synced ? '<p>AnySync is matching the recordings by their sound. This page says when it’s done.</p>'
       : `<p>${v.cameras ? 'Your cameras recorded too. Copy their clips into the interview’s folder, each camera in a folder of its own, then line them all up.' : 'AnySync can line the recordings up by their sound.'}</p>${data.sync_problem ? `<p>${esc(data.sync_problem)}</p>` : ''}<div class="iv-acts">${button('ivsync', 'Line them up', 'p')}</div>`}${folder}</section>`;
@@ -87,7 +87,7 @@ function after(v, data, ui, here) {
 }
 
 export function interviewActions({ ui, call, refresh, show, say, data }) {
-  const post = async (path, send) => { try { await call(`/api/interview${path}`, send); return true; } catch (e) { say(e.message); return false; } finally { await refresh(); } };
+  const post = async (path, send) => { try { const { url } = await call(`/api/interview${path}`, send); if (url) visit(url); return true; } catch (e) { say(e.message); return false; } finally { await refresh(); } };
   const lines = (text) => text.split('\n').map((x) => x.trim()).filter(Boolean);
   return {
     does: {

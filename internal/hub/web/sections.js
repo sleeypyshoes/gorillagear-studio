@@ -1,7 +1,7 @@
 // The parts of the suite as sections of this page. Each is still a program of its own, with its own page on its own port, shown
 // here in a frame: one that stops takes nothing else with it. The frames stay where they are when another section is looked at.
 import { icon, px } from './art.js';
-import { esc } from './page.js';
+import { esc, visit } from './page.js';
 import { practising } from './practice.js';
 
 export const SECTIONS = [
@@ -30,7 +30,7 @@ export function sectionPage(s, ui, here) {
   const a = here.apps.find((x) => x.id === s.app), f = frames.get(frameName(s, ui));
   const say = (title, text, buttons = '', mark = px(PICTURE[s.id], 6)) => `<section class="sec-say" role="status">${mark}<h1 class="j">${title}</h1><p class="m">${text}</p><div class="opts">${buttons}</div></section>`;
   const again = '<button class="b p" data-do="secagain">Try again</button>';
-  const own = here.here ? `<button class="b" data-do="secown" data-app="${s.app}">Open it in its own window</button>` : '';
+  const own = here.windows ? `<button class="b" data-do="secown" data-app="${s.app}">Open it in its own window</button>` : '';
   let body = '';
   if (practising) body = say(`${s.name} opens here.`, 'In real use, that is. The practice has nothing behind it.');
   else if (!a?.installed) body = say(`${s.name} isn’t on this machine.`, here.here ? 'Run the Studio installer again and tick it.' : 'It is added on the machine itself.');
@@ -42,7 +42,7 @@ export function sectionPage(s, ui, here) {
   const way = (id, name) => `<button data-do="way" data-to="${id}" aria-pressed="${ui.way === id}">${name}</button>`;
   // The prompter counts the main screen as 1. Its corner is at 0, but for a taskbar or a Dock.
   const near = (n) => n >= 0 && n < 200, mine = near(window.screen.availLeft ?? 0) && near(window.screen.availTop ?? 0) ? 1 : 2;
-  const screen = here.here ? `<button class="b" data-do="script" data-screen="${mine}">${icon.full}<span>Script full screen</span></button>${window.screen.isExtended ? '<button class="b" data-do="script" data-screen="${3 - mine}">On the other screen</button>' : ''}` : '';
+  const screen = here.here ? `<button class="b" data-do="script" data-screen="${mine}">${icon.full}<span>Script full screen</span></button>${here.windows && window.screen.isExtended ? `<button class="b" data-do="script" data-screen="${3 - mine}">On the other screen</button>` : ''}` : '';
   return `<div class="sec-bar"><div class="seg two-up" role="group" aria-label="Which one"><span class="thumb" style="transform:translateX(${ui.way === 'remote' ? 100 : 0}%)" aria-hidden="true"></span>${way('prompter', 'Prompter')}${way('remote', 'Remote')}</div><div class="opts">${screen}</div></div>${body}`;
 }
 
@@ -124,10 +124,12 @@ export const sectionActions = ({ ui, call, show, say, openApp }) => ({
   way: (d) => { ui.way = d.to; localStorage.setItem('way', d.to); show(); },
   secagain: () => { const s = sectionOf(ui.page); drop(frameName(s, ui)); show(); },
   secown: (d) => openApp(d.app, 'window'),
-  // The script on a screen of its own. The remote takes its place here, so that nothing is on two screens at once.
+  // The script on a screen of its own. The remote takes its place here, so that nothing is on two screens at once. In the app on a
+  // phone there is only this screen: the prompter takes it over, and its Home button comes back.
   script: async (d) => {
     try {
-      await call('/api/apps/piprompter/open', { mode: 'fullscreen', view: 'prompter', screen: Number(d.screen) });
+      const { url } = await call('/api/apps/piprompter/open', { mode: 'fullscreen', view: 'prompter', screen: Number(d.screen) });
+      if (url) { visit(url); return; }
       ui.way = 'remote';
       drop('piprompter-prompter');
       say('The script is on its own screen. F11 or the mouse at the top brings it back to a window.');

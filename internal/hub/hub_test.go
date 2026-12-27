@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -593,5 +594,59 @@ func TestASectionOfThePage(t *testing.T) {
 	r.Host = "x; script-src *"
 	if got := withApps(r); got != csp {
 		t.Error(got)
+	}
+}
+
+// An app on a phone has the one window: a page or a folder it would open elsewhere is an address its own page goes to.
+func TestNothingOpensAWindowOnAPhone(t *testing.T) {
+	home := t.TempDir()
+	if real, err := filepath.EvalSymlinks(home); err == nil {
+		home = real
+	}
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	files := filepath.Join(home, "Documents")
+	os.MkdirAll(files, 0o755)
+	if err := os.Symlink(files, filepath.Join(home, "Videos")); err != nil {
+		t.Skip(err)
+	}
+	inFiles, elsewhere := filepath.Join(home, "Videos", "Shoots"), filepath.Join(home, "PiPrompter")
+	for _, dir := range []string{inFiles, elsewhere} {
+		write(t, filepath.Join(dir, "Day 1", "shoot.json"), `{"format":"shoot","version":1,"id":"a","name":"Day 1","started":{"ts":1},"takes":[],"devices":[]}`)
+	}
+	folders, _ := json.Marshal(map[string]any{"version": 1, "folders": []string{inFiles, elsewhere}})
+	for kind, want := range map[string]int{"iphone": 200, "android": 409} {
+		h, d := newHub(t, kind)
+		h.hasScreen = func() bool { return false }
+		if h.ShootsOnPhone(); !slices.Equal(suite.ShootFolders(h.Dir), []string{inFiles}) {
+			t.Errorf("%s: a new phone's shoots go in %v", kind, suite.ShootFolders(h.Dir))
+		}
+		write(t, filepath.Join(h.Dir, "shoots.json"), string(folders))
+		write(t, filepath.Join(h.Dir, "security.json"), `{"version":1,"pin_required":false}`)
+		var st State
+		_, text := ask(h, here, "GET", "/api/state", "")
+		json.Unmarshal([]byte(text), &st)
+		if st.Windows || st.Folders != (kind == "iphone") || len(st.Shoots) != 2 {
+			t.Fatalf("%s: %s", kind, text)
+		}
+		for _, s := range h.lister.List([]string{inFiles, elsewhere}) {
+			code, text := ask(h, here, "POST", "/api/shoots/"+s.Key+"/open", `{"what":"folder"}`)
+			if filepath.Dir(s.Dir) == elsewhere {
+				if code != 409 {
+					t.Errorf("%s: a folder Files can't show: %d %s", kind, code, text)
+				}
+			} else if code != want || code == 200 && !strings.Contains(text, `"shareddocuments://`+filepath.ToSlash(files)+`/Shoots/Day%201"`) {
+				t.Errorf("%s: %s %d %s", kind, s.Dir, code, text)
+			}
+		}
+		if code, text := ask(h, here, "POST", "/api/interview/screen", `{"fullscreen":true}`); code != 200 || !strings.Contains(text, `"/interview.html?in=app"`) {
+			t.Errorf("%s: the call screen: %d %s", kind, code, text)
+		}
+		if v, err := h.callScreen(true, false); err == nil {
+			t.Errorf("%s: the call screen from elsewhere: %v", kind, v)
+		}
+		if len(d.files)+len(d.pages)+len(d.started) > 0 {
+			t.Errorf("%s: opened %v", kind, d)
+		}
 	}
 }

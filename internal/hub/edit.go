@@ -167,19 +167,16 @@ func writeNew(folder, name string, data []byte) (string, error) {
 	return "", fs.ErrExist
 }
 
-func (h *Hub) showEdit(r *http.Request) error {
-	if !isLocal(r) || !h.hasScreen() {
-		return problem(http.StatusConflict, "That only opens on the machine the edit is on.")
+func (h *Hub) showEdit(r *http.Request) (Opened, error) {
+	if !h.showsFolders(r) {
+		return Opened{}, problem(http.StatusConflict, "That only opens on the machine the edit is on.")
 	}
 	p, _, err := h.projectNow(r.PathValue("id"))
 	if err != nil {
-		return projectProblem(err)
+		return Opened{}, projectProblem(err)
 	}
 	if p.Edit == nil || !suite.Exists(p.Edit.Folder) {
-		return problem(http.StatusNotFound, "That edit has moved or gone.")
+		return Opened{}, problem(http.StatusNotFound, "That edit has moved or gone.")
 	}
-	if h.openFile(p.Edit.Folder) != nil {
-		return problem(http.StatusBadGateway, "Nothing on this machine could open that.")
-	}
-	return nil
+	return h.showFolder(p.Edit.Folder)
 }

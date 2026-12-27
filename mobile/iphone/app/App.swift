@@ -25,7 +25,7 @@ final class App: UIResponder, UIApplicationDelegate {
 
 /// Studio's own pages, full screen: served by this phone to itself, or by a Raspberry Pi or computer it has joined. Which one is
 /// asked the first time. MainActivity.kt is the same for Android.
-final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, UITextFieldDelegate {
+final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownloadDelegate, UITextFieldDelegate {
     private enum Look {     // gorilla-gear-theme 1.1.0, Midnight
         static let bg = UIColor(red: 0x0C / 255, green: 0x0B / 255, blue: 0x14 / 255, alpha: 1)
         static let raised = UIColor(red: 0x22 / 255, green: 0x1F / 255, blue: 0x33 / 255, alpha: 1)
@@ -49,6 +49,8 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, UIText
         let c = WKWebViewConfiguration()
         c.allowsInlineMediaPlayback = true
         c.mediaTypesRequiringUserActionForPlayback = []
+        c.preferences.javaScriptCanOpenWindowsAutomatically = true      // the pages are our own, and "a window" is another app
+        c.preferences.isElementFullscreenEnabled = true
         c.applicationNameForUserAgent = "GorillaGearStudio/0.1.0"
         page = WKWebView(frame: .zero, configuration: c)
         page.navigationDelegate = self
@@ -213,14 +215,74 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, UIText
     }
 
     func webView(_ v: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler decide: @escaping (WKNavigationActionPolicy) -> Void) {
-        guard let url = action.request.url, action.targetFrame?.isMainFrame ?? true, !ours(url) else { return decide(.allow) }
-        if url.scheme == "https" || url.scheme == "http" { UIApplication.shared.open(url) }
+        if action.shouldPerformDownload { return decide(.download) }
+        guard let url = action.request.url, url.scheme == Self.files || action.targetFrame?.isMainFrame ?? true, !ours(url) else { return decide(.allow) }
+        hand(url)
         decide(.cancel)
     }
 
-    /// A link that asks for a new window opens in this one.
+    /// How a page asks for a folder to be shown: the Files app opens at this address.
+    private static let files = "shareddocuments"
+
+    /// What isn't one of Studio's pages goes to the app that opens it.
+    private func hand(_ url: URL) {
+        guard ["https", "http", Self.files].contains(url.scheme) else { return }
+        UIApplication.shared.open(url) { [weak self] done in
+            print("HANDED \(url.scheme ?? "") \(done ? "ok" : "refused")")
+            if !done { self?.tell(url.scheme == Self.files ? "The Files app couldn't show that folder." : "That address couldn't be opened.") }
+        }
+    }
+
+    private func tell(_ text: String) {
+        let box = UIAlertController(title: nil, message: text, preferredStyle: .alert)
+        box.addAction(UIAlertAction(title: "OK", style: .default))
+        present(box, animated: true)
+    }
+
+    // MARK: files the pages give
+
+    func webView(_ v: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler decide: @escaping (WKNavigationResponsePolicy) -> Void) {
+        let said = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
+        decide(said.lowercased().hasPrefix("attachment") || !response.canShowMIMEType ? .download : .allow)
+    }
+
+    func webView(_ v: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
+    func webView(_ v: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) { download.delegate = self }
+
+    private var arriving: [WKDownload: URL] = [:]
+
+    func download(_ download: WKDownload, decideDestinationUsing response: URLResponse, suggestedFilename name: String, completionHandler done: @escaping (URL?) -> Void) {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let to = folder.appendingPathComponent((name as NSString).lastPathComponent)
+        arriving[download] = to
+        done(to)
+    }
+
+    /// Where it goes is asked the way every app does: Files, AirDrop, another app.
+    func downloadDidFinish(_ download: WKDownload) {
+        guard let file = arriving.removeValue(forKey: download) else { return }
+        let share = UIActivityViewController(activityItems: [file], applicationActivities: nil)
+        share.completionWithItemsHandler = { _, _, _, _ in try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        share.popoverPresentationController?.sourceView = view          // an iPad needs to know where to point
+        share.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.maxY - 60, width: 1, height: 1)
+        present(share, animated: true)
+    }
+
+    func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+        if let file = arriving.removeValue(forKey: download) { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        tell("That file couldn't be saved: \(error.localizedDescription)")
+    }
+
+    /// The call screen of an interview uses the camera and the microphone. iOS itself has asked the person by then.
+    func webView(_ v: WKWebView, requestMediaCapturePermissionFor origin: WKSecurityOrigin, initiatedByFrame f: WKFrameInfo, type: WKMediaCaptureType,
+                 decisionHandler decide: @escaping (WKPermissionDecision) -> Void) {
+        decide(URL(string: "http://\(origin.host)").map(ours) == true ? .grant : .deny)
+    }
+
+    /// A link that asks for a new window opens in this one, or in the app it is for. An empty window is no use to anyone.
     func webView(_ v: WKWebView, createWebViewWith c: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
-        if action.targetFrame == nil { v.load(action.request) }
+        if action.targetFrame == nil, let url = action.request.url, url.scheme != "about", !url.absoluteString.isEmpty { if ours(url) { v.load(action.request) } else { hand(url) } }
         return nil
     }
 
@@ -233,7 +295,8 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, UIText
     #if targetEnvironment(simulator)
     /// For try_it.sh, which has no fingers: each section in turn, long enough for a picture.
     func webView(_ v: WKWebView, didFinish navigation: WKNavigation!) {
-        guard let tour = ProcessInfo.processInfo.environment["GORILLAGEAR_TOUR"] else { return }
+        guard !touring, let tour = ProcessInfo.processInfo.environment["GORILLAGEAR_TOUR"] else { return }
+        touring = true
         Task {
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             var before = ""
@@ -253,13 +316,61 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, UIText
                 before = shown
                 try? await Task.sleep(nanoseconds: 6_000_000_000)
             }
+            if UIDevice.current.userInterfaceIdiom == .pad { await windows(v) }
         }
+    }
+
+    private var touring = false
+
+    /// What would open a window or another program on a computer, each by its own button.
+    private func windows(_ v: WKWebView) async {
+        func wait(_ what: String, _ js: String) async -> Bool {
+            for _ in 0 ..< 60 {
+                if (try? await v.evaluateJavaScript("!!(\(js))")) as? Bool == true { print("TOUR \(what) ok"); return true }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            let said = (try? await v.evaluateJavaScript("location.href + ' ' + document.body.innerText.slice(0, 400)")) as? String ?? ""
+            print("TOUR \(what) didn't open \(said.replacingOccurrences(of: "\n", with: " / "))")
+            return false
+        }
+        func press(_ selector: String) async -> Bool { await wait("press \(selector)", "(() => { const b = document.querySelector('\(selector)'); if (b && !b.disabled) b.click(); return b && !b.disabled; })()") }
+        func pause(_ seconds: UInt64) async { try? await Task.sleep(nanoseconds: seconds * 1_000_000_000) }
+
+        _ = await press(".nav [data-to=prompter]")
+        _ = await press("[data-do=script]")
+        _ = await wait("Script", "location.port === '8000' && window === top && document.getElementById('studio-home') && !document.getElementById('studio-home').hidden")
+        await pause(6)
+        _ = await press("#studio-home")
+        _ = await wait("Home", "location.port === '8070' && document.querySelector('.nav')")
+        _ = try? await v.callAsyncJavaScript("await fetch('/api/interview/invite', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'Try', host: 'Sam', questions: ['One?', 'Two?'] }) })", contentWorld: .page)
+        v.load(URLRequest(url: OnThisPhone.address))
+        await pause(3)
+        _ = await wait("Interview page", "(() => { const b = document.querySelector('[data-to=interview]'); if (b) b.click(); else document.querySelector('[data-do=more]')?.click(); return document.querySelector('[data-do=ivscreen]'); })()")
+        _ = await press("[data-do=ivscreen]")
+        _ = await wait("Interview", "location.pathname === '/interview.html' && document.getElementById('go') && !document.getElementById('go').disabled")
+        await pause(6)
+        // As the call would: a recording made here, by this phone's own microphone
+        let made = try? await v.callAsyncJavaScript("""
+            const s = await navigator.mediaDevices.getUserMedia({ audio: true }), r = new MediaRecorder(s, { mimeType: 'audio/mp4;codecs=mp4a.40.2' }), all = [];
+            r.ondataavailable = (e) => all.push(e.data.size);
+            r.start(500); await new Promise((ok) => setTimeout(ok, 3000)); r.stop(); await new Promise((ok) => { r.onstop = ok; });
+            s.getTracks().forEach((t) => t.stop());
+            return all.reduce((a, b) => a + b, 0);
+            """, contentWorld: .page)
+        print("TOUR Recording \((made as? Int ?? 0) > 2000 ? "ok" : "didn't open") \(String(describing: made))")
+        _ = await press("#go")
+        await pause(5)
+        _ = await press("#bar [data-do=leave]")
+        _ = await wait("Back", "document.querySelector('.nav') && location.pathname === '/'")
+        _ = await press("[data-do=shoot][data-what=folder]")       // HANDED says how that went
+        await pause(3)
+        print("TOUR over")
     }
     #endif
 
     /// One of the apps is still starting, or the Pi is off or out of reach.
     func webView(_ v: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
-        guard let at = showing, (error as NSError).code != NSURLErrorCancelled else { return }
+        guard let at = showing, (error as NSError).domain == NSURLErrorDomain, (error as NSError).code != NSURLErrorCancelled else { return }     // WebKit's own: it became a file, or went elsewhere
         let again = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? at
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             guard let self, self.showing == at else { return }
@@ -281,6 +392,14 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, UIText
         let box = UIAlertController(title: nil, message: text, preferredStyle: .alert)
         box.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done(false) })
         box.addAction(UIAlertAction(title: "OK", style: .default) { _ in done(true) })
+        present(box, animated: true)
+    }
+
+    func webView(_ v: WKWebView, runJavaScriptTextInputPanelWithPrompt text: String, defaultText: String?, initiatedByFrame f: WKFrameInfo, completionHandler done: @escaping (String?) -> Void) {
+        let box = UIAlertController(title: nil, message: text, preferredStyle: .alert)
+        box.addTextField { $0.text = defaultText }
+        box.addAction(UIAlertAction(title: "Cancel", style: .cancel) { _ in done(nil) })
+        box.addAction(UIAlertAction(title: "OK", style: .default) { [weak box] _ in done(box?.textFields?.first?.text ?? "") })
         present(box, animated: true)
     }
 }

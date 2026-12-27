@@ -111,6 +111,8 @@ The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub
 
 The parts as sections of the page, and the Update button: `node internal/hub/sections.test.mjs /tmp/hub`.
 
+Studio as the app on an iPhone or iPad shows it, all in one window: `node internal/hub/phone.test.mjs /tmp/hub`.
+
 Trying a plug-in that controls kit: `node internal/hub/kit.test.mjs /tmp/hub`.
 
 The batteries, Wi-Fi and time along the top, at every width: `node internal/hub/status.test.mjs /tmp/hub /tmp/standins`.
