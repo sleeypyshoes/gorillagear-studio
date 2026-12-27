@@ -85,6 +85,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, ask.correctTools()...)
 	list = append(list, ask.settingsTools()...)
 	list = append(list, ask.kitTools()...)
+	list = append(list, ask.setupTools()...)
 	list = append(list, ask.afterTools()...)
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
@@ -139,7 +140,7 @@ const appAnswer = 8 << 20
 
 // since is the first version of an app that answers there.
 var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0", "piprompter /api/lend-microphone": "0.32.0", "piprompter /fetch/others": "0.34.0", "piprompter /cloud/orders": "0.35.0", "piprompter " + settingsPath: "0.37.0", "piprompter " + aboutPath: "0.37.0",
-	"multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0",
+	"multicam /api/removed": "0.36.0", "multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0",
 	"multicam /api/setup/give": "0.33.0", "multicam /api/setup/take": "0.33.0"}
 
 // app asks one of the apps on this machine. The hub asks as a program on the
