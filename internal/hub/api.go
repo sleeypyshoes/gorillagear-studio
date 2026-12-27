@@ -270,6 +270,9 @@ func (h *Hub) section(r *http.Request) (Opened, error) {
 	if err != nil {
 		return Opened{}, err
 	}
+	if a.ID == thePrompter {
+		h.tellPrompter(r.Context())
+	}
 	if a.HereOnly && !isLocal(r) {
 		return Opened{}, problem(http.StatusConflict, "%s opens on the machine itself for now.", a.Name)
 	}
@@ -282,6 +285,15 @@ func (h *Hub) startQuietly(ctx context.Context, a suite.App) (suite.App, error) 
 	if a.Running && a.HasPage {
 		return a, nil
 	}
+	name := a.Name
+	if len(a.Launch) == 0 && (h.Kind == "iphone" || h.Kind == "android") {
+		// They all start with the phone's own app, and this one takes longer than Studio does
+		a, ok := h.waitFor(ctx, a.ID, 75)
+		if !ok {
+			return a, problem(http.StatusBadGateway, "%s isn't answering. Closing Studio and opening it again usually fixes that.", name)
+		}
+		return a, nil
+	}
 	if len(a.Launch) == 0 {
 		return a, problem(http.StatusBadGateway, "%s isn't answering. Restarting the machine usually fixes that.", a.Name)
 	}
@@ -291,7 +303,6 @@ func (h *Hub) startQuietly(ctx context.Context, a suite.App) (suite.App, error) 
 	if h.Kind != suite.Pi {
 		h.seen.started(a.ID)
 	}
-	name := a.Name
 	a, ok := h.waitFor(ctx, a.ID, 75)
 	if !ok {
 		return a, problem(http.StatusGatewayTimeout, "%s is taking a while to start.", name)

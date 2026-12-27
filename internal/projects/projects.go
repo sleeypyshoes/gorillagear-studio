@@ -51,6 +51,8 @@ type Project struct {
 	Created int64  `json:"created"`
 	Parts   []Part `json:"parts"`
 	Edit    *Made  `json:"edit,omitempty"`
+	// Put away in the Archive: out of the list of projects in every app, with nothing in it changed.
+	Archived bool `json:"archived,omitempty"`
 }
 
 // Made is the edit that was last started: where its file is, and which
@@ -270,6 +272,17 @@ func (s Store) Rename(id, name string) error {
 	})
 }
 
+// Archive puts a project away, out of the list in every app, or brings it back. Nothing in it changes.
+func (s Store) Archive(id string, away bool) error {
+	return s.change(func(b *book) error {
+		p, err := b.project(id)
+		if err == nil {
+			p.Archived = away
+		}
+		return err
+	})
+}
+
 // Remove takes a running order away. Its recordings are only left without a part.
 func (s Store) Remove(id string) error {
 	return s.change(func(b *book) error {
@@ -456,6 +469,9 @@ func (w Window) ends() int64 {
 	return time.Date(began.Year(), began.Month(), began.Day()+1, int(nightEnds/time.Hour), 0, 0, 0, time.Local).UnixMilli()
 }
 
+// Ends is when it stops counting, at the latest.
+func (w Window) Ends() int64 { return w.ends() }
+
 // Day is the day something was filmed on.
 func Day(ts int64) string { return time.UnixMilli(ts).Add(-nightEnds).Format(dayFormat) }
 
@@ -510,7 +526,7 @@ func (b *book) during(s shoots.Shoot) (Window, bool) {
 	return Window{}, false
 }
 
-// settle puts new recordings in the part that was being filmed. It says whether any were.
+// settle puts new recordings in the part they say they are for, or else the one being filmed when they began. It says whether any were.
 func (b *book) settle(list []shoots.Shoot) bool {
 	moved := false
 	for _, s := range list {
@@ -526,6 +542,14 @@ func (b *book) settle(list []shoots.Shoot) bool {
 		}
 		if s.Clips > 0 {
 			continue // the times of copied clips aren't sure enough to place it unasked
+		}
+		if s.For.Part != "" {
+			// It says so itself, whatever the clocks say. If that part isn't known here, it may be once the other machine is met.
+			if _, _, err := b.part(s.For.Project, s.For.Part); err == nil {
+				b.placed[ID(s)] = Place{Project: s.For.Project, Part: s.For.Part, Name: s.Name, Started: s.Started}
+				moved = true
+			}
+			continue
 		}
 		if w, ok := b.during(s); ok {
 			b.placed[ID(s)] = Place{Project: w.Project, Part: w.Part, Name: s.Name, Started: s.Started}

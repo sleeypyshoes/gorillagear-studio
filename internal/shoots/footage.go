@@ -33,16 +33,16 @@ type footage struct {
 
 // Footage returns the folders of clips that have no shoot.json, in no order.
 // PiPrompter's own folders are left out: it writes their shoot.json when it is
-// ready to.
+// ready to. So is a project's folder: its parts' folders are looked in instead.
 func (l *Lister) Footage(roots []string) []Shoot {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	found, seen, now := []Shoot{}, map[string]footage{}, l.now()
-	for _, root := range roots {
+	for _, root := range homes(roots) {
 		entries, _ := os.ReadDir(root)
 		for _, e := range entries {
 			dir := filepath.Join(root, e.Name())
-			if _, done := seen[dir]; done || !e.IsDir() || strings.HasPrefix(e.Name(), ".") || changed(filepath.Join(dir, "shoot.json")) != "-" {
+			if _, done := seen[dir]; done || !e.IsDir() || strings.HasPrefix(e.Name(), ".") || changed(filepath.Join(dir, "shoot.json")) != "-" || ProjectOf(dir) != "" {
 				continue
 			}
 			f, ok := l.footage[dir]

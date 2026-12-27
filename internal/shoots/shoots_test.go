@@ -126,3 +126,18 @@ func TestNewestFirst(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+// PiPrompter says which part of a running order a recording is of. One that says nothing is of none.
+func TestReadsWhichPartItIsFor(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "a", "shoot.json"), `{"format":"shoot","version":1,"name":"A","started":{"ts":2000},"for":{"project":"p1","part":"x1","project_name":"Potato history","part_name":"Intro"}}`)
+	write(t, filepath.Join(root, "b", "shoot.json"), `{"format":"shoot","version":1,"name":"B","started":{"ts":1000}}`)
+	var l Lister
+	got := map[string]For{}
+	for _, s := range l.List([]string{root}) {
+		got[s.Name] = s.For
+	}
+	if got["A"] != (For{Project: "p1", Part: "x1"}) || got["B"] != (For{}) || len(got) != 2 {
+		t.Fatalf("%+v", got)
+	}
+}

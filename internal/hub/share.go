@@ -31,6 +31,7 @@ func (h *Hub) takeShared(r *http.Request) (projects.Shared, error) {
 	if err := h.running().Meet(theirs); err != nil {
 		return theirs, projectProblem(err)
 	}
+	go h.tellPrompter(context.Background())
 	return h.running().Share()
 }
 
@@ -54,6 +55,7 @@ func (h *Hub) meet() *Sharing {
 				return
 			}
 			h.shared.At = time.Now().UnixMilli()
+			go h.tellPrompter(context.Background())
 		}()
 	}
 	s := h.shared

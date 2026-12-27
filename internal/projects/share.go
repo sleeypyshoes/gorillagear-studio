@@ -39,8 +39,9 @@ type sharedPart struct {
 }
 
 type sharedName struct {
-	Name    string
-	Created int64
+	Name     string
+	Created  int64
+	Archived bool
 }
 
 func (w Window) key() string { return "window/" + strconv.FormatInt(w.From, 10) + "/" + w.Part }
@@ -73,7 +74,7 @@ func (b *book) things() map[string]any {
 			order = append(order, part.ID)
 			t["part/"+part.ID] = sharedPart{p.ID, part}
 		}
-		t["project/"+p.ID] = sharedName{p.Name, p.Created}
+		t["project/"+p.ID] = sharedName{p.Name, p.Created, p.Archived}
 		t["order/"+p.ID] = order
 	}
 	for _, w := range b.windows {
@@ -231,7 +232,7 @@ func (b *book) join(other book, now time.Time) (book, error) {
 		}
 	}
 	for id, n := range names {
-		p := Project{ID: id, Name: n.Name, Created: n.Created, Parts: []Part{}}
+		p := Project{ID: id, Name: n.Name, Created: n.Created, Parts: []Part{}, Archived: n.Archived}
 		if old, err := b.project(id); err == nil {
 			p.Edit = old.Edit
 		}

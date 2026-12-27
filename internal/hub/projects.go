@@ -72,11 +72,16 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 		made(w, id, err)
 	})
 	mux.HandleFunc("POST /api/projects/{id}", func(w http.ResponseWriter, r *http.Request) {
+		// A new name, or {"archived": true or false} to put it away or bring it back
 		var ask struct {
-			Name string `json:"name"`
+			Name     string `json:"name"`
+			Archived *bool  `json:"archived"`
 		}
 		err := body(r, &ask)
-		if err == nil {
+		if err == nil && ask.Archived != nil {
+			err = h.running().Archive(r.PathValue("id"), *ask.Archived)
+		}
+		if err == nil && (ask.Archived == nil || ask.Name != "") {
 			err = h.running().Rename(r.PathValue("id"), ask.Name)
 		}
 		done(w, err)
@@ -108,6 +113,7 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 	})
 
 	h.sceneRoutes(mux)
+	h.prompterRoutes(mux)
 
 	mux.HandleFunc("POST /api/filming", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.film(r)
@@ -168,6 +174,7 @@ func (h *Hub) film(r *http.Request) (Filmed, error) {
 	if err != nil {
 		return Filmed{}, err
 	}
+	h.tellPrompter(r.Context()) // before its script, which it then knows is for this part
 	var v Filmed
 	if part.Script != nil {
 		err := h.quiet(r.Context())

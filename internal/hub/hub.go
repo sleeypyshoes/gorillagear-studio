@@ -29,7 +29,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.15.0"
+	Version = "0.16.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -58,6 +58,8 @@ type Hub struct {
 	appsAt   time.Time
 	starting sync.Mutex // held while an app is started for a section
 	ordering sync.Mutex // held while Multicam is told a running order, so that the newest is the last it hears
+
+	telling sync.Mutex // the same, for PiPrompter and the projects
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
@@ -185,6 +187,7 @@ func (h *Hub) Listen(port int) error {
 				log.Print(err)
 			}
 			h.settleInterview()
+			go h.tellPrompter(context.Background()) // what changed while Studio was closed
 			return nil
 		}
 		if port == 0 {

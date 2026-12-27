@@ -178,6 +178,32 @@ func TestReadyToEdit(t *testing.T) {
 	}
 }
 
+func TestTheEditGoesInTheProjectsOwnFolder(t *testing.T) {
+	h, _ := newHub(t, suite.Pi)
+	write(t, filepath.Join(h.Dir, "security.json"), `{"version":1,"pin_required":false}`)
+	folder := t.TempDir()
+	suite.ChangeShootFolders(h.Dir, folder, "")
+	id := made(t, h, "/api/projects", `{"name":"Potato history"}`)
+	intro := made(t, h, "/api/projects/"+id+"/parts", `{"name":"Intro"}`)
+	own := filepath.Join(folder, "Spuds")
+	write(t, filepath.Join(own, "project.json"), `{"format":"project","version":1,"id":"`+id+`","name":"Potato history"}`)
+	film := func(dir, shoot string) {
+		write(t, filepath.Join(dir, "shoot.json"), fmt.Sprintf(`{"format":"shoot","version":1,"id":%q,"started":{"ts":1}}`, shoot))
+		write(t, filepath.Join(dir, "XML", "x synced.xml"), `<xmeml><project><children><sequence id="s"><duration>250</duration><rate><timebase>25</timebase></rate><media/></sequence></children></project></xmeml>`)
+		does(t, h, "/api/recordings/"+shoot+"/place", `{"project":"`+id+`","part":"`+intro+`"}`, 200)
+	}
+	film(filepath.Join(folder, "Old one"), "old") // made before the project had a folder: it stays where it is
+	film(filepath.Join(own, "1 Intro", "New one"), "new")
+	does(t, h, "/api/projects/"+id+"/edit", `{}`, 200)
+	edit := readText(t, filepath.Join(own, "Edit", "Potato history.xml"))
+	if !strings.Contains(edit, "<name>Recording 2</name>") {
+		t.Error("both recordings belong in it, wherever they are kept")
+	}
+	if _, err := os.Stat(filepath.Join(folder, "Projects")); err == nil {
+		t.Error("no second folder for the project beside the shoots")
+	}
+}
+
 func readText(t *testing.T, path string) string {
 	t.Helper()
 	data, err := os.ReadFile(path)

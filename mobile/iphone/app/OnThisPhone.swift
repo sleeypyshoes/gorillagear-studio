@@ -1,3 +1,4 @@
+import AVFoundation
 import UIKit
 
 /// Studio and its apps, running in this app. They start once, and end with it: Python, Node and Go can't be started twice.
@@ -58,7 +59,9 @@ enum OnThisPhone {
         started = true
         AnswerSound { SoundDoor.answer($0) }
         StartStudio(surroundings.map { "\($0)=\($1)" }, ["studio", "-service", "-installed", "-kind", "iphone", "-machine", UIDevice.current.model.lowercased()])
-        StartPython(Bundle.main.resourceURL!.appendingPathComponent("python").path, ["python3", code.appendingPathComponent("all_in_one.py").path, code.path])
+        // The microphone first: PiPrompter opens it as it starts, and answers nobody while the question is on the screen
+        let python = Bundle.main.resourceURL!.appendingPathComponent("python").path, words = ["python3", code.appendingPathComponent("all_in_one.py").path, code.path]
+        AVAudioApplication.requestRecordPermission { _ in StartPython(python, words) }
         // "--jitless" is all a real iPhone allows. Said here so that the simulator is the same
         StartNode(["node", "--jitless", "--require", code.appendingPathComponent("node_here.js").path, code.appendingPathComponent("anysync/src/cli.js").path, "--no-window"])
     }
