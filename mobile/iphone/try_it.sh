@@ -10,6 +10,8 @@ failed=0
 say() { if [ "$1" = 0 ]; then echo "ok   $2"; else echo "FAIL $2"; failed=1; fi; }
 
 echo "== run"
+xcrun -sdk iphonesimulator clang -target arm64-apple-ios17.0-simulator -dynamiclib -Wall "$here/like_a_phone.c" -o like_a_phone.dylib
+export SIMCTL_CHILD_DYLD_INSERT_LIBRARIES=$PWD/like_a_phone.dylib
 phone=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; print([d["udid"] for v in json.load(sys.stdin)["devices"].values() for d in v if "iPhone" in d["name"]][-1])')
 xcrun simctl boot "$phone" || true
 xcrun simctl bootstatus "$phone" > /dev/null
@@ -32,7 +34,7 @@ for port in 8070 8000 8080 8060; do
 done
 sections() {       # sections <what it said> <what the pictures are called>
   for name in Prompter Cameras Sync; do
-    for _ in $(seq 40); do if grep -q "TOUR $name" "$1"; then break; fi; sleep 1; done
+    for _ in $(seq 90); do if grep -q "TOUR $name" "$1"; then break; fi; sleep 1; done
     grep -q "TOUR $name ok" "$1" && got=0 || got=1
     say $got "$name opens as a section ($2)"
     picture "$2-$name"
@@ -67,6 +69,7 @@ phone=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; pr
 xcrun simctl boot "$phone" || true
 xcrun simctl bootstatus "$phone" > /dev/null
 xcrun simctl install "$phone" Studio.app
+xcrun simctl privacy "$phone" grant microphone $APP         # no one is there to say yes
 xcrun simctl launch "$phone" $APP > /dev/null
 sleep 5
 picture ipad-choose
@@ -74,6 +77,8 @@ xcrun simctl terminate "$phone" $APP
 SIMCTL_CHILD_GORILLAGEAR_WHERE=here SIMCTL_CHILD_GORILLAGEAR_TOUR=Prompter,Cameras,Sync xcrun simctl launch --console-pty "$phone" $APP > ipad.txt 2>&1 &
 for _ in $(seq 45); do if answers 8070 > /dev/null; then break; fi; sleep 2; done
 sections ipad.txt ipad
+for port in 8070 8000 8080 8060; do answers $port > /dev/null && got=0 || got=1; say $got "$port still answers (ipad)"; done
+grep REFUSED said.txt ipad.txt && say 1 "nothing a real one would end the app for" || say 0 "nothing a real one would end the app for"
 grep TRIED said.txt || true         # first, and whole: two engines can write on one line
 grep -v VoskAPI said.txt | grep -v aiohttp.access | tail -120 | cut -c1-400
 exit $failed

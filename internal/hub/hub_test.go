@@ -512,6 +512,29 @@ func TestPluginsAreKeptFromTheMachineOrWithThePIN(t *testing.T) {
 	}
 }
 
+// On a phone all the parts start with the app, Studio first. Opened too early, a part is waited for.
+func TestASectionStillStartingOnAPhone(t *testing.T) {
+	h, d := newHub(t, "iphone")
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := l.Addr().String()
+	l.Close()
+	port := at[strings.LastIndex(at, ":")+1:]
+	write(t, filepath.Join(h.Dir, "apps", "multicam.json"), `{"id":"multicam","name":"Multicam","kind":"app","launch":[],"runs_on":["iphone"],"installed_at":"2026-12-27T00:00:00Z","serves":{"port":`+port+`,"page":"/"},"window":{"desktop":true,"none":true}}`)
+	s := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"id":"multicam"}`)) })}
+	t.Cleanup(func() { s.Close() })
+	time.AfterFunc(time.Second, func() {
+		if l, err := net.Listen("tcp", at); err == nil {
+			s.Serve(l)
+		}
+	})
+	if code, text := ask(h, here, "POST", "/api/apps/multicam/section", `{}`); code != 200 || len(d.started) != 0 || !strings.Contains(text, ":"+port+"/?in=studio") {
+		t.Errorf("%d %s %v", code, text, d.started)
+	}
+}
+
 func TestASectionOfThePage(t *testing.T) {
 	h, d := newHub(t, suite.Pi)
 	write(t, filepath.Join(h.Dir, "security.json"), `{"version":1,"pin_required":false}`)

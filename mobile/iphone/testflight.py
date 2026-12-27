@@ -1,7 +1,7 @@
 """Signs Studio for a real iPhone and sends it to TestFlight, for the account's owner only. On a Mac, from the "Phone app" workflow.
 
     testflight.py <Studio.app made by "build.sh ... real"> <build number>
-    testflight.py ask       changes nothing: how Apple is getting on with what was sent, and what it found wrong
+    testflight.py ask       changes nothing: how Apple is getting on with what was sent, and what it found wrong, and where the app crashed for a tester
 
 Needs a team key to App Store Connect in the environment: APPLE_KEY (the .p8 file's text), APPLE_KEY_ID and APPLE_ISSUER_ID. Apple keeps
 the certificate itself ("cloud signing"), so there is none to look after. The build is marked for internal testing: it can't go to the App Store.
@@ -150,6 +150,23 @@ def look(app: str) -> None:
         say("Group", g["attributes"]["name"], "with", len(ask(f"betaGroups/{g['id']}/betaTesters", limit="10")["data"]), "in it")
 
 
+def crashes(app: str) -> None:
+    """Where the app stopped, in the last few reports testers sent. Only the lines about the app: a report also says whose device it was, and what they wrote."""
+    for c in ask(f"apps/{app}/betaFeedbackCrashSubmissions", limit="5", sort="-createdDate")["data"]:
+        a = c["attributes"]
+        say("Crash", a.get("createdDate"), a.get("deviceModel"), a.get("osVersion"))
+        log = ask(f"betaFeedbackCrashSubmissions/{c['id']}/crashLog")["data"]["attributes"].get("logText") or ""
+        for line in log.splitlines():
+            if re.match(r"(Version|Exception|Termination|Triggered by|VM Region|Application Specific|Last Exception|abort|dyld)", line):
+                say(" ", line)
+        for part in re.split(r"\n\s*\n", log):
+            if re.search(r"^(Thread \d+ Crashed|Last Exception Backtrace|Application Specific Information)", part, re.MULTILINE):
+                say("\n".join(part.splitlines()[:60]))
+        for line in log.splitlines():       # where each of our own files was in memory, to turn an address into a line of code
+            if re.search(r"/Studio\.app/", line) and line.lstrip().startswith("0x"):
+                say(" ", re.sub(r"/\S*/Studio\.app/", "", line))
+
+
 def main(app: Path | None, build: str) -> None:
     missing = [k for k in ("APPLE_KEY", "APPLE_KEY_ID", "APPLE_ISSUER_ID") if not os.environ.get(k, "").strip()]
     if missing:
@@ -165,7 +182,8 @@ def main(app: Path | None, build: str) -> None:
     if not apps:
         raise SystemExit(f"App Store Connect has no app for {name} yet")
     if not app:
-        return look(apps[0])
+        look(apps[0])
+        return crashes(apps[0])
     with tempfile.TemporaryDirectory() as t:
         made, about = archive(app, build, team, Path(t))
         say("Sending", about["CFBundleShortVersionString"], f"({build})")
