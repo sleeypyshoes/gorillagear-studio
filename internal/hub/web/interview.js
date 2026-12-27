@@ -53,9 +53,9 @@ function messages(v) {
 function ways(data, here) {
   const mine = data.on_this_device, there = data.can_open_screen;
   if (!mine && !there) return `<p>${['iphone', 'android'].includes(here.machine.kind) ? 'Open it in the Studio app itself, on this page.' : 'Open this page on a device that’s on the same Wi-Fi as Studio, and the call can be on that one.'}</p>`;
-  const link = mine ? `<a class="b p" href="${esc(mine)}" target="_blank" rel="noopener">Open it on this device</a>` : '';
-  const screen = !there ? '' : button('ivscreen', here.here ? 'Open the call screen' : `On ${esc(here.machine.name)}’s screen`, mine ? '' : 'p', ' data-full="true"') + (mine || (here.here && !here.windows) ? '' : button('ivscreen', 'In a window', '', ' data-full="false"'));
-  return `<div class="iv-acts">${link}${screen}</div>${mine?.startsWith('https:') ? '<p class="m">On this device it uses the camera and microphone you have here. Your browser says first that the connection isn’t private, as your guest’s does. Press <strong>Advanced</strong> or <strong>Show details</strong>, then go on.</p>' : ''}`;
+  const link = mine ? `<a class="b${data.on_prompter ? '' : ' p'}" href="${esc(mine)}" target="_blank" rel="noopener">Open it on this device</a>` : '';
+  const screen = !there ? '' : data.on_prompter ? button('ivscreen', 'On the prompter’s screen', 'p', ' data-full="true"') : button('ivscreen', here.here ? 'Open the call screen' : `On ${esc(here.machine.name)}’s screen`, mine ? '' : 'p', ' data-full="true"') + (mine || (here.here && !here.windows) ? '' : button('ivscreen', 'In a window', '', ' data-full="false"'));
+  return `<div class="iv-acts">${data.on_prompter ? screen + link : link + screen}</div>${mine?.startsWith('https:') ? '<p class="m">On this device it uses the camera and microphone you have here. Your browser says first that the connection isn’t private, as your guest’s does. Press <strong>Advanced</strong> or <strong>Show details</strong>, then go on.</p>' : ''}${data.on_prompter ? '<p class="m">On the prompter’s screen it starts by itself, over the script, and goes away when the interview is over.</p>' : ''}`;
 }
 
 function screenPart(v, data, here) {
