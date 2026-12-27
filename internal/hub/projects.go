@@ -216,6 +216,8 @@ func (h *Hub) film(r *http.Request) (Filmed, error) {
 	}
 	switch {
 	case ask.From == "multicam":
+	case part.Kind == projects.Voiceover: // the cameras and the lights aren't in it
+		h.orderChanged(nil)
 	case part.Scene == nil:
 		h.orderChanged(nil)
 	default:

@@ -25,7 +25,11 @@ const (
 	ToCamera  = "camera"
 	Freestyle = "freestyle"
 	Interview = "interview"
+	Voiceover = "voiceover" // read from the prompter, for its sound alone
 )
+
+// Kinds is every way there is.
+var Kinds = []string{ToCamera, Voiceover, Freestyle, Interview}
 
 const (
 	fileName    = "running-orders.json"
@@ -343,7 +347,11 @@ func (s Store) Archive(id string, away bool) error {
 // Remove takes a running order away. Its recordings are only left without a part.
 func (s Store) Remove(id string) error {
 	return s.change(func(b *book) error {
-		if _, err := b.project(id); err != nil {
+		p, err := b.project(id)
+		if err != nil {
+			return err
+		}
+		if err := s.keep(b.removed(*p, "", s.now())); err != nil {
 			return err
 		}
 		b.projects = slices.DeleteFunc(b.projects, func(p Project) bool { return p.ID == id })
@@ -377,7 +385,8 @@ func (b *book) forget(gone func(project, part string) bool) {
 	}
 }
 
-func (s Store) AddPart(project, name, kind string) (id string, err error) {
+// AddPart puts a part at the end, or where with says, with whatever else with says of it.
+func (s Store) AddPart(project, name, kind string, with ...Edit) (id string, err error) {
 	if name, err = named(name); err != nil {
 		return "", err
 	}
@@ -397,11 +406,16 @@ func (s Store) AddPart(project, name, kind string) (id string, err error) {
 			return ErrFull
 		}
 		p.Parts = append(p.Parts, Part{ID: id, Name: name, Kind: kind})
+		for _, e := range with {
+			if err := b.edit(project, id, e); err != nil {
+				return err
+			}
+		}
 		return nil
 	})
 }
 
-func knownKind(k string) bool { return k == ToCamera || k == Freestyle || k == Interview }
+func knownKind(k string) bool { return slices.Contains(Kinds, k) }
 
 // Edit is what to change about a part. Anything left nil stays as it is.
 type Edit struct {
@@ -414,52 +428,57 @@ type Edit struct {
 }
 
 func (s Store) EditPart(project, id string, e Edit) error {
-	return s.change(func(b *book) error {
-		p, i, err := b.part(project, id)
-		if err != nil {
+	return s.change(func(b *book) error { return b.edit(project, id, e) })
+}
+
+func (b *book) edit(project, id string, e Edit) error {
+	p, i, err := b.part(project, id)
+	if err != nil {
+		return err
+	}
+	part := p.Parts[i]
+	if e.Name != nil {
+		if part.Name, err = named(*e.Name); err != nil {
 			return err
 		}
-		part := p.Parts[i]
-		if e.Name != nil {
-			if part.Name, err = named(*e.Name); err != nil {
-				return err
-			}
+	}
+	if e.Kind != nil {
+		if !knownKind(*e.Kind) {
+			return ErrKind
 		}
-		if e.Kind != nil {
-			if !knownKind(*e.Kind) {
-				return ErrKind
-			}
-			part.Kind = *e.Kind
+		part.Kind = *e.Kind
+	}
+	if e.Day != nil {
+		if _, err := time.Parse(dayFormat, *e.Day); err != nil && *e.Day != "" {
+			return ErrDay
 		}
-		if e.Day != nil {
-			if _, err := time.Parse(dayFormat, *e.Day); err != nil && *e.Day != "" {
-				return ErrDay
-			}
-			part.Day = *e.Day
+		part.Day = *e.Day
+	}
+	if e.Script != nil {
+		if part.Script = e.Script; e.Script.Filename == "" {
+			part.Script = nil
 		}
-		if e.Script != nil {
-			if part.Script = e.Script; e.Script.Filename == "" {
-				part.Script = nil
-			}
+	}
+	if e.Scene != nil {
+		if part.Scene = e.Scene; e.Scene.ID == "" {
+			part.Scene = nil
 		}
-		if e.Scene != nil {
-			if part.Scene = e.Scene; e.Scene.ID == "" {
-				part.Scene = nil
-			}
-		}
-		p.Parts[i] = part
-		if e.To != nil {
-			to := max(0, min(*e.To, len(p.Parts)-1))
-			p.Parts = slices.Insert(slices.Delete(p.Parts, i, i+1), to, part)
-		}
-		return nil
-	})
+	}
+	p.Parts[i] = part
+	if e.To != nil {
+		to := max(0, min(*e.To, len(p.Parts)-1))
+		p.Parts = slices.Insert(slices.Delete(p.Parts, i, i+1), to, part)
+	}
+	return nil
 }
 
 func (s Store) RemovePart(project, id string) error {
 	return s.change(func(b *book) error {
 		p, i, err := b.part(project, id)
 		if err != nil {
+			return err
+		}
+		if err := s.keep(b.removed(*p, id, s.now())); err != nil {
 			return err
 		}
 		p.Parts = slices.Delete(p.Parts, i, i+1)

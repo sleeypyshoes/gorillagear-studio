@@ -9,7 +9,7 @@ export const AIS = {
   local: ['Local AI', [['desktop', 'LM Studio'], ['other', 'Another program']]],
   other: ['Another AI', [['other', 'Another AI']]],
 };
-const CAN = [['do', 'Look and do things'], ['record', 'Record without asking'], ['look', 'Only look']];
+const CAN = [['do', 'Ask before recording'], ['record', 'Record without asking'], ['look', 'Only look']];
 
 const row = (title, text, control) => `<div class="set"><div style="flex:1 1 260px;min-width:0"><p style="font-weight:600;overflow-wrap:anywhere">${title}</p><p class="m" style="font-size:14px">${text}</p></div>${control}</div>`;
 const box = (inside) => `<div class="panel" style="padding:7px 0">${inside}</div>`;
@@ -24,7 +24,7 @@ export function connectPage(c, ui) {
   if (!c) return '';
   if (c.error) return `<p>${esc(c.error)}</p>`;
   const some = c.ais.length > 0;
-  return `<div style="display:flex;flex-direction:column;gap:4px"><h2 style="font-size:21px">Use the AI you already have</h2><p class="m" style="max-width:720px">Connect Claude, ChatGPT, Gemini or an AI on your own computer. Then ask it, in its own app, to check a shoot, add a script or start a sync. There’s no API key to buy. Before it records or uploads anything, it asks you here. It can’t delete anything.</p><p class="m" style="max-width:720px">To run a shoot by voice, with no hands, pick “Record without asking”. It still asks before it uploads.</p></div>${c.can_change ? '' : `<p>${esc(c.why)}</p>`}`
+  return `<div style="display:flex;flex-direction:column;gap:4px"><h2 style="font-size:21px">Use the AI you already have</h2><p class="m" style="max-width:720px">Connect Claude, ChatGPT, Gemini or an AI on your own computer. Then ask it, in its own app, to start a project, run a read, check a recording or start a sync. There’s no API key to buy. Before it uploads or deletes anything it asks you, here and on the prompter. What it deletes can be put back, and it can’t delete footage or recordings.</p><p class="m" style="max-width:720px">It asks before it records too, unless you pick “Record without asking”. Pick that to run a read by voice, with no hands.</p></div>${c.can_change ? '' : `<p>${esc(c.why)}</p>`}`
     + (some ? box(c.ais.map((a) => row(esc(a.name), a.seen ? `Last used ${when(a.seen)}` : 'Not used yet', `<div class="opts" style="align-items:center">${pick(`can-${esc(a.id)}`, a.can, `data-can="${esc(a.id)}"`, !c.can_change)}${c.can_change ? `<button class="b q" data-do="unconnect" data-id="${esc(a.id)}">Remove</button>` : ''}</div>`)).join('')
       + (c.can_change ? row('Connected AIs', c.on ? 'They can use the suite.' : 'Switched off. None of them can see or do anything.', sw('connector', c.on, 'Connected AIs')) : '')
       + (c.can_change && c.premiere !== undefined ? row('Editing in Premiere', c.premiere ? 'They can look at the project open in Premiere Pro. They ask you before working, and only on a copy of your timeline.' : 'Switched off. None of them can see Premiere Pro.', sw('premiere', c.premiere, 'Editing in Premiere')) : '')) : '')
@@ -101,5 +101,5 @@ function ready(c, ui) {
 /** What the AIs want a yes for, on this machine and the linked one. */
 export function asking(here, other) {
   const all = [...(here.requests || []).map((r) => ({ ...r, on: 'this' })), ...(other?.requests || []).map((r) => ({ ...r, on: 'other', where: other.machine.name }))];
-  return all.map((r) => `<section class="panel asks" id="ask-${esc(r.id)}" role="alert"><div style="flex:1 1 300px;min-width:0"><h2 style="font-size:21px;overflow-wrap:anywhere">${esc(r.by)} wants to ${esc(r.what)}${r.where ? ` on ${esc(r.where)}` : ''}.</h2>${r.note ? `<p class="m">${esc(r.note)}</p>` : ''}</div><div class="opts"><button class="b p" data-do="reply" data-id="${esc(r.id)}" data-on="${r.on}" data-yes="true">Yes, do it</button><button class="b" data-do="reply" data-id="${esc(r.id)}" data-on="${r.on}" data-yes="false">No</button></div></section>`).join('');
+  return all.map((r) => `<section class="panel asks" id="ask-${esc(r.id)}" role="alert"><div style="flex:1 1 300px;min-width:0"><h2 style="font-size:21px;overflow-wrap:anywhere">${esc(r.by)} wants to ${esc(r.what)}${r.where ? ` on ${esc(r.where)}` : ''}.</h2>${r.note ? `<p class="m">${esc(r.note)}</p>` : ''}</div><div class="opts"><button class="b p" data-do="reply" data-id="${esc(r.id)}" data-on="${r.on}" data-yes="true">Yes, do it</button>${r.records ? `<button class="b" data-do="reply" data-id="${esc(r.id)}" data-on="${r.on}" data-yes="true" data-always="true">Always let it record</button>` : ''}<button class="b" data-do="reply" data-id="${esc(r.id)}" data-on="${r.on}" data-yes="false">No</button></div></section>`).join('');
 }

@@ -60,6 +60,8 @@ type Hub struct {
 	ordering sync.Mutex // held while Multicam is told a running order, so that the newest is the last it hears
 
 	telling sync.Mutex // the same, for PiPrompter and the projects
+	asking  sync.Mutex // the same, for PiPrompter and what an AI wants a yes for
+	goTo    *Go        // the page of Studio's window an AI turned to last
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
