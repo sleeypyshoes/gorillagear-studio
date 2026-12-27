@@ -77,7 +77,7 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 			Description: "Take a project and its running order away. Its recordings and scripts are kept. Only when the person asks for it. undo_delete puts it back. To only put it out of the way, use archive_project.",
 			Input:       object{"project": text("The project's id")}, Do: withArgs(a.deleteProject)},
 		{Name: "update_script", Title: "Edit a script", Required: []string{"filename"},
-			Description: "Give a saved script new words, or another name. The old words are kept, and undo_delete brings them back. On the prompter it changes there too. Read it first with read_script, and give all of its words, not only the changed ones.",
+			Description: "Give a saved script new words, or another name. The old words are kept, and undo_delete brings them back. On the prompter it changes there too. Read it first with read_script, and give all of its words, with any camera marks, not only the changed ones. " + cameraMarks,
 			Input:       object{"filename": text("From list_scripts. Only one whose source is saved"), "text": text("All of its words, in Markdown"), "name": text("Its new name")}, Do: withArgs(a.updateScript)},
 		{Name: "delete_script", Title: "Delete a script", Required: []string{"filename"}, Risky: true,
 			Description: "Delete a saved script. Only when the person asks for it. A copy is kept: undo_delete brings it back.",

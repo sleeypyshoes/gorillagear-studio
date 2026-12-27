@@ -106,6 +106,7 @@ type Hub struct {
 
 	// Replaced in tests.
 	start     func(name string, args ...string) error
+	last      func(name string, args ...string) (string, error)
 	networks  func() []net.Addr                        // the networks this machine is on
 	openPage  func(url string, fullscreen *bool) error // nil: as last time
 	openFile  func(path string) error
@@ -116,7 +117,7 @@ type Hub struct {
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
 		guesses: guesses{now: time.Now},
-		start:   desktop.Start, openFile: desktop.File, hasScreen: desktop.HasScreen,
+		start:   desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})

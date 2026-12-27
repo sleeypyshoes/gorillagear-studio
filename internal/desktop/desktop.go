@@ -2,6 +2,7 @@
 package desktop
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"os/exec"
@@ -36,6 +37,19 @@ func Start(name string, args ...string) error {
 	}
 	go cmd.Wait()
 	return nil
+}
+
+// Last runs a program with no window and gives the last line it wrote once it has ended, however it ended.
+func Last(name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = filepath.Dir(name)
+	detach(cmd)
+	said, err := cmd.Output()
+	said = bytes.TrimSpace(said)
+	if len(said) == 0 {
+		return "", err
+	}
+	return string(said[bytes.LastIndexByte(said, '\n')+1:]), nil
 }
 
 // Run runs a program that may end this one, and waits for it otherwise.
