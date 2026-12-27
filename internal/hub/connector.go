@@ -153,6 +153,7 @@ type connectorState struct {
 	Change   bool        `json:"can_change"`
 	Why      string      `json:"why,omitempty"` // why this device can't change it
 	Address  string      `json:"address"`
+	Sees     bool        `json:"sees"`               // the AIs may have pictures from the cameras
 	Premiere *bool       `json:"premiere,omitempty"` // nil: its part isn't installed here
 }
 
@@ -161,7 +162,7 @@ func (h *Hub) connectorState(r *http.Request) (connectorState, error) {
 	if err != nil {
 		return connectorState{}, problem(http.StatusInternalServerError, "The list of connected AIs can't be read, so none can get in. Its file is connector.json, in the Studio folder.")
 	}
-	st := connectorState{On: now.On, Away: now.Away, AwayPort: h.awayPort, AIs: []connected{}, Did: h.asked.lately(), Address: address(r)}
+	st := connectorState{On: now.On, Sees: now.Sees, Away: now.Away, AwayPort: h.awayPort, AIs: []connected{}, Did: h.asked.lately(), Address: address(r)}
 	for _, a := range now.AIs {
 		st.AIs = append(st.AIs, connected{a.ID, a.Name, a.Can, a.Added, a.Seen})
 	}
@@ -229,12 +230,17 @@ func (h *Hub) connectorRoutes(mux *http.ServeMux) {
 		return struct{}{}, gone(h.connections().SetCan(r.PathValue("id"), ask.Can))
 	})
 	change("/switch", func(r *http.Request) (any, error) {
-		var ask struct{ On, Away, Premiere *bool }
+		var ask struct{ On, Away, Sees, Premiere *bool }
 		if err := body(r, &ask); err != nil {
 			return nil, err
 		}
 		if ask.On != nil {
 			if err := h.connections().SetOn(*ask.On); err != nil {
+				return nil, err
+			}
+		}
+		if ask.Sees != nil {
+			if err := h.connections().SetSees(*ask.Sees); err != nil {
 				return nil, err
 			}
 		}

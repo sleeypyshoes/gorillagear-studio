@@ -53,6 +53,7 @@ type AI struct {
 type Settings struct {
 	On   bool `json:"on"`
 	Away bool `json:"away"` // the door for a secure address from the internet
+	Sees bool `json:"sees"` // they may have pictures from the cameras. Off until the person says so
 	AIs  []AI `json:"ais"`
 }
 
@@ -95,7 +96,7 @@ func (s Store) change(do func(*Settings) error) error {
 		if now.AIs == nil {
 			now.AIs = []AI{}
 		}
-		for name, v := range map[string]any{"on": now.On, "away": now.Away, "ais": now.AIs} {
+		for name, v := range map[string]any{"on": now.On, "away": now.Away, "sees": now.Sees, "ais": now.AIs} {
 			data, err := json.Marshal(v)
 			if err != nil {
 				return err
@@ -146,6 +147,10 @@ func (s Store) SetOn(on bool) error {
 
 func (s Store) SetAway(on bool) error {
 	return s.change(func(st *Settings) error { st.Away = on; return nil })
+}
+
+func (s Store) SetSees(on bool) error {
+	return s.change(func(st *Settings) error { st.Sees = on; return nil })
 }
 
 // SetCan changes what a connection may do.

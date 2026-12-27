@@ -37,6 +37,9 @@ func (h *Hub) assistReads() []mcp.Tool {
 			Description: "How a recording went, line by line: the prompter's own flags for what to read again and why, the sound (level, clipping, room noise, long pauses), the words that were said beside the script's, and the full path of each sound file. Lines with nothing wrong are left out unless you ask for all of them. The words are made out on this computer and it makes mistakes: a word that differs is a reason to listen, not proof. If they are still being made out, ask again in a minute.",
 			Input: object{"session": text("The recording's id, from list_sessions. Leave it out for the latest one"),
 				"all_lines": yesNo("true: every line, not only those with something to look at")}, Do: withArgs(h.toolCheck)},
+		{Name: "look_at_cameras", Title: "Look through the cameras", Reads: true,
+			Description: "A still picture of what each camera sees right now, to help with the framing, the light or what is in the shot. It isn't video: look again to see what has changed. It works once the person has switched on “See through the cameras” in Studio's Settings, Accounts and AI.",
+			Input:       object{"camera": text("One camera's id, from camera_status. Leave it out for all of them")}, Do: withArgs(h.toolSee)},
 	}
 }
 
@@ -200,6 +203,54 @@ func (h *Hub) toolCheck(ctx context.Context, a struct {
 		got["lines"], got["lines_with_nothing_wrong"] = look, len(lines)-len(look)
 	}
 	return got, nil
+}
+
+const (
+	mostPictures = 6
+	mostPicture  = 1 << 20
+	mostSeen     = 3 << 20 // of all of them together
+)
+
+func (h *Hub) toolSee(ctx context.Context, args struct {
+	Camera string `json:"camera"`
+}) (any, error) {
+	if now, err := h.connections().Settings(); err != nil || !now.Sees {
+		return nil, mcp.Refusal("The person hasn't let AIs see through the cameras. It is a switch in Studio: Settings, Accounts and AI, See through the cameras.")
+	}
+	var got struct {
+		Cameras []struct {
+			ID      string `json:"id"`
+			Name    string `json:"name"`
+			Enabled bool   `json:"enabled"`
+		} `json:"cameras"`
+	}
+	if err := h.app(ctx, cameras, "GET", "/api/state", nil, &got); err != nil {
+		return nil, err
+	}
+	out, told, size, known := mcp.Pictures{}, []object{}, 0, false
+	for _, c := range got.Cameras {
+		if args.Camera != "" && c.ID != args.Camera || args.Camera == "" && !c.Enabled {
+			continue
+		}
+		known = true
+		var picture string
+		err := h.app(ctx, cameras, "GET", "/snapshot/"+url.PathEscape(c.ID)+".jpg", nil, &picture)
+		switch {
+		case err != nil:
+			told = append(told, object{"camera": c.ID, "name": c.Name, "problem": "It has no picture now."})
+		case !strings.HasPrefix(picture, "\xff\xd8") || len(picture) > mostPicture || size+len(picture) > mostSeen || len(out.Images) == mostPictures:
+			told = append(told, object{"camera": c.ID, "name": c.Name, "problem": "Its picture couldn't be sent. Ask for this camera alone."})
+		default:
+			size += len(picture)
+			told = append(told, object{"camera": c.ID, "name": c.Name})
+			out.Images = append(out.Images, mcp.Image{Name: c.Name, Type: "image/jpeg", Data: []byte(picture)})
+		}
+	}
+	if !known {
+		return nil, mcp.Refusal("There's no camera to look through. camera_status says which there are.")
+	}
+	out.Text = object{"cameras": told}
+	return out, nil
 }
 
 // soundOf is the prompter's own sound for a shoot, if this machine's prompter made it.

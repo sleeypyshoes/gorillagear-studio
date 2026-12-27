@@ -164,3 +164,22 @@ func TestAlwaysLettingItRecord(t *testing.T) {
 	json.Unmarshal([]byte(said), &ask)
 	does(t, h, "/api/requests/"+ask.Request, `{"yes":true,"always":true}`, 409)
 }
+
+func TestSeeingThroughTheCameras(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Look)
+	pretendApp(t, h, "multicam", map[string]string{"/api/state": `{"cameras":[{"id":"wide","name":"Wide","enabled":true},{"id":"top","name":"Top","enabled":true},{"id":"off","name":"Off","enabled":false}]}`,
+		"/snapshot/wide.jpg": "\xff\xd8a picture"})
+	if said, ok := use(t, h, key, "look_at_cameras", `{}`); ok || !strings.Contains(said, "See through the cameras") {
+		t.Fatal("it is off until the person switches it on:", said)
+	}
+	does(t, h, "/api/connector/switch", `{"sees":true}`, 200)
+	_, body := ask(h, here, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"look_at_cameras","arguments":{}}}`, "Authorization", "Bearer "+key)
+	contains(t, "a picture and what it is of", body, `"type":"image"`, `"mimeType":"image/jpeg"`, `"data":"/9hhIHBpY3R1cmU="`, `Wide`, "It has no picture now")
+	if strings.Contains(body, `"Off"`) {
+		t.Error("one that is switched off isn't asked:", body)
+	}
+	if said, ok := use(t, h, key, "look_at_cameras", `{"camera":"nope"}`); ok {
+		t.Error(said)
+	}
+}

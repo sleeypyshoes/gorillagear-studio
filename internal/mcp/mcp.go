@@ -37,6 +37,18 @@ type Tool struct {
 	Do          func(ctx context.Context, args json.RawMessage) (any, error)
 }
 
+// Pictures is a tool's answer that is more than words.
+type Pictures struct {
+	Text   any // as any other answer
+	Images []Image
+}
+
+// Image is one picture, such as a JPEG. Name says what it is of, just before it.
+type Image struct {
+	Name, Type string
+	Data       []byte
+}
+
 // Refusal is an error in words the AI may pass on. Any other error is kept back.
 type Refusal string
 
@@ -238,13 +250,21 @@ func (s Server) call(ctx context.Context, params json.RawMessage) (object, *fail
 		}
 		return object{"content": []object{{"type": "text", "text": known.Error()}}, "isError": true}, nil
 	}
+	var images []Image
+	if p, ok := said.(Pictures); ok {
+		said, images = p.Text, p.Images
+	}
 	var text strings.Builder
 	enc := json.NewEncoder(&text)
 	enc.SetEscapeHTML(false) // it is read as text, and < is shorter than \u003c
 	if err := enc.Encode(said); err != nil {
 		return nil, &failure{Code: -32603, Message: "Something went wrong"}
 	}
-	return object{"content": []object{{"type": "text", "text": strings.TrimSpace(text.String())}}, "isError": false}, nil
+	content := []object{{"type": "text", "text": strings.TrimSpace(text.String())}}
+	for _, i := range images {
+		content = append(content, object{"type": "text", "text": i.Name}, object{"type": "image", "mimeType": i.Type, "data": base64.StdEncoding.EncodeToString(i.Data)})
+	}
+	return object{"content": content, "isError": false}, nil
 }
 
 // Args reads a tool's arguments, and refuses one it doesn't know.
