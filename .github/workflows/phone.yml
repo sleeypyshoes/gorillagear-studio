@@ -86,7 +86,7 @@ jobs:
           restore-keys: phone-
       - name: Check that other apps on the phone are kept out
         working-directory: studio/mobile/android/runtime
-        run: pip install -q aiohttp && python3 -m unittest test_door
+        run: pip install -q aiohttp && python3 -m unittest test_door && cd ../../iphone/engines && python3 -m unittest test_own_camera
       - name: Gather what it runs
         working-directory: studio/mobile/android
         run: python3 build_runtime.py
