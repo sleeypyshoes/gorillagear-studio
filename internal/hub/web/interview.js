@@ -49,8 +49,17 @@ function messages(v) {
 <p class="m">${v.screen ? 'Your guest never sees it. It stays until you take it off, or until the next question.' : 'The call screen isn’t open, so nobody will see it yet.'}</p></section>`;
 }
 
+// Where the call can be: on the device in hand, and on the screen of the machine Studio is on, if it has one.
+function ways(data, here) {
+  const mine = data.on_this_device, there = data.can_open_screen;
+  if (!mine && !there) return `<p>${['iphone', 'android'].includes(here.machine.kind) ? 'Open it in the Studio app itself, on this page.' : 'Open this page on a device that’s on the same Wi-Fi as Studio, and the call can be on that one.'}</p>`;
+  const link = mine ? `<a class="b${data.on_prompter ? '' : ' p'}" href="${esc(mine)}" target="_blank" rel="noopener">Open it on this device</a>` : '';
+  const screen = !there ? '' : data.on_prompter ? button('ivscreen', 'On the prompter’s screen', 'p', ' data-full="true"') : button('ivscreen', here.here ? 'Open the call screen' : `On ${esc(here.machine.name)}’s screen`, mine ? '' : 'p', ' data-full="true"') + (mine || (here.here && !here.windows) ? '' : button('ivscreen', 'In a window', '', ' data-full="false"'));
+  return `<div class="iv-acts">${data.on_prompter ? screen + link : link + screen}</div>${mine?.startsWith('https:') ? '<p class="m">On this device it uses the camera and microphone you have here. Your browser says first that the connection isn’t private, as your guest’s does. Press <strong>Advanced</strong> or <strong>Show details</strong>, then go on.</p>' : ''}${data.on_prompter ? '<p class="m">On the prompter’s screen it starts by itself, over the script, and goes away when the interview is over.</p>' : ''}`;
+}
+
 function screenPart(v, data, here) {
-  const open = v.screen ? dot('ok', 'The call screen is open') : `${dot('warn', 'The call screen isn’t open')}<p class="m">It shows your guest and your questions, and it’s what records your side.</p>${data.can_open_screen ? `<div class="iv-acts">${button('ivscreen', 'Open the call screen', 'p', ' data-full="true"')}${here.here && !here.windows ? '' : button('ivscreen', 'In a window', '', ' data-full="false"')}</div>` : `<p>${['iphone', 'android'].includes(here.machine.kind) ? 'Open it in the Studio app itself, on this page.' : 'This machine has no screen Studio can use.'}</p>`}`;
+  const open = v.screen ? dot('ok', 'The call screen is open') : `${dot('warn', 'The call screen isn’t open')}<p class="m">It shows your guest and your questions, and it’s what records your side.</p>${ways(data, here)}`;
   return `<section class="panel"><h2>Your side</h2>${open}${switchRow('ivmirror', data.mirror, 'Mirrored for the glass', 'On when you read it through a prompter’s glass.')}${data.multicam ? switchRow('ivcameras', data.cameras, 'Record my cameras too', 'Record starts and stops every camera in Multicam.') : ''}</section>`;
 }
 

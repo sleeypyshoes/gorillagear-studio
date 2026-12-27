@@ -16,6 +16,23 @@ class StudiosTest {
         assertNull(Studios.parse("not an address"))
     }
 
+    @Test fun `a page of another machine leads to its front door, as it was given`() {
+        assertEquals("http://192.168.0.10:8070", Studios.door("http://192.168.0.10:8070/?grant=abc#x")?.base)
+        assertEquals("http://100.101.1.2:8070", Studios.door("http://100.101.1.2:8070/")?.base)
+        assertEquals("http://192.168.0.10", Studios.door("http://192.168.0.10/")?.base)
+        for (no in listOf("https://gorillagear.uk/studio", "http://127.0.0.1:8070/", "http://localhost:8070/", "http://127.1.1.1/", "http://[::1]:8070/", "mailto:a@b.uk")) assertNull(no, Studios.door(no))
+    }
+
+    @Test fun `a machine is remembered once, by its newest address`() {
+        fun at(host: String, name: String) = Found(name, Studios.parse(host)!!)
+        var kept: String? = null
+        for (one in listOf(at("192.168.0.10", "pi"), at("192.168.0.11", "laptop"), at("192.168.0.12", "pi"))) kept = Studios.remember(kept, one)
+        assertEquals(listOf("pi" to "192.168.0.12:8070", "laptop" to "192.168.0.11:8070"), Studios.joined(kept).map { it.name to it.address.short })
+        for (i in 20..40) kept = Studios.remember(kept, at("192.168.0.$i", "n$i"))
+        assertEquals(6, Studios.joined(kept).size)
+        assertEquals(emptyList<Found>(), Studios.joined("nonsense"))
+    }
+
     @Test fun `only Studio's own answer counts`() {
         assertEquals("studio-pi", Studios.nameIn("""{"app":"gorillagear-studio","machine":"studio-pi"}"""))
         assertNull(Studios.nameIn("""{"app":"multicam","machine":"studio-pi"}"""))

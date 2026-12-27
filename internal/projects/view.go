@@ -98,7 +98,12 @@ func recording(s shoots.Shoot) Recording {
 
 func (b *book) view(list []shoots.Shoot, now time.Time) View {
 	v := View{Projects: []Shown{}, Loose: []Loose{}, Today: Day(now.UnixMilli())}
-	in, here := map[string][]Recording{}, map[string]bool{}
+	in, here, there := map[string][]Recording{}, map[string]bool{}, map[string]bool{}
+	for _, p := range b.projects {
+		for _, part := range p.Parts {
+			there[part.ID] = true
+		}
+	}
 	for _, s := range list {
 		here[ID(s)] = true
 		if p := b.placed[ID(s)]; p.Part != "" {
@@ -138,7 +143,7 @@ func (b *book) view(list []shoots.Shoot, now time.Time) View {
 	}
 	for _, s := range list {
 		p := b.placed[ID(s)]
-		if p.Part != "" || len(v.Loose) == maxLoose {
+		if there[p.Part] || len(v.Loose) == maxLoose { // one whose part is gone has none
 			continue
 		}
 		l := Loose{Recording: recording(s), Aside: p.Aside, Guess: v.guess(s)}

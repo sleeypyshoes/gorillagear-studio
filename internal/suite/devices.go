@@ -27,6 +27,7 @@ const (
 type Device struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
+	Kind  string `json:"kind,omitempty"` // what it is, as it said itself: only for showing
 	Token string `json:"token_sha256"`
 	Via   string `json:"via"`
 	Added int64  `json:"added"`
@@ -99,12 +100,93 @@ func LetIn(dir, token string) (bool, error) {
 
 // AddDevice lets a device in and returns the token for its cookie.
 func AddDevice(dir, name string) (string, error) {
-	token, now := rand.Text(), time.Now().UnixMilli()
-	row, _ := json.Marshal(Device{ID: rand.Text()[:8], Name: name, Token: tokenSum(token), Via: "pin", Added: now, Seen: now})
+	token := rand.Text()
+	return token, addDevice(dir, token, name, "", "pin")
+}
+
+// AllowDevice lets in a device that has its token already, as somebody said yes to it.
+func AllowDevice(dir, token, name, kind string) error {
+	return addDevice(dir, token, name, kind, "allowed")
+}
+
+func addDevice(dir, token, name, kind, via string) error {
+	now, sum := time.Now().UnixMilli(), tokenSum(token)
+	row, _ := json.Marshal(Device{ID: rand.Text()[:8], Name: name, Kind: kind, Token: sum, Via: via, Added: now, Seen: now})
 	var added fields
 	json.Unmarshal(row, &added)
-	err := changeDevices(dir, func(rows []fields) []fields { return append(rows, added) }, "")
-	return token, err
+	return changeDevices(dir, func(rows []fields) []fields {
+		if slices.ContainsFunc(rows, func(r fields) bool { return field(r, "token_sha256") == sum }) {
+			return rows // another app was quicker
+		}
+		return append(rows, added)
+	}, "")
+}
+
+// NameDevice notes what a device says it is, if that isn't known yet.
+func NameDevice(dir, token, name, kind string) error {
+	list, err := Devices(dir)
+	sum := tokenSum(token)
+	i := slices.IndexFunc(list, func(d Device) bool { return d.Token == sum })
+	if err != nil || i < 0 || list[i].Kind != "" || kind == "" {
+		return err
+	}
+	return changeDevices(dir, func(rows []fields) []fields {
+		for _, r := range rows {
+			if field(r, "id") == list[i].ID {
+				r["kind"], _ = json.Marshal(kind)
+				if name != "" && field(r, "via") == "pin" { // one that asked gave its name then
+					r["name"], _ = json.Marshal(name)
+				}
+			}
+		}
+		return rows
+	}, "")
+}
+
+// DeviceOf is the id of the device a token belongs to.
+func DeviceOf(dir, token string) (string, bool) {
+	list, err := Devices(dir)
+	if err != nil || token == "" {
+		return "", false
+	}
+	sum := tokenSum(token)
+	for _, d := range list {
+		if subtle.ConstantTimeCompare([]byte(d.Token), []byte(sum)) == 1 {
+			return d.ID, true
+		}
+	}
+	return "", false
+}
+
+// AddWindow gives a device that is in already one more token, for a window with cookies of its own. It takes the place
+// of the last one for that window, and goes when the device is removed. A device that is out by now gets none.
+func AddWindow(dir, id, window string) (string, error) {
+	token, now, known := rand.Text(), time.Now().UnixMilli(), false
+	by := "window " + window
+	err := changeDevices(dir, func(rows []fields) []fields {
+		var d Device
+		for _, r := range rows {
+			if field(r, "id") == id {
+				d.Name, d.Via, known = field(r, "name"), field(r, "via"), true
+			}
+		}
+		if !known {
+			return rows
+		}
+		row, _ := json.Marshal(Device{ID: id, Name: d.Name, Token: tokenSum(token), Via: d.Via, Added: now, Seen: now})
+		var added fields
+		json.Unmarshal(row, &added)
+		added["by"], _ = json.Marshal(by)
+		rows = slices.DeleteFunc(rows, func(r fields) bool { return field(r, "id") == id && field(r, "by") == by })
+		return append(rows, added)
+	}, "")
+	if err == nil && !known {
+		err = errors.New("that device is signed out")
+	}
+	if err != nil {
+		return "", err
+	}
+	return token, nil
 }
 
 // RemoveDevice takes a device off, with every row it has.

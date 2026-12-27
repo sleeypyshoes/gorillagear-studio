@@ -16,7 +16,7 @@ class FakePhone(name: String = "Pretend phone") : PhoneCamera {
     override val state = MutableStateFlow(PhoneState(
         name = name, model = "Pretend phone", ready = true, battery = 81, charging = false,
         freeBytes = 64_000_000_000, totalBytes = 128_000_000_000, bitrateMbps = 20.0, width = 1280, height = 720,
-        lens = "Back", lenses = listOf("Back", "Front"), resolution = "1080p", resolutions = listOf("4K", "1080p", "720p"),
+        lens = "Back", lenses = listOf("Back", "Front"), zooms = listOf("0.5×", "1×", "3×"), resolution = "1080p", resolutions = listOf("4K", "1080p", "720p"),
     ))
     override val frames = MutableStateFlow<Frame?>(null)
     private var seq = 0L
@@ -30,7 +30,8 @@ class FakePhone(name: String = "Pretend phone") : PhoneCamera {
     override suspend fun setSetting(key: String, value: String): String? {
         when (key) {
             KEY_PREVIEW -> PreviewPreset.of(value).let { p -> state.update { it.copy(preview = p) } }
-            KEY_LENS -> state.update { it.copy(lens = value) }
+            KEY_LENS -> state.update { it.copy(lens = value, zoom = USUAL_LENS, zooms = if (value == "Back") listOf("0.5×", "1×", "3×") else emptyList()) }
+            KEY_ZOOM -> state.update { it.copy(zoom = value) }
             KEY_RESOLUTION -> {
                 if (state.value.recording) throw PhoneError("Stop recording to change the resolution")
                 state.update { it.copy(resolution = value) }

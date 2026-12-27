@@ -125,12 +125,22 @@ func ShootFolders(dir string) []string {
 	return slices.DeleteFunc(s.Folders, func(f string) bool { return !filepath.IsAbs(f) })
 }
 
-// ChangeShootFolders adds one folder and removes another. Either can be "".
+// ChangeShootFolders adds one folder and removes another. Either can be "". One that is removed is noted, so that the app that
+// keeps its shoots there doesn't put it back by itself.
 func ChangeShootFolders(dir, add, remove string) error {
 	return ChangeShared(filepath.Join(dir, "shoots.json"), func(f fields) (err error) {
-		folders := []string{}
-		if raw, ok := f["folders"]; ok && json.Unmarshal(raw, &folders) != nil {
-			return errors.New("shoots.json can't be read, so it wasn't changed")
+		folders, removed := []string{}, []string{}
+		for key, into := range map[string]*[]string{"folders": &folders, "removed": &removed} {
+			if raw, ok := f[key]; ok && json.Unmarshal(raw, into) != nil {
+				return errors.New("shoots.json can't be read, so it wasn't changed")
+			}
+		}
+		removed = slices.DeleteFunc(removed, func(x string) bool { return x == add || x == remove })
+		if remove != "" {
+			removed = append(removed, remove)
+		}
+		if f["removed"], err = json.Marshal(removed); err != nil {
+			return err
 		}
 		folders = slices.DeleteFunc(folders, func(x string) bool { return x == remove })
 		if add != "" && !slices.Contains(folders, add) {

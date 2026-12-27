@@ -51,6 +51,13 @@
                     style="@style/Note"
                     android:text="@string/here_more" />
 
+                <LinearLayout
+                    android:id="@+id/known"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical" />
+
                 <Button
                     android:id="@+id/join"
                     style="@style/Button.Second"

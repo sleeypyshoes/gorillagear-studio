@@ -58,7 +58,8 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 			projects.View
 			Shared *Sharing       `json:"shared"` // null when no other machine is linked
 			Found  []shoots.Found `json:"found"`
-		}{v, h.meet(), found}, projectProblem(err))
+			Cloud  *Cloud         `json:"cloud"` // null when the projects aren't kept in the cloud
+		}{v, h.meet(), found, h.cloud()}, projectProblem(err))
 	})
 	mux.HandleFunc("POST /api/projects/found", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

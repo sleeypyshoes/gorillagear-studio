@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -39,6 +40,9 @@ func (h *Hub) routes() http.Handler {
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("machine") == "other" {
 			v, err := h.otherState(r.Context())
+			if !h.mayLetIn(r) {
+				v.Asks, v.Joined = []Asker{}, []Joined{} // this machine is in there, and whoever is looking may not be
+			}
 			answer(w, v, err)
 			return
 		}
@@ -76,9 +80,13 @@ func (h *Hub) routes() http.Handler {
 	h.interviewRoutes(mux)
 	h.pluginRoutes(mux)
 	h.pinRoutes(mux)
+	h.addDeviceRoutes(mux)
+	h.letInRoutes(mux)
+	h.finderRoutes(mux)
 	h.setupRoutes(mux)
 	h.aiRoutes(mux)
 	h.connectorRoutes(mux)
+	h.machineRoutes(mux)
 	return h.guard(mux)
 }
 
@@ -114,6 +122,8 @@ type State struct {
 	Hire     bool           `json:"hire"`         // links to GORILLAGEAR's hire are shown
 	Requests []request      `json:"requests"`     // what a connected AI wants a yes for
 	Go       *Go            `json:"go,omitempty"` // the page an AI just turned to, for a page on this machine
+	Asks     []Asker        `json:"asks"`         // devices that wait to be let in, for those who may let them
+	Joined   []Joined       `json:"joined"`       // the phones, tablets and computers that use it
 	Status   Status         `json:"status"`
 	Update   *Update        `json:"update,omitempty"` // only for a page on this machine, where Studio updates itself
 }
@@ -141,6 +151,10 @@ func (h *Hub) state(r *http.Request) State {
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
 	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders), Setup: h.setupState()}
+	st.Asks, st.Joined = []Asker{}, []Joined{}
+	if h.mayLetIn(r) {
+		st.Asks, st.Joined = h.askers.waiting(), h.joined()
+	}
 	if st.Here {
 		st.Go = h.going()
 	}
@@ -166,7 +180,8 @@ func body(r *http.Request, v any) error {
 // Opened tells the page what is left for it to do. With a url, the page opens
 // it itself, because the person is at another device or this one has no screen.
 type Opened struct {
-	URL string `json:"url,omitempty"`
+	URL   string `json:"url,omitempty"`
+	Enter string `json:"enter,omitempty"` // for a linked machine: a code that signs its window in
 }
 
 func (h *Hub) openApp(r *http.Request) (Opened, error) {
@@ -175,6 +190,7 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 		Machine string `json:"machine"`
 		Screen  int    `json:"screen"` // for full screen on this machine: which of its screens, from 1
 		View    string `json:"view"`   // "remote", "prompter", or nothing for the app as it opens itself
+		Enter   bool   `json:"enter"`  // a linked machine asks, and wants its window signed in
 	}
 	if err := body(r, &ask); err != nil {
 		return Opened{}, err
@@ -187,11 +203,14 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	}
 	full, onScreen := ask.Mode == "fullscreen", isLocal(r) && h.hasScreen()
 	if ask.Machine == "other" {
-		to, err := h.openOnOther(r.Context(), r.PathValue("id"), ask.View)
-		if err == nil && onScreen && h.openPage(to.URL, &full) == nil {
+		to, err := h.openOnOther(r.Context(), r.PathValue("id"), ask.View, isLocal(r))
+		if err != nil {
+			return Opened{}, err
+		}
+		if onScreen && h.openPage(to.URL, to.Enter, &full) == nil {
 			return Opened{}, nil
 		}
-		return to, err
+		return Opened{URL: cmp.Or(to.Enter, to.URL)}, nil
 	}
 
 	h.forgetApps()
@@ -233,10 +252,14 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 		host = "127.0.0.1"
 	}
 	page := pageOf(a, ask.View, host, isLocal(r))
-	if onScreen && h.openPage(page, &full) == nil {
+	if onScreen && h.openPage(page, "", &full) == nil {
 		return Opened{}, nil
 	}
-	return Opened{URL: page}, nil
+	to := Opened{URL: page}
+	if ask.Enter {
+		to.Enter = h.entryFor(r, a.ID+" "+ask.View, page)
+	}
+	return to, nil
 }
 
 // pageOf is the address of one of an app's pages.
@@ -425,13 +448,19 @@ func (h *Hub) change(r *http.Request) error {
 		Add      string  `json:"add_shoots"`
 		Remove   string  `json:"remove_shoots"`
 		Link     *string `json:"link"`
+		Cloud    *bool   `json:"cloud"`
 		PIN      string  `json:"link_pin"` // the other machine's
 	}
 	if err := body(r, &ask); err != nil {
 		return err
 	}
-	if !isLocal(r) && (ask.Open != nil || ask.Add != "" || ask.Remove != "" || ask.Link != nil) {
+	if !isLocal(r) && (ask.Open != nil || ask.Add != "" || ask.Remove != "" || ask.Link != nil || ask.Cloud != nil) {
 		return problem(http.StatusForbidden, "Change that on the machine itself.")
+	}
+	if ask.Cloud != nil {
+		if err := h.setCloud(*ask.Cloud); err != nil {
+			return err
+		}
 	}
 	next := h.snapshot()
 	if ask.Theme != nil {

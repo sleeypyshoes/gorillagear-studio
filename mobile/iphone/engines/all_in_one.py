@@ -114,10 +114,18 @@ async def filmed() -> str:
             got = await asyncio.wait_for(r.content.readexactly(20000), 20)
             if b"\xff\xd8" not in got:
                 return "sends no picture"
+        said = await post("setting", key="lens", value="Back")
+        lenses = next((e for e in (await camera())["state"]["extra"] if e["key"] == "lens_zoom"), None)
+        if not said.get("ok") or not lenses or lenses["options"] != ["0.5×", "1×"]:
+            return f"didn't flip to the back and its two lenses: {said} {lenses}"
         said = await post("record", on=True)
         if not said.get("ok"):
             return f"didn't record: {said}"
-        await asyncio.sleep(12)
+        await asyncio.sleep(6)
+        flipped, zoomed = await post("setting", key="lens", value="Front"), await post("setting", key="lens_zoom", value="0.5×")
+        if flipped.get("ok") or not zoomed.get("ok"):
+            return f"while recording, the flip said {flipped} and the lens {zoomed}"
+        await asyncio.sleep(6)
         said = await post("record", on=False)
         if not said.get("ok"):
             return f"didn't stop: {said}"
@@ -129,7 +137,43 @@ async def filmed() -> str:
         if not found:
             return f"filmed, and it was not put with a session: {[str(p) for p in clips.rglob('*')]}"
         left = [p.name for p in clips.rglob("*.mov")]
-        return f"ok {found[0].relative_to(sessions.resolve())}" if not left else f"is kept twice: {left}"
+        if left:
+            return f"is kept twice: {left}"
+        said = await edited(found[0])
+        return f"ok {found[0].relative_to(sessions.resolve())}, and {said}" if "Errno" not in said else said
+
+
+async def edited(clip: Path) -> str:
+    """The edit of it, asked for as PiPrompter does. It was a program of its own, which an iPad refuses (27 December)."""
+    from autocue.conform import apart
+    root = next((p.parent for p in clip.parents if p.name == "Footage"), clip.parent)
+    try:
+        return f"its edit is in {(await apart.make(root, edits=root.parent, without=[], alone='all')).name}"
+    except RuntimeError as why:
+        return f"no edit was made: {why}"
+
+
+async def reached() -> str:
+    """A laptop takes a shoot over from PiPrompter here ("Fetch from another device"): not before others are let in, and then it can."""
+    from urllib.parse import urlsplit
+
+    import aiohttp
+    here = "http://127.0.0.1:8000"
+    async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as ask:
+        async with ask.get(here + "/remote-address") as r:
+            at = urlsplit((await r.json())["url"])
+
+        async def alone() -> bool:
+            async with ask.get(f"http://{at.hostname}:8000/ping") as r:
+                return "here_alone" in await r.text()
+
+        async def let(on: bool) -> int:
+            async with ask.post(here + "/camera-access", json={"do": "others", "on": on}) as r:
+                return r.status
+        if at.hostname in (None, "127.0.0.1", "localhost"):
+            return f"says no address on the network: {at.geturl()}"
+        before, said, after, back = await alone(), await let(True), await alone(), await let(False)
+        return "ok" if (before, said, after, back) == (True, 200, False, 200) else f"gave {before} {said} {after} {back}"
 
 
 def tried() -> None:
@@ -169,6 +213,7 @@ def tried() -> None:
         speaker.close()
         print("TRIED speaker", "ok" if 0.8 < time.monotonic() - began < 15 else "took", round(time.monotonic() - began, 1), flush=True)
         print("TRIED camera", asyncio.run(filmed()), flush=True)
+        print("TRIED network", asyncio.run(reached()), flush=True)
     except Exception:      # noqa: BLE001
         traceback.print_exc()
 

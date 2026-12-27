@@ -31,7 +31,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.20.0"
+	Version = "0.22.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -41,6 +41,9 @@ type Settings struct {
 	// What signs this hub in to the other one, if that has a PIN.
 	LinkToken string `json:"link_token,omitempty"`
 	NoHire    bool   `json:"no_hire,omitempty"` // no links to GORILLAGEAR's hire on the page
+	Cloud     bool   `json:"cloud,omitempty"`   // the projects are kept in the person's cloud too
+	// What this machine's file is called there.
+	CloudDevice string `json:"cloud_device,omitempty"`
 }
 
 type Hub struct {
@@ -82,42 +85,57 @@ type Hub struct {
 	Replaced chan struct{} // closed once an update has put another hub in this one's place
 
 	guesses  guesses
+	askers   askers // devices that wait to be let in
+	visits   visits
+	finder   finder
+	joining  joining
+	entries  entries // for the windows of a linked machine
 	guests   guests
-	asked    requests     // what the connected AIs want a yes for
-	toClear  sync.Map     // footage an AI has been told to check about in the chat: AI and recording -> toClear
-	away     *http.Server // the door for the internet, while it is open
+	linkedMu sync.Mutex
+	linked   linkedMachine // what the linked machine said it is called
+	asked    requests      // what the connected AIs want a yes for
+	toClear  sync.Map      // footage an AI has been told to check about in the chat: AI and recording -> toClear
+	away     *http.Server  // the door for the internet, while it is open
 	awayPort int
 	signIns  signIns // of AIs that come in by it
 	meetMu   sync.Mutex
 	meeting  bool
 	meetNext time.Time
 	shared   Sharing
-	setup    setup      // carrying the cameras and lights over to the linked machine
-	carrying sync.Mutex // held while the lists of settings are read and changed
-	syncMu   sync.Mutex
-	synced   map[string]time.Time // when AnySync was last asked to do a shoot
-	draftMu  sync.Mutex
-	draft    *plugins.Draft // the one being tried
-	draftID  string
-	session  *kit.Session // its program, if it controls kit
-	runner   []string     // what starts that, if not this program: set in tests
-	making   sync.Mutex   // held while an AI writes a plug-in
-	editMu   sync.Mutex   // held while a project's edit is written
+
+	cloudMu    sync.Mutex // the same, for the cloud
+	clouding   bool
+	cloudNext  time.Time
+	cloudLast  time.Time
+	cloudMark  string // what of this machine's is up there
+	cloudState Cloud
+	setup      setup      // carrying the cameras and lights over to the linked machine
+	carrying   sync.Mutex // held while the lists of settings are read and changed
+	syncMu     sync.Mutex
+	synced     map[string]time.Time // when AnySync was last asked to do a shoot
+	draftMu    sync.Mutex
+	draft      *plugins.Draft // the one being tried
+	draftID    string
+	session    *kit.Session // its program, if it controls kit
+	runner     []string     // what starts that, if not this program: set in tests
+	making     sync.Mutex   // held while an AI writes a plug-in
+	editMu     sync.Mutex   // held while a project's edit is written
 
 	// Replaced in tests.
 	start     func(name string, args ...string) error
 	last      func(name string, args ...string) (string, error)
-	networks  func() []net.Addr                        // the networks this machine is on
-	openPage  func(url string, fullscreen *bool) error // nil: as last time
+	networks  func() []net.Addr                               // the networks this machine is on
+	openPage  func(url, first string, fullscreen *bool) error // first: where it goes before that, if anywhere. nil: as last time
 	openFile  func(path string) error
 	hasScreen func() bool
+	hasKiosk  func() bool // a prompter's screen, on a machine with no desktop
 	installer installer
 }
 
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
-		guesses: guesses{now: time.Now},
-		start:   desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen,
+		guesses: guesses{now: time.Now}, askers: askers{now: time.Now},
+		start: desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
@@ -125,7 +143,7 @@ func New(dir, kind, machine string) *Hub {
 	h.premiere = &premiere.Program{Dir: dir}
 	h.hearing = &shoots.Hearing{Dir: dir}
 	h.signIns.now = time.Now
-	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return h.connections().Still(ai) }
+	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
 	h.openPage = (&desktop.Pages{Dir: filepath.Join(dir, "windows")}).Open
 	if f, err := os.Open(h.settingsPath()); err == nil {
 		var s Settings
@@ -153,7 +171,7 @@ func (h *Hub) snapshot() Settings {
 
 // Show opens the hub's own window, or brings it back as asked if it is open.
 func (h *Hub) Show(full *bool) error {
-	return h.openPage(suite.LocalURL(h.Port())+"/", full)
+	return h.openPage(suite.LocalURL(h.Port())+"/", "", full)
 }
 
 // openToNetwork says whether other devices may use this hub.
@@ -194,6 +212,7 @@ func (h *Hub) Listen(port int) error {
 			go h.tend(h.closed)
 			go h.keepSetup(h.closed)
 			go h.keepSettings(h.closed)
+			go h.keepCloud(h.closed)
 			if err := h.settleAway(); err != nil {
 				log.Print(err)
 			}

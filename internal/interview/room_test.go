@@ -233,7 +233,8 @@ func TestTheGuestsDoor(t *testing.T) {
 	r, _, _ := room(t)
 	key, token := talking(t, r)
 	near := true
-	d := &Door{Room: r, Files: fstest.MapFS{"guest.html": {Data: []byte("page")}, "hub.js": {Data: []byte("hub")}, "guest.js": {Data: []byte("js")}}, Nearby: func(*http.Request) bool { return near }}
+	d := &Door{Room: r, Files: fstest.MapFS{"guest.html": {Data: []byte("page")}, "interview.html": {Data: []byte("screen")}, "hub.js": {Data: []byte("hub")}, "guest.js": {Data: []byte("js")}}, Nearby: func(*http.Request) bool { return near },
+		Host: map[string]func(*http.Request) (any, error){"POST /do": func(*http.Request) (any, error) { return nil, nil }}}
 	ask := func(method, path, body string, head ...string) int {
 		q := httptest.NewRequest(method, "https://192.168.1.5:8443"+path, strings.NewReader(body))
 		q.Header.Set("Content-Type", "application/json")
@@ -260,13 +261,22 @@ func TestTheGuestsDoor(t *testing.T) {
 		{"news", "GET", "/i/" + key + "/news?page=g&since=-1", "", me, 200},
 		{"what only the host may do", "POST", "/i/" + key + "/do", `{"do":"record"}`, me, 404},
 		{"from another website", "POST", "/i/" + key + "/stop", `{}`, append([]string{"Origin", "https://evil.example"}, me...), 403},
+		{"the host's page", "GET", "/studio/interview.html", "", nil, 200},
+		{"the host's news with the guest's token", "GET", "/host/news?page=h&since=-1", "", me, 403},
+		{"the host's news", "GET", "/host/news?page=h&since=-1", "", []string{hostHeader, r.Look().HostKey}, 200},
+		{"the host's buttons without the key", "POST", "/host/do", `{"do":"record"}`, me, 403},
+		{"a camera without the key", "GET", "/host/camera/a", "", me, 404},
 		{"its own page", "POST", "/i/" + key + "/stop", `{}`, append([]string{"Origin", "https://192.168.1.5:8443"}, me...), 200},
 	} {
 		if got := ask(c.method, c.path, c.body, c.head...); got != c.want {
 			t.Errorf("%s: %d, not %d", c.what, got, c.want)
 		}
 	}
+	host := []string{hostHeader, r.Look().HostKey}
 	near = false
+	if ask("GET", "/host/news?page=h&since=-1", "", host...) != 403 {
+		t.Error("the host's end answered another network")
+	}
 	if ask("GET", "/i/"+key, "") != 404 || ask("GET", "/i/"+key+"/news?page=g&since=-1", "", me...) != 403 {
 		t.Error("it answered someone from another network")
 	}

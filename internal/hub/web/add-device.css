@@ -1,0 +1,27 @@
+/* Add a device (add-device.js), over the whole page. The figures are as large as the screen allows. */
+.add{box-sizing:border-box;width:100vw;height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;border:0;padding:clamp(14px,3vh,36px) clamp(16px,4vw,56px);background:var(--bg);color:var(--text);font:16px/1.45 Inter,"Segoe UI",system-ui,sans-serif;overflow:auto;container-type:inline-size}
+.add[open]{display:flex;flex-direction:column;gap:clamp(10px,2.5vh,28px)} .add :is(h1,h2,p){margin:0}
+.add-top{display:flex;align-items:center;justify-content:space-between;gap:16px} .add-top h1{display:flex;align-items:center;gap:14px;font-size:clamp(26px,5vh,44px)}
+.add-which{align-self:flex-start;flex:none}
+.add-steps{flex:1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:clamp(12px,2.5vw,32px)}
+.add-step{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(8px,2vh,20px);padding:clamp(12px,3vh,32px);border-radius:20px;background:var(--panel);text-align:center;min-width:0}
+.add-step h2{display:flex;align-items:center;gap:12px;font-size:clamp(18px,3.4vh,28px);line-height:1.2} .add-n{flex:none;display:grid;place-items:center;width:1.7em;height:1.7em;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:.75em}
+.add-qr{width:min(100%,38vh);border-radius:14px} .add-at{white-space:nowrap;font-size:1.15em}
+.add-pin{font-weight:800;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:.06em;margin-right:-.06em;white-space:nowrap;font-size:min(42vh,calc(50cqw/(var(--len)*.68)))}
+.add-say{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center} .add-say h2{font-size:clamp(24px,5vh,36px)} .add-say p{max-width:44ch}
+@container (max-width:700px){.add-steps{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr}.add-qr{width:min(60cqw,30vh)}.add-step{justify-content:flex-start}.add-step:last-child{justify-content:center}.add-pin{font-size:min(22vh,calc(82cqw/(var(--len)*.72)))}}
+@container (max-width:700px){.add-top h1{font-size:28px} .add-step h2{font-size:19px} .add-step:first-child{gap:8px;padding:12px}}
+/* What is being added, and other Studios nearby */
+.add .panel{background:var(--panel);border-radius:16px} .add-kinds{display:flex;flex-wrap:wrap;gap:8px} .add-kinds .b{flex:1 1 0;min-height:56px;padding-inline:10px}
+.add-one{flex:none} .add-one h2{justify-content:center} .add-one details{width:100%;max-width:520px} .add summary{cursor:pointer;min-height:44px;display:grid;place-items:center;color:var(--accent-text)} .add-or{font-size:clamp(18px,3vh,24px);text-align:center}
+.add-found{list-style:none;margin:0;padding:0;width:100%;max-width:620px;display:grid;gap:10px} .add-found .dev{background:var(--raised);padding:14px 18px;border-radius:14px}
+.add-big{font-size:clamp(20px,4.6cqw,44px);white-space:normal;overflow-wrap:anywhere} .add-num{font-size:min(26vh,160px)!important;margin:0}
+.add :is(input):focus-visible,.add button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.dev{display:flex;align-items:center;gap:16px;min-width:0;text-align:left} .dev>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;align-items:flex-start} .dev b{overflow-wrap:anywhere} .dev .m{font-size:14px} .dev>div>.b{margin-top:8px}
+.devs{padding:22px 26px;display:flex;flex-direction:column;gap:16px} .devs h2{font-size:17px} .devs ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px 24px;align-items:center}
+.switch{display:flex;flex-wrap:wrap;gap:8px;padding:10px} .switch .b{flex:1 1 130px;min-width:0;text-decoration:none} .switch .b span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.asks-number{font-size:1.5em;color:var(--text);font-variant-numeric:tabular-nums}
+.door{padding:32px;display:flex;flex-direction:column;gap:18px;width:100%;max-width:440px} .door h1{font-size:32px} .door form{display:flex;flex-direction:column;gap:10px} #pinform{border-top:1px solid var(--line);padding-top:18px} .door-name{display:flex;align-items:center;gap:10px} .door-number{font:800 96px/1 Inter,"Segoe UI",system-ui,sans-serif;text-align:center;font-variant-numeric:tabular-nums}
+@container (max-width:700px){.add-kinds{gap:6px}.add-kinds .b{flex:1 1 30%;flex-direction:column;gap:4px;font-size:13px;min-height:62px;padding:6px 4px;white-space:normal}.devs{padding:18px}}
+/* the one in Home's top bar is never only its picture, whatever the room */
+.hub .top .add-home{width:auto!important;flex:none;padding:0 16px;white-space:nowrap}

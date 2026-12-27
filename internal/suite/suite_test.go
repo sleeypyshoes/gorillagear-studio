@@ -237,3 +237,27 @@ func TestNewer(t *testing.T) {
 		}
 	}
 }
+
+func TestAFolderThatWasTakenOutStaysOut(t *testing.T) {
+	dir := t.TempDir()
+	kept := func() string {
+		data, _ := os.ReadFile(filepath.Join(dir, "shoots.json"))
+		return string(data)
+	}
+	one, two := filepath.Join(dir, "one"), filepath.Join(dir, "two")
+	for _, f := range []string{one, two} {
+		if err := ChangeShootFolders(dir, f, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ChangeShootFolders(dir, "", one)
+	var s struct{ Folders, Removed []string }
+	if json.Unmarshal([]byte(kept()), &s); len(s.Folders) != 1 || s.Folders[0] != two || len(s.Removed) != 1 || s.Removed[0] != one {
+		t.Errorf("the app that keeps its shoots there can see that it was taken out: %s", kept())
+	}
+	ChangeShootFolders(dir, one, "")
+	s.Removed = nil
+	if json.Unmarshal([]byte(kept()), &s); len(s.Folders) != 2 || len(s.Removed) != 0 {
+		t.Errorf("added again, it isn't: %s", kept())
+	}
+}

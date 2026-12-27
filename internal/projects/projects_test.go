@@ -248,6 +248,14 @@ func TestADriveThatIsNotPluggedIn(t *testing.T) {
 	d.want(order(d.look(s, s)), "Intro, The bike, First ride, Verdict a") // and it isn't counted twice
 }
 
+func TestARecordingWhosePartIsGone(t *testing.T) {
+	d := bikeReview(t)
+	a := filmed("a", "x", at(0, 9, 10))
+	d.ok(d.Put(a, d.bike, d.part["Verdict"], false))
+	d.ok(d.change(func(b *book) error { b.projects = nil; return nil })) // lost, not deleted: its place still names the part
+	d.want(loose(d.look(a)), "a")
+}
+
 func TestTakingAPartAway(t *testing.T) {
 	d := bikeReview(t)
 	a, b := filmed("a", "x", at(0, 9, 10)), filmed("b", "x", at(0, 10, 0))

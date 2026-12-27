@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -99,8 +100,10 @@ type interviewState struct {
 	Mirror    bool            `json:"mirror"`
 	Cameras   bool            `json:"cameras"` // start them too
 	Multicam  bool            `json:"multicam"`
-	Ready     bool            `json:"ready"`           // it's known where shoots go
-	Screen    bool            `json:"can_open_screen"` // there is a screen to put the call on: this machine's, or on a phone the page itself
+	Ready     bool            `json:"ready"`                    // it's known where shoots go
+	Screen    bool            `json:"can_open_screen"`          // there is a screen to put the call on: this machine's, or on a phone the page itself
+	Prompter  bool            `json:"on_prompter"`              // and that screen is the prompter's, on a machine with no desktop
+	This      string          `json:"on_this_device,omitempty"` // the call screen for the device that asks, with its own camera and microphone
 	Lined     bool            `json:"lined_up"`
 	Sync      string          `json:"sync_problem,omitempty"`
 	Folder    string          `json:"folder,omitempty"`
@@ -109,7 +112,8 @@ type interviewState struct {
 func (h *Hub) interviewState(r *http.Request) interviewState {
 	h.settleInterview()
 	s, v := h.callSettings(), h.guests.room.Look()
-	st := interviewState{Interview: v, Host: s.Host, Mirror: s.Mirror, Cameras: s.cameras(), Screen: h.hasScreen() || h.onPhone() && isLocal(r)}
+	st := interviewState{Interview: v, Host: s.Host, Mirror: s.Mirror, Cameras: s.cameras(), Prompter: h.hasKiosk()}
+	st.Screen = h.hasScreen() || st.Prompter || h.onPhone() && isLocal(r)
 	for _, f := range suite.ShootFolders(h.Dir) {
 		st.Ready = st.Ready || suite.Exists(f)
 	}
@@ -126,6 +130,14 @@ func (h *Hub) interviewState(r *http.Request) interviewState {
 	if open {
 		st.Link = "https://" + net.JoinHostPort(addr, strconv.Itoa(v.Port)) + "/i/" + v.Key
 		st.QR, st.QRSize, _ = interview.QR(st.Link)
+	}
+	switch {
+	case h.onPhone():
+	case isLocal(r) && !h.hasScreen():
+		st.This = "/interview.html"
+	case !isLocal(r) && open && h.nearby(r):
+		// A browser lets a page use the camera only over https, so it goes by the guest's door. What is after the # is never sent.
+		st.This = "https://" + net.JoinHostPort(addr, strconv.Itoa(v.Port)) + "/studio/interview.html#" + v.HostKey
 	}
 	if v.Folder != "" {
 		st.Folder, st.Lined = filepath.Base(v.Folder), shoots.Timelined(v.Folder)
@@ -164,24 +176,7 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 		}
 		answer(w, struct{}{}, err)
 	})
-	mux.HandleFunc("POST "+at+"/settings", func(w http.ResponseWriter, r *http.Request) {
-		var ask struct {
-			Mirror  *bool `json:"mirror"`
-			Cameras *bool `json:"cameras"`
-		}
-		err := body(r, &ask)
-		if err == nil {
-			err = saved(h.setCall(func(s *callSettings) {
-				if ask.Mirror != nil {
-					s.Mirror = *ask.Mirror
-				}
-				if ask.Cameras != nil {
-					s.Cameras = ask.Cameras
-				}
-			}))
-		}
-		answer(w, struct{}{}, err)
-	})
+	mux.HandleFunc("POST "+at+"/settings", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.changeCall(r)) })
 	mux.HandleFunc("POST "+at+"/screen", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
 			Full bool `json:"fullscreen"`
@@ -211,6 +206,21 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 		answer(w, h.pictures(r.Context()), nil)
 	})
 	mux.HandleFunc("GET "+at+"/camera/{id}", h.picture)
+	// The call on the prompter's screen asks for the prompter's microphone every few seconds: it opens for one program only.
+	mux.HandleFunc("POST "+at+"/microphone", func(w http.ResponseWriter, r *http.Request) {
+		if !isLocal(r) {
+			answer(w, nil, problem(http.StatusForbidden, "Only this machine's own screen needs that."))
+			return
+		}
+		var got struct {
+			Free bool `json:"free"`
+		}
+		err := h.app(r.Context(), thePrompter, "POST", "/api/lend-microphone", object{"seconds": 20}, &got)
+		if err != nil {
+			log.Printf("The prompter's microphone for the call: %v", err) // it may not have it, or be from before it could lend it
+		}
+		answer(w, got, nil)
+	})
 	for path, do := range room.PageRoutes(interview.HostSide) {
 		method, rest, _ := strings.Cut(path, " ")
 		mux.HandleFunc(method+" "+at+rest, func(w http.ResponseWriter, r *http.Request) {
@@ -218,6 +228,47 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 			v, err := do(r)
 			answer(w, v, inWords(err))
 		})
+	}
+}
+
+func (h *Hub) changeCall(r *http.Request) error {
+	var ask struct {
+		Mirror  *bool `json:"mirror"`
+		Cameras *bool `json:"cameras"`
+	}
+	if err := body(r, &ask); err != nil {
+		return err
+	}
+	return saved(h.setCall(func(s *callSettings) {
+		if ask.Mirror != nil {
+			s.Mirror = *ask.Mirror
+		}
+		if ask.Cameras != nil {
+			s.Cameras = ask.Cameras
+		}
+	}))
+}
+
+// hostRoutes are what the call screen asks for besides the call itself, when it comes by the guest's door.
+func (h *Hub) hostRoutes() map[string]func(*http.Request) (any, error) {
+	said := func(err error) error { // the door knows an interview's words only
+		var p Problem
+		if errors.As(err, &p) {
+			return interview.Problem(p.Error())
+		}
+		return err
+	}
+	return map[string]func(*http.Request) (any, error){
+		"GET /state":     func(*http.Request) (any, error) { return object{"mirror": h.callSettings().Mirror}, nil },
+		"GET /cameras":   func(r *http.Request) (any, error) { return h.pictures(r.Context()), nil },
+		"POST /settings": func(r *http.Request) (any, error) { return struct{}{}, said(h.changeCall(r)) },
+		"POST /do": func(r *http.Request) (any, error) {
+			var ask interview.Do
+			if err := interview.Body(r, &ask); err != nil {
+				return nil, err
+			}
+			return struct{}{}, said(h.interviewDo(ask))
+		},
 	}
 }
 
@@ -270,7 +321,8 @@ func (h *Hub) callScreen(full, local bool) (Opened, error) {
 	if h.onPhone() && !local {
 		return Opened{}, problem(http.StatusConflict, "Open the call screen in the Studio app itself.")
 	}
-	if !h.hasScreen() && !h.onPhone() {
+	kiosk := h.hasKiosk()
+	if !h.hasScreen() && !kiosk && !h.onPhone() {
 		return Opened{}, problem(http.StatusConflict, "This machine has no screen Studio can use.")
 	}
 	if h.guests.room.ScreenOpen() {
@@ -279,7 +331,15 @@ func (h *Hub) callScreen(full, local bool) (Opened, error) {
 	if h.onPhone() {
 		return Opened{URL: "/interview.html?in=app"}, nil
 	}
-	if h.openPage(suite.LocalURL(h.Port())+"/interview.html", &full) != nil {
+	page := suite.LocalURL(h.Port()) + "/interview.html"
+	if kiosk { // over the prompter, with nobody there to press anything: it starts by itself and goes by itself
+		h.forgetApps() // a read may have begun this second
+		if a, ok := find(h.Apps(context.Background()), thePrompter); ok && (slices.Contains(a.Busy, "prompting") || slices.Contains(a.Busy, "recording")) {
+			return Opened{}, problem(http.StatusConflict, "The prompter is in use. Stop it there first.")
+		}
+		page, full = page+"?in=prompter", true
+	}
+	if h.openPage(page, "", &full) != nil {
 		return Opened{}, problem(http.StatusConflict, "The call screen couldn't be opened. Is Chrome, Edge or Chromium on this machine?")
 	}
 	return Opened{}, nil
@@ -450,7 +510,7 @@ func (h *Hub) openDoor(addr string, port int) error {
 	}
 	files, _ := fs.Sub(webFiles, "web")
 	g.addr = addr
-	g.server = &http.Server{Handler: &interview.Door{Room: g.room, Files: files, Nearby: h.nearby}, ReadHeaderTimeout: 5 * time.Second,
+	g.server = &http.Server{Handler: &interview.Door{Room: g.room, Files: files, Nearby: h.nearby, Host: h.hostRoutes(), Camera: h.picture}, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Minute, IdleTimeout: time.Minute, ErrorLog: log.New(io.Discard, "", 0), // each browser says no to the certificate first
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}
 	go g.server.ServeTLS(l, "", "")
