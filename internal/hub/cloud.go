@@ -24,7 +24,9 @@ const (
 	cloudEvery = 30 * time.Second // between looks while nothing here has changed
 	cloudSoon  = 3 * time.Second  // after a change here, so it is up before the lid is shut
 	cloudLater = time.Minute      // when it didn't work
-	cloudMost  = 16 << 20         // every other device's file together
+	// while a recording is going up, so the page soon says it is all there
+	cloudWhileSending = 5 * time.Second
+	cloudMost         = 16 << 20 // every other device's file together
 )
 
 // Cloud says how it stands with the cloud, for the pages.
@@ -33,6 +35,17 @@ type Cloud struct {
 	At      int64    `json:"at"`                // when the cloud last had ours and we had the others', or 0
 	Error   string   `json:"error,omitempty"`   // why the last look didn't work
 	Devices []string `json:"devices,omitempty"` // the other devices whose projects are in the cloud, by name
+	// What this machine filmed and hasn't edited, on its way to the cloud for
+	// another device to take over. Nil with a prompter that doesn't send any.
+	Shoots *CloudShoots `json:"shoots,omitempty"`
+}
+
+// CloudShoots is how far the recordings have got, as PiPrompter says it.
+type CloudShoots struct {
+	Sending string `json:"sending"` // the name of the one going up now
+	Waiting int    `json:"waiting"` // how many follow it
+	Up      int    `json:"up"`      // how many are whole in the cloud
+	Problem string `json:"problem"`
 }
 
 type cloudOther struct {
@@ -84,7 +97,7 @@ func (h *Hub) cloud() *Cloud {
 	if err == nil && !h.clouding && (now.After(h.cloudNext) || changed) {
 		h.clouding, h.cloudLast = true, now
 		go func() {
-			names, err := h.cloudNow(mine)
+			names, shoots, err := h.cloudNow(mine)
 			h.cloudMu.Lock()
 			defer h.cloudMu.Unlock()
 			h.clouding, h.cloudNext = false, time.Now().Add(cloudEvery)
@@ -92,7 +105,10 @@ func (h *Hub) cloud() *Cloud {
 				h.cloudState.Error, h.cloudNext = cloudWords(err), time.Now().Add(cloudLater)
 				return
 			}
-			h.cloudMark, h.cloudState.At, h.cloudState.Devices = mark, time.Now().UnixMilli(), names
+			h.cloudMark, h.cloudState.At, h.cloudState.Devices, h.cloudState.Shoots = mark, time.Now().UnixMilli(), names, shoots
+			if shoots != nil && shoots.Sending != "" {
+				h.cloudNext = time.Now().Add(cloudWhileSending) // the page says when it is all there
+			}
 			go h.tellPrompter(context.Background())
 		}()
 	}
@@ -103,19 +119,23 @@ func (h *Hub) cloud() *Cloud {
 
 // cloudNow puts what this machine knows in the cloud and joins what the other
 // devices put there. It gives their names.
-func (h *Hub) cloudNow(mine projects.Shared) ([]string, error) {
+func (h *Hub) cloudNow(mine projects.Shared) ([]string, *CloudShoots, error) {
 	device, err := h.cloudDevice()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
 	var got struct {
 		Others []cloudOther `json:"others"`
+		Shoots *CloudShoots `json:"shoots"`
 	}
 	send := map[string]any{"device": device, "name": h.Machine, "shared": mine}
 	if err := h.appUpTo(ctx, cloudMost, "piprompter", "POST", "/cloud/orders", send, &got); err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	if got.Shoots != nil {
+		got.Shoots.Sending, got.Shoots.Problem = clean(got.Shoots.Sending), clean(got.Shoots.Problem)
 	}
 	names := []string{}
 	for _, o := range got.Others {
@@ -124,7 +144,7 @@ func (h *Hub) cloudNow(mine projects.Shared) ([]string, error) {
 			names = append(names, clean(o.Name))
 		}
 	}
-	return names, nil
+	return names, got.Shoots, nil
 }
 
 // cloudWords is why the cloud couldn't be used, as the Projects page says it.

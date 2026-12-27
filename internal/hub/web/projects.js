@@ -104,7 +104,12 @@ function cloudBar(c, here, ui) {
     : !c.at ? 'Checking your Google Drive…'
       : others.length ? `Your projects are in your Google Drive, the same here and on ${esc(list(others))}.`
         : 'Your projects are in your Google Drive. Turn this on, on your other devices, with the same Google sign-in, and they appear there.';
-  return `<section class="panel pj-bar" aria-label="Projects in the cloud"><div class="pj-words"><h2>On every device</h2><p class="m" aria-live="polite">${words}</p></div>${own ? '<button class="b q" data-do="pjcloud">Turn off</button>' : ''}</section>`;
+  // What was filmed here and isn't edited yet goes up too, for another device to take over: say when this one can be shut
+  const s = c.shoots, sent = !s || c.error ? ''
+    : s.sending ? `<p class="m" aria-live="polite"><strong>Sending ${esc(s.sending)} to your Google Drive${s.waiting ? `, and ${count(s.waiting, 'more recording')} after it` : ''}.</strong> Keep Studio open until it says it is there.</p>`
+      : s.problem ? `<p class="m" aria-live="polite">What you filmed here couldn’t be sent just now: ${esc(s.problem)} It is tried again by itself.</p>`
+        : s.up ? `<p class="m" aria-live="polite">${s.up === 1 ? 'The recording you filmed here is' : `The ${s.up} recordings you filmed here are`} in your Google Drive, without the cameras’ clips. Another device can take ${s.up === 1 ? 'it' : 'them'} over with Fetch from another device, and this one can be shut.</p>` : '';
+  return `<section class="panel pj-bar" aria-label="Projects in the cloud"><div class="pj-words"><h2>On every device</h2><p class="m" aria-live="polite">${words}</p>${sent}</div>${own ? '<button class="b q" data-do="pjcloud">Turn off</button>' : ''}</section>`;
 }
 
 function allPage(data, linked, ui = {}, here = null) {

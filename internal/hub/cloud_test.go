@@ -70,13 +70,17 @@ func TestProjectsInTheCloud(t *testing.T) {
 	}
 	raw, _ := json.Marshal(theirs)
 	asked := pretendApp(t, pc, "piprompter", map[string]string{
-		"/cloud/orders": `{"others":[{"device":"d-tablet","name":"My iPad","shared":` + string(raw) + `},{"device":"d-odd","name":"Odd one","shared":{"version":99}}],"signedIn":true,"at":5,"problem":""}`})
+		"/cloud/orders": `{"others":[{"device":"d-tablet","name":"My iPad","shared":` + string(raw) + `},{"device":"d-odd","name":"Odd one","shared":{"version":99}}],"signedIn":true,"at":5,"problem":"","shoots":{"sending":"","waiting":0,"up":1,"problem":""}}`})
 	pc.cloudMu.Lock()
 	pc.cloudNext, pc.cloudState = time.Time{}, Cloud{}
 	pc.cloudMu.Unlock()
 	text, c := cloudOf(t, pc)
 	if c == nil || c["error"] != nil || !strings.Contains(text, "Bike review") || !strings.Contains(text, "Potato history") {
 		t.Fatalf("the tablet's project didn't arrive: %v %s", c, text)
+	}
+	// What was filmed here is said to be in the cloud, as the prompter said it
+	if shoots, _ := c["shoots"].(map[string]any); shoots == nil || shoots["up"] != float64(1) || shoots["sending"] != "" {
+		t.Errorf("shoots: %v", c["shoots"])
 	}
 	// The one whose file couldn't be joined isn't named, and didn't stop the other
 	if names, _ := c["devices"].([]any); len(names) != 1 || names[0] != "My iPad" {
