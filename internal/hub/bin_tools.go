@@ -42,8 +42,8 @@ func (a asker) binTools() []mcp.Tool {
 			Description: "Put one or more recordings in the recycle bin, whether they were uploaded or not. No file is removed, and restore brings them back. Only when the person asks for it. " + binRule,
 			Input:       object{"recordings": list("Their ids, from list_projects or list_sessions"), "code": code}, Do: withArgs(a.deleteRecordings)},
 		{Name: "archive", Title: "Archive something", Required: []string{"kind", "id"},
-			Description: "Put a project, a part, a recording or a script in the Archive: out of the lists, kept for good, and back whenever it is restored. A part's recordings go with it.",
-			Input:       object{"kind": pick("What it is", "project", "part", "recording", "script"), "id": text("Its id. For a script, its filename from list_scripts")}, Do: withArgs(a.archive)},
+			Description: "Put a project, a part, a recording, a script, a look or a scene in the Archive: out of the lists, kept for good, and back whenever it is restored. A part's recordings go with it.",
+			Input:       object{"kind": pick("What it is", "project", "part", "recording", "script", "look", "scene"), "id": text("Its id. For a script, its filename from list_scripts. For a look or a scene, its id from studio_kit")}, Do: withArgs(a.archive)},
 		{Name: "restore", Title: "Restore from the recycle bin or the Archive", Required: []string{"items"},
 			Description: "Bring things back as they were, with what went with them.",
 			Input:       object{"items": list("Each one's item, from list_bin")}, Do: withArgs(a.restore)},
@@ -218,9 +218,11 @@ func (a asker) archive(ctx context.Context, args struct {
 		t, err = a.theirRecording(ctx, args.ID)
 	case "script":
 		t.App = thePrompter
+	case "look", "scene":
+		t.App = cameras
 	case "part":
 	default:
-		return nil, mcp.Refusal("Pick project, part, recording or script. Looks and scenes can't be archived yet.")
+		return nil, mcp.Refusal("Pick project, part, recording, script, look or scene.")
 	}
 	if err != nil {
 		return nil, err

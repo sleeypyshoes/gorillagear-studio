@@ -287,12 +287,7 @@ func (h *Hub) binned(ctx context.Context) (Bin, error) {
 		}
 	}
 	if a, _ := find(apps, cameras); a.Installed {
-		var got struct {
-			Removed []struct {
-				ID, Kind, Name, Project, State string
-				At                             int64
-			} `json:"removed"`
-		}
+		var got removedSetups
 		if err := h.app(ctx, cameras, "GET", "/api/removed", nil, &got); err != nil {
 			v.Not = append(v.Not, "Looks and scenes aren’t shown. "+plainRefusal(err).Error())
 		}
@@ -522,16 +517,33 @@ func (h *Hub) putSetup(ctx context.Context, do string, t thing) (thing, error) {
 	if do == "restore" {
 		return t, h.app(ctx, cameras, "POST", "/api/removed/"+url.PathEscape(t.ID)+"/restore", object{}, nil)
 	}
-	if do == "archive" {
-		return t, problem(http.StatusConflict, "Looks and scenes can't be archived yet, only deleted.")
-	}
-	if err := h.app(ctx, cameras, "GET", "/api/removed", nil, nil); err != nil {
+	var there removedSetups
+	if err := h.app(ctx, cameras, "GET", "/api/removed", nil, &there); err != nil {
 		return t, err // an older one would delete it with nothing to restore
+	}
+	state := map[string]string{"archive": projects.Archived, "delete": projects.Deleted}[do]
+	if slices.ContainsFunc(there.Removed, func(x removedSetup) bool { return x.ID == t.ID }) { // from the Archive to the bin, or the other way
+		return t, h.app(ctx, cameras, "POST", "/api/removed/"+url.PathEscape(t.ID)+"/state", object{"state": state}, nil)
 	}
 	var got setupUndo
 	err := h.app(ctx, cameras, "DELETE", list+url.PathEscape(t.ID), nil, &got)
+	if err == nil && state == projects.Archived {
+		if err = h.app(ctx, cameras, "POST", "/api/removed/"+url.PathEscape(got.Undo)+"/state", object{"state": state}, nil); err != nil {
+			h.app(ctx, cameras, "POST", "/api/removed/"+url.PathEscape(got.Undo)+"/restore", object{}, nil) // one with no Archive: as it was
+			return t, err
+		}
+	}
 	t.ID = cmp.Or(got.Undo, t.ID)
 	return t, err
+}
+
+type removedSetups struct {
+	Removed []removedSetup `json:"removed"`
+}
+
+type removedSetup struct {
+	ID, Kind, Name, Project, State string
+	At                             int64
 }
 
 // Gone is what came of deleting something permanently.

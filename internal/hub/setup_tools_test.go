@@ -66,3 +66,25 @@ func TestDeletingASceneCanWaitForAYes(t *testing.T) {
 		t.Error(said)
 	}
 }
+
+func TestArchivingAScene(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Do)
+	answers := map[string]string{"/api/removed": `{"removed":[{"id":"cc33","kind":"look","name":"Cold","project":"Bikes","state":"archived","at":5}]}`, "/api/scenes/s1": `{"undo":"bb22"}`,
+		"/api/removed/bb22/state": `{}`, "/api/removed/cc33/state": `{}`, "/api/removed/bb22/restore": `{}`}
+	asked := pretendApp(t, h, "multicam", answers)
+	if said, ok := use(t, h, key, "archive", `{"kind":"scene","id":"s1"}`); !ok || !strings.Contains(said, "bin|multicam|scene|bb22") || last(asked) != `/api/removed/bb22/state {"state":"archived"}` {
+		t.Error(said, *asked)
+	}
+	if h.has(t, "cc33") != "archived" {
+		t.Error("it is in the Archive")
+	}
+	does(t, h, "/api/bin", `{"do":"delete","kind":"look","app":"multicam","id":"cc33"}`, 200)
+	if last(asked) != `/api/removed/cc33/state {"state":"deleted"}` {
+		t.Error("from the Archive to the bin:", *asked)
+	}
+	delete(answers, "/api/removed/bb22/state") // one that has no Archive yet: the scene is as it was
+	if said, ok := use(t, h, key, "archive", `{"kind":"scene","id":"s1"}`); ok || last(asked) != "/api/removed/bb22/restore {}" {
+		t.Error(said, *asked)
+	}
+}
