@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.2.4",
+  "version": "0.2.5",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -118,8 +118,9 @@ function controls() {
 
 // It says where it is twice when its keyframe A was empty: first where it was some time before, then where it is now.
 // If it says so only once, that counts only after it has been seen to follow a push.
-const MORE = 400, NEVER = 1000, ASKS = 5;                   // ms to wait for the second one, and for any. It often answers only when asked again
-let unsaid = 0, single = null, follows = false;
+const MORE = 400, NEVER = 500, ASKS = 8;                   // ms to wait for the second one, and for any. It often answers only when asked again
+const SAME = 60;                                  // steps
+let seen = null, repeats = 0, unsaid = 0, single = null, follows = false;
 const hex = (list) => list.map((b) => b.toString(16).padStart(2, '0')).join(' ');
 function heard_place(data) {
   console.log(`place ${look ? `after ${Date.now() - look.sent} ms` : 'unasked'}: ${hex(data)}`);
@@ -131,6 +132,12 @@ function heard_place(data) {
 }
 // With its keyframe A set, the answer is longer: the slide in the same place, and nothing for the pan, which stays as it was added up
 const places = (data) => ({ slide: ((data[4] << 16) | (data[5] << 8) | data[6]) >>> 0, pan: data.length === 9 ? (data[7] << 8) | data[8] : null });
+// A single answer is where it stood when it was asked the time before. So it is asked until it says the same twice.
+function again(data) {
+  if (seen && Math.abs(places(seen).slide - places(data).slide) < SAME) { seen = null; once(data); return; }
+  look = null;
+  if (++repeats < ASKS) { seen = data; due = Date.now(); } else console.log('it says something else every time');
+}
 function once(data) {
   const now = places(data), gone = told && single && (single.slide - now.slide) / RATE, asked = told && told.slide / 100;
   if (told && single) console.log(`slide went ${(gone).toFixed(3)}, told ${asked.toFixed(3)} (seconds at full joystick)`);
@@ -210,7 +217,7 @@ async function tick() {
         if (!still) { keep(); due = Date.now() + REST; }
       } else if (own && Date.now() - own > 2000) { own = 0; due = Date.now(); }
       else if (due && Date.now() >= due) await where();
-      else if (look && look.said.length && Date.now() - look.heard > MORE) once(look.said[look.said.length - 1]);
+      else if (look && look.said.length && (look.said[0].length > 9 || Date.now() - look.heard > MORE)) again(look.said[look.said.length - 1]);
       else if (look && Date.now() - look.sent > NEVER) { look = null; if (++unsaid < ASKS) due = Date.now(); else console.log('it did not say where it is'); }
       return;
     }
@@ -235,7 +242,7 @@ async function tick() {
     ticking = false;
   }
 }
-function rest() { unsaid = 0; line = null; still = REPEAT; quiet = false; zero = count % 255 + 1; }
+function rest() { [seen, repeats, unsaid] = [null, 0, 0]; line = null; still = REPEAT; quiet = false; zero = count % 255 + 1; }
 function keep() { if (ready) device.at({ ...at }); device.keep(kept); }
 
 kit({
@@ -252,7 +259,6 @@ kit({
       await sleep(REST);
       await where();
       for (let i = 0; i < 20 && !known; i++) await sleep(50);
-      if (!known && look && look.said.length) once(look.said[look.said.length - 1]);
     }
     axes();
     ready = true;
