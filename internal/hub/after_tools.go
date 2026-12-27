@@ -31,8 +31,8 @@ func (a asker) afterTools() []mcp.Tool {
 		{Name: "after_filming", Title: "Choose what happens after filming", Required: []string{"mode"},
 			Description: "Automatic copies the clips, makes the edit and uploads it by itself, for what is filmed from now on, so only when the person asks for it. Manual waits until they start each one.",
 			Input:       object{"mode": pick("Which", "automatic", "manual")}, Do: withArgs(a.afterFilming)},
-		{Name: "clear_footage", Title: "Clear uploaded footage", Required: []string{"do"}, Risky: true,
-			Description: "Free space by deleting a recording's footage from this machine once all of it is on Google Drive. First list, then check one, which compares every file with the Drive and takes a while: list again to see how it went. Only one that is safe can be cleared, and only when the person asks for it. The first clear only gives you a code: tell them what would go and how big it is, and call it again with the code once they have said yes to that in the chat. It can't be undone here.",
+		{Name: "clear_footage", Title: "Delete uploaded footage", Required: []string{"do"}, Risky: true,
+			Description: "Find recordings whose footage is all on Google Drive, and put them in the recycle bin. First list, then check one, which compares every file with the Drive and takes a while: list again to see how it went. Only one that is safe can be cleared, and only when the person asks for it. The first clear only gives you a code: tell them what would go and how big it is, and call it again with the code once they have said yes to that in the chat. The files stay until empty_bin, and restore brings them back.",
 			Input:       object{"do": pick("What to do", "list", "check", "clear"), "session": text("The recording's id, to check or clear it"), "code": text("From the first clear, once the person has said yes in the chat")}, Do: withArgs(a.clearFootage)},
 	}
 }
@@ -246,10 +246,10 @@ func (a asker) clearFootage(ctx context.Context, args struct {
 				c = toClear{strings.ToLower(rand.Text()[:8]), one.Bytes, now}
 				a.toClear.Store(key, c)
 				return object{"cleared": false, "code": c.code, "would_delete": one.Name, "size": gigabytes(one.Bytes),
-					"next": "Nothing has been deleted. Say to the person which recording this is and how big, and that it is all on Google Drive but can't be undone on this machine. Only if they then say yes, call this again with the code."}, nil
+					"next": "Nothing has been deleted. Say to the person which recording this is and how big, that it is all on Google Drive, and that it goes in the recycle bin. Only if they then say yes, call this again with the code."}, nil
 			}
 		}
-		return a.wait("clear "+one.Stamp, "delete the footage of "+name+" from this machine", gigabytes(one.Bytes)+". It was checked and is all on Google Drive. It is checked once more before anything goes.", func(ctx context.Context) (any, error) {
+		return a.wait("clear "+one.Stamp, "delete "+name, gigabytes(one.Bytes)+". It was checked and is all on Google Drive. It goes in the recycle bin.", func(ctx context.Context) (any, error) {
 			var done struct {
 				Freed   int64 `json:"freed"`
 				Cleared int   `json:"cleared"`
@@ -260,7 +260,7 @@ func (a asker) clearFootage(ctx context.Context, args struct {
 			if done.Cleared == 0 {
 				return nil, mcp.Refusal("It wasn't all cleared, because something had changed. List them to see why.")
 			}
-			return object{"cleared": one.Name, "freed": gigabytes(done.Freed)}, nil
+			return object{"cleared": one.Name, "freed": gigabytes(done.Freed), "says": "It is in the recycle bin, and its files are still here. empty_bin frees the room."}, nil
 		})
 	}
 	return nil, mcp.Refusal("Pick list, check or clear.")

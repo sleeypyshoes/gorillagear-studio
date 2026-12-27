@@ -43,6 +43,20 @@ type TheirFilming struct {
 type TheirList struct {
 	Projects []TheirProject `json:"projects"`
 	Filming  *TheirFilming  `json:"filming"`
+	Bin      TheirBin       `json:"bin"`
+}
+
+// TheirBin is what PiPrompter is to leave out of its lists.
+type TheirBin struct {
+	Recordings map[string]string `json:"recordings"` // by the shoot's id: "deleted" or "archived"
+	Projects   []string          `json:"projects"`   // the deleted ones. An archived one is in the list, and says so
+	Parts      []TheirGonePart   `json:"parts"`
+}
+
+// TheirGonePart is a part that was deleted, whose script goes with it.
+type TheirGonePart struct {
+	ID     string           `json:"id"`
+	Script *projects.Script `json:"script"`
 }
 
 func (h *Hub) prompterRoutes(mux *http.ServeMux) {
@@ -55,9 +69,25 @@ func (h *Hub) prompterRoutes(mux *http.ServeMux) {
 
 func (h *Hub) theirList() (TheirList, error) {
 	v, err := h.running().Look(h.recordings())
-	list := TheirList{Projects: []TheirProject{}}
+	list := TheirList{Projects: []TheirProject{}, Bin: TheirBin{Projects: []string{}, Parts: []TheirGonePart{}}}
 	if err != nil {
 		return list, err
+	}
+	if list.Bin.Recordings, err = h.running().Hidden(); err != nil {
+		return list, err
+	}
+	away, err := h.running().Away()
+	if err != nil {
+		return list, err
+	}
+	for _, a := range away {
+		switch {
+		case a.State != projects.Deleted:
+		case a.Kind == "project":
+			list.Bin.Projects = append(list.Bin.Projects, a.ID)
+		case a.Kind == "part":
+			list.Bin.Parts = append(list.Bin.Parts, TheirGonePart{a.ID, a.Script})
+		}
 	}
 	for _, p := range v.Projects {
 		t := TheirProject{ID: p.ID, Name: p.Name, Parts: []TheirPart{}, Archived: p.Archived}

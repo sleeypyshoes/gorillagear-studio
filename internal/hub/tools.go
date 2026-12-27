@@ -65,6 +65,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	}
 	list = append(list, h.assistReads()...)
 	list = append(list, h.projectReads()...)
+	list = append(list, h.binReads()...)
 	list = append(list, h.kitReads()...)
 	list = append(list, h.subtitleTools(who)...)
 	list = append(list, h.premiereTools(who)...)
@@ -83,6 +84,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, ask.correctTools()...)
 	list = append(list, ask.kitTools()...)
 	list = append(list, ask.setupTools()...)
+	list = append(list, ask.binTools()...)
 	list = append(list, ask.afterTools()...)
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
@@ -136,7 +138,7 @@ var slow = func() *http.Client { c := *suite.Client; c.Timeout = 45 * time.Secon
 const appAnswer = 8 << 20
 
 // since is the first version of an app that answers there.
-var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0", "piprompter /api/lend-microphone": "0.32.0", "piprompter /fetch/others": "0.34.0", "piprompter /cloud/orders": "0.35.0",
+var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0", "piprompter /api/lend-microphone": "0.32.0", "piprompter /fetch/others": "0.34.0", "piprompter /cloud/orders": "0.35.0", "piprompter /bin": "0.37.0", "piprompter /bin/about": "0.37.0",
 	"multicam /api/removed": "0.36.0", "multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0",
 	"multicam /api/setup/give": "0.33.0", "multicam /api/setup/take": "0.33.0"}
 
@@ -237,7 +239,7 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 		}
 		return object{"machine": m.Name, "kind": m.Kind, "studio": version, "apps": as, "shoots": ss}
 	}
-	out := object{"this_machine": view(Machine{h.Machine, h.Kind}, h.Apps(ctx), h.lister.List(suite.ShootFolders(h.Dir)), Version)}
+	out := object{"this_machine": view(Machine{h.Machine, h.Kind}, h.Apps(ctx), h.listed(), Version)}
 	if h.snapshot().Link != "" {
 		if st, err := h.otherState(ctx); err != nil {
 			out["linked_machine"] = object{"machine": h.linkedName(), "problem": err.Error() + " Nothing can be seen or done there until it does."}
@@ -260,7 +262,7 @@ func told(status string) string {
 }
 
 func (h *Hub) shoot(key string) (shoots.Shoot, error) {
-	for _, s := range h.lister.List(suite.ShootFolders(h.Dir)) {
+	for _, s := range h.listed() {
 		if s.Key == key {
 			return s, nil
 		}

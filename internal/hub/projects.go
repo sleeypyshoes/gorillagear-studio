@@ -48,7 +48,7 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 			}
 		}
 		// A project's own folder that is here (on a drive, or fetched) while the project isn't in the list: offered, to add
-		found, _ := h.running().Unknown(shoots.ProjectFolders(suite.ShootFolders(h.Dir)))
+		found, _ := h.foundProjects()
 		for i := range found {
 			if !isLocal(r) {
 				found[i].Folder = ""
@@ -69,7 +69,7 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 			answer(w, nil, problem(http.StatusBadRequest, "That wasn't understood."))
 			return
 		}
-		found, err := h.running().Unknown(shoots.ProjectFolders(suite.ShootFolders(h.Dir)))
+		found, err := h.foundProjects()
 		i := slices.IndexFunc(found, func(f shoots.Found) bool { return f.ID == in.ID })
 		if err == nil && i < 0 {
 			err = projects.ErrGone
@@ -117,7 +117,8 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 		done(w, err)
 	})
 	mux.HandleFunc("POST /api/projects/{id}/remove", func(w http.ResponseWriter, r *http.Request) {
-		done(w, h.running().Remove(r.PathValue("id")))
+		_, err := h.put(r.Context(), "delete", thing{Kind: "project", ID: r.PathValue("id")})
+		answer(w, struct{}{}, plainRefusal(projectProblem(err)))
 	})
 	mux.HandleFunc("POST /api/projects/{id}/parts", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
@@ -139,9 +140,11 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 		done(w, err)
 	})
 	mux.HandleFunc("POST /api/projects/{id}/parts/{part}/remove", func(w http.ResponseWriter, r *http.Request) {
-		done(w, h.running().RemovePart(r.PathValue("id"), r.PathValue("part")))
+		_, err := h.put(r.Context(), "delete", thing{Kind: "part", ID: r.PathValue("part")})
+		answer(w, struct{}{}, plainRefusal(projectProblem(err)))
 	})
 
+	h.binRoutes(mux)
 	h.sceneRoutes(mux)
 	h.prompterRoutes(mux)
 
@@ -250,16 +253,18 @@ func (h *Hub) place(r *http.Request) error {
 	var ask struct {
 		Project string `json:"project"`
 		Part    string `json:"part"`
-		Aside   bool   `json:"aside"`
+		Aside   bool   `json:"aside"` // in the Archive, as it was called before there was one
 	}
 	if err := body(r, &ask); err != nil {
 		return err
 	}
-	for _, s := range h.recordings() {
-		if projects.ID(s) == r.PathValue("id") {
-			return h.running().Put(s, ask.Project, ask.Part, ask.Aside)
-		}
+	if ask.Aside {
+		_, err := h.put(r.Context(), "archive", thing{Kind: "recording", ID: r.PathValue("id")})
+		return err
+	}
+	if s, ok := h.shootOf(r.PathValue("id")); ok {
+		return h.running().Put(s, ask.Project, ask.Part)
 	}
 	// Its drive may be unplugged. It can still be taken out, or put back.
-	return h.running().Move(r.PathValue("id"), ask.Project, ask.Part, ask.Aside)
+	return h.running().Move(r.PathValue("id"), ask.Project, ask.Part)
 }
