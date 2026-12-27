@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "for": ["multicam"],
   "kit": { "device": "gimbal", "connect": { "how": "bluetooth", "names": ["RS 2", "RS 3", "RS 4", "RS 5", "DJI RS"] } }
 }
@@ -72,7 +72,8 @@ const degrees = (p, i) => (((p[i] | (p[i + 1] << 8)) << 16) >> 16) / 10;
 function message(set, id, p) {
   const name = `${set.toString(16)}/${id.toString(16)}`;
   if (!seen[name]) { seen[name] = true; console.log(`says ${name}: ${p.map((b) => b.toString(16).padStart(2, '0')).join(' ')}`); }
-  if (set === 0x0d && id === 0x02 && p[20] <= 100 && p[20] !== battery) device.battery(battery = p[20]);
+  // Bytes 1 and 2 are its voltage. Sometimes everything in this one is 0: then it doesn't say how full it is
+  if (set === 0x0d && id === 0x02 && (p[1] || p[2]) && p[20] <= 100 && p[20] !== battery) device.battery(battery = p[20]);
   if (set !== 0x04 || id !== 0x05 || p.length < 6) return;      // where it is: tilt (level is 180), roll, pan
   const up = 180 - degrees(p, 0);
   measured({ pan: degrees(p, 4), tilt: up > 180 ? up - 360 : up });

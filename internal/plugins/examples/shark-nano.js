@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.2.8",
+  "version": "0.2.9",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -119,7 +119,7 @@ function controls() {
 }
 
 // It says where it is twice when its keyframe A was empty: first where it was some time before, then where it is now.
-// If it says so only once, that counts only after it has been seen to follow a push.
+// If it says so only once, that counts only after it has been seen to follow a push, or once both its ends are known.
 const MORE = 400, NEVER = 500, ASKS = 8;                   // ms to wait for the second one, and for any. It often answers only when asked again
 const SAME = 60;                                  // steps
 let seen = null, repeats = 0, unsaid = 0, single = null, follows = false;
@@ -145,6 +145,7 @@ function once(data) {
   if (told && single) console.log(`slide went ${(gone).toFixed(3)}, told ${asked.toFixed(3)} (seconds at full joystick)`);
   if (told && single && Math.abs(asked) > 0.1 && gone / asked > 0.5 && gone / asked < 1.5) follows = true;
   single = now;
+  if (bothEnds() && place(now.slide) > -WRONG.slide && place(now.slide) < LENGTHS[kept.model] + WRONG.slide) follows = true;      // it was measured against its ends before
   if (follows) there(data); else { look = null; told = { from: null, slide: 0, pan: 0, time: 0 }; }
 }
 function there(data) {
@@ -168,8 +169,9 @@ function there(data) {
 }
 let known = false, ready = false;                 // ready: its axes are declared
 // The more it says, the further left it is
+const bothEnds = () => kept.left !== null && kept.right !== null;
 function ends() {
-  if (kept.left !== null && kept.right !== null) {
+  if (bothEnds()) {
     const steps = (kept.left - kept.right) / LENGTHS[kept.model];
     if (steps > 5000 && steps < 20000) { STEPS.slide = steps; SPEED.slide = RATE / steps; }
   }
@@ -247,13 +249,13 @@ async function tick() {
   }
 }
 function rest() { [seen, repeats, unsaid] = [null, 0, 0]; line = null; still = REPEAT; quiet = false; zero = count % 255 + 1; }
-function keep() { if (ready) device.at({ ...at }); device.keep(kept); }
+function keep() { if (ready) device.at({ ...at }); kept.pan = Math.round(at.pan * 10) / 10; device.keep(kept); }
 
 kit({
   async connect() {
     Object.assign(kept, device.kept);
     ends();
-    at = { slide: LENGTHS[kept.model] / 2, pan: 0 };
+    at = { slide: LENGTHS[kept.model] / 2, pan: kept.pan || 0 };      // it doesn't always say how far it is panned
     since = answered = Date.now();
     if (!device.pretend) {
       await link.subscribe(SAYS, heard);
