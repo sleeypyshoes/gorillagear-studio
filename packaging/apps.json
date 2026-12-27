@@ -1,22 +1,22 @@
 {
   "piprompter": {
-    "version": "0.31.0",
-    "commit": "eab7893b75e2946df96309856b339de443dc8379",
+    "version": "0.32.0",
+    "commit": "753ce92939d3cad102f3875224ca67551e492820",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.31.0/PiPrompter-Setup-0.31.0.exe",
-        "sha256": "f036f4fbc00fc2c5bce74ddd7915341bf5be87ac46d66e42d7d4f58f38e3eb29"
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.32.0/PiPrompter-Setup-0.32.0.exe",
+        "sha256": "67f558cbee1ff224070f588c4d7238671de35496c3a570c39f51497b06ab1115"
       },
       "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.31.0/PiPrompter-0.31.0-mac-apple.dmg",
-        "sha256": "20acbaf280f521dff5608581b8eee1291dbb78fa1f27a8d3d631d024bd30e1e6"
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.32.0/PiPrompter-0.32.0-mac-apple.dmg",
+        "sha256": "4fc38a13361d40c52f7cd0c83563ae886c8061f9313da06e3d1dd058e7516539"
       },
       "mac-intel": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.31.0/PiPrompter-0.31.0-mac-intel.dmg",
-        "sha256": "ade5fa9b11a96ffc691d9d9dc455313d9afed9680e97f1de743eea21b06b0f6f"
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.32.0/PiPrompter-0.32.0-mac-intel.dmg",
+        "sha256": "bbe0eba889ca31b3ac338327f41e4ed14cf33d7c30de2e55bb823a5771b6c251"
       },
       "source": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.31.0/ffmpeg-source.tar.gz",
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.32.0/ffmpeg-source.tar.gz",
         "sha256": "173ba614d8636491106cba08d79db469b5dee4b479388bc4fbcead8ca1fb79b1"
       }
     },
@@ -26,7 +26,7 @@
       "name": "PiPrompter",
       "kind": "app",
       "by": "GORILLAGEAR",
-      "version": "0.31.0",
+      "version": "0.32.0",
       "api": 1,
       "repo": "https://github.com/sleeypyshoes/PiPrompter",
       "runs_on": [
