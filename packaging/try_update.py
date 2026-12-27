@@ -41,6 +41,7 @@ def main() -> None:
     need(waited(lambda: ask("/api/ping")["id"] == "hub"), "the hub opens")
     was = ask("/api/ping")["version"]
     ask("/api/settings", {"theme": "blue"})
+    ask("/api/connector/ais", {"name": "Claude", "can": "all"})
     for name in PARTS:
         ask(f"/api/apps/{name}/section", {"view": ""})
     need(all(apps()[name]["running"] for name in PARTS), "every part is open")
@@ -58,6 +59,8 @@ def main() -> None:
     log = Path(os.environ["LOCALAPPDATA"]) / "GORILLAGEAR/Studio"
     need(waited(ended, 900) and ask("/api/ping")["version"] == to, f"it updates itself from {was} to {to}", str(list(log.glob("*"))))
     need(waited(lambda: update().get("done") == to), "and says so", json.dumps(update()))
+    connector = ask("/api/connector")
+    need(connector["on"] and len(connector["ais"]) == 1, "the connector is still on, with the AI that was let in", json.dumps(connector))
     need(ask("/api/state")["theme"] == "blue" and not icons(), "the settings are still there, and Studio is the only icon", str(icons()))
     for name in PARTS:
         ask(f"/api/apps/{name}/section", {"view": ""})

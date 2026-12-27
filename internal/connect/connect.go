@@ -67,8 +67,19 @@ type Store struct{ Dir string }
 
 func (s Store) path() string { return filepath.Join(s.Dir, "connector.json") }
 
-// Settings reads the file. One that can't be read lets nobody in.
+// Settings reads the file. One that can't be read lets nobody in, but it is tried again first: on Windows a file that is
+// just being saved, or looked at by a virus checker, can be refused for a moment.
 func (s Store) Settings() (Settings, error) {
+	for try := 1; ; try++ {
+		now, err := s.settings()
+		if err == nil || try == 4 {
+			return now, err
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+}
+
+func (s Store) settings() (Settings, error) {
 	var now Settings
 	f, err := os.Open(s.path())
 	if errors.Is(err, fs.ErrNotExist) {

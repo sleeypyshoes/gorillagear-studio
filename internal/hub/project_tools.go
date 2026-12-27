@@ -39,7 +39,7 @@ func asRefusal(err error) error {
 func (h *Hub) projectReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "list_projects", Title: "See the projects", Reads: true,
-			Description: "Studio's projects (one project is one video) with their parts in order: each part's id, how it is filmed, its script, and its recordings, with how many takes the cameras made (camera_takes) and how many lines were read on the prompter (reads). Also the part being filmed now, recordings that have no part yet with Studio's guess for each, projects found in a folder that aren't in the list, and clips on a camera card that are waiting to be told what they are for.",
+			Description: "Studio's projects (one project is one video) with their parts in order: each part's id, how it is filmed, its script (with missing, if that script isn't on this machine), and its recordings, with how many takes the cameras made (camera_takes) and how many lines were read on the prompter (reads). Also the part being filmed now, recordings that have no part yet with Studio's guess for each, projects found in a folder that aren't in the list, and clips on a camera card that are waiting to be told what they are for.",
 			Do:          plainTool(h.toolProjects)},
 	}
 }
@@ -155,6 +155,7 @@ func (h *Hub) withReads(ctx context.Context, v projects.View) (list, loose []obj
 		return o
 	}
 	list, loose = []object{}, []object{}
+	lost := h.lost(ctx)
 	for _, p := range v.Projects {
 		o, parts := tell(p), []object{}
 		for _, x := range p.Parts {
@@ -163,6 +164,11 @@ func (h *Hub) withReads(ctx context.Context, v projects.View) (list, loose []obj
 				recs = append(recs, recording(tell(r), r.ID))
 			}
 			part["recordings"] = recs
+			if s, ok := part["script"].(object); ok && x.Script != nil && x.Script.Filename != "" {
+				if why := lost(x.Script.Filename, x.Script.Source); why != "" {
+					s["missing"], s["why"] = true, why
+				}
+			}
 			parts = append(parts, part)
 		}
 		o["parts"] = parts
