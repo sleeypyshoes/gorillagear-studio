@@ -63,6 +63,9 @@ func TestAnAIRunsTheLinkedMachine(t *testing.T) {
 	}
 	for _, tool := range got.Result.Tools {
 		m, has := tool.InputSchema.Properties["machine"]
+		if tool.Name == anyTool { // it goes in what that tool is given
+			continue
+		}
 		if has == between[tool.Name] || has && !strings.Contains(m.Description, "studio-windows") {
 			t.Errorf("%s: machine %v %q", tool.Name, has, m.Description)
 		}
@@ -224,7 +227,10 @@ func pretendScripts(t *testing.T, h *Hub, has map[string]string, projects string
 		case "GET /scripts":
 			all := []any{}
 			kept.Range(func(k, _ any) bool {
-				all = append(all, map[string]any{"title": strings.TrimSuffix(k.(string), ".md"), "filename": k, "source": "saved", "project": "p1"})
+				if strings.HasPrefix(k.(string), "saved ") {
+					return true
+				}
+				all = append(all, map[string]any{"title": strings.TrimSuffix(k.(string), ".md"), "filename": k, "source": "saved", "project": "p1", "edited": 1700000000})
 				return true
 			})
 			var ps any
@@ -240,9 +246,11 @@ func pretendScripts(t *testing.T, h *Hub, has map[string]string, projects string
 				name = f + "/" + name
 			}
 			kept.Store(name, str("text"))
+			kept.Store("saved "+name, string(data)) // how it was asked for
 			out = map[string]any{"filename": name, "source": "saved", "title": str("name")}
 		case "POST /assist/do":
 			kept.Store(str("filename"), str("text"))
+			kept.Store("saved "+str("filename"), string(data))
 			out = map[string]any{"filename": str("filename"), "source": "saved", "before": "b1"}
 		}
 		json.NewEncoder(w).Encode(out)
@@ -288,6 +296,45 @@ func TestSendingScriptsAndAProject(t *testing.T) {
 	}
 	if said, ok := use(t, pc, key, "send_project", `{"project":"nope"}`); ok {
 		t.Error(said)
+	}
+
+	// A script on the Pi comes to the PC as it is, with its project and its date, and nothing is retyped
+	onPC := pretendScripts(t, pc, map[string]string{"Intro.md": "Hello\r\nthere"}, knows)
+	got := func(name string) string { v, _ := onPC.Load(name); s, _ := v.(string); return s }
+	sentAs := func(name string) string { v, _ := there.Load("saved " + name); s, _ := v.(string); return s }
+	there.Store("Food/Outro.md", "Good\nnight — “é”\n")
+	from := `","from":"studio-pi"`
+	said, ok = use(t, pc, key, "copy_script", `{"filename":"Food/Outro.md`+from+`}`)
+	if contains(t, "copied", said, `"state":"copied"`, `"copied_from":"studio-pi"`, `"last_edited":"2023-11-14T22:13:20Z"`); !ok || got("Food/Outro.md") != "Good\nnight — “é”\n" {
+		t.Error(ok, got("Food/Outro.md"))
+	}
+	contains(t, "how it was saved", got("saved Food/Outro.md"), `"edited":1700000000`, `"project":"p1"`, `"folder":"Food"`, `"name":"Outro"`)
+	if said, _ := use(t, pc, key, "copy_script", `{"filename":"Food/Outro.md`+from+`}`); !strings.Contains(said, "here already, with the same words") {
+		t.Error(said)
+	}
+	there.Store("Intro.md", "The Pi's own words")
+	said, ok = use(t, pc, key, "copy_script", `{"filename":"Intro.md`+from+`}`)
+	if contains(t, "differs here", said, "not copied: one of that name is here", "Tell the person"); !ok || got("Intro.md") != "Hello\r\nthere" {
+		t.Error("it was replaced", got("Intro.md"))
+	}
+	said, _ = use(t, pc, key, "copy_script", `{"filename":"Intro.md`+from+`,"replace":true}`)
+	if contains(t, "replaced here", said, "replaced the one here", `"undo":"on|`+pc.Machine+`|script|b1|Intro.md|"`); got("Intro.md") != "The Pi's own words" {
+		t.Error(got("Intro.md"))
+	}
+	contains(t, "the date goes with new words", got("saved Intro.md"), `"edited":1700000000`)
+	// From the machine the AI is connected to it is send_script, and the date goes along
+	onPC.Store("New.md", "Fresh")
+	said, ok = use(t, pc, key, "copy_script", `{"filename":"New.md","from":"`+pc.Machine+`"}`)
+	if contains(t, "sent", said, `"sent_to":"studio-pi"`, scriptNew); !ok || has("New.md") != "Fresh" || !strings.Contains(sentAs("New.md"), `"edited":1700000000`) {
+		t.Error(ok, has("New.md"), sentAs("New.md"))
+	}
+	for args, why := range map[string]string{`{"filename":"nope.md` + from + `}`: "no script with that filename", `{"filename":"Intro.md","from":"the moon"}`: "no machine called"} {
+		if said, ok := use(t, pc, key, "copy_script", args); ok || !strings.Contains(said, why) {
+			t.Error(args, ok, said)
+		}
+	}
+	if code, _ := ask(pi, phone, "POST", givePath, `{"filename":"Intro.md","by":{"id":"x","name":"x","can":"all"}}`); code != 401 {
+		t.Error("anyone could take a script", code)
 	}
 
 	// The Pi sends nothing back by itself: it isn't linked from its side

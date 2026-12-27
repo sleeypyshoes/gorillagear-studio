@@ -85,7 +85,7 @@ func TestPartsInOrderWithGaps(t *testing.T) {
 			marks = append(marks, m.get("name")+" "+m.get("in")+" "+m.get("out"))
 		}
 	}
-	if want := []string{"1. Intro 0 -1", "Still to film: 2. First ride 250 500", "3. The bike 500 -1", "No timeline yet: 4. Verdict 800 1050"}; !slices.Equal(marks, want) {
+	if want := []string{"1. Intro 0 -1", "Still to film: 2. First ride 250 500", "3. The bike 500 -1", "Recorded but not edited yet: 4. Verdict 800 1050"}; !slices.Equal(marks, want) {
 		t.Errorf("got  %q\nwant %q", marks, want)
 	}
 	if w := video.kid("media").kid("video").kid("format").kid("samplecharacteristics").get("width"); w != "3840" {

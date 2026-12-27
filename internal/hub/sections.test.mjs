@@ -78,9 +78,27 @@ if (process.argv[2] === 'stand-in') { // an app: it says how it was started, and
     f = await frame(8399);
     assert.equal(pid('piprompter'), beside);
 
+    // an AI turns the page: from the prompter's remote to its own screen, and to a place in Settings. The hub is told what is then showing.
+    let turn = null, at = Date.now();
+    const on = [];
+    page.on('request', (r) => { const u = new URL(r.url()); if (u.pathname === '/api/state') on.push(u.searchParams.get('on')); });
+    await page.route('**/api/state*', async (route) => { const r = await route.fetch(); await route.fulfill({ json: { ...await r.json(), ...(turn ? { go: turn } : {}) } }); });
+    const until = async (what) => { for (let i = 0; on.at(-1) !== what; i++) { assert.ok(i < 100, `showing ${what}, not ${on.at(-1)}`); await new Promise((ok) => setTimeout(ok, 100)); } };
+    turn = { page: 'prompter', way: 'remote', at: ++at };
+    await until('prompter.remote');
+    turn = { page: 'prompter', way: 'prompter', at: ++at };
+    await until('prompter.prompter');
+    turn = { page: 'settings', set: 'accounts', at: ++at };
+    await until('settings.accounts');
+    await go('home'); // somebody goes elsewhere: they aren't turned back
+    await until('home');
+    await new Promise((ok) => setTimeout(ok, 2500));
+    assert.equal(on.at(-1), 'home');
+    await page.unroute('**/api/state*');
+
     // the one Update button. What the hub says about updates is made up here: this one wasn't put in by an installer.
     let version = '0.9.0', update = { version: '0.9.1', notes: 'https://example.test/new', back: '0.8.9' }, asked = null;
-    await page.route('**/api/state', async (route) => { const r = await route.fetch(); await route.fulfill({ json: { ...await r.json(), version, update } }); });
+    await page.route('**/api/state*', async (route) => { const r = await route.fetch(); await route.fulfill({ json: { ...await r.json(), version, update } }); });
     await page.route('**/api/update', (route) => { asked = route.request().postDataJSON(); update = { ...update, doing: 'getting', percent: 40 }; return route.fulfill({ json: {} }); });
     await page.reload();
     await page.getByText('Studio 0.9.1 is ready.').waitFor();

@@ -1,5 +1,6 @@
 // The call screen: the guest's picture with the questions under it, on Studio's own machine or on the device the host is using. It is the
 // host's end of the call, and records the host and a copy of the call's sound. The copy is what the two recordings are lined up by.
+import { Across } from './interview-across.js';
 import { asker, Call, clock, stayAwake } from './interview-call.js';
 import { canRecord, Recordings } from './interview-record.js';
 import { esc } from './page.js';
@@ -19,7 +20,7 @@ const borrow = () => ask('/microphone', { json: {} }).catch(() => {});
 let touched = !onPrompter, begins = 0, closing = 0;
 function closeSoon(wait) {
   closing ||= setTimeout(() => {
-    if (recordings && !recordings.count().all) { closing = 0; return; } // the rest of it is still being sent: drawing asks again
+    if (recordings && (!recordings.count().all || theirsComing())) { closing = 0; return; } // the rest of it is still being sent: drawing asks again
     halt(); release(); window.close();
   }, wait);
 }
@@ -41,6 +42,10 @@ const NOTHING = 'none', LIVE = 'live:';
 let trying = 0;
 
 async function setup(problem = '') {
+  if (!call) { // opened again after the call, for what a guest from away still has to send
+    const s = (await ask(key ? '/state' : '').catch(() => null))?.interview;
+    if (s?.away && s.phase === 'over' && s.waiting) { receive(); return; }
+  }
   if (!window.isSecureContext || !canRecord()) {
     $('setup').hidden = false;
     $('setup').innerHTML = `<form><h1 class="j">Open this on the machine itself.</h1><p>${window.isSecureContext ? `${inApp ? 'It can’t record here. Bring it up to date in its Settings, under General, then try again.' : 'This browser can’t record. Studio needs Chrome, Edge or Chromium for the call.'}` : 'A browser only lets a page use the microphone there. In Studio, press “Open the call screen”.'}</p>${inApp ? leave : ''}</form>`;
@@ -133,6 +138,23 @@ function meter(turn) {
 
 // ---- The call
 
+// A guest from away sends their recording straight to this screen, which hands it on to Studio.
+const across = new Across({ host: true, take: (path, bytes) => {
+  if (!/^\/pieces\/guest-[0-9a-z-]+\/\d+\?/.test(path)) throw Object.assign(new Error('That isn’t a recording.'), { said: true });
+  return ask(path.replace('/pieces/', '/passed/'), { bytes });
+} });
+const theirsComing = () => now.away && now.phase === 'over' && now.waiting > 0;
+const howFar = () => { const of = (now.sending || []).filter((p) => p.who === 'guest'), made = of.reduce((n, p) => n + p.made, 0); return made ? ` ${Math.min(99, Math.floor(100 * of.reduce((n, p) => n + p.have, 0) / made))}% so far.` : ''; };
+
+function receive() {
+  $('setup').hidden = true;
+  recordings ||= new Recordings(ask, draw);
+  call = new Call({ ask, host: true, news: hear, theirs: () => {}, across });
+  call.listen();
+  setInterval(draw, 500);
+  stayAwake();
+}
+
 function begin() {
   trying++;
   $('setup').hidden = true;
@@ -143,7 +165,7 @@ function begin() {
   sound.createMediaStreamSource(new MediaStream(mine.getAudioTracks())).connect(sound.copy);
   recordings ||= new Recordings(ask, draw);
   if (!call) {
-    call = new Call({ ask, host: true, news: hear, theirs: guest, state: draw });
+    call = new Call({ ask, host: true, news: hear, theirs: guest, state: draw, across });
     call.use(mine);
     call.listen();
     stayAwake();
@@ -224,6 +246,7 @@ const doing = {
   leave: () => {
     const left = recordings?.count();
     if (left && !left.all && !confirm('Your side is still being saved. Go back anyway? It carries on when you open the call screen again.')) return;
+    if (theirsComing() && !confirm(`${now.guest}’s recording is still coming in. Go back anyway? It stops until you open the call screen again.`)) return;
     if (now.phase === 'talking' && now.peer && !confirm('Go back to Studio? Your guest can’t see or hear you until you open the call screen again.')) return;
     location.assign('/');
   },
@@ -233,11 +256,12 @@ const doing = {
 
 function draw() {
   if (!call) return;
-  if (onPrompter && now.phase === 'over' && !making && recordings.count().all) closeSoon(5000);
+  if (onPrompter && now.phase === 'over' && !making && recordings.count().all && !theirsComing()) closeSoon(5000);
   const q = now.questions || [], live = $('them').srcObject && call.pc?.connectionState === 'connected', rec = now.phase === 'recording', name = now.guest || 'Your guest';
   $('them').style.visibility = live ? '' : 'hidden';
   $('say').hidden = !!live;
-  $('say').textContent = now.lost ? 'Studio isn’t answering' : { knocking: `${name} is here`, talking: now.peer ? 'Connecting' : `Waiting for ${name}`, recording: now.peer ? 'Connecting' : `${name} has dropped out. Waiting for them.`, over: 'That’s a wrap' }[now.phase] || (now.phase ? 'Waiting for your guest' : 'Invite someone from Studio');
+  const connecting = call.blocked && now.away ? `Can’t get through to ${name} yet. Still trying.${call.relayed ? '' : ' Turning on the relay, under Guests from anywhere, gets past most networks.'}` : 'Connecting';
+  $('say').textContent = now.lost ? 'Studio isn’t answering' : { knocking: `${name} is here`, talking: now.peer ? connecting : `Waiting for ${name}`, recording: now.peer ? connecting : `${name} has dropped out. Waiting for them.`, over: theirsComing() ? `Keep this open. ${name}’s recording is still coming in.${howFar()}` : 'That’s a wrap' }[now.phase] || (now.phase ? 'Waiting for your guest' : 'Invite someone from Studio');
   const talk = now.phase && now.phase !== 'over';
   $('note').textContent = talk ? now.message || '' : '';
   $('now').textContent = talk ? q[now.at] || '' : '';
@@ -249,7 +273,7 @@ function draw() {
   $('alert').textContent = warn;
   const b = (what, text, more = '') => `<button class="b" data-do="${what}"${more}>${text}</button>`, main = (what, text, c = 'p') => `<button class="b ${c}" data-do="${what}">${text}</button>`;
   const html = (now.phase === 'knocking' ? main('letin', 'Let them in') + b('refuse', 'Not now') : now.phase === 'talking' ? main('record', 'Record', 'r') + b('end', 'End') : rec ? main('stop', 'Stop recording') : '')
-    + (rec ? '' : b('mirror', 'Mirror', ` aria-pressed="${mirror}"`) + b('devices', 'Camera and mic')) + (!inApp ? b('full', 'Full screen') : (talk && now.at > 0 ? b('before', 'Previous question') : '') + (talk && q[now.at + 1] ? b('after', 'Next question') : '') + (rec ? '' : b('leave', 'Back to Studio')));
+    + (rec ? '' : b('mirror', 'Mirror', ` aria-pressed="${mirror}"`) + (now.phase === 'over' ? '' : b('devices', 'Camera and mic'))) + (!inApp ? b('full', 'Full screen') : (talk && now.at > 0 ? b('before', 'Previous question') : '') + (talk && q[now.at + 1] ? b('after', 'Next question') : '') + (rec ? '' : b('leave', 'Back to Studio')));
   if (html !== $('bar').was) { $('bar').was = html; $('bar').innerHTML = html; if (now.phase === 'knocking') awake(); }
 }
 
@@ -265,6 +289,6 @@ addEventListener('keydown', (e) => {
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) doing.move(1); else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) doing.move(-1); else return;
   e.preventDefault();
 });
-addEventListener('beforeunload', (e) => { if (making) e.preventDefault(); });
+addEventListener('beforeunload', (e) => { if (making || theirsComing()) e.preventDefault(); });
 if (!key) fetch('/api/state').then((r) => r.json()).then((s) => { if (s.theme) document.body.dataset.ggTheme = s.theme; }).catch(() => {});
 setup();

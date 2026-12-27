@@ -45,7 +45,8 @@ try {
   await page.goto(home);
   await page.waitForSelector('#showme .sm-card');
   await page.keyboard.press('Escape');
-  await page.click('.rail [data-to=interview]');
+  await page.click('.rail [data-to=podcast]');
+  await page.click('[data-do=podlink]');
   await page.fill('#iv-name', 'Winter rides');
   await page.fill('#iv-host', 'Sam');
   await page.fill('#iv-questions', 'How did it start?\n\nWhat made you ride across Wales in January?\nWhat would you pack differently?');
@@ -111,7 +112,7 @@ try {
   await producer.waitForSelector('#showme .sm-card');
   await producer.keyboard.press('Escape');
   await producer.click('.low [data-do=more]');
-  await producer.click('[data-to=interview]:visible');
+  await producer.click('[data-to=podcast]:visible');
   await producer.fill('#iv-message', 'Ask about the crash');
   await producer.waitForTimeout(2500); // typing outlives a refresh
   await producer.click('text=Show it');
@@ -205,7 +206,8 @@ try {
   }).listen(8384, '127.0.0.1');
   mkdirSync(join(studio, 'apps'), { recursive: true });
   writeFileSync(join(studio, 'apps', 'multicam.json'), JSON.stringify({ id: 'multicam', name: 'Multicam', kind: 'app', serves: { port: 8384, page: '/' }, launch: [process.execPath] }));
-  await page.click('text=New interview');
+  await page.click('text=New recording');
+  await page.click('[data-do=podlink]');
   await page.fill('#iv-name', 'Second: one');
   await page.click('text=Make the link');
   const second = (await page.textContent('#iv-link')).replace(/[\d.]+(?=:)/, '127.0.0.1');

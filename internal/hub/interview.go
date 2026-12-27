@@ -23,7 +23,7 @@ import (
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
-// Interviews with a guest who joins by a link, on the home network only.
+// Interviews with a guest who joins by a link, on the home network or from anywhere (meeting.go).
 // internal/interview runs them; here is what ties them to the hub: its pages,
 // the guest's door, the cameras in Multicam, and AnySync afterwards.
 
@@ -47,6 +47,7 @@ type guests struct {
 type callSettings struct {
 	Host    string `json:"host"`
 	Mirror  bool   `json:"mirror"`  // the call screen is behind a prompter's glass
+	Home    bool   `json:"home"`    // the last guest was on the home network, though one from anywhere could be asked
 	Cameras *bool  `json:"cameras"` // Record starts Multicam's cameras too; nil is yes
 }
 
@@ -107,12 +108,14 @@ type interviewState struct {
 	Lined     bool            `json:"lined_up"`
 	Sync      string          `json:"sync_problem,omitempty"`
 	Folder    string          `json:"folder,omitempty"`
+	Meeting   meetingState    `json:"meeting"`
+	Home      bool            `json:"home"` // what was picked last time
 }
 
 func (h *Hub) interviewState(r *http.Request) interviewState {
 	h.settleInterview()
 	s, v := h.callSettings(), h.guests.room.Look()
-	st := interviewState{Interview: v, Host: s.Host, Mirror: s.Mirror, Cameras: s.cameras(), Prompter: h.hasKiosk()}
+	st := interviewState{Interview: v, Host: s.Host, Mirror: s.Mirror, Cameras: s.cameras(), Prompter: h.hasKiosk(), Meeting: h.meetingState(), Home: s.Home}
 	st.Screen = h.hasScreen() || st.Prompter || h.onPhone() && isLocal(r)
 	for _, f := range suite.ShootFolders(h.Dir) {
 		st.Ready = st.Ready || suite.Exists(f)
@@ -129,6 +132,11 @@ func (h *Hub) interviewState(r *http.Request) interviewState {
 	h.guests.mu.Unlock()
 	if open {
 		st.Link = "https://" + net.JoinHostPort(addr, strconv.Itoa(v.Port)) + "/i/" + v.Key
+	}
+	if v.Away {
+		st.Link, st.Problem = h.awayLink(v.Key)
+	}
+	if st.Link != "" {
 		st.QR, st.QRSize, _ = interview.QR(st.Link)
 	}
 	switch {
@@ -155,11 +163,15 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 			Host      string   `json:"host"`
 			Questions []string `json:"questions"`
 			LetGo     bool     `json:"let_go"`
+			Away      bool     `json:"away"` // the guest can be anywhere
 		}
 		err := body(r, &ask)
+		if _, ok := h.point(); err == nil && ask.Away && !ok {
+			err = problem(http.StatusConflict, "Set up the meeting point first.")
+		}
 		if err == nil {
-			if err = inWords(room.Invite(ask.Name, ask.Host, ask.Questions, 0, ask.LetGo)); err == nil {
-				h.setCall(func(s *callSettings) { s.Host = room.Look().Host })
+			if err = inWords(room.Invite(ask.Name, ask.Host, ask.Questions, 0, ask.LetGo, ask.Away)); err == nil {
+				h.setCall(func(s *callSettings) { s.Host, s.Home = room.Look().Host, !ask.Away })
 				h.guests.mu.Lock()
 				h.guests.asked, h.guests.syncSaid = false, ""
 				h.guests.mu.Unlock()
@@ -168,6 +180,12 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 		}
 		answer(w, struct{}{}, err)
 	})
+	mux.HandleFunc("GET "+at+"/find", func(w http.ResponseWriter, r *http.Request) {
+		v, err := h.findEachOther(r)
+		answer(w, v, err)
+	})
+	mux.HandleFunc("POST "+at+"/meeting", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.setUpMeeting(r)) })
+	mux.HandleFunc("POST "+at+"/meeting/forget", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.forgetMeeting()) })
 	mux.HandleFunc("POST "+at+"/do", func(w http.ResponseWriter, r *http.Request) {
 		var ask interview.Do
 		err := body(r, &ask)
@@ -259,7 +277,10 @@ func (h *Hub) hostRoutes() map[string]func(*http.Request) (any, error) {
 		return err
 	}
 	return map[string]func(*http.Request) (any, error){
-		"GET /state":     func(*http.Request) (any, error) { return object{"mirror": h.callSettings().Mirror}, nil },
+		"GET /state": func(*http.Request) (any, error) {
+			return object{"mirror": h.callSettings().Mirror, "interview": h.guests.room.Look()}, nil
+		},
+		"GET /find":      h.findEachOther,
 		"GET /cameras":   func(r *http.Request) (any, error) { return h.pictures(r.Context()), nil },
 		"POST /settings": func(r *http.Request) (any, error) { return struct{}{}, said(h.changeCall(r)) },
 		"POST /do": func(r *http.Request) (any, error) {
@@ -272,9 +293,9 @@ func (h *Hub) hostRoutes() map[string]func(*http.Request) (any, error) {
 	}
 }
 
-// isPiece is the one thing pages send that isn't JSON. As a kind of its own, another website can't send it unasked either.
+// isPiece is what pages send that isn't JSON: recordings, and the podcast's music. As a kind of its own, another website can't send it unasked either.
 func isPiece(r *http.Request, kind string) bool {
-	return kind == "application/octet-stream" && strings.HasPrefix(r.URL.Path, "/api/interview/pieces/")
+	return kind == "application/octet-stream" && (strings.HasPrefix(r.URL.Path, "/api/interview/pieces/") || strings.HasPrefix(r.URL.Path, "/api/interview/passed/") || r.URL.Path == musicPath)
 }
 
 func (h *Hub) interviewDo(ask interview.Do) error {
@@ -451,6 +472,7 @@ func (h *Hub) settleInterview() {
 	g := &h.guests
 	g.mu.Lock()
 	port, open := g.room.Live()
+	h.settleMeeting(open)
 	addr := g.addr
 	if open {
 		addr = h.homeAddress()
@@ -510,7 +532,7 @@ func (h *Hub) openDoor(addr string, port int) error {
 	}
 	files, _ := fs.Sub(webFiles, "web")
 	g.addr = addr
-	g.server = &http.Server{Handler: &interview.Door{Room: g.room, Files: files, Nearby: h.nearby, Host: h.hostRoutes(), Camera: h.picture}, ReadHeaderTimeout: 5 * time.Second,
+	g.server = &http.Server{Handler: &interview.Door{Room: g.room, Files: files, Nearby: h.nearby, Host: h.hostRoutes(), Camera: h.picture, Find: h.findEachOther}, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Minute, IdleTimeout: time.Minute, ErrorLog: log.New(io.Discard, "", 0), // each browser says no to the certificate first
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}
 	go g.server.ServeTLS(l, "", "")
@@ -518,6 +540,7 @@ func (h *Hub) openDoor(addr string, port int) error {
 }
 
 func (h *Hub) closeDoor() {
+	h.settleMeeting(false)
 	h.guests.mu.Lock()
 	defer h.guests.mu.Unlock()
 	if h.guests.server != nil {

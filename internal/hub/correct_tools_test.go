@@ -30,12 +30,14 @@ func TestAnAICorrectsATake(t *testing.T) {
 	}
 	contains(t, "what changed, how to undo it, and what comes next", said, `"line":4`, `"undo":"correction|s2|0001"`, "work_on_session")
 	for args, want := range map[string]string{
-		`{"session":"s1","how":"fit","lines":[4,5]}`:              `"lines":[4,5],"recording":"s1"`,
-		`{"session":"s1","how":"times","line":4,"end":3.5}`:       `"end":3.5,"how":"times","line":4,"recording":"s1","run":"","start":null`,
-		`{"session":"s1","how":"split","line":4,"at":2.5,"to":5}`: `"at":2.5,"do":"correct","how":"split","line":4,"recording":"s1","to":5`,
-		`{"session":"s1","how":"join","line":4,"reads":[1,2]}`:    `"how":"join","line":4,"recording":"s1","takes":[1,2]`,
-		`{"session":"s1","how":"good_as_it_is","lines":[4]}`:      `"again":false,"do":"correct","how":"flag","lines":[4]`,
-		`{"session":"s1","how":"read_again","line":4}`:            `"again":true,"do":"correct","how":"flag","lines":[4]`,
+		`{"session":"s1","how":"fit","lines":[4,5]}`:               `"lines":[4,5],"recording":"s1"`,
+		`{"session":"s1","how":"times","line":4,"end":3.5}`:        `"end":3.5,"how":"times","line":4,"recording":"s1","run":"","start":null`,
+		`{"session":"s1","how":"split","line":4,"at":2.5,"to":5}`:  `"at":2.5,"do":"correct","how":"split","line":4,"recording":"s1","to":5`,
+		`{"session":"s1","how":"join","line":4,"reads":[1,2]}`:     `"how":"join","line":4,"recording":"s1","takes":[1,2]`,
+		`{"session":"s1","how":"good_as_it_is","lines":[4]}`:       `"again":false,"do":"correct","how":"flag","lines":[4]`,
+		`{"session":"s1","how":"read_again","line":4}`:             `"again":true,"do":"correct","how":"flag","lines":[4]`,
+		`{"session":"s1","how":"cut","line":4,"from":2,"until":3}`: `"do":"correct","from":2,"how":"cut","line":4,"recording":"s1","until":3`,
+		`{"session":"s1","how":"repeats"}`:                         `{"do":"correct","how":"repeats","recording":"s1"}`,
 	} {
 		if said, ok := use(t, h, key, "correct_recording", args); !ok || !strings.Contains(last(asked), want) {
 			t.Error(args, said, last(asked))
@@ -43,7 +45,7 @@ func TestAnAICorrectsATake(t *testing.T) {
 	}
 	before := len(*asked)
 	for args, why := range map[string]string{`{"how":"times","line":4}`: "Give the start", `{"how":"split","line":4}`: "where to split", `{"how":"join","line":4,"reads":[1]}`: "which two",
-		`{"how":"times","end":2}`: "which line", `{"how":"guess","line":1}`: "Pick fit"} {
+		`{"how":"cut","line":4,"from":1}`: "until where", `{"how":"times","end":2}`: "which line", `{"how":"guess","line":1}`: "Pick fit"} {
 		if said, ok := use(t, h, key, "correct_recording", args); ok || !strings.Contains(said, why) {
 			t.Error(args, said)
 		}
@@ -85,6 +87,13 @@ func TestAnAIPlaysARecording(t *testing.T) {
 		if said, ok := use(t, h, key, "play_recording", args); !ok || last(asked) != "/assist/do "+want {
 			t.Error(args, said, last(asked))
 		}
+	}
+	if said, ok := use(t, h, key, "play_recording", `{"what":"stop"}`); !ok || last(asked) != `/assist/do {"do":"play","what":"stop"}` {
+		t.Error("an older PiPrompter stops as it did:", said, last(asked))
+	}
+	asked = pretendApp(t, h, "piprompter", map[string]string{"/sound/stop": `{"stopped":true}`})
+	if said, ok := use(t, h, key, "play_recording", `{"what":"stop"}`); !ok || !strings.Contains(said, `"stopped":true`) || last(asked) != "/sound/stop {}" {
+		t.Error("stop is for all that plays:", said, last(asked))
 	}
 }
 

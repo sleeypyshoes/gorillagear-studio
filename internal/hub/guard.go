@@ -11,7 +11,7 @@ import (
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
-const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const csp = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; media-src 'self'; font-src 'self'; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // guard decides who may talk to the hub. With no PIN the network it is on is trusted,
 // but other websites open in someone's browser never are.

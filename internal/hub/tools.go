@@ -29,8 +29,9 @@ const (
 	syncAgain     = 10 * time.Minute // how long AnySync is given before a shoot may be asked for again
 )
 
-// cameraMarks is what PiPrompter 0.31.0 and newer know.
-const cameraMarks = "To cut to a camera at a word, put a mark straight before it: [camera: Wide] by its name in camera_status, [camera: 2] by its number, or [camera: auto] to let Multicam choose again. It works while Multicam's Auto is on and is never read aloud. Leave the marks out unless the person wants them."
+// scriptMarks is what PiPrompter 0.31.0 and newer know.
+const scriptMarks = "To cut to a camera at a word, put a mark straight before it: [camera: Wide] by its name in camera_status, [camera: 2] by its number, or [camera: auto] to let Multicam choose again. It works while Multicam's Auto is on and is never read aloud. Leave the marks out unless the person wants them. " +
+	"For words in another language, put [language: Spanish] before them, with the language's English name: it counts to the end of the paragraph, or to [language: English]. That needs PiPrompter 0.37.0 or newer."
 
 func text(what string) object { return object{"type": "string", "description": what} }
 
@@ -66,6 +67,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, h.assistReads()...)
 	list = append(list, h.projectReads()...)
 	list = append(list, h.binReads()...)
+	list = append(list, h.settingsReads()...)
 	list = append(list, h.kitReads()...)
 	list = append(list, h.subtitleTools(who)...)
 	list = append(list, h.premiereTools(who)...)
@@ -82,6 +84,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, ask.sendTools()...)
 	list = append(list, ask.assistTools(recording)...)
 	list = append(list, ask.correctTools()...)
+	list = append(list, ask.settingsTools()...)
 	list = append(list, ask.kitTools()...)
 	list = append(list, ask.setupTools()...)
 	list = append(list, ask.binTools()...)
@@ -91,7 +94,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
 			Input:       object{"app": text("The app's id, from studio_status, such as piprompter")}, Do: withArgs(ask.openApp)},
 		mcp.Tool{Name: "add_script", Title: "Add a script", Required: []string{"name", "text"},
-			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud, but for camera marks. " + cameraMarks,
+			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud, but for camera marks. " + scriptMarks,
 			Input:       object{"name": text("What to call it"), "text": text("The whole script"), "project": text("A project's id. Leave it out for none")}, Do: withArgs(ask.addScript)},
 		mcp.Tool{Name: "show_script", Title: "Put a script on the prompter", Required: []string{"filename", "source"},
 			Description: "Put a script on the prompter, ready to read, and see that the screen really shows it. Refused while somebody is reading.",
@@ -138,9 +141,33 @@ var slow = func() *http.Client { c := *suite.Client; c.Timeout = 45 * time.Secon
 const appAnswer = 8 << 20
 
 // since is the first version of an app that answers there.
-var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0", "piprompter /api/lend-microphone": "0.32.0", "piprompter /fetch/others": "0.34.0", "piprompter /cloud/orders": "0.35.0", "piprompter /bin": "0.37.0", "piprompter /bin/about": "0.37.0",
-	"multicam /api/removed": "0.36.0", "multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0",
-	"multicam /api/setup/give": "0.33.0", "multicam /api/setup/take": "0.33.0"}
+var since = map[string]string{
+	"piprompter " + aboutPath:         "0.37.0",
+	"piprompter " + settingsPath:      "0.37.0",
+	"multicam /api/animations":        "0.36.0",
+	"multicam /api/lights/animate":    "0.36.0",
+	"multicam /api/lights/back":       "0.36.0",
+	"multicam /api/lights/places":     "0.36.0",
+	"multicam /api/lights/still":      "0.36.0",
+	"multicam /api/removed":           "0.36.0",
+	"multicam /api/scenes":            "0.28.0",
+	"multicam /api/scenes/order":      "0.28.0",
+	"multicam /api/setup/give":        "0.33.0",
+	"multicam /api/setup/take":        "0.33.0",
+	"piprompter /api/lend-microphone": "0.32.0",
+	"piprompter /api/room":            "0.35.0",
+	"piprompter /api/room/open":       "0.35.0",
+	"piprompter /api/room?devices=1":  "0.35.0",
+	"piprompter /bin":                 "0.37.0",
+	"piprompter /bin/about":           "0.37.0",
+	"piprompter /cloud/orders":        "0.35.0",
+	"piprompter /control":             "0.20.0",
+	"piprompter /fetch":               "0.31.0",
+	"piprompter /fetch/others":        "0.34.0",
+	"piprompter /projects/studio":     "0.27.0",
+	"piprompter /scripts":             "0.20.0",
+	"piprompter /scripts/open":        "0.20.0",
+}
 
 // app asks one of the apps on this machine. The hub asks as a program on the
 // machine itself, so what an AI may have is decided here, not there.
@@ -190,7 +217,7 @@ func (h *Hub) appUpTo(ctx context.Context, most int, id, method, path string, se
 		case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusMethodNotAllowed:
 			needs := "a newer version"
 			v := since[id+" "+path]
-			if strings.HasPrefix(path, "/assist") {
+			if v == "" && strings.HasPrefix(path, "/assist") {
 				v = "0.30.0"
 			}
 			if v != "" {
@@ -653,6 +680,7 @@ func (a asker) prompter(ctx context.Context, args struct {
 			got["next"] = "check_recording says how it went, and what to read again."
 		case args.Do == "start" || args.Do == "top" || args.Do == "freestyle":
 			a.show("prompter")
+			quietNow(got)
 		}
 		return got, err
 	}
@@ -662,6 +690,13 @@ func (a asker) prompter(ctx context.Context, args struct {
 		return a.did(what, said, err)
 	}
 	return a.recording(ctx, "prompter "+args.Do, what, do)
+}
+
+// quietNow tells an AI, in the answer it gets as a recording begins, to say nothing. What it said then went into the recording.
+func quietNow(got object) {
+	if sound, _ := got["sound"].(map[string]any); sound["on"] == true {
+		got["next"] = "The recording is on. Say nothing now, not even that it has started, until it has stopped: your voice would be in it. The person reads the script from the screen, so never read it out, prompt them or give the next line."
+	}
 }
 
 // toSync is a shoot that AnySync may be given now.
@@ -752,28 +787,34 @@ func (a asker) work(ctx context.Context, args struct {
 		err := a.app(ctx, "piprompter", "POST", "/jobs", object{"stamp": args.Session, "stage": stage}, nil)
 		return object{"started": err == nil, "next": "Look at list_sessions to see how it's getting on."}, err
 	}
-	// An upload can follow by itself. If that can't be told, it is taken to.
+	uploads, note := a.uploadFollows(ctx)
+	if stage != "deliver" && !uploads {
+		said, err := do(ctx)
+		return a.did(map[string]string{"conform": "Make the edit of ", "sync": "Edit and sync "}[stage]+name, said, err)
+	}
+	note = "It copies the clips, makes the edit and uploads it." + note
+	return a.wait("work "+args.Session+" "+stage, "finish and upload "+name, note, do)
+}
+
+// uploadFollows says whether an upload comes by itself after a recording's edit, and who it is then shared with. If that
+// can't be told, it is taken to.
+func (h *Hub) uploadFollows(ctx context.Context) (bool, string) {
 	var send struct {
 		Auto        *bool    `json:"auto"`
 		Destination string   `json:"destination"`
 		Emails      []string `json:"emails"`
 	}
-	err = a.app(ctx, "piprompter", "GET", "/delivery", nil, &send)
-	uploads := stage == "deliver" || err != nil || send.Auto == nil || *send.Auto && send.Destination != "none"
-	if !uploads {
-		said, err := do(ctx)
-		return a.did(map[string]string{"conform": "Make the edit of ", "sync": "Edit and sync "}[stage]+name, said, err)
-	}
-	note := "It copies the clips, makes the edit and uploads it."
+	err := h.app(ctx, thePrompter, "GET", "/delivery", nil, &send)
+	who := ""
 	switch n := len(send.Emails); {
 	case err != nil:
-		note += " PiPrompter couldn’t say who it’s shared with."
+		who = " PiPrompter couldn’t say who it’s shared with."
 	case n == 1:
-		note += " Then it’s shared with 1 person, set in PiPrompter."
+		who = " Then it’s shared with 1 person, set in PiPrompter."
 	case n > 1:
-		note += fmt.Sprintf(" Then it’s shared with %d people, set in PiPrompter.", n)
+		who = fmt.Sprintf(" Then it’s shared with %d people, set in PiPrompter.", n)
 	}
-	return a.wait("work "+args.Session+" "+stage, "finish and upload "+name, note, do)
+	return err != nil || send.Auto == nil || *send.Auto && send.Destination != "none", who
 }
 
 func (a asker) record(ctx context.Context, args struct {

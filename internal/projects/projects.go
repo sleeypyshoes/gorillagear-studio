@@ -70,6 +70,8 @@ type Made struct {
 	Folder     string   `json:"folder"`
 	File       string   `json:"file"`
 	Recordings []string `json:"recordings"`
+	SoundOnly  bool     `json:"sound_only,omitempty"`
+	Session    string   `json:"session,omitempty"` // the same for a sound editor, beside File
 }
 
 type Part struct {
@@ -79,6 +81,7 @@ type Part struct {
 	Day    string  `json:"day,omitempty"`    // when it's planned for, such as 2026-12-27
 	Script *Script `json:"script,omitempty"` // one of PiPrompter's
 	Scene  *Scene  `json:"scene,omitempty"`  // one of Multicam's
+	Look   *Scene  `json:"look,omitempty"`   // or only its lights: one of Multicam's looks, never beside a scene
 
 	Archived bool  `json:"archived,omitempty"`
 	Deleted  int64 `json:"deleted,omitempty"`
@@ -450,7 +453,8 @@ type Edit struct {
 	Kind   *string `json:"kind"`
 	Day    *string `json:"day"`    // "" for no day
 	Script *Script `json:"script"` // with no filename, no script
-	Scene  *Scene  `json:"scene"`  // with no id, no scene
+	Scene  *Scene  `json:"scene"`  // with no id, no scene. One takes the place of a look
+	Look   *Scene  `json:"look"`   // the same, in place of a scene
 	To     *int    `json:"to"`     // its new place in the order, from 0
 }
 
@@ -488,6 +492,15 @@ func (b *book) edit(project, id string, e Edit) error {
 	}
 	if e.Scene != nil {
 		if part.Scene = e.Scene; e.Scene.ID == "" {
+			part.Scene = nil
+		} else {
+			part.Look = nil
+		}
+	}
+	if e.Look != nil {
+		if part.Look = e.Look; e.Look.ID == "" {
+			part.Look = nil
+		} else {
 			part.Scene = nil
 		}
 	}

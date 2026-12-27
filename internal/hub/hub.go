@@ -39,9 +39,10 @@ type Settings struct {
 	Open *bool  `json:"open_to_network,omitempty"` // nil: a Pi is open, a computer isn't
 	Link string `json:"link,omitempty"`            // the other machine's hub
 	// What signs this hub in to the other one, if that has a PIN.
-	LinkToken string `json:"link_token,omitempty"`
-	NoHire    bool   `json:"no_hire,omitempty"` // no links to GORILLAGEAR's hire on the page
-	Cloud     bool   `json:"cloud,omitempty"`   // the projects are kept in the person's cloud too
+	LinkToken   string `json:"link_token,omitempty"`
+	SoundEditor string `json:"sound_editor,omitempty"` // what sound-only edits are made for. "": whichever is here
+	NoHire      bool   `json:"no_hire,omitempty"`      // no links to GORILLAGEAR's hire on the page
+	Cloud       bool   `json:"cloud,omitempty"`        // the projects are kept in the person's cloud too
 	// What this machine's file is called there.
 	CloudDevice string `json:"cloud_device,omitempty"`
 }
@@ -66,7 +67,10 @@ type Hub struct {
 
 	telling sync.Mutex // the same, for PiPrompter and the projects
 	asking  sync.Mutex // the same, for PiPrompter and what an AI wants a yes for
-	goTo    *Go        // the page of Studio's window an AI turned to last
+	goTo    *Go        // the screen Studio's windows were turned to last (screens.go)
+	windows onScreen
+	heard   heardNote
+	turnsIn time.Duration
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
@@ -91,6 +95,8 @@ type Hub struct {
 	joining  joining
 	entries  entries // for the windows of a linked machine
 	guests   guests
+	calling  meetingLine // to where a guest from anywhere is met
+	podcast  *podcasts
 	linkedMu sync.Mutex
 	linked   linkedMachine // what the linked machine said it is called
 	asked    requests      // what the connected AIs want a yes for
@@ -120,6 +126,8 @@ type Hub struct {
 	runner     []string     // what starts that, if not this program: set in tests
 	making     sync.Mutex   // held while an AI writes a plug-in
 	editMu     sync.Mutex   // held while a project's edit is written
+	worksMu    sync.Mutex
+	works      map[string]*editWork // the edits that wait, or waited, for their parts' own: by project
 
 	// Replaced in tests.
 	start     func(name string, args ...string) error
@@ -127,6 +135,8 @@ type Hub struct {
 	networks  func() []net.Addr                               // the networks this machine is on
 	openPage  func(url, first string, fullscreen *bool) error // first: where it goes before that, if anywhere. nil: as last time
 	openFile  func(path string) error
+	whereIs   func(editor string) string // an editing program
+	editors   editorsHere
 	hasScreen func() bool
 	hasKiosk  func() bool // a prompter's screen, on a machine with no desktop
 	installer installer
@@ -135,7 +145,7 @@ type Hub struct {
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
 		guesses: guesses{now: time.Now}, askers: askers{now: time.Now},
-		start: desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
+		start: desktop.Start, last: desktop.Last, openFile: desktop.File, whereIs: whereIs, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
@@ -144,6 +154,7 @@ func New(dir, kind, machine string) *Hub {
 	h.hearing = &shoots.Hearing{Dir: dir}
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
+	h.turnsIn = turnsIn
 	h.openPage = (&desktop.Pages{Dir: filepath.Join(dir, "windows")}).Open
 	if f, err := os.Open(h.settingsPath()); err == nil {
 		var s Settings
@@ -155,6 +166,7 @@ func New(dir, kind, machine string) *Hub {
 		f.Close()
 	}
 	h.guests = newGuests(h)
+	h.podcast = newPodcasts(h.interviewDir())
 	h.setup.key, _ = ecdh.X25519().GenerateKey(rand.Reader) // never fails: see crypto/rand
 	h.afterUpdate()
 	h.server = &http.Server{Handler: h.routes(), ReadHeaderTimeout: 5 * time.Second, IdleTimeout: time.Minute}

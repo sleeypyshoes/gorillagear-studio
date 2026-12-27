@@ -59,7 +59,7 @@ type Loose struct {
 type Guess struct {
 	Project string `json:"project"`
 	Part    string `json:"part"`
-	Why     string `json:"why"` // "name", "script" or "day"
+	Why     string `json:"why"` // "name", "script", "day" or "words"
 }
 
 // Look puts new recordings where they were being filmed, and returns the lot.
@@ -209,6 +209,47 @@ func (v View) guess(s shoots.Shoot) *Guess {
 		}
 	}
 	return nil
+}
+
+const (
+	fits   = 0.4 // how much of what was said has to be in a part's script for it to be that part
+	strays = 0.1 // under this it was read from something else
+)
+
+// Hear betters the guesses by what was said: for a recording, how much of it is in the script of each part that has one, 0 to
+// 1. The part that much of it was read from is the one, whatever the name and the day say. And a guess that only the day
+// spoke for goes, if something else was said than that part's script.
+func (v *View) Hear(said map[string]map[string]float64) {
+	loose := slices.Clone(v.Loose)
+	for i, l := range loose {
+		heard := said[l.ID]
+		if len(heard) == 0 {
+			continue
+		}
+		var best *Guess
+		most, next := 0.0, 0.0
+		for _, p := range v.Projects {
+			for _, part := range p.Parts {
+				switch share, has := heard[part.ID]; {
+				case !has || p.Archived:
+				case share > most:
+					best, most, next = &Guess{p.ID, part.ID, "words"}, share, most
+				case share > next:
+					next = share
+				}
+			}
+		}
+		if most >= fits && most >= 2*next { // one script on two parts: the words can't say which
+			loose[i].Guess = best
+			continue
+		}
+		if g := l.Guess; g != nil && g.Why == "day" {
+			if share, has := heard[g.Part]; has && share < strays {
+				loose[i].Guess = nil
+			}
+		}
+	}
+	v.Loose = loose
 }
 
 func settled(list []candidate) *Guess {
