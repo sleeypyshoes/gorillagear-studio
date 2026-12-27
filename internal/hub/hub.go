@@ -41,6 +41,9 @@ type Settings struct {
 	// What signs this hub in to the other one, if that has a PIN.
 	LinkToken string `json:"link_token,omitempty"`
 	NoHire    bool   `json:"no_hire,omitempty"` // no links to GORILLAGEAR's hire on the page
+	Cloud     bool   `json:"cloud,omitempty"`   // the projects are kept in the person's cloud too
+	// What this machine's file is called there.
+	CloudDevice string `json:"cloud_device,omitempty"`
 }
 
 type Hub struct {
@@ -101,17 +104,24 @@ type Hub struct {
 	meeting  bool
 	meetNext time.Time
 	shared   Sharing
-	setup    setup      // carrying the cameras and lights over to the linked machine
-	carrying sync.Mutex // held while the lists of settings are read and changed
-	syncMu   sync.Mutex
-	synced   map[string]time.Time // when AnySync was last asked to do a shoot
-	draftMu  sync.Mutex
-	draft    *plugins.Draft // the one being tried
-	draftID  string
-	session  *kit.Session // its program, if it controls kit
-	runner   []string     // what starts that, if not this program: set in tests
-	making   sync.Mutex   // held while an AI writes a plug-in
-	editMu   sync.Mutex   // held while a project's edit is written
+
+	cloudMu    sync.Mutex // the same, for the cloud
+	clouding   bool
+	cloudNext  time.Time
+	cloudLast  time.Time
+	cloudMark  string // what of this machine's is up there
+	cloudState Cloud
+	setup      setup      // carrying the cameras and lights over to the linked machine
+	carrying   sync.Mutex // held while the lists of settings are read and changed
+	syncMu     sync.Mutex
+	synced     map[string]time.Time // when AnySync was last asked to do a shoot
+	draftMu    sync.Mutex
+	draft      *plugins.Draft // the one being tried
+	draftID    string
+	session    *kit.Session // its program, if it controls kit
+	runner     []string     // what starts that, if not this program: set in tests
+	making     sync.Mutex   // held while an AI writes a plug-in
+	editMu     sync.Mutex   // held while a project's edit is written
 
 	// Replaced in tests.
 	start     func(name string, args ...string) error
@@ -205,6 +215,7 @@ func (h *Hub) Listen(port int) error {
 			go h.tend(h.closed)
 			go h.keepSetup(h.closed)
 			go h.keepSettings(h.closed)
+			go h.keepCloud(h.closed)
 			if err := h.settleAway(); err != nil {
 				log.Print(err)
 			}
