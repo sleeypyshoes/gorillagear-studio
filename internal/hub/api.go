@@ -5,6 +5,7 @@ import (
 	"embed"
 	"encoding/json"
 	"io/fs"
+	"log"
 	"net"
 	"net/http"
 	"net/url"
@@ -340,6 +341,22 @@ func find(apps []suite.App, id string) (suite.App, bool) {
 
 // onPhone: Studio is an app on a phone or tablet, with the one window it has.
 func (h *Hub) onPhone() bool { return h.Kind == "iphone" || h.Kind == "android" }
+
+// ShootsOnPhone puts the app's own folder for shoots on the list, where a phone has none yet: nobody there can choose one, and
+// without it an interview has nowhere to go.
+func (h *Hub) ShootsOnPhone() {
+	home, err := os.UserHomeDir()
+	if !h.onPhone() || err != nil || slices.ContainsFunc(suite.ShootFolders(h.Dir), suite.Exists) {
+		return
+	}
+	folder := filepath.Join(home, "Videos", "Shoots") // made by Runtime.kt and OnThisPhone.swift
+	if !suite.Exists(folder) {
+		return
+	}
+	if err := suite.ChangeShootFolders(h.Dir, folder, ""); err != nil {
+		log.Printf("the phone's folder for shoots: %v", err)
+	}
+}
 
 // showsFolders says whether a folder of this machine can be shown to whoever asks. An iPhone or iPad does it in its Files app.
 // Android has no way to show another app a folder that is Studio's own.

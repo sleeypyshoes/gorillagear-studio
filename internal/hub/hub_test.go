@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -617,6 +618,9 @@ func TestNothingOpensAWindowOnAPhone(t *testing.T) {
 	for kind, want := range map[string]int{"iphone": 200, "android": 409} {
 		h, d := newHub(t, kind)
 		h.hasScreen = func() bool { return false }
+		if h.ShootsOnPhone(); !slices.Equal(suite.ShootFolders(h.Dir), []string{inFiles}) {
+			t.Errorf("%s: a new phone's shoots go in %v", kind, suite.ShootFolders(h.Dir))
+		}
 		write(t, filepath.Join(h.Dir, "shoots.json"), string(folders))
 		write(t, filepath.Join(h.Dir, "security.json"), `{"version":1,"pin_required":false}`)
 		var st State

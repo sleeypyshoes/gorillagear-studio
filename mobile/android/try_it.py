@@ -256,8 +256,11 @@ def main() -> None:
     time.sleep(6)
     ask = urllib.request.Request(f"http://127.0.0.1:{10000 + SERVERS['studio']}/api/interview/invite", json.dumps({"name": "Try", "host": "Sam", "questions": ["One?", "Two?"]}).encode(),
                                  method="POST", headers={"X-Gorillagear-Door": key, "Content-Type": "application/json", "Host": "127.0.0.1:8070"})
-    with urllib.request.urlopen(ask, timeout=20) as r:
-        r.read()
+    try:
+        with urllib.request.urlopen(ask, timeout=20) as r:
+            say("a new phone can hold an interview", r.status == 200)
+    except urllib.error.HTTPError as e:
+        say("a new phone can hold an interview", False, e.read().decode(errors="replace"))
     tap("More")
     time.sleep(1)
     say("Studio's page has Interview", tap("Interview"))
