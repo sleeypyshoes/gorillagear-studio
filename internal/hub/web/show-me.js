@@ -1,5 +1,6 @@
 // Show me how: the button, the offer the first time, and in the practice (practice.js) the strip that says what to do next.
 // Each step watches for what it asked to happen.
+import { px } from './art.js';
 import { esc } from './page.js';
 import { finished, made, practiceAddress, practising, startAgain } from './practice.js';
 
@@ -23,9 +24,9 @@ const STEPS = [
 
 const button = (does, name, main) => `<button class="b${main ? ' p' : ''}" data-do="${does}">${name}</button>`;
 const cards = {
-  welcome: () => `<h2 class="j">Welcome to Studio</h2><p>Your prompter, cameras, lights and synced footage, in one place. Try it with a made-up shoot first. It takes about a minute, and nothing of yours is touched.</p><p class="m">You can come back to it any time: Show me how<span class="sm-short"> (the question mark)</span>, at the top.</p>
+  welcome: () => `<div class="sm-parts">${px('prompter')}${px('cameras')}${px('lights')}${px('sync')}</div><h2 class="j">Welcome to Studio</h2><p>Your prompter, cameras, lights and synced footage, in one place. Try it with a made-up shoot first. It takes about a minute, and nothing of yours is touched.</p><p class="m">You can come back to it any time: Show me how<span class="sm-short"> (the question mark)</span>, at the top.</p>
 <div class="sm-buttons">${button('showme', 'Show me how', true)}${button('smfolder', 'Choose my shoots folder')}${button('smclose', 'Skip')}</div>`,
-  end: () => `<h2 class="j">That’s all there is to it</h2><dl><dt>Home</dt><dd>Your latest shoot</dd><dt>The menu</dt><dd>Prompter, Cameras, Lights and Sync</dd><dt>Plug-ins</dt><dd>Add things, or make your own</dd><dt>Settings</dt><dd>What’s installed, folders, colours, your phone and the PIN</dd></dl><p class="m">Prompter, Cameras and Sync each have their own Show me how too.</p>
+  end: () => `${px('tick', 4)}<h2 class="j">That’s all there is to it</h2><dl><dt>Home</dt><dd>Your latest shoot</dd><dt>The menu</dt><dd>Prompter, Cameras, Lights and Sync</dd><dt>Plug-ins</dt><dd>Add things, or make your own</dd><dt>Settings</dt><dd>What’s installed, folders, colours, your phone and the PIN</dd></dl><p class="m">Prompter, Cameras and Sync each have their own Show me how too.</p>
 <div class="sm-buttons">${button('smleave', 'Leave practice', true)}${button('smagain', 'Go through it again')}${button('smclose', 'Look around')}</div>`,
 };
 

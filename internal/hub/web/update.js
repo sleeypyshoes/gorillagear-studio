@@ -1,4 +1,5 @@
 // Updating Studio: every part in one go, by one button, and never while one of them is in the middle of something.
+import { px } from './art.js';
 import { esc } from './page.js';
 
 const button = (to, text, look = '') => `<button class="b${look}" data-do="update" data-to="${esc(to)}">${text}</button>`;
@@ -25,7 +26,7 @@ export function updateTile(here, ui) {
 /** What the page shows while the update goes in, when nothing else works. The hub ends partway, and another takes its place. */
 export function updatingPage(here, lost) {
   if (here.update?.doing !== 'installing' && !(here.update?.doing && lost)) return null;
-  return '<section class="sec-say" role="status"><h1 class="j">Updating Studio.</h1><p class="m">This takes a few minutes. Studio comes back here by itself. If your computer asks for your password, that’s the update.</p></section>';
+  return `<section class="sec-say" role="status">${px('parcel', 6)}<h1 class="j">Updating Studio.</h1><p class="m">This takes a few minutes. Studio comes back here by itself. If your computer asks for your password, that’s the update.</p></section>`;
 }
 
 export const updateActions = ({ ui, call, refresh, say, show }) => {

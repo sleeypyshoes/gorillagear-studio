@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -254,6 +255,62 @@ func (s Store) Add(name string) (id string, err error) {
 			at = max(at, p.Created+1) // the newest, even if the other machine's clock is ahead
 		}
 		b.projects = append(b.projects, Project{ID: id, Name: name, Created: at, Parts: []Part{}})
+		return nil
+	})
+}
+
+var borrowedID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+
+// Unknown says which of the project folders found on this machine are of projects that aren't in the list and never
+// were: carried here on a drive, or fetched from a machine that isn't linked. One that was removed here isn't offered again.
+func (s Store) Unknown(found []shoots.Found) ([]shoots.Found, error) {
+	b, err := s.read()
+	if err != nil {
+		return nil, err
+	}
+	out := []shoots.Found{}
+	for _, f := range found {
+		_, err := b.project(f.ID)
+		if _, was := b.changed["project/"+f.ID]; err != nil && !was && borrowedID.MatchString(f.ID) {
+			out = append(out, f)
+		}
+	}
+	return out, nil
+}
+
+// Adopt puts a project found in its own folder in the list, with the ids its folders have, so that the recordings in
+// them (which say the same ids) fall into their parts. One that is in the list already is left as it is.
+func (s Store) Adopt(f shoots.Found) error {
+	name, err := named(f.Name)
+	if err != nil {
+		return err
+	}
+	if !borrowedID.MatchString(f.ID) {
+		return ErrGone
+	}
+	return s.change(func(b *book) error {
+		if _, err := b.project(f.ID); err == nil {
+			return nil
+		}
+		if len(b.projects) >= maxProjects {
+			return ErrFull
+		}
+		at := s.now().UnixMilli()
+		for _, p := range b.projects {
+			at = max(at, p.Created+1)
+		}
+		p := Project{ID: f.ID, Name: name, Created: at, Parts: []Part{}}
+		for _, part := range f.Parts {
+			pname, err := named(part.Name)
+			taken := slices.ContainsFunc(b.projects, func(o Project) bool {
+				return slices.ContainsFunc(o.Parts, func(x Part) bool { return x.ID == part.ID })
+			}) || slices.ContainsFunc(p.Parts, func(x Part) bool { return x.ID == part.ID })
+			if err != nil || !borrowedID.MatchString(part.ID) || taken || len(p.Parts) >= maxParts {
+				continue
+			}
+			p.Parts = append(p.Parts, Part{ID: part.ID, Name: pname, Kind: ToCamera})
+		}
+		b.projects = append(b.projects, p)
 		return nil
 	})
 }

@@ -291,6 +291,43 @@ func TestTheArchive(t *testing.T) {
 	}
 }
 
+func TestAProjectFoundInItsFolder(t *testing.T) {
+	d := bikeReview(t)
+	potato := shoots.Found{ID: "potato1", Name: " Potato  history ", Parts: []shoots.FoundPart{{ID: "pf1", Name: "Intro", Number: 1}, {ID: "pf2", Name: "The famine", Number: 2},
+		{ID: "pf2", Name: "Twice", Number: 3}, {ID: "../x", Name: "Bad id"}, {ID: d.part["Intro"], Name: "Another project's part"}, {ID: "pf4", Name: " "}}}
+	mine := shoots.Found{ID: d.bike, Name: "Bike review"}
+	bad := shoots.Found{ID: "no/such id", Name: "Bad"}
+	unknown, err := d.Unknown([]shoots.Found{potato, mine, bad})
+	d.ok(err)
+	if len(unknown) != 1 || unknown[0].ID != "potato1" {
+		t.Fatalf("only the one that isn't in the list is offered: %+v", unknown)
+	}
+	d.now = d.now.Add(time.Minute)
+	d.ok(d.Adopt(potato))
+	famine := filmed("f", "The famine", at(0, 8, 0))
+	famine.For.Project, famine.For.Part = "potato1", "pf2"
+	v := d.look(famine)
+	if len(v.Projects) != 2 || v.Projects[0].ID != "potato1" || v.Projects[0].Name != "Potato history" {
+		t.Fatalf("it is in the list under its own id, the newest: %+v", v.Projects)
+	}
+	d.want(order(v), "Intro, The famine f")
+	d.want(loose(v), "")
+	if unknown, _ := d.Unknown([]shoots.Found{potato}); len(unknown) != 0 {
+		t.Error("once it is in the list it isn't offered")
+	}
+	d.ok(d.Adopt(shoots.Found{ID: "potato1", Name: "Again"}))
+	if v := d.look(famine); len(v.Projects) != 2 || v.Projects[0].Name != "Potato history" {
+		t.Error("adding it twice changes nothing")
+	}
+	d.ok(d.Remove("potato1"))
+	if unknown, _ := d.Unknown([]shoots.Found{potato}); len(unknown) != 0 {
+		t.Error("one that was removed here isn't offered again while that is remembered")
+	}
+	if d.Adopt(bad) == nil || d.Adopt(shoots.Found{ID: "ok", Name: " "}) == nil {
+		t.Error("an id that can't be one, or no name, is refused")
+	}
+}
+
 func TestTheFile(t *testing.T) {
 	d := bikeReview(t)
 	path := filepath.Join(d.Dir, fileName)

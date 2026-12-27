@@ -2,7 +2,7 @@
 //   node internal/hub/projects.test.mjs <the hub, built> <the stand-ins, built> [folder for pictures]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -46,6 +46,16 @@ async function walk(name, width, height, touch, port) {
     assert.equal(await page.evaluate(() => document.activeElement.id), 'pjadd', 'the keyboard goes on to the first part');
     for (const p of ['Intro', 'First ride', 'The bike', 'Verdict']) await add(p);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'pjadd', 'and stays there for the next');
+
+    // a part opened before Studio has found the prompter: its scripts come by themselves once it has
+    await page.route('**/api/state', async (r) => { const res = await r.fetch(), now = await res.json(); now.apps.forEach((a) => { a.installed = a.running = false; }); await r.fulfill({ response: res, json: now }); });
+    await page.route('**/api/scripts', (r) => r.fulfill({ status: 404, json: { error: 'PiPrompter isn’t on this machine.' } }));
+    await page.waitForResponse('**/api/state');
+    await page.waitForResponse('**/api/state');
+    await page.click('.pj-name:has-text("Intro")');
+    await page.waitForFunction(() => /PiPrompter isn’t on this machine/.test(document.querySelector('.pj-open')?.textContent));
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.waitForSelector('.pj-open select[id^=script]', { timeout: 8000 });
 
     // the order
     await page.click('.pj-name:has-text("The bike")');
@@ -180,6 +190,29 @@ async function walk(name, width, height, touch, port) {
     await says('Bike review is back in your projects');
     await page.click('.pj-back');
     await page.waitForFunction(() => document.querySelector('.pj-project') && !document.querySelector('[data-do=pjarchive]'));
+
+    // a project's own folder carried here on a drive: Studio offers to add it, and its parts come in the order of their folders
+    const listed = JSON.parse(readFileSync(join(dir, 'studio', 'shoots.json'), 'utf8')).folders[0];
+    const drive = join(typeof listed === 'string' ? listed : listed.path, 'Potato history');
+    for (const [folder, id, part] of [['2 The famine', 'pf2', 'The famine'], ['1 Intro', 'pf1', 'Intro']]) {
+      mkdirSync(join(drive, folder), { recursive: true });
+      writeFileSync(join(drive, folder, 'part.json'), JSON.stringify({ format: 'part', version: 1, project: 'potato1', id, name: part }));
+    }
+    writeFileSync(join(drive, 'project.json'), JSON.stringify({ format: 'project', version: 1, id: 'potato1', name: 'Potato history' }));
+    await page.reload();
+    if (width < 600) await page.click('[data-do=more]');
+    await page.locator('.nav [data-to=projects]:visible').click();
+    await page.waitForSelector('[data-do=pjfound]');
+    assert.match(await page.textContent('.pj-bar:has([data-do=pjfound])'), /Potato history is in a folder here.*2 parts/s);
+    await shot('found-on-a-drive');
+    await page.click('[data-do=pjfound]');
+    await says('Potato history is in your projects');
+    await page.waitForFunction(() => !document.querySelector('[data-do=pjfound]'));
+    await page.locator('.pj-project', { hasText: 'Potato history' }).click();
+    await page.waitForSelector('#pjadd');
+    assert.deepEqual(await parts(), ['Intro', 'The famine']);
+    await press('Remove');
+    await page.waitForFunction(() => document.querySelectorAll('.pj-project').length === 1 && !document.querySelector('[data-do=pjfound]'), null, { timeout: 8000 });
 
     // clips copied in by hand have no timeline, until AnySync is asked for one
     await page.click('.pj-project');

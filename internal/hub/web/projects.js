@@ -1,5 +1,5 @@
 // Projects: one video each, with its parts in order, and the page for sorting recordings into them.
-import { icon } from './art.js';
+import { icon, px } from './art.js';
 import { esc } from './page.js';
 
 const KINDS = { camera: 'To camera', freestyle: 'Freestyle', interview: 'Interview' };
@@ -52,7 +52,7 @@ const still = (s) => (s?.picture ? `<img class="pj-still" src="/api/scenes/${enc
 
 const field = (id, label, inner) => `<div class="pj-field"><label for="${id}">${label}</label>${inner}</div>`;
 const option = (value, name, picked) => `<option value="${esc(value)}"${picked ? ' selected' : ''}>${esc(name)}</option>`;
-const title = (text, under) => `<div class="pj-title"><h1 class="j">${text}</h1>${under ? `<p class="m">${under}</p>` : ''}</div>`;
+const title = (text, under) => `${text === 'Projects' ? `<div class="titled">${px('projects', 4)}` : ''}<div class="pj-title"><h1 class="j">${text}</h1>${under ? `<p class="m">${under}</p>` : ''}</div>${text === 'Projects' ? '</div>' : ''}`;
 const add = (id, label, hint, button, main) => `<form class="ask pj-add" data-ask="${id}"><input class="field" id="${id}" aria-label="${label}" placeholder="${hint}" maxlength="80" autocomplete="off"><button class="b${main ? ' p' : ''}">${button}</button></form>`;
 
 // ---- The pages
@@ -81,6 +81,11 @@ function sortBar(data) {
   return n ? `<section class="panel pj-bar" aria-label="Recordings with no part"><span style="color:var(--warn);display:flex">${icon.warn}</span><div class="pj-words"><h2>${n === 1 ? '1 recording has no part yet' : `${n} recordings have no part yet`}</h2><p class="m">${n === 1 ? 'It’s safe. It just needs' : 'They’re safe. They just need'} a place in a video.</p></div><button class="b" data-do="pjsort">Sort ${n === 1 ? 'it' : 'them'}</button></section>` : '';
 }
 
+// A project's own folder is on this machine (carried on a drive, or fetched) and the project isn't in the list
+function foundBar(data) {
+  return (data.found || []).map((f) => `<section class="panel pj-bar" aria-label="A project found in a folder"><div class="pj-words"><h2>${esc(f.name)} is in a folder here</h2><p class="m">It has ${count(f.parts.length, 'part')} and isn’t in your projects yet.${f.folder ? ` ${esc(f.folder)}` : ''}</p></div><button class="b" data-do="pjfound" data-id="${esc(f.id)}">Add it</button></section>`).join('');
+}
+
 function shared(s, linked) {
   const it = !linked ? 'the other machine' : linked.kind === 'pi' ? 'the Pi' : esc(linked.name); // nobody knows its name while it's off
   if (s.error) return `${esc(s.error)} You can carry on here, and your changes go across when it’s back.`;
@@ -94,7 +99,7 @@ function allPage(data, linked, ui = {}) {
   const archive = !away.length ? '' : `<div class="pj-list"><button class="b q" data-do="pjarchive" aria-expanded="${!!ui.archive}">Archive: ${count(away.length, 'project')} put away</button>${ui.archive ? away.map(row).join('') : ''}</div>`;
   const first = !data.projects.length;
   return title('Projects', first ? 'One project is one video. List its parts, film them on any day and in any order, and each recording goes to its place.' : '')
-    + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
+    + foundBar(data) + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
     + add('pjnew', 'Name of the new project', 'Name of the video', first ? 'Start a project' : 'New project', first) + archive
     + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '')
     + (!first || !data.loose.length ? '' : `<p class="m" style="font-size:14px">You have ${count(data.loose.length, 'recording')} already. Once there’s a project, you can add them to it.</p>`);
@@ -220,7 +225,7 @@ function sortPage(data, ui) {
 
 // ---- Doing things
 
-export function projectActions({ ui, call, refresh, show, say, data, openPrompter, openCameras }) {
+export function projectActions({ ui, call, refresh, show, say, data, apps, openPrompter, openCameras }) {
   Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false, older: false, picks: {}, scripts: null, scenes: null });
   const project = () => data().projects.find((p) => p.id === ui.project);
   const top = () => { show(); scrollTo(0, 0); };
@@ -240,6 +245,10 @@ export function projectActions({ ui, call, refresh, show, say, data, openPrompte
   const place = (rec, to) => act(`/api/recordings/${encodeURIComponent(rec)}/place`, to);
   const edit = (part, change) => act(post(ui.project, part), change);
 
+  // Which of the apps with the scripts and the scenes are here and open. If one couldn't answer, it's asked again once this changes.
+  const askable = () => apps().filter((a) => a.id === 'piprompter' || a.id === 'multicam').map((a) => [a.id, a.installed, a.running].join()).join(' ');
+  let asked = '';
+
   async function findScripts() {
     try { ui.scripts = (await call('/api/scripts')).scripts; } catch (e) { ui.scripts = e.message; }
     show();
@@ -257,10 +266,15 @@ export function projectActions({ ui, call, refresh, show, say, data, openPrompte
       ui.part = ui.part === d.part && !d.open ? null : d.part;
       show();
       if (d.open) document.getElementById(`part-${d.part}`)?.scrollIntoView({ block: 'nearest' });
-      if (ui.part) { findScripts(); findScenes(); }
+      if (ui.part) { asked = askable(); findScripts(); findScenes(); }
     },
     pjrenaming: () => { ui.renaming = !ui.renaming; show(); if (ui.renaming) focus('pjrename'); },
     pjarchive: () => { ui.archive = !ui.archive; show(); },
+    // Its parts come with the ids their folders have, so the recordings in them fall into place
+    pjfound: async (d) => {
+      const f = (data().found || []).find((x) => x.id === d.id);
+      if (await act('/api/projects/found', { id: d.id })) say(`${f ? f.name : 'It'} is in your projects, with its recordings.`);
+    },
     // Nothing in the project changes: it only leaves the list, here and on the prompter, until it is brought back
     pjaway: async () => {
       const p = project(), away = !p.archived;
@@ -336,6 +350,14 @@ export function projectActions({ ui, call, refresh, show, say, data, openPrompte
   return {
     does,
     start: () => Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false }),
+
+    /** The hub has just been asked how things are. */
+    looked() {
+      if (!ui.part || askable() === asked) return;
+      asked = askable();
+      if (typeof ui.scripts === 'string') findScripts();
+      if (typeof ui.scenes === 'string') findScenes();
+    },
 
     /** A menu or box on these pages has a new value. */
     changed({ value, dataset: d }) {

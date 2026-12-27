@@ -204,6 +204,37 @@ func TestTheEditGoesInTheProjectsOwnFolder(t *testing.T) {
 	}
 }
 
+func TestAProjectCarriedHereOnADrive(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	write(t, filepath.Join(h.Dir, "security.json"), `{"version":1,"pin_required":false}`)
+	drive := t.TempDir()
+	suite.ChangeShootFolders(h.Dir, drive, "")
+	potato := filepath.Join(drive, "Potato history")
+	write(t, filepath.Join(potato, "project.json"), `{"format":"project","version":1,"id":"potato1","name":"Potato history"}`)
+	write(t, filepath.Join(potato, "2 The famine", "part.json"), `{"format":"part","version":1,"project":"potato1","id":"pf2","name":"The famine"}`)
+	write(t, filepath.Join(potato, "1 Intro", "part.json"), `{"format":"part","version":1,"project":"potato1","id":"pf1","name":"Intro"}`)
+	write(t, filepath.Join(potato, "2 The famine", "A recording", "shoot.json"),
+		`{"format":"shoot","version":1,"id":"rec1","name":"The famine","started":{"ts":1},"for":{"project":"potato1","part":"pf2","project_name":"Potato history","part_name":"The famine"}}`)
+
+	_, before := ask(h, here, "GET", "/api/projects", "")
+	if !strings.Contains(before, `"found":[{"id":"potato1","name":"Potato history"`) || !strings.Contains(before, `"projects":[]`) {
+		t.Fatalf("it is offered, and nothing is added unasked: %s", before)
+	}
+	does(t, h, "/api/projects/found", `{"id":"nope"}`, 404)
+	if got := made(t, h, "/api/projects/found", `{"id":"potato1"}`); got != "potato1" {
+		t.Errorf("it keeps its own id: %q", got)
+	}
+	_, after := ask(h, here, "GET", "/api/projects", "")
+	if !strings.Contains(after, `"found":[]`) || !strings.Contains(after, `"loose":[]`) {
+		t.Errorf("it is in the list now and its recording has its part: %s", after)
+	}
+	intro, famine, rec := strings.Index(after, `"name":"Intro"`), strings.Index(after, `"name":"The famine","kind"`), strings.Index(after, `"id":"rec1"`)
+	if intro < 0 || famine < intro || rec < famine {
+		t.Errorf("its parts in the order of their folders, the recording under the second: %s", after)
+	}
+	does(t, h, "/api/projects/found", `{"id":"potato1"}`, 404)
+}
+
 func readText(t *testing.T, path string) string {
 	t.Helper()
 	data, err := os.ReadFile(path)

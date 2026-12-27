@@ -62,3 +62,37 @@ func TestClipsCopiedIntoAPartsFolder(t *testing.T) {
 		t.Errorf("the helmet's clips, and not the project's folder or its edit: %+v", found)
 	}
 }
+
+func TestProjectFoldersSayWhatTheyAre(t *testing.T) {
+	drive, other := t.TempDir(), t.TempDir()
+	potato := filepath.Join(drive, "Potato history")
+	write(t, filepath.Join(potato, "project.json"), `{"format":"project","version":1,"id":"p1","name":"Potato history"}`)
+	write(t, filepath.Join(potato, "2 The famine", "part.json"), `{"format":"part","version":1,"project":"p1","id":"b","name":"The famine"}`)
+	write(t, filepath.Join(potato, "1 Intro", "part.json"), `{"format":"part","version":1,"project":"p1","id":"a","name":"Intro"}`)
+	write(t, filepath.Join(potato, "Extras", "part.json"), `{"format":"part","version":1,"project":"p1","id":"x","name":""}`)
+	write(t, filepath.Join(potato, "9 Someone elses", "part.json"), `{"format":"part","version":1,"project":"p9","id":"z","name":"No"}`)
+	write(t, filepath.Join(potato, "Unsorted", "x", "shoot.json"), `{}`)
+	write(t, filepath.Join(potato, "3 Newer", "part.json"), `{"format":"part","version":2,"project":"p1","id":"n","name":"No"}`)
+	// the same project again in another listed folder, with one more part
+	write(t, filepath.Join(other, "Spuds", "project.json"), `{"format":"project","version":1,"id":"p1","name":"Spuds"}`)
+	write(t, filepath.Join(other, "Spuds", "3 Chips today", "part.json"), `{"format":"part","version":1,"project":"p1","id":"c","name":"Chips today"}`)
+	write(t, filepath.Join(other, "Spuds", "1 Intro", "part.json"), `{"format":"part","version":1,"project":"p1","id":"a","name":"Intro"}`)
+	write(t, filepath.Join(other, "Not one", "project.json"), `{"format":"shoot","version":1,"id":"p3"}`)
+	write(t, filepath.Join(other, "Nameless", "project.json"), `{"format":"project","version":1,"id":"p4"}`)
+
+	found := ProjectFolders([]string{drive, other, filepath.Join(drive, "gone")})
+	if len(found) != 2 {
+		t.Fatalf("two projects, one of them in two folders: %+v", found)
+	}
+	p := found[0]
+	names := []string{}
+	for _, part := range p.Parts {
+		names = append(names, part.ID+" "+part.Name)
+	}
+	if p.ID != "p1" || p.Name != "Potato history" || p.Folder != potato || !slices.Equal(names, []string{"a Intro", "b The famine", "c Chips today", "x Extras"}) {
+		t.Errorf("its parts in the order of their folders, the unnumbered last, each once: %+v %v", p, names)
+	}
+	if found[1].ID != "p4" || found[1].Name != "Nameless" || len(found[1].Parts) != 0 {
+		t.Errorf("one with no name is called as its folder: %+v", found[1])
+	}
+}
