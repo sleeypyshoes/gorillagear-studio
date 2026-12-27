@@ -28,6 +28,7 @@ Call `kit()` once, with the functions you need. Each can be `async`. Throw an `E
 | `set(key, value)` | I used a control |
 | `move(to, seconds, along)` | Something that moves: go to these places, such as `{slide: 40}` or `{pan: -20, tilt: 5}`, and be there after `seconds`. Only the axes in `to` move. Start it and return at once. `along(key, from, time)` says where that axis should be `time` seconds after it set off from `from`: follow it for soft starts and stops |
 | `put(places)`, `run(seconds, back)` | Optional, and only both together: for something that can keep positions and play them by itself. `put` gets a list such as `[{slide: 4}, {slide: 14}]`: put them on the device, go to the first, and then call `device.path({ready: true})`. `run` plays them, with a whole number of seconds for each way from one to the next, once to the last, or with `back` there and back until `stop()`. Both return at once |
+| `mark(index)` | Optional, with `put`: I made where it is now position `index` (from 0) of a move, so it can be put on the device already |
 | `stop()` | I pressed Stop. **Anything that moves must have this**, and it must stop at once |
 | `light({on, mode, brightness, kelvin, hue, saturation})` | A light only, and needed for one. The whole setting each time: `mode` is `"white"` or `"colour"`, `brightness` and `saturation` 0 to 100, `hue` 0 to 360 |
 | `record(on)` | A camera only: start or stop recording |
@@ -41,7 +42,7 @@ Call `kit()` once, with the functions you need. Each can be `async`. Throw an `E
 | `device.show({key: value})` | Show new values |
 | `device.note('text')` | Show a short sentence |
 | `device.note('Its motors are off. …', {off: true})` | For something that moves: it can't move until a person does what the sentence says, such as when its motors are off so that it can be moved by hand. Multicam shows the sentence large, stops what moves together with it, and starts nothing on it. Say `device.note('')` once it can move again. Keep saying where it is with `device.at` in the meantime, as positions can be added by hand: with `{rest: true}` when you start to look where it is, and without it once you know |
-| `device.path({leg: 0, part: 0.4, back: false})` | While `run` plays, about once a second or more: which way it is on (0 is between the first two), how much of it is done, 0 to 1, and whether it is on the way back. `device.path({done: true})` when it has ended by itself |
+| `device.path({leg: 0, part: 0.4, back: false})` | While `run` plays, about once a second or more: which way it is on (0 is between the first two), how much of it is done, 0 to 1, and whether it is on the way back. `device.path({done: true})` when it has ended by itself. While `put` drives to a position to put it on the device: `device.path({putting: 1, of: 2})`. As it sets off to the first one: `device.path({start: 4})`, in about how many seconds it will be there, so that the others go there at the same pace |
 | `device.battery(80)` | Show its battery |
 | `device.recording(true)` | A camera: say that it records, or not. Also when it was started on the camera itself |
 | `device.picture({mjpeg: '/video'})` | A camera: where its live picture is. `{jpeg: '/shot.jpg', fps: 5}` for single pictures. Add `port` and `headers` if needed. Works with `http` only |
