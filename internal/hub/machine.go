@@ -115,6 +115,13 @@ func (h *Hub) onEither(who connect.AI, list []mcp.Tool) []mcp.Tool {
 			if err != nil {
 				return nil, err
 			}
+			if t.Name == "undo_delete" {
+				var undo struct{ Undo string }
+				json.Unmarshal(args, &undo)
+				if from, _ := undoFrom(undo.Undo); from != "" { // it can only be undone where it was done
+					on = from
+				}
+			}
 			if both || on == "" || sameMachine(on, h.Machine) {
 				switch t.Name { // a project that was started on the other machine is known here too
 				case "list_projects":
@@ -189,7 +196,30 @@ func withName(machine string, said any) any {
 		o = object{}
 	}
 	o["machine"] = machine
+	tagUndo(machine, o, "undo")
+	if inside, ok := o["result"].(object); ok { // of something that waited for a yes
+		tagUndo(machine, inside, "undo")
+	}
 	return o
+}
+
+// tagUndo puts the machine in an undo, so that it goes back to where it came from even if the AI names no machine, or another.
+func tagUndo(machine string, o object, key string) {
+	if undo, _ := o[key].(string); undo != "" && !strings.HasPrefix(undo, undoOn) {
+		o[key] = undoOn + machine + "|" + undo
+	}
+}
+
+const undoOn = "on|"
+
+// undoFrom takes the machine off an undo. One given before another machine was linked has none.
+func undoFrom(undo string) (machine, rest string) {
+	if said, ok := strings.CutPrefix(undo, undoOn); ok {
+		if machine, rest, ok := strings.Cut(said, "|"); ok {
+			return machine, rest
+		}
+	}
+	return "", undo
 }
 
 // onLinked has the linked machine run a tool.
@@ -468,6 +498,7 @@ func (a asker) sendOne(ctx context.Context, p suite.Pong, filename, project stri
 	out := object{"script": filename, "state": got.State}
 	if got.Undo != "" {
 		out["undo_there"] = got.Undo
+		tagUndo(p.Machine, out, "undo_there")
 	}
 	if got.Filename != filename && got.State == scriptNew {
 		out["called_there"] = got.Filename

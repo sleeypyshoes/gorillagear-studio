@@ -280,7 +280,7 @@ func TestSendingScriptsAndAProject(t *testing.T) {
 		t.Error("it was replaced", has("Intro.md"))
 	}
 	said, _ = use(t, pc, key, "send_script", `{"filename":"Intro.md","replace":true}`)
-	if contains(t, "replaced", said, scriptReplaced, `"undo_there":"script|b1|Intro.md|"`); has("Intro.md") != "Hello\r\nthere" {
+	if contains(t, "replaced", said, scriptReplaced, `"undo_there":"on|studio-pi|script|b1|Intro.md|"`); has("Intro.md") != "Hello\r\nthere" {
 		t.Error(has("Intro.md"))
 	}
 	if said, ok := use(t, pc, key, "send_script", `{"filename":"nope.md"}`); ok || !strings.Contains(said, "no script with that filename") {
@@ -293,5 +293,39 @@ func TestSendingScriptsAndAProject(t *testing.T) {
 	// The Pi sends nothing back by itself: it isn't linked from its side
 	if said, ok := use(t, pi, connectAI(t, pi, connect.All), "send_script", `{"filename":"Intro.md"}`); ok || !strings.Contains(said, "No other machine is linked") {
 		t.Error(ok, said)
+	}
+}
+
+// An undo goes back to the machine it came from, whatever the AI says about the machine.
+func TestAnUndoFindsItsMachine(t *testing.T) {
+	pc, pi := linkedWithKey(t)
+	key := connectAI(t, pc, connect.All)
+	answers := map[string]string{"/assist/do": `{"filename":"Intro.md","source":"saved","before":"b1"}`}
+	onPC, onPi := pretendApp(t, pc, "piprompter", answers), pretendApp(t, pi, "piprompter", answers)
+	undo := func(machine string) string {
+		t.Helper()
+		said, _ := use(t, pc, key, "update_script", `{"filename":"Intro.md","text":"New"`+machine+`}`)
+		var got struct{ Undo string }
+		json.Unmarshal([]byte(said), &got)
+		*onPC, *onPi = nil, nil
+		return got.Undo
+	}
+	there, mine := undo(`,"machine":"studio-pi"`), undo("")
+	for _, c := range []struct {
+		undo, machine string
+		on, off       *[]string
+	}{{there, "", onPi, onPC}, {there, `,"machine":"studio-windows"`, onPi, onPC}, {mine, "", onPC, onPi}, {mine, `,"machine":"studio-pi"`, onPC, onPi}, {"script|b1|Intro.md|", "", onPC, onPi}} {
+		*onPC, *onPi = nil, nil
+		if said, ok := use(t, pc, key, "undo_delete", `{"undo":"`+c.undo+`"`+c.machine+`}`); !ok || len(*c.on) != 1 || len(*c.off) != 0 {
+			t.Errorf("%+v: %v %s, PC %v, Pi %v", c, ok, said, *onPC, *onPi)
+		}
+	}
+	// With the link gone it isn't tried here
+	pc.mu.Lock()
+	pc.settings.Link = ""
+	pc.mu.Unlock()
+	*onPC = nil
+	if said, ok := use(t, pc, key, "undo_delete", `{"undo":"`+there+`"}`); ok || !strings.Contains(said, "studio-pi") || len(*onPC) != 0 {
+		t.Error(ok, said, *onPC)
 	}
 }
