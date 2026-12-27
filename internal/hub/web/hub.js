@@ -64,6 +64,7 @@ async function refresh() {
   ui.way ||= here.here ? 'prompter' : 'remote'; // the prompter's own screen on the machine itself, and what runs it from anywhere else
   showMe.offer(here);
   show();
+  if (ui.page === 'projects') projectPages.looked();
 }
 
 // The only thing a device sees before it signs in.
@@ -296,7 +297,7 @@ async function make() {
   show();
 }
 
-const projectPages = projectActions({ ui, call, refresh, show, say, data: () => projects,
+const projectPages = projectActions({ ui, call, refresh, show, say, data: () => projects, apps: () => here?.apps || [],
   openCameras: (go) => { does.page({ to: 'cameras' }); ui.go = go; show(); },
   openPrompter: () => { ui.way = here.here ? 'prompter' : 'remote'; return does.page({ to: 'prompter' }); } });
 

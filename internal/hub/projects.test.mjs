@@ -47,6 +47,16 @@ async function walk(name, width, height, touch, port) {
     for (const p of ['Intro', 'First ride', 'The bike', 'Verdict']) await add(p);
     assert.equal(await page.evaluate(() => document.activeElement.id), 'pjadd', 'and stays there for the next');
 
+    // a part opened before Studio has found the prompter: its scripts come by themselves once it has
+    await page.route('**/api/state', async (r) => { const res = await r.fetch(), now = await res.json(); now.apps.forEach((a) => { a.installed = a.running = false; }); await r.fulfill({ response: res, json: now }); });
+    await page.route('**/api/scripts', (r) => r.fulfill({ status: 404, json: { error: 'PiPrompter isn’t on this machine.' } }));
+    await page.waitForResponse('**/api/state');
+    await page.waitForResponse('**/api/state');
+    await page.click('.pj-name:has-text("Intro")');
+    await page.waitForFunction(() => /PiPrompter isn’t on this machine/.test(document.querySelector('.pj-open')?.textContent));
+    await page.unrouteAll({ behavior: 'wait' });
+    await page.waitForSelector('.pj-open select[id^=script]', { timeout: 8000 });
+
     // the order
     await page.click('.pj-name:has-text("The bike")');
     await page.waitForSelector('.pj-open');
