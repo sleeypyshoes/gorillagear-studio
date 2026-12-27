@@ -1,25 +1,23 @@
-## What's new in 0.19.0
+## What's new in 0.20.0
 
-**Run a whole voiceover by talking to Claude**, or another AI you've connected
-- It makes the project, adds a part with its script, checks the microphone, starts and stops the read, says which lines to read again and why, has you read them, picks which read to use and makes the edit.
-- It only says it's recording once the sound is being kept, and knows what is really on the prompter's screen.
-- A part can be a **voiceover**: sound alone, with no cameras asked for, all the way to **Ready to edit**.
+**Start on one machine, finish on another**
+- With another machine linked, a project has **Fetch from the other machine**. Its finished recordings, its scripts and its **Ready to edit** file come over, into the same parts, and a bar shows how far it has got.
+- Nothing on the other machine is changed, and anything you've changed here is left as it is.
+- Both machines need this version, with Prompter open on both. An AI you've connected can fetch a project too.
+- Tried between two stand-in machines on one computer, not between a real Raspberry Pi and a laptop.
 
-**Asking is the yes**
-- Set your AI to **Do what I ask** in Settings, Accounts and AI, and nothing stops to ask you on the screen. It records, uploads, moves kit and deletes when you tell it to. Before it clears footage it checks with you in the chat.
-- An AI you've already connected stays as it was until you change it. **Ask me on screen first** is still there, and those questions now show on the prompter and its remote too.
+**Set your cameras and lights up once**
+- Press **Use them here**, in Settings, Cameras and lights, on the machine you are at. Your cameras, lights and scenes come along, and the other machine lets go of them. The other machine's PIN is needed once.
+- The prompter's and Sync's settings are the same on both linked machines by themselves.
+- Tried with pretend cameras and kit only, both machines on one computer.
 
-**More it can do**
-- Set the lights, use a scene, play a camera move, choose the live camera and change a camera's settings.
-- Change, rename or delete projects, parts and scripts. What it deletes can be put back.
-- Change After filming, clear footage that is all on Google Drive, and sync a shoot again.
-- **See through the cameras**: a still picture from each, when it looks. It is off until you switch it on, as the pictures go to that AI's own company.
+**Your script can call a camera.** Put `[camera: Wide]` before some words in a script, and Multicam cuts to that camera when you get there, while it is choosing the camera by itself.
 
-**Update linked machines together.** An older Studio stops sharing projects once one of them has a voiceover part, until it is updated too. If your AI doesn't show the new tools, close its app and open it again.
+**More for an AI you've connected:** Claude can move a camera in a sync when you ask, such as three frames later, and can put camera marks in a script.
 
-**Not tried yet:** this was tested on Linux with a made-up voice, pretend cameras, pretend lights and a pretend slider. It hasn't been tried with a real voice or real kit, or on a real Windows computer, Mac or Raspberry Pi.
+It has PiPrompter 0.31.0, Multicam 0.33.0 and AnySync 0.21.0 inside.
 
-It has PiPrompter 0.30.0, Multicam 0.31.0 and AnySync 0.20.0 inside. Multicam 0.31.0 lets you set how Auto chooses the camera: the main one, how often each of the others is used, and how quickly it cuts.
+**New since 0.18.0: run a whole voiceover by talking to Claude**, or another AI you've connected. It makes the project, checks the microphone, starts and stops the read, says which lines to read again and makes the edit. Set it to **Do what I ask** in Settings, Accounts and AI, and nothing stops to ask you on the screen. It can also set the lights, use a scene and choose the live camera, and **See through the cameras** once you switch that on. Update linked machines together. This was tested with a made-up voice and pretend kit only.
 
 **New since 0.17.0: one Settings for everything**, opened at the part you came from, with a search. There is also a plug-in for the iFootage Shark Slider Nano II, and moves that start and stop softly. Stay beside anything that moves, and keep the first moves small.
 
