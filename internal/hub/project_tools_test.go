@@ -40,6 +40,11 @@ func TestAnAIRunsAProject(t *testing.T) {
 	}
 	refused("add_part", `{"project":"nope","name":"x"}`, "isn't in the running order any more")
 	refused("add_part", `{"project":"`+id+`","name":" "}`, "name")
+	other := made(t, h, "/api/projects", `{"name":"No parts"}`)
+	refused("make_edit", `{"project":"`+other+`"}`, "has no parts yet")
+	if err := h.running().Remove(other); err != nil {
+		t.Fatal(err)
+	}
 	contains(t, "the order", does("list_projects", `{}`), `"name":"Potato history"`, `"name":"Intro"`, `"kind":"freestyle"`, `"filming":null`, `"found_in_folders":[]`)
 
 	// Film this, with no prompter open: the part is still the one being filmed
