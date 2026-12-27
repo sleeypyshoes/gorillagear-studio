@@ -26,7 +26,7 @@ Call `kit()` once, with the functions you need. Each can be `async`. Throw an `E
 |---|---|
 | `connect()` | At the start, and again after the device was lost. Say hello to the device, then call `device.controls`. When it returns, the device shows as connected |
 | `set(key, value)` | I used a control |
-| `move(to, seconds)` | Something that moves: go to these places, such as `{slide: 40}` or `{pan: -20, tilt: 5}`, and be there after `seconds`. Only the axes in `to` move. Start it and return at once |
+| `move(to, seconds, along)` | Something that moves: go to these places, such as `{slide: 40}` or `{pan: -20, tilt: 5}`, and be there after `seconds`. Only the axes in `to` move. Start it and return at once. `along(key, from, time)` says where that axis should be `time` seconds after it set off from `from`: follow it for soft starts and stops |
 | `stop()` | I pressed Stop. **Anything that moves must have this**, and it must stop at once |
 | `light({on, mode, brightness, kelvin, hue, saturation})` | A light only, and needed for one. The whole setting each time: `mode` is `"white"` or `"colour"`, `brightness` and `saturation` 0 to 100, `hue` 0 to 360 |
 | `record(on)` | A camera only: start or stop recording |
@@ -42,7 +42,7 @@ Call `kit()` once, with the functions you need. Each can be `async`. Throw an `E
 | `device.battery(80)` | Show its battery |
 | `device.recording(true)` | A camera: say that it records, or not. Also when it was started on the camera itself |
 | `device.picture({mjpeg: '/video'})` | A camera: where its live picture is. `{jpeg: '/shot.jpg', fps: 5}` for single pictures. Add `port` and `headers` if needed. Works with `http` only |
-| `device.keep(anything)`, `device.kept` | Remember something small for next time |
+| `device.keep(anything)`, `device.kept` | Remember something small for next time. `device.kept` is there from `connect()` on, not before |
 | `device.options.key` | What I filled in under `fields` |
 | `device.lost('why')` | Say that the device has gone. `connect()` is called again soon |
 | `device.pretend` | `true` in the try-out |
@@ -57,7 +57,7 @@ A camera's settings have no button to hold, so a `hold` there is a switch. Its c
 
 ### Sliders, gimbals and anything else that moves
 
-Give it `device.axes`, `device.at`, `move()` and `stop()`, and no controls for moving: {{name}} has the position, the speed, the buttons to hold, keyframes and moves with several devices together, the same for every one. A slider has one axis, `slide`, in % of its length. A gimbal has `pan`, `tilt` and `roll` in degrees, 0 in the middle, more to the right and up. If the device takes a speed and not a time, work the speed out from how far it has to go. If it only takes a speed for each axis, send it again and again and correct it by where the device says it is. A new `move()` replaces the one that is going on. If a message to the device can fail or come late, make sure that it can't be left moving.
+Give it `device.axes`, `device.at`, `move()` and `stop()`, and no controls for moving: {{name}} has the position, the speed, the buttons to hold, keyframes and moves with several devices together, the same for every one. A slider has one axis, `slide`, in % of its length. A gimbal has `pan`, `tilt` and `roll` in degrees, 0 in the middle, more to the right and up. If you send the device where to be several times a second, use `along` for that. If the device takes a speed and not a time, work the speed out from how far it has to go. If it only takes a speed for each axis, send it again and again, from how much `along` changes, and correct it by where the device says it is. A new `move()` replaces the one that is going on. If a message to the device can fail or come late, make sure that it can't be left moving.
 
 ### A working example
 

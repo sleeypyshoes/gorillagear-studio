@@ -14,13 +14,13 @@
 */
 
 const at = { pan: 0, tilt: 0, roll: 0 };      // degrees
-let going = null;                             // {from, to, began, seconds} while it turns
+let going = null;                             // {from, to, began, seconds, along} while it turns
 
 function tick() {
   if (!going) return;
-  const done = Math.min(1, (Date.now() - going.began) / 1000 / going.seconds);
-  for (const k of Object.keys(going.to)) at[k] = going.from[k] + (going.to[k] - going.from[k]) * done;
-  if (done === 1) going = null;
+  const time = (Date.now() - going.began) / 1000;
+  for (const k of Object.keys(going.to)) at[k] = going.along(k, going.from[k], time);      // softly off and softly to a stop
+  if (time >= going.seconds + 0.3) going = null;
   device.at(at);
 }
 
@@ -35,8 +35,8 @@ kit({
     setInterval(tick, 50);
   },
 
-  async move(to, seconds) {                   // only the axes in to: the others stay where they are
-    going = { from: { ...at }, to, began: Date.now(), seconds: Math.max(0.05, seconds) };
+  async move(to, seconds, along) {             // only the axes in to: the others stay where they are
+    going = { from: { ...at }, to, began: Date.now(), seconds, along };
   },
 
   async stop() {

@@ -58,11 +58,17 @@ func TestTryingThePretendSlider(t *testing.T) {
 	}
 }
 
-// The plug-in for a real gimbal has to work in the try-out, where nothing is connected.
-func TestTryingTheDJIGimbal(t *testing.T) {
+// The plug-ins for real devices have to work in the try-out, where nothing is connected.
+func TestTryingTheOnesForRealDevices(t *testing.T) {
+	for _, id := range []string{"gorillagear.dji-rs", "gorillagear.shark-nano"} {
+		t.Run(id, func(t *testing.T) { tryPan(t, id) })
+	}
+}
+
+func tryPan(t *testing.T, id string) {
 	h, _ := newHub(t, "windows")
 	defer h.Close()
-	code, text := ask(h, here, "POST", "/api/build/example", `{"id":"gorillagear.dji-rs"}`)
+	code, text := ask(h, here, "POST", "/api/build/example", `{"id":"`+id+`"}`)
 	var got tried
 	if json.Unmarshal([]byte(text), &got); code != 200 || got.Kit == nil || got.Kit.Status != "ready" || len(got.Kit.Axes) != 2 {
 		t.Fatal(code, text)

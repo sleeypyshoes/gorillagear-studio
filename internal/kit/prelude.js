@@ -143,6 +143,24 @@
     if (!fn) { say('done', { id, error: 'This plug-in can’t do that' }); return; }
     new Promise((yes) => yes(fn.apply(made, args))).then(() => say('done', { id }), (e) => say('done', { id, error: told(e) }));
   };
+  // Where something should be on its way, so that it picks up speed and slows down softly: (key, from, time) => where, after that many seconds.
+  // ease: {in, out: how many seconds that takes, from, to: {key: how fast it already goes at the start, and still goes at the end}}
+  const alongTheWay = (to, seconds, ease) => {
+    const n = (v) => (typeof v === 'number' && isFinite(v) ? v : 0), { from = {}, to: on = {} } = ease || {};
+    let first = Math.max(0, n(ease && ease.in)), last = Math.max(0, n(ease && ease.out));
+    if (first + last > seconds) { const less = seconds / (first + last); first *= less; last *= less; }
+    const soft = (part) => part ** 3 - part ** 4 / 2;      // how far a smooth change of speed has come, 0 to a half
+    return (key, start, time) => {
+      const a = n(from[key]), b = n(on[key]), end = to[key];
+      if (!(seconds > 0)) return end;
+      const steady = (end - start - (a * first + b * last) / 2) / (seconds - (first + last) / 2);
+      if (time >= seconds) return end + b * Math.min(time - seconds, 0.3);      // on its way through, until it hears where to next
+      if (time <= 0) return start;
+      if (time < first) return start + a * time + (steady - a) * first * soft(time / first);
+      if (time > seconds - last) { const left = seconds - time; return end - b * left - (steady - b) * last * soft(left / last); }
+      return start + (a + steady) * first / 2 + steady * (time - first);
+    };
+  };
   // Every message from the host comes in here
   return function (message) {
     const m = JSON.parse(message);
@@ -162,7 +180,7 @@
         say('ready');
       }).catch((e) => say('failed', { error: told(e) }));
     } else if (m.do === 'set') run(m.id, made && made.set, m.key, m.value);
-    else if (m.do === 'move') run(m.id, made && made.move, m.to, m.seconds);
+    else if (m.do === 'move') run(m.id, made && made.move, m.to, m.seconds, alongTheWay(m.to, m.seconds, m.ease));
     else if (m.do === 'light') run(m.id, made && made.light, m.state);
     else if (m.do === 'record') run(m.id, made && made.record, m.on);
     else if (m.do === 'stop') run(m.id, made && made.stop);
