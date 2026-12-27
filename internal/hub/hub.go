@@ -120,6 +120,8 @@ type Hub struct {
 	runner     []string     // what starts that, if not this program: set in tests
 	making     sync.Mutex   // held while an AI writes a plug-in
 	editMu     sync.Mutex   // held while a project's edit is written
+	worksMu    sync.Mutex
+	works      map[string]*editWork // the edits that wait, or waited, for their parts' own: by project
 
 	// Replaced in tests.
 	start     func(name string, args ...string) error

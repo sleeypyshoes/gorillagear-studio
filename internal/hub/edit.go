@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
@@ -56,52 +57,100 @@ func (h *Hub) projectNow(id string) (projects.Shown, map[string]string, error) {
 	return v.Projects[i], dirs, nil
 }
 
-// makeEdit writes a project's timelines, in order, into one new file. After the
-// first, it only holds what was filmed since, unless a fresh one is asked for.
-// It never writes over a file.
-func (h *Hub) makeEdit(r *http.Request) (timeline.Report, error) {
-	var none timeline.Report
+// LeftOut is a part, or some of it, that isn't in an edit.
+type LeftOut struct {
+	Part string `json:"part"`
+	Why  string `json:"why"`
+}
+
+// Edited is what the person should know about an edit that was made, or is being made.
+type Edited struct {
+	timeline.Report
+	Left   []LeftOut `json:"left"`   // what isn't in it, and why
+	Making []string  `json:"making"` // parts whose own edits are being made first. The project's follows by itself
+}
+
+// chosen is what goes into the next edit of a project: all of it, or what was filmed since the last one.
+type chosen struct {
+	projects.ShownPart
+	number int
+}
+
+func choose(p projects.Shown, whole bool) []chosen {
+	var out []chosen
+	for i, part := range p.Parts {
+		if !whole {
+			part.Recordings = slices.DeleteFunc(slices.Clone(part.Recordings), func(r projects.Recording) bool { return !r.New })
+		}
+		if whole || len(part.Recordings) > 0 {
+			out = append(out, chosen{part, i + 1})
+		}
+	}
+	return out
+}
+
+// makeEdit makes a project's edit. Recordings that have no edit of their own yet get one first, which can take a while: it
+// waits for that no longer than most, and the rest happens by itself.
+func (h *Hub) makeEdit(r *http.Request, most time.Duration) (Edited, error) {
 	var ask struct {
 		Fresh bool `json:"fresh"`
 	}
 	if err := body(r, &ask); err != nil {
-		return none, err
+		return Edited{}, err
 	}
+	id := r.PathValue("id")
+	w, err := h.beginEdit(id, ask.Fresh)
+	if err != nil {
+		return Edited{}, err
+	}
+	if w == nil {
+		return h.joinEdit(id, ask.Fresh, nil)
+	}
+	return h.waitForEdit(r.Context(), w, most)
+}
+
+// joinEdit writes a project's timelines, in order, into one new file. After the
+// first, it only holds what was filmed since, unless a fresh one is asked for.
+// It never writes over a file. why says what went wrong with a recording that has no timeline, by its id.
+func (h *Hub) joinEdit(id string, fresh bool, why map[string]string) (Edited, error) {
+	none := Edited{}
 	h.editMu.Lock()
 	defer h.editMu.Unlock()
-	p, dirs, err := h.projectNow(r.PathValue("id"))
+	p, dirs, err := h.projectNow(id)
 	if err != nil {
 		return none, err
 	}
-	whole := ask.Fresh || p.Edit == nil
-	parts, added := []timeline.Part{}, []string{}
-	ids := map[string]string{}
-	for i, part := range p.Parts {
-		t := timeline.Part{Number: i + 1, Name: part.Name}
-		for _, rec := range part.Recordings {
-			if whole || rec.New {
-				dir := dirs[rec.ID] // "" if its drive isn't plugged in, which counts as having no timeline
-				t.Folders = append(t.Folders, dir)
-				ids[dir] = rec.ID
-			}
-		}
-		if whole || len(t.Folders) > 0 {
-			parts, added = append(parts, t), append(added, part.Name)
-		}
-	}
-	if len(parts) == 0 && whole {
+	whole := fresh || p.Edit == nil
+	picked := choose(p, whole)
+	if len(picked) == 0 && whole {
 		return none, problem(http.StatusConflict, "This project has no parts yet, so there is nothing to edit.")
 	}
-	if len(parts) == 0 {
+	if len(picked) == 0 {
 		return none, problem(http.StatusConflict, nothingNew)
+	}
+	parts, added := []timeline.Part{}, []string{}
+	ids := map[string]string{}
+	for _, part := range picked {
+		t := timeline.Part{Number: part.number, Name: part.Name}
+		for _, rec := range part.Recordings {
+			dir := dirs[rec.ID] // "" if its drive isn't plugged in
+			t.Folders = append(t.Folders, dir)
+			ids[dir] = rec.ID
+		}
+		parts, added = append(parts, t), append(added, part.Name)
 	}
 	name := p.Name
 	if !whole {
 		name += " - " + strings.Join(added, ", ")
 	}
-	data, rep, err := timeline.Join(name, parts, whole)
+	data, joined, err := timeline.Join(name, parts, whole)
+	rep := Edited{Report: joined, Left: leftOut(picked, dirs, joined.Used, why), Making: []string{}}
 	if errors.Is(err, timeline.ErrNone) {
-		return none, problem(http.StatusConflict, "None of these recordings has a timeline on this machine yet. PiPrompter or AnySync makes one after filming.")
+		said := []string{}
+		for _, l := range rep.Left {
+			said = append(said, l.Part+": "+l.Why)
+		}
+		return none, problem(http.StatusConflict, "There is nothing to put in the edit yet. %s", strings.Join(said, " "))
 	}
 	if err != nil {
 		return none, err
@@ -123,6 +172,36 @@ func (h *Hub) makeEdit(r *http.Request) (timeline.Report, error) {
 		made.Recordings = append(made.Recordings, ids[dir])
 	}
 	return rep, h.running().Started(p.ID, made, whole)
+}
+
+// leftOut says what isn't in an edit, and why: not filmed is not the same as filmed and not edited.
+func leftOut(parts []chosen, dirs map[string]string, used []string, why map[string]string) []LeftOut {
+	out := []LeftOut{}
+	for _, part := range parts {
+		if len(part.Recordings) == 0 {
+			not := "Not filmed yet."
+			if part.Kind == projects.Voiceover {
+				not = "Not recorded yet."
+			}
+			out = append(out, LeftOut{part.Name, not})
+		}
+		for _, rec := range part.Recordings {
+			dir := dirs[rec.ID]
+			if dir != "" && slices.Contains(used, dir) {
+				continue
+			}
+			l := LeftOut{part.Name, "Recorded but not edited yet."}
+			if dir == "" {
+				l.Why = "Recorded, but it isn’t on this machine right now."
+			} else if why[rec.ID] != "" {
+				l.Why += " " + why[rec.ID]
+			}
+			if !slices.Contains(out, l) {
+				out = append(out, l)
+			}
+		}
+	}
+	return out
 }
 
 // fileName is a name that every system can keep a file under.

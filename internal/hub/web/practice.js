@@ -79,7 +79,7 @@ function runningOrder(path, send) {
     const all = p.parts.flatMap((x) => x.recordings);
     all.forEach((r) => { r.new = false; });
     p.edit = { at: Date.now(), folder: 'Practice shoots', file: `${p.name}.xml` };
-    return { gaps: p.parts.filter((x) => !x.recordings.length).map((x) => x.name), without: [], missing: 0 };
+    return { gaps: p.parts.filter((x) => !x.recordings.length).map((x) => x.name), without: [], left: [], making: [], missing: 0 };
   }
   if (at === undefined) {
     if (path.endsWith('/remove')) { out(p.parts.flatMap((x) => x.recordings)); projects.splice(projects.indexOf(p), 1); } else p.name = send.name;

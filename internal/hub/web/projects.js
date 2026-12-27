@@ -189,26 +189,31 @@ const partsOf = (project, want) => project.parts.filter((p) => p.recordings.some
 
 function editPage(project, data, ui, here) {
   const back = `<button class="b q pj-back" data-do="pjedited">${icon.back}${esc(project.name)}</button>`;
-  const gaps = project.parts.filter((p) => !p.recordings.length), late = partsOf(project, (r) => r.new), e = project.edit, just = ui.made;
-  const busy = partsOf(project, (r) => ['working', 'queued'].includes(r.status));
-  const wait = busy.length ? `<p class="pj-warn">${icon.warn}<span>${esc(list(busy.map((p) => p.name)))} ${busy.length === 1 ? 'is' : 'are'} still being worked on. It’s best to wait for that.</span></p>` : '';
-  const bare = project.parts.flatMap((p) => p.recordings.filter((r) => r.status === 'footage').map((r) => ({ p, r })));
-  const make = bare.map(({ p, r }) => `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(p.name)} has no timeline yet</h2><p class="m">“${esc(r.name)}” was copied in by hand. AnySync can line up its clips and sound.</p></div><button class="b" data-do="pjtimeline" data-id="${esc(r.id)}">Make its timeline</button></section>`).join('');
+  const gaps = project.parts.filter((p) => !p.recordings.length), late = partsOf(project, (r) => r.new), e = project.edit;
+  // Parts with no edit of their own get one first. The result then comes with the list of projects
+  const work = data.edits?.[project.id], going = work && !work.done;
+  if (going) ui.made = { making: work.parts };
+  const waited = ui.made?.making?.length > 0, just = waited ? (work?.done && !work.problem ? work.report : null) : ui.made;
+  const making = going ? `<section class="panel pj-bar" aria-live="polite"><div class="pj-words"><h2>Making the edit of ${esc(list(work.parts))} first</h2><p class="m">${work.parts.length === 1 ? 'It was' : 'They were'} recorded but not edited yet. The edit of the whole video follows by itself. You can carry on with something else.</p></div></section>` : '';
+  const failed = waited && work?.done && work.problem ? `<p class="pj-warn">${icon.warn}<span>${esc(work.problem)}</span></p>` : '';
+  const busy = going ? [] : partsOf(project, (r) => ['working', 'queued'].includes(r.status));
+  const wait = making + failed + (busy.length ? `<p class="pj-warn">${icon.warn}<span>${esc(list(busy.map((p) => p.name)))} ${busy.length === 1 ? 'is' : 'are'} still being worked on. It’s best to wait for that.</span></p>` : '');
+  const off = going ? ' disabled' : '';
   if (!e) {
     const missing = gaps.length ? `${count(gaps.length, 'part isn’t', 'parts aren’t')} filmed yet.` : 'Everything is filmed.';
     return back + title(missing, gaps.length ? esc(list(gaps.map((p) => p.name))) : '')
-      + `<p class="m pj-say">${gaps.length ? 'You can start the edit now. Each missing part gets a marked gap, ready to fill later.' : 'Your parts go on one timeline, in your order, whichever day you filmed them.'}</p>${strip(project, data)}${wait}${make}<div class="pj-buttons"><button class="b p" data-do="pjmake">${gaps.length ? 'Start the edit now' : 'Make the edit'}</button><button class="b" data-do="pjedited">${gaps.length ? 'Keep filming' : 'Not yet'}</button></div>`;
+      + `<p class="m pj-say">${gaps.length ? 'You can start the edit now. Each missing part gets a marked gap, ready to fill later.' : 'Your parts go on one timeline, in your order, whichever day you filmed them.'}</p>${strip(project, data)}${wait}<div class="pj-buttons"><button class="b p" data-do="pjmake"${off}>${gaps.length ? 'Start the edit now' : 'Make the edit'}</button><button class="b" data-do="pjedited">${gaps.length ? 'Keep filming' : 'Not yet'}</button></div>`;
   }
   const told = just ? [
-    just.without.length && `${esc(list(just.without))}: at least one recording has no timeline on this machine yet, so it was left out. PiPrompter or AnySync makes one after filming.`,
+    ...just.left.filter((l) => !gaps.some((p) => p.name === l.part)).map((l) => `${esc(l.part)} was left out. ${esc(l.why)}`),
     just.missing && `${count(just.missing, 'clip or sound', 'clips and sounds')} couldn’t be found on this machine. Your editing program will ask where ${just.missing === 1 ? 'it is' : 'they are'}.`,
   ].filter(Boolean).map((t) => `<p class="pj-warn">${icon.warn}<span>${t}</span></p>`).join('') : '';
   const where = e.folder ? ` It’s in ${esc(e.folder)}` : ' It’s in the Projects folder, beside your shoots';
-  const more = late.length && !just ? `<section class="panel pj-bar"><div class="pj-words"><h2>Filmed since: ${esc(list(late.map((p) => p.name)))}</h2><p class="m">${late.length === 1 ? 'It comes as its own timeline, to put in its gap.' : 'Each comes as its own timeline, to put in its gap.'} The edit you’ve started isn’t touched.</p></div><button class="b p" data-do="pjmake">Add to my edit</button></section>` : '';
-  return back + title('Your edit is ready.', `Made ${esc(dayName(dayOf(e.at)))} at ${clock(e.at)}`) + told + wait + make + more
+  const more = late.length && !just ? `<section class="panel pj-bar"><div class="pj-words"><h2>Filmed since: ${esc(list(late.map((p) => p.name)))}</h2><p class="m">${late.length === 1 ? 'It comes as its own timeline, to put in its gap.' : 'Each comes as its own timeline, to put in its gap.'} The edit you’ve started isn’t touched.</p></div><button class="b p" data-do="pjmake"${off}>Add to my edit</button></section>` : '';
+  return back + title('Your edit is ready.', `Made ${esc(dayName(dayOf(e.at)))} at ${clock(e.at)}`) + told + wait + more
     + `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(e.file)}</h2><p class="m">In Premiere, choose File, then Import, and pick this file.${where}.</p></div>${here.folders ? '<button class="b" data-do="pjshow">Show the folder</button>' : ''}</section>`
     + (gaps.length ? `<p class="m pj-say">Still to film: ${esc(list(gaps.map((p) => p.name)))}. Film ${gaps.length === 1 ? 'it' : 'them'} when you like, then come back here.</p>` : '')
-    + `<div><button class="b q pj-fresh" data-do="pjmake" data-fresh="true">Make a new edit of the whole video</button></div>`;
+    + `<div><button class="b q pj-fresh" data-do="pjmake" data-fresh="true"${off}>Make a new edit of the whole video</button></div>`;
 }
 
 const film = (p, has) => (p.kind === 'voiceover' ? has ? 'Record more' : 'Record this' : has ? 'Film more' : 'Film this');
@@ -441,7 +446,6 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       const made = await act(`${post(ui.project)}/edit`, { fresh: d.fresh === 'true' });
       if (made) { ui.made = made; top(); }
     },
-    pjtimeline: async (d) => { if (await act(`/api/recordings/${encodeURIComponent(d.id)}/timeline`)) say('AnySync is making it. You can carry on.'); },
     pjshow: () => call(`${post(ui.project)}/edit/show`, {}).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
     pjsort: () => { Object.assign(ui, { sorting: true, older: false, picks: {} }); top(); },
     pjsorted: () => { ui.sorting = false; top(); },
