@@ -1,26 +1,28 @@
-## What's new in 0.17.0
+## What's new in 0.18.0
 
-**Every project has its own folder**
-- A recording filmed for a part is saved in the project's folder, inside that part. The project's scripts and its **Ready to edit** file are kept there too, so one folder holds the whole video. Older recordings stay where they are and still show.
-- On Google Drive, uploads go into the same project and part folders.
-- **Carry a project to another computer:** fetch it over Wi-Fi or plug in its drive, and Studio there offers to **Add it**, with its parts and recordings in place.
+**One Settings for everything**
+- The **Settings** button now opens one page for the whole of Studio. What everything shares comes first: This machine, Wi-Fi and devices, Storage, After filming, Accounts and AI, and Plug-ins. Then Prompter, Sound, Cameras and lights, and Sync and edit.
+- It opens at the part you came from, with a button back to it, and a **search** finds any setting by name.
+- What you change while you film stays beside the script or the camera.
+- **Plug-ins** has moved from the menu into Settings, and clips coming in from a card are on **Home**. On a phone, Sync is under **More**.
+- What you have set stays as it is.
 
-**What is this footage for?**
-- Clips on a card that weren't filmed with the prompter, from an action camera for example, are no longer only guessed at. Prompter asks what they're for, and you pick the project and part before they're copied.
+**Your slider and gimbal**
+- **A plug-in for the iFootage Shark Slider Nano II**, over Bluetooth, to switch on under Settings, Plug-ins. Slide it to each end once and it knows where it is. Tried on a real one, the 460, alone and with a DJI RS 4 on it.
+- **Moves start and stop softly**, with an **Ease** you set at each position. That works for the DJI RS plug-in and the pretend ones too.
+- The DJI RS plug-in no longer shows an empty battery when the gimbal doesn't say.
+- Moving a camera is all on one simpler screen in Cameras.
+- Stay beside anything that moves, and keep the first moves small.
 
-**An Archive for projects you've finished with**
-- **Put in the Archive** on a project's page takes it out of the main list in Studio and Prompter. Bring it back at any time. Nothing in it is changed, and nothing is deleted.
+**Choosing a script for a part:** scripts are in a folder for each project, with a search by name, project or the words in them.
 
-**An AI can run a project**
-- An AI you've connected in Settings, AI can now see your projects and parts, add a part, start **Film this**, sort a recording into a part, make the edit file, and say what clips on a card are for. It still can't delete anything, and it waits for your yes before anything is uploaded.
+**Connecting an AI:** a new key is shown with this machine's address beside it. If a key is refused, the message says which machine refused it.
 
-**New pictures across Studio**, in the same pixel style as gorillagear.uk. A few move while something is happening, such as syncing or recording.
+**Not tried yet:** the new Settings has been looked at on screens the size of a phone, a tablet, a laptop and a Raspberry Pi's, with pretend cameras. It hasn't been tried on a real Raspberry Pi or phone, with real cameras, or with a controller.
 
-**Fixed:** a part opened just after Studio starts now finds its scripts by itself.
+It has PiPrompter 0.29.0, Multicam 0.30.0 and AnySync 0.20.0 inside.
 
-**Not tried on a real shoot yet:** this has been tested with made-up recordings and a made-up card only, not with real cameras, a real Google Drive or a real Raspberry Pi.
-
-It has PiPrompter 0.28.0 inside.
+**New since 0.16.0: a folder for each project.** What you film for a part is saved in the project's own folder, with its scripts and its **Ready to edit** file, here and on Google Drive. The prompter asks what clips from a card are for, finished projects can go in an **Archive**, a project can be carried to another computer, and an AI you've connected can run a project. This has been tested with made-up recordings only.
 
 **New since 0.15.0: your projects are on the prompter.** Make a project in Studio, with its parts, and it's in Prompter too, where you can add a project or a part with the controller. **Film this** opens the prompter at that part and always starts a new recording, which says which project and part it's for.
 
@@ -32,7 +34,7 @@ It has PiPrompter 0.28.0 inside.
 - **Plug-ins can add your own cameras, lights, sliders and other devices**, and you can make one with your own AI. A plug-in reaches only the one device you pick, on your home network or by Bluetooth, never the internet.
 - **Interview**, in the menu: a link for one guest on your own Wi-Fi, recorded on both sides, with your questions on screen. Tested with made-up cameras only, so try it before an interview that matters.
 
-**New since 0.11.0:** links to hire kit from GORILLAGEAR, the people who make Studio, which you can switch off in Settings, About.
+**New since 0.11.0:** links to hire kit from GORILLAGEAR, the people who make Studio, which you can switch off in Settings, This machine.
 
 **New since 0.10.0: one Studio on the Raspberry Pi too.** One install puts Studio, PiPrompter, Multicam and AnySync on a Pi, and one Update button updates them together. If the Pi has them already, they keep their settings, scripts and recordings.
 
@@ -45,13 +47,13 @@ It has PiPrompter 0.28.0 inside.
 
 The separate downloads are still there for anyone who only wants a prompter, or only the cameras. Studio is the easiest way to have them all.
 
-You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, AI. It is off until you turn it on, and the suite never needs it.
+You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.16.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.18.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.16.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.16.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.18.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.18.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.16.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.16.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.16.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.18.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.18.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.18.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
