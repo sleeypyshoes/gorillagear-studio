@@ -148,6 +148,15 @@ func pretend(studio, root, id, machine string, busy bool) func() {
 		})
 		mux.HandleFunc("POST /scripts/open", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "{}") })
 	}
+	if id == "multicam" {
+		mux.HandleFunc("GET /api/scenes", func(w http.ResponseWriter, r *http.Request) {
+			scenes := []m{}
+			for _, name := range []string{"At the desk", "Bike on the stand", "Close shots"} {
+				scenes = append(scenes, m{"id": name, "name": name, "project": "Bike review", "live": "", "pictures": []string{}, "room": false, "saved": 1})
+			}
+			json.NewEncoder(w).Encode(m{"scenes": scenes, "order": nil})
+		})
+	}
 	mux.HandleFunc("GET /", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(w, "<!doctype html><title>%s</title><body style='font:40px sans-serif;background:#0C0B14;color:#fff'><p>This is a stand-in for %s.", e.Name, e.Name)
 	})

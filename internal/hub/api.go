@@ -266,31 +266,45 @@ func (h *Hub) section(r *http.Request) (Opened, error) {
 	if !a.Framed {
 		return Opened{}, problem(http.StatusConflict, "This version of %s only opens in its own window.", a.Name)
 	}
-	if (h.Kind == "iphone" || h.Kind == "android") && len(a.Launch) == 0 && !(a.Running && a.HasPage) {
-		// They all start with the phone's own app, and this one takes longer than Studio does
-		if a, ok = h.waitFor(r.Context(), a.ID, 75); !ok {
-			return Opened{}, problem(http.StatusBadGateway, "That part isn't answering. Closing Studio and opening it again usually fixes that.")
-		}
-	}
-	if !a.Running || !a.HasPage {
-		if len(a.Launch) == 0 {
-			return Opened{}, problem(http.StatusBadGateway, "%s isn't answering. Restarting the machine usually fixes that.", a.Name)
-		}
-		if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--no-window")...); err != nil {
-			return Opened{}, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
-		}
-		if h.Kind != suite.Pi {
-			h.seen.started(a.ID)
-		}
-		if a, ok = h.waitFor(r.Context(), a.ID, 75); !ok {
-			return Opened{}, problem(http.StatusGatewayTimeout, "%s is taking a while to start.", a.Name)
-		}
+	a, err := h.startQuietly(r.Context(), a)
+	if err != nil {
+		return Opened{}, err
 	}
 	if a.HereOnly && !isLocal(r) {
 		return Opened{}, problem(http.StatusConflict, "%s opens on the machine itself for now.", a.Name)
 	}
 	page := pageOf(a, ask.View, hostOnly(r), isLocal(r))
 	return Opened{URL: page + "?in=studio"}, nil
+}
+
+// startQuietly starts an app without a window, if it isn't open. The caller holds h.starting.
+func (h *Hub) startQuietly(ctx context.Context, a suite.App) (suite.App, error) {
+	if a.Running && a.HasPage {
+		return a, nil
+	}
+	name := a.Name
+	if len(a.Launch) == 0 && (h.Kind == "iphone" || h.Kind == "android") {
+		// They all start with the phone's own app, and this one takes longer than Studio does
+		a, ok := h.waitFor(ctx, a.ID, 75)
+		if !ok {
+			return a, problem(http.StatusBadGateway, "%s isn't answering. Closing Studio and opening it again usually fixes that.", name)
+		}
+		return a, nil
+	}
+	if len(a.Launch) == 0 {
+		return a, problem(http.StatusBadGateway, "%s isn't answering. Restarting the machine usually fixes that.", a.Name)
+	}
+	if err := h.start(a.Launch[0], append(slices.Clone(a.Launch[1:]), "--no-window")...); err != nil {
+		return a, problem(http.StatusBadGateway, "%s couldn't be started.", a.Name)
+	}
+	if h.Kind != suite.Pi {
+		h.seen.started(a.ID)
+	}
+	a, ok := h.waitFor(ctx, a.ID, 75)
+	if !ok {
+		return a, problem(http.StatusGatewayTimeout, "%s is taking a while to start.", name)
+	}
+	return a, nil
 }
 
 // waitFor looks every 0.4 seconds, as many times as said, until an app answers.

@@ -29,7 +29,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.14.0"
+	Version = "0.15.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -57,6 +57,7 @@ type Hub struct {
 	apps     []suite.App
 	appsAt   time.Time
 	starting sync.Mutex // held while an app is started for a section
+	ordering sync.Mutex // held while Multicam is told a running order, so that the newest is the last it hears
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
