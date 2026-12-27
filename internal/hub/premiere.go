@@ -42,7 +42,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 		return list
 	}
 	list = append(list, mcp.Tool{Name: "premiere_copy_timeline", Title: "Work on a copy", Required: []string{"timeline"}, Risky: true,
-		Description: "Ask to work on a copy of a timeline. After the person's yes, the project's file is backed up and the timeline is copied. The person's own timeline is never edited.",
+		Description: "Work on a copy of a timeline. The project's file is backed up and the timeline is copied. The person's own timeline is never edited.",
 		Input:       object{"timeline": text("The timeline's id, from premiere_project")}, Do: withArgs((asker{h, who}).premiereCopy)})
 	return append(list, (asker{h, who}).premiereEdits()...)
 }

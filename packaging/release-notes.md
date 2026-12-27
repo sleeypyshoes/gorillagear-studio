@@ -1,26 +1,27 @@
-## What's new in 0.18.0
+## What's new in 0.19.0
 
-**One Settings for everything**
-- The **Settings** button now opens one page for the whole of Studio. What everything shares comes first: This machine, Wi-Fi and devices, Storage, After filming, Accounts and AI, and Plug-ins. Then Prompter, Sound, Cameras and lights, and Sync and edit.
-- It opens at the part you came from, with a button back to it, and a **search** finds any setting by name.
-- What you change while you film stays beside the script or the camera.
-- **Plug-ins** has moved from the menu into Settings, and clips coming in from a card are on **Home**. On a phone, Sync is under **More**.
-- What you have set stays as it is.
+**Run a whole voiceover by talking to Claude**, or another AI you've connected
+- It makes the project, adds a part with its script, checks the microphone, starts and stops the read, says which lines to read again and why, has you read them, picks which read to use and makes the edit.
+- It only says it's recording once the sound is being kept, and knows what is really on the prompter's screen.
+- A part can be a **voiceover**: sound alone, with no cameras asked for, all the way to **Ready to edit**.
 
-**Your slider and gimbal**
-- **A plug-in for the iFootage Shark Slider Nano II**, over Bluetooth, to switch on under Settings, Plug-ins. Slide it to each end once and it knows where it is. Tried on a real one, the 460, alone and with a DJI RS 4 on it.
-- **Moves start and stop softly**, with an **Ease** you set at each position. That works for the DJI RS plug-in and the pretend ones too.
-- The DJI RS plug-in no longer shows an empty battery when the gimbal doesn't say.
-- Moving a camera is all on one simpler screen in Cameras.
-- Stay beside anything that moves, and keep the first moves small.
+**Asking is the yes**
+- Set your AI to **Do what I ask** in Settings, Accounts and AI, and nothing stops to ask you on the screen. It records, uploads, moves kit and deletes when you tell it to. Before it clears footage it checks with you in the chat.
+- An AI you've already connected stays as it was until you change it. **Ask me on screen first** is still there, and those questions now show on the prompter and its remote too.
 
-**Choosing a script for a part:** scripts are in a folder for each project, with a search by name, project or the words in them.
+**More it can do**
+- Set the lights, use a scene, play a camera move, choose the live camera and change a camera's settings.
+- Change, rename or delete projects, parts and scripts. What it deletes can be put back.
+- Change After filming, clear footage that is all on Google Drive, and sync a shoot again.
+- **See through the cameras**: a still picture from each, when it looks. It is off until you switch it on, as the pictures go to that AI's own company.
 
-**Connecting an AI:** a new key is shown with this machine's address beside it. If a key is refused, the message says which machine refused it.
+**Update linked machines together.** An older Studio stops sharing projects once one of them has a voiceover part, until it is updated too. If your AI doesn't show the new tools, close its app and open it again.
 
-**Not tried yet:** the new Settings has been looked at on screens the size of a phone, a tablet, a laptop and a Raspberry Pi's, with pretend cameras. It hasn't been tried on a real Raspberry Pi or phone, with real cameras, or with a controller.
+**Not tried yet:** this was tested on Linux with a made-up voice, pretend cameras, pretend lights and a pretend slider. It hasn't been tried with a real voice or real kit, or on a real Windows computer, Mac or Raspberry Pi.
 
-It has PiPrompter 0.29.0, Multicam 0.30.0 and AnySync 0.20.0 inside.
+It has PiPrompter 0.30.0, Multicam 0.31.0 and AnySync 0.20.0 inside. Multicam 0.31.0 lets you set how Auto chooses the camera: the main one, how often each of the others is used, and how quickly it cuts.
+
+**New since 0.17.0: one Settings for everything**, opened at the part you came from, with a search. There is also a plug-in for the iFootage Shark Slider Nano II, and moves that start and stop softly. Stay beside anything that moves, and keep the first moves small.
 
 **New since 0.16.0: a folder for each project.** What you film for a part is saved in the project's own folder, with its scripts and its **Ready to edit** file, here and on Google Drive. The prompter asks what clips from a card are for, finished projects can go in an **Archive**, a project can be carried to another computer, and an AI you've connected can run a project. This has been tested with made-up recordings only.
 
