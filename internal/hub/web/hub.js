@@ -1,6 +1,8 @@
 import { icon, logo, px } from './art.js';
 import { AIS, asking } from './connect.js';
 import { tryKit } from './kit.js';
+import { addButton, addDevice } from './add-device.js';
+import { devices, door, hello, lettingIn, sent, whichStudio, waitingOnes } from './letin.js';
 import { hireHint, hireItem, hirePage, mayHire } from './hire.js';
 import { interviewActions, interviewPage } from './interview.js';
 import { openApps } from './open-apps.js';
@@ -70,16 +72,22 @@ async function refresh() {
     else { here = null; el.innerHTML = `<main class="main"><h1 class="j" style="font-size:38px">GORILLAGEAR Studio</h1><p>${esc(e.message)}</p></main>`; return; }
   }
   ui.way ||= here.here ? 'prompter' : 'remote'; // the prompter's own screen on the machine itself, and what runs it from anywhere else
+  hello(call, here);
+  lookAround();
   showMe.offer(here);
   show();
   if (ui.page === 'projects') projectPages.looked();
 }
 
-// The only thing a device sees before it signs in.
-function askPin(problem = '') {
-  if (document.getElementById('pin') && !problem) return;
-  draw(el, `<main class="main" id="signin" style="align-items:center;justify-content:center"><form data-ask="pin" class="panel" style="padding:32px;display:flex;flex-direction:column;gap:20px;width:100%;max-width:380px"><div class="brand">${logo}<span class="j">Studio</span></div><label for="pin"><span class="j" style="font-size:32px">Enter the PIN.</span><br><span class="m">It’s in the hub’s Settings, on the machine itself.</span></label><input class="field" id="pin" inputmode="numeric" autocomplete="off" maxlength="8" style="font-size:24px;letter-spacing:.2em"><p role="alert" style="color:var(--error-text);min-height:1.45em">${esc(problem)}</p><button class="b p">Go in</button></form></main>`);
-  document.getElementById('pin').focus();
+// The only thing a device sees before it is in.
+const askPin = (problem = '') => door({ el, call, refresh }, problem);
+
+// Other Studios on this network, for Home: to connect to, on this machine itself, and to switch to, on a phone or tablet.
+let found = [], lookedAt = 0;
+async function lookAround() {
+  if (practising || here.here && here.linked || ui.page !== 'home' || Date.now() - lookedAt < 60e3) return;
+  lookedAt = Date.now();
+  try { found = (await call('/api/found')).studios; show(); } catch { /* it is only an offer */ }
 }
 
 // Asks every two seconds while someone is looking, and not at all otherwise.
@@ -155,7 +163,7 @@ function home(list) {
     ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here && here.folders, hint: mayHire(here, list) ? hireHint(here, shoot, statusOf(shoot, list)) : '' })
     : emptyPanel(list.some((m) => m.own ? here.looking : other.looking), here.here);
   const m = list[ui.picked];
-  return clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, here })}</div>`;
+  return (practising ? '' : whichStudio(here, found)) + clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, here })}</div>${practising ? '' : devices(here, other, found)}`;
 }
 
 function switcher(list) {
@@ -176,18 +184,18 @@ function show() {
   const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), interview: item('interview', 'Interview', icon.interview), settings: item('settings', 'Settings', icon.settings) };
   const hire = mayHire(here, list) ? hireItem(here, ui.page) : '';
   const more = ['lights', 'interview', 'sync', 'settings', 'hire'];
-  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.interview}${parts.sync}<hr class="gap">${hire}${pages.settings}</nav>`;
-  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span></button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.interview}${parts.sync}${pages.settings}${hire}</div>` : ''}`;
+  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.interview}${parts.sync}<hr class="gap">${hire}${addButton('ri')}${pages.settings}</nav>`;
+  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span></button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.interview}${parts.sync}${pages.settings}${addButton('ri')}${hire}</div>` : ''}`;
   const link = lost ? ['var(--error-text)', 'Hub not answering'] : other?.machine ? ['var(--ok)', `${other.machine.kind === 'pi' ? 'Pi' : other.machine.name} connected`] : other ? ['var(--warn)', 'Other machine not answering'] : null;
   el.dataset.ggTheme = here.theme;
   showMe.check();
   const { strip, card } = showMe.html(ui);
-  const tools = `${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}${here.here && !here.windows ? '' : `<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button>`}`;
+  const tools = `${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}${ui.page === 'home' ? addButton('b p add-home') : ''}${here.here && !here.windows ? '' : `<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button>`}`;
   el.classList.toggle('in-section', !!section);
   el.classList.toggle('in-settings', ui.page === 'settings');
   const top = ui.page === 'settings' ? settingsTop(ui) : ui.page === 'clips' ? `<h1 class="j">${CLIPS.name}</h1><button class="b" data-do="page" data-to="home">Back to Home</button>` : `<div class="brand">${logo}<span class="j">Studio</span></div>`;
   draw(el, `${rail}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(list[0].status)}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'interview' ? interviewPage({ data: interview, ui, here }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, list, switcher: switcher(list), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
+<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, other))}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'interview' ? interviewPage({ data: interview, ui, here }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, list, switcher: switcher(list), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">Undo</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${card}`);
   if (!updating) sectionsDrawn(ui, here, { call, show, settings });
   partsDrawn(updating ? null : ui.page === 'clips' ? CLIPS : ui.page === 'settings' && !ui.find.trim() ? entryOf(ui.set) : null, here, { call, show, settings, find: ui.look });
@@ -299,6 +307,15 @@ const does = {
   },
   allsettings: () => { ui.setOpen = false; show(); scrollTo(0, 0); },
   setback: () => does.page({ to: ui.from }),
+  letin: async (d) => { try { await call(`/api/ask/${d.id}`, { yes: d.yes === 'true', machine: d.on }); if (d.yes === 'true') say('It’s in'); } catch (e) { say(e.message); } await refresh(); },
+  connectto: (d) => does.adddevice({ connect: { address: d.address, name: d.name } }),
+  finddevice: () => does.adddevice({ kind: here.machine.kind === 'pi' ? 'computer' : 'pi' }),
+  adddevice: ({ connect = null, kind = 'phone' } = {}) => {
+    ui.more = false;
+    if (practising) return say('This is where you’d add a phone or tablet. Leave the practice first.');
+    addDevice({ call, theme: here.theme, here, settings, connect, kind, waiting: () => waitingOnes(here, other), answer: does.letin, done: refresh, linked: other?.machine ? { here: here.machine.name, other: other.machine.name } : null });
+    show();
+  },
   toapps: () => { toSettings(ui, 'machine'); show(); refresh(); scrollTo(0, 0); },
   toai: () => { toSettings(ui, 'accounts'); ui.keys = true; show(); refresh(); scrollTo(0, 0); },
   keys: () => { ui.keys = !ui.keys; show(); },
@@ -498,7 +515,7 @@ el.addEventListener('submit', (e) => {
   if (projectPages.sent(id, e.target) || interviewPages.sent(id, e.target)) return;
   const value = e.target.elements[id].value.trim();
   if (id === 'pin') {
-    call('/api/login', { pin: value }).then(refresh, (err) => { e.target.reset(); askPin(err.message); });
+    call('/api/login', { pin: value, ...sent() }).then(refresh, (err) => { e.target.reset(); askPin(err.message); });
     return;
   }
   if (id.startsWith('sound-') && value) change(`/api/ai/sound/${id.slice(6)}`, { key: value, region: e.target.elements[`region-${id.slice(6)}`]?.value || '' });

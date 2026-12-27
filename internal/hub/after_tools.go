@@ -45,7 +45,7 @@ func (a asker) chooseRead(ctx context.Context, args struct {
 	var got object
 	err := a.assistDo(ctx, "use_take", object{"recording": args.Session, "line": args.Line, "take": args.Read}, &got)
 	if err == nil {
-		got["next"] = "If the edit was made already, make it again: work_on_session with edit, then make_edit for the project."
+		got["next"] = "If the edit was made already, make it again: work_on_session with edit, then make_edit for the project with fresh."
 	}
 	return a.did(fmt.Sprintf("Use read %d of line %d", args.Read, args.Line), got, err)
 }

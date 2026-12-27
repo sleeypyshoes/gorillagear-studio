@@ -78,7 +78,9 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	}
 	list = append(list, ask.projectTools()...)
 	list = append(list, ask.fetchTools()...)
+	list = append(list, ask.sendTools()...)
 	list = append(list, ask.assistTools(recording)...)
+	list = append(list, ask.correctTools()...)
 	list = append(list, ask.kitTools()...)
 	list = append(list, ask.afterTools()...)
 	return append(list,
@@ -95,7 +97,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Make a project, in Studio and in PiPrompter, and switch the prompter to it. It answers with the project's id, which every other tool takes. Then add_part gives it parts.",
 			Input:       object{"name": text("What to call it")}, Do: withArgs(ask.addProject)},
 		mcp.Tool{Name: "control_prompter", Title: "Run the prompter", Required: []string{"do"}, Risky: true,
-			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. " + recording,
+			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. From then on stay silent until the person has stopped: your voice would go into the recording. " + recording,
 			Input:       object{"do": pick("What to do", "start", "stop", "top", "again", "pause", "resume", "freestyle")}, Do: withArgs(ask.prompter)},
 		mcp.Tool{Name: "sync_shoot", Title: "Sync a shoot", Required: []string{"shoot"},
 			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot. To move a camera or a clip by a set amount afterwards, use adjust_sync.",
@@ -133,7 +135,7 @@ var slow = func() *http.Client { c := *suite.Client; c.Timeout = 45 * time.Secon
 const appAnswer = 8 << 20
 
 // since is the first version of an app that answers there.
-var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0", "piprompter /api/lend-microphone": "0.32.0",
+var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0", "piprompter /api/lend-microphone": "0.32.0", "piprompter /fetch/others": "0.34.0",
 	"multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0",
 	"multicam /api/setup/give": "0.33.0", "multicam /api/setup/take": "0.33.0"}
 
@@ -237,10 +239,10 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 	out := object{"this_machine": view(Machine{h.Machine, h.Kind}, h.Apps(ctx), h.lister.List(suite.ShootFolders(h.Dir)), Version)}
 	if h.snapshot().Link != "" {
 		if st, err := h.otherState(ctx); err != nil {
-			out["linked_machine"] = object{"problem": err.Error()}
+			out["linked_machine"] = object{"machine": h.linkedName(), "problem": err.Error() + " Nothing can be seen or done there until it does."}
 		} else {
 			v := view(st.Machine, st.Apps, st.Shoots, st.Version)
-			v["note"] = "You can only look at this one from here. To do things there, that machine needs its own connection."
+			v["note"] = "To see or do things on this one, give its name as the machine to any other tool. Left out, a tool works on " + h.Machine + "."
 			out["linked_machine"] = v
 		}
 	}
@@ -502,13 +504,18 @@ func (a asker) wait(key, what, note string, do func(context.Context) (any, error
 	if err != nil {
 		return nil, err
 	}
-	a.asked.offers(r.ID)
+	always := mayAlways
+	if strings.HasPrefix(a.who.ID, linkedAI) { // what it may do is set where it is connected
+		always = "To stop being asked, the person can choose Do what I ask in Settings, Accounts and AI, in Studio on the machine you are connected to."
+	} else {
+		a.asked.offers(r.ID)
+	}
 	go a.tellAsks()
 	where := "in GORILLAGEAR Studio on " + a.Machine + ", or on the prompter or its remote"
 	if a.openToNetwork(a.snapshot()) {
 		where += fmt.Sprintf(", or from another device at http://%s.local:%d", a.Machine, a.Port())
 	}
-	return object{"state": waiting, "request": r.ID, "what": r.What, "where": where, "to_stop_asking": mayAlways,
+	return object{"state": waiting, "request": r.ID, "what": r.What, "where": where, "to_stop_asking": always,
 		"next": "Nothing has happened yet. Tell the person what is waiting and where, then call check_request with this id."}, nil
 }
 

@@ -68,7 +68,7 @@ try {
       await page.waitForSelector('form[data-ask=connect]');
     }
     await page.click('[data-do=which][data-to=claude]');
-    await page.selectOption('#cando', 'record');
+    await page.selectOption('#cando', 'all');
     await fits(); await shot('1-by-voice');
     await page.selectOption('#cando', 'do');
     await page.click('form[data-ask=connect] .b.p');
