@@ -130,6 +130,22 @@ func TestARecordingThePrompterDoesntHave(t *testing.T) {
 	contains(t, "left out", does(t, h, "/api/projects/"+id+"/edit", `{}`, 200), "doesn’t have it")
 }
 
+// Another machine's prompter is working on it, in a folder both can see: AnySync must not start on it as well.
+func TestARecordingAnotherPrompterIsWorkingOn(t *testing.T) {
+	h, d, e, id := partlyEdited(t, `{}`)
+	e.Lock()
+	e.state = map[string]string{}
+	e.Unlock()
+	write(t, filepath.Join(e.folder, "bird", "shoot.json"), `{"format":"shoot","version":1,"id":"bird","started":{"ts":1},"devices":[{"id":"a","kind":"camera","name":"Wide"}]}`)
+	write(t, filepath.Join(e.folder, "bird", "jobs.json"), fmt.Sprintf(`{"format":"jobs","version":1,"machine":"pi","run_by":{"app":"piprompter","machine":"pi","pid":1},"updated":%d,"steps":[{"step":"ingest","app":"piprompter","state":"running"}]}`, time.Now().UnixMilli()))
+	write(t, filepath.Join(h.Dir, "apps", "anysync.json"), `{"id":"anysync","name":"AnySync","kind":"app","launch":["`+os.Args[0]+`"]}`)
+	h.forgetApps()
+	contains(t, "left out", does(t, h, "/api/projects/"+id+"/edit", `{}`, 200), "still working on it")
+	if len(d.started) != 0 {
+		t.Error("AnySync was started on it as well:", d.started)
+	}
+}
+
 func TestAnEditThatTakesAWhile(t *testing.T) {
 	h, _, e, id := partlyEdited(t, `{"state":"running"}`)
 	w, err := h.beginEdit(id, false)

@@ -155,7 +155,7 @@ async function walk(name, width, height, touch, port) {
     assert.match(await page.textContent('.pj-warn'), /Verdict is still being worked on/);
     await shot('filmed-since');
     await press('Add to my edit');
-    await says('None of these recordings has a timeline');
+    await says('Verdict: Recorded but not edited yet. The prompter that filmed it is still working on it.');
     await page.locator('.pj-back').click();
     await page.waitForSelector('.pj-part');
 
@@ -214,31 +214,25 @@ async function walk(name, width, height, touch, port) {
     await press('Remove');
     await page.waitForFunction(() => document.querySelectorAll('.pj-project').length === 1 && !document.querySelector('[data-do=pjfound]'), null, { timeout: 8000 });
 
-    // clips copied in by hand have no timeline, until AnySync is asked for one
+    const send = async (to, path, what) => { const r = await fetch(to + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) }); assert.equal(r.status, 200, await r.clone().text()); return r.json(); };
+    // clips copied in by hand have no timeline: the edit has AnySync make it first
+    const sorted = await (await fetch(`${home}api/projects`)).json(), bike = sorted.projects.find((p) => p.name === 'Bike review');
+    const helmet = sorted.loose.find((l) => l.name === 'Helmet camera');
+    await send(home, `api/recordings/${encodeURIComponent(helmet.id)}/place`, { project: bike.id, part: bike.parts[2].id });
     await page.click('.pj-project');
-    await page.click('[data-do=pjsort]');
-    await page.click('[data-do=pjolder]');
-    const helmet = page.locator('.pj-card', { hasText: 'Helmet camera' });
-    assert.match(await helmet.textContent(), /2 clips/);
-    await helmet.locator('select[id^=in-]').selectOption({ label: '3. First ride' });
-    await helmet.locator('[data-do=pjput]').click();
-    await says('Put in First ride');
-    await page.locator('.pj-back').click();
     await page.waitForFunction(() => /Needs a timeline/.test(document.querySelectorAll('.pj-state')[2].textContent));
     await press('Ready to edit');
-    await page.waitForFunction(() => /First ride has no timeline yet/.test(document.querySelector('main').textContent));
-    await page.waitForFunction(() => !document.querySelector('.note'), null, { timeout: 11000 });
+    await press('Make a new edit of the whole video');
+    await page.waitForFunction(() => /Making the edit of First ride first/.test(document.querySelector('main').textContent));
     await shot('by-hand');
-    await press('Make its timeline');
-    await says('AnySync is making it');
-    await page.waitForFunction(() => !/First ride has no timeline yet/.test(document.querySelector('main').textContent));
+    await page.waitForFunction(() => { const t = document.querySelector('main').textContent; return /Verdict was left out\. Recorded but not edited yet/.test(t) && !/First ride was left out|Making the edit/.test(t); }, null, { timeout: 50000 });
+    await shot('by-itself');
     await page.locator('.pj-back').click();
     await page.waitForFunction(() => /^Filmed/.test(document.querySelectorAll('.pj-state')[2].textContent.trim()), null, { timeout: 50000 });
 
     // the same list on a second machine, which then does something of its own
     const second = join(dir, 'second'), there = `http://127.0.0.1:${port + 10}/`;
     const start = () => { const p = spawn(hub, ['--service', '--port', String(port + 10), '--kind', 'pi', '--machine', 'studio-pi', '--dir', second], { stdio: 'ignore' }); running.push(p); return p; };
-    const send = async (to, path, what) => { const r = await fetch(to + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) }); assert.equal(r.status, 200, await r.clone().text()); return r.json(); };
     const pi = start();
     for (let i = 0; ; i++) { try { await fetch(`${there}api/ping`); break; } catch (e) { if (i > 80) throw e; } await new Promise((r) => setTimeout(r, 100)); }
     const bag = await send(there, 'api/projects', { name: 'Bag review' });
