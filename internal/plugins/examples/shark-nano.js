@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -80,16 +80,35 @@ function heard(bytes) {
       if (body[1] === 0x04 && (body[4] - zero + 255) % 255 < 30) quiet = true;
       if (answers[body[4]]) answers[body[4]](body.slice(5));
     } else if (body[0] === 0x06 && body[1] === 0x02) {
-      if (awake !== body[5]) device.note(body[5] ? hint() : 'It may be in free mode, where its motors are off. Press its two buttons to end that.');
-      awake = body[5];
+      if (awake !== body[5]) { awake = body[5]; device.note(hint()); }
+    } else if (body[0] === 0x06 && body[1] === 0x03) {
+      const now = hex(body.slice(5));
+      if (now !== slots) { slots = now; console.log(`its keyframes: ${now}`); controls(); device.note(hint()); }
     } else if (body[0] === 0x16) own = Date.now();      // it plays a move of its own, from its screen
   }
 }
 
 const way = (k) => PLUS[k] * (k === 'slide' && kept.round ? -1 : 1);
 
-const BLIND = 'It hasn’t said where it is yet. Move it a little with the joystick.';
-const hint = () => (kept.left === null ? 'Slide it to its left end with the joystick, then press “It’s at the left end”. The same on the right.' : '');
+// It only seems to say where it is when its keyframe A is empty (NOT CHECKED YET). Emptying that is up to the person, who presses a button for it once.
+let slots = '';                                   // which of its own keyframes are set, 01 for each, A first
+const full = () => slots.startsWith('01');
+const hint = () => {
+  if (awake === 0) return 'It may be in free mode, where its motors are off. Press its two buttons to end that.';
+  if (!known && full() && !kept.clear) return 'It can’t say where it is while its own keyframe A is set. Press “Use its keyframe A” to let Multicam replace it.';
+  if (!known && !device.pretend) return 'It hasn’t said where it is yet. Move it a little with the joystick.';
+  return kept.left === null ? 'Slide it to its left end with the joystick, then press “It’s at the left end”. The same on the right.' : '';
+};
+function controls() {
+  if (!ready) return;
+  device.controls([
+    ...(full() && !kept.clear && !known ? [{ key: 'clear', label: 'Use its keyframe A', type: 'button' }] : []),
+    { key: 'left', label: 'It’s at the left end', type: 'button' },
+    { key: 'right', label: 'It’s at the right end', type: 'button' },
+    { key: 'round', label: 'The camera faces the other way', type: 'switch', value: !!kept.round },
+    { key: 'model', label: 'Which one', type: 'choice', options: Object.keys(LENGTHS) },
+  ]);
+}
 
 // It says where it is twice when its keyframe A was empty: first where it was some time before, then where it is now.
 // If it says so only once, that counts only after it has been seen to follow a push.
@@ -116,6 +135,7 @@ function there(data) {
   told = { from: { slide, pan }, slide: 0, pan: 0, time: 0 };
   look = null;
   kept.steps = slide;
+  kept.clear = true;                              // from now on keyframe A is ours
   if (kept.left === null) kept.guess = kept.guess || slide + LENGTHS[kept.model] / 2 * STEPS.slide;
   const now = { slide: place(slide), pan: (AHEAD - pan) / STEPS.pan * PLUS.pan };
   now.pan += Math.round((was.pan - now.pan) / 360) * 360;      // it starts again after a whole turn
@@ -142,8 +162,14 @@ function place(steps) {
   return kept.round ? LENGTHS[kept.model] - cm : cm;
 }
 async function where() {
-  look = { at: { ...at }, said: [], sent: Date.now() };
   due = 0;
+  if (kept.clear && full()) {
+    console.log('emptying its keyframe A');
+    await send(frame(0x03, 0x03, [0, 2, 2, 2, 2, 2, 2, 2]));
+    await sleep(300);
+    if (line || joy.slide || joy.pan) return;     // set off again
+  }
+  look = { at: { ...at }, said: [], sent: Date.now() };
   await send(frame(0x03, 0x03, [1, 2, 2, 2, 2, 2, 2, 2]));
 }
 
@@ -166,6 +192,7 @@ async function ask_on() {
   if (Date.now() - asked < 1000) return;
   asked = Date.now();
   await send(frame(0x06, 0x02, []));
+  await send(frame(0x06, 0x03, []));
 }
 
 async function tick() {
@@ -230,20 +257,16 @@ kit({
       { key: 'pan', label: 'Pan', min: -TURN, max: TURN, unit: '°', fastest: SPEED.pan * 0.8 },
     ]);
     ready = true;
-    device.controls([
-      { key: 'left', label: 'It’s at the left end', type: 'button' },
-      { key: 'right', label: 'It’s at the right end', type: 'button' },
-      { key: 'round', label: 'The camera faces the other way', type: 'switch', value: !!kept.round },
-      { key: 'model', label: 'Which one', type: 'choice', options: Object.keys(LENGTHS) },
-    ]);
+    controls();
     device.show({ model: kept.model, round: !!kept.round });
     device.at({ ...at });
-    device.note(known || device.pretend ? hint() : BLIND);
+    device.note(hint());
     setInterval(device.pretend ? pretend : tick, device.pretend ? 50 : TICK);
   },
 
   async set(key, value) {
     if (line) throw new Error('Wait until it stands still.');
+    if (key === 'clear') { kept.clear = true; keep(); controls(); device.note(hint()); due = due || Date.now(); return; }
     if (!device.pretend && (look || due || still || !known)) throw new Error('Wait a second, until it has said where it is.');
     if ((key === 'left' || key === 'right') && !device.pretend) { kept[key] = kept.steps; ends(); at.slide = place(kept.steps); }
     if (key === 'round') { kept.round = !!value; at.slide = LENGTHS[kept.model] - at.slide; }
