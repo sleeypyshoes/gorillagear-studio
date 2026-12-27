@@ -88,6 +88,13 @@ func TestAnAIPlaysARecording(t *testing.T) {
 			t.Error(args, said, last(asked))
 		}
 	}
+	if said, ok := use(t, h, key, "play_recording", `{"what":"stop"}`); !ok || last(asked) != `/assist/do {"do":"play","what":"stop"}` {
+		t.Error("an older PiPrompter stops as it did:", said, last(asked))
+	}
+	asked = pretendApp(t, h, "piprompter", map[string]string{"/sound/stop": `{"stopped":true}`})
+	if said, ok := use(t, h, key, "play_recording", `{"what":"stop"}`); !ok || !strings.Contains(said, `"stopped":true`) || last(asked) != "/sound/stop {}" {
+		t.Error("stop is for all that plays:", said, last(asked))
+	}
 }
 
 func TestAnAICleansTheSound(t *testing.T) {

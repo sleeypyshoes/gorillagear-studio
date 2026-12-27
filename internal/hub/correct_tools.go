@@ -164,6 +164,11 @@ func (a asker) play(ctx context.Context, args struct {
 		}
 	}
 	var got object
+	if args.What == "stop" { // everything that plays, on every page of the prompter. One before 0.37.0 stops only what it plays itself
+		if a.app(ctx, thePrompter, "POST", "/sound/stop", object{}, &got) == nil {
+			return got, nil
+		}
+	}
 	err := a.assistDo(ctx, "play", send, &got)
 	return got, err
 }

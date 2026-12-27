@@ -29,8 +29,9 @@ const (
 	syncAgain     = 10 * time.Minute // how long AnySync is given before a shoot may be asked for again
 )
 
-// cameraMarks is what PiPrompter 0.31.0 and newer know.
-const cameraMarks = "To cut to a camera at a word, put a mark straight before it: [camera: Wide] by its name in camera_status, [camera: 2] by its number, or [camera: auto] to let Multicam choose again. It works while Multicam's Auto is on and is never read aloud. Leave the marks out unless the person wants them."
+// scriptMarks is what PiPrompter 0.31.0 and newer know.
+const scriptMarks = "To cut to a camera at a word, put a mark straight before it: [camera: Wide] by its name in camera_status, [camera: 2] by its number, or [camera: auto] to let Multicam choose again. It works while Multicam's Auto is on and is never read aloud. Leave the marks out unless the person wants them. "+
+	"For words in another language, put [language: Spanish] before them, with the language's English name: it counts to the end of the paragraph, or to [language: English]. That needs PiPrompter 0.37.0 or newer."
 
 func text(what string) object { return object{"type": "string", "description": what} }
 
@@ -90,7 +91,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
 			Input:       object{"app": text("The app's id, from studio_status, such as piprompter")}, Do: withArgs(ask.openApp)},
 		mcp.Tool{Name: "add_script", Title: "Add a script", Required: []string{"name", "text"},
-			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud, but for camera marks. " + cameraMarks,
+			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud, but for camera marks. " + scriptMarks,
 			Input:       object{"name": text("What to call it"), "text": text("The whole script"), "project": text("A project's id. Leave it out for none")}, Do: withArgs(ask.addScript)},
 		mcp.Tool{Name: "show_script", Title: "Put a script on the prompter", Required: []string{"filename", "source"},
 			Description: "Put a script on the prompter, ready to read, and see that the screen really shows it. Refused while somebody is reading.",
