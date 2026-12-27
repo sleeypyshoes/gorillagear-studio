@@ -67,6 +67,8 @@ type Made struct {
 	Folder     string   `json:"folder"`
 	File       string   `json:"file"`
 	Recordings []string `json:"recordings"`
+	SoundOnly  bool     `json:"sound_only,omitempty"`
+	Session    string   `json:"session,omitempty"` // the same for a sound editor, beside File
 }
 
 type Part struct {

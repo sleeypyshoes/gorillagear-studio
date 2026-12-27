@@ -187,6 +187,19 @@ function orderPage(project, data, ui, here) {
 
 const partsOf = (project, want) => project.parts.filter((p) => p.recordings.some(want));
 
+// The edit's file, and the programs on this machine that open it
+function openBar(e, where, ui, here) {
+  const { all, sound, here: has } = here.editors, able = (x) => !x.session || !!e.session?.endsWith(x.session);
+  const sync = !e.sound_only && here.editors.sync;
+  const wanted = e.sound_only ? [sound, 'premiere'] : ['premiere', 'resolve'];
+  const open = here.folders ? all.filter((x) => wanted.includes(x.id) && has.includes(x.id) && able(x)).sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id)) : [];
+  const own = all.find((x) => x.session && able(x)), how = ui.opened || own || all.find((x) => x.id === 'premiere');
+  const file = own && !ui.opened ? e.session : e.file;
+  const said = ui.opened ? `${esc(ui.opened.editor)} is opening${ui.opened.steps ? `. ${esc(ui.opened.steps)}` : ' with your edit in it.'}` : `${esc(how.steps)}`;
+  const also = own && !ui.opened ? ` For Premiere there is ${esc(e.file)}, in the same folder.` : '';
+  return `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(ui.opened ? ui.opened.file : file)}</h2><p class="m" aria-live="polite">${said}${where}.${also}</p></div><div class="pj-buttons">${sync ? '<button class="b p" data-do="pjsync">Open in AnySync</button>' : ''}${open.map((x, i) => `<button class="b${i || sync ? '' : ' p'}" data-do="pjopen" data-in="${x.id}">Open in ${esc(x.name)}</button>`).join('')}${here.folders ? '<button class="b" data-do="pjshow">Show the folder</button>' : ''}</div></section>`;
+}
+
 function editPage(project, data, ui, here) {
   const back = `<button class="b q pj-back" data-do="pjedited">${icon.back}${esc(project.name)}</button>`;
   const gaps = project.parts.filter((p) => !p.recordings.length), late = partsOf(project, (r) => r.new), e = project.edit;
@@ -211,7 +224,7 @@ function editPage(project, data, ui, here) {
   const where = e.folder ? ` It’s in ${esc(e.folder)}` : ' It’s in the Projects folder, beside your shoots';
   const more = late.length && !just ? `<section class="panel pj-bar"><div class="pj-words"><h2>Filmed since: ${esc(list(late.map((p) => p.name)))}</h2><p class="m">${late.length === 1 ? 'It comes as its own timeline, to put in its gap.' : 'Each comes as its own timeline, to put in its gap.'} The edit you’ve started isn’t touched.</p></div><button class="b p" data-do="pjmake"${off}>Add to my edit</button></section>` : '';
   return back + title('Your edit is ready.', `Made ${esc(dayName(dayOf(e.at)))} at ${clock(e.at)}`) + told + wait + more
-    + `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(e.file)}</h2><p class="m">In Premiere, choose File, then Import, and pick this file.${where}.</p></div>${here.folders ? '<button class="b" data-do="pjshow">Show the folder</button>' : ''}</section>`
+    + openBar(e, where, ui, here)
     + (gaps.length ? `<p class="m pj-say">Still to film: ${esc(list(gaps.map((p) => p.name)))}. Film ${gaps.length === 1 ? 'it' : 'them'} when you like, then come back here.</p>` : '')
     + `<div><button class="b q pj-fresh" data-do="pjmake" data-fresh="true"${off}>Make a new edit of the whole video</button></div>`;
 }
@@ -440,11 +453,16 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       const back = { project: ui.project, part: d.part };
       if (await place(d.rec, {})) say('Taken out. Nothing was deleted', () => place(d.rec, back));
     },
-    pjedit: () => { Object.assign(ui, { editing: true, made: null }); top(); },
+    pjedit: () => { Object.assign(ui, { editing: true, made: null, opened: null }); top(); },
     pjedited: () => { Object.assign(ui, { editing: false, made: null }); top(); },
     pjmake: async (d) => {
       const made = await act(`${post(ui.project)}/edit`, { fresh: d.fresh === 'true' });
-      if (made) { ui.made = made; top(); }
+      if (made) { Object.assign(ui, { made, opened: null }); top(); }
+    },
+    pjsync: () => openSync(ui.project),
+    pjopen: async (d) => {
+      const o = await act(`${post(ui.project)}/edit/open`, { editor: d.in });
+      if (o) { ui.opened = { ...o, file: o.file.split(/[\\/]/).pop() }; show(); }
     },
     pjshow: () => call(`${post(ui.project)}/edit/show`, {}).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
     pjsort: () => { Object.assign(ui, { sorting: true, older: false, picks: {} }); top(); },

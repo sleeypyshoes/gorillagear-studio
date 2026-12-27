@@ -39,9 +39,10 @@ type Settings struct {
 	Open *bool  `json:"open_to_network,omitempty"` // nil: a Pi is open, a computer isn't
 	Link string `json:"link,omitempty"`            // the other machine's hub
 	// What signs this hub in to the other one, if that has a PIN.
-	LinkToken string `json:"link_token,omitempty"`
-	NoHire    bool   `json:"no_hire,omitempty"` // no links to GORILLAGEAR's hire on the page
-	Cloud     bool   `json:"cloud,omitempty"`   // the projects are kept in the person's cloud too
+	LinkToken   string `json:"link_token,omitempty"`
+	SoundEditor string `json:"sound_editor,omitempty"` // what sound-only edits are made for. "": whichever is here
+	NoHire      bool   `json:"no_hire,omitempty"`      // no links to GORILLAGEAR's hire on the page
+	Cloud       bool   `json:"cloud,omitempty"`        // the projects are kept in the person's cloud too
 	// What this machine's file is called there.
 	CloudDevice string `json:"cloud_device,omitempty"`
 }
@@ -129,6 +130,8 @@ type Hub struct {
 	networks  func() []net.Addr                               // the networks this machine is on
 	openPage  func(url, first string, fullscreen *bool) error // first: where it goes before that, if anywhere. nil: as last time
 	openFile  func(path string) error
+	whereIs   func(editor string) string // an editing program
+	editors   editorsHere
 	hasScreen func() bool
 	hasKiosk  func() bool // a prompter's screen, on a machine with no desktop
 	installer installer
@@ -137,7 +140,7 @@ type Hub struct {
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
 		guesses: guesses{now: time.Now}, askers: askers{now: time.Now},
-		start: desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
+		start: desktop.Start, last: desktop.Last, openFile: desktop.File, whereIs: whereIs, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})

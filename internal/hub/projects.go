@@ -88,6 +88,21 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 		v, err := h.makeEdit(r, pageWaits)
 		answer(w, v, projectProblem(err))
 	})
+	mux.HandleFunc("POST /api/projects/{id}/edit/open", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			Editor string `json:"editor"`
+		}
+		err := body(r, &in)
+		if err == nil && !h.showsFolders(r) {
+			err = problem(http.StatusConflict, "That only opens on the machine the edit is on.")
+		}
+		if err != nil {
+			answer(w, nil, err)
+			return
+		}
+		v, err := h.openInEditor(r.PathValue("id"), in.Editor)
+		answer(w, v, err)
+	})
 	mux.HandleFunc("POST /api/projects/{id}/edit/show", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.showEdit(r)
 		answer(w, v, err)

@@ -735,13 +735,16 @@ var pages = []string{"home", "projects", "prompter", "cameras", "lights", "inter
 // Go is a page an AI has turned Studio to. Each window goes there once.
 type Go struct {
 	Page string `json:"page"`
+	In   string `json:"in,omitempty"` // what to show there, such as a project
 	At   int64  `json:"at"`
 }
 
-func (h *Hub) show(page string) {
+func (h *Hub) show(page string) { h.showIn(page, "") }
+
+func (h *Hub) showIn(page, in string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.goTo = &Go{page, time.Now().UnixMilli()}
+	h.goTo = &Go{page, in, time.Now().UnixMilli()}
 }
 
 // going is the page to turn to, if that was asked for just now.

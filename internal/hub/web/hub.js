@@ -57,7 +57,7 @@ async function refresh() {
     here = now;
     lost = false;
     if (now.go && now.go.at !== went) { // an AI turned to a page, for the person to see
-      if (went !== null && ui.page !== now.go.page && !practising) setTimeout(() => does.page({ to: now.go.page }));
+      if (went !== null && (ui.page !== now.go.page || now.go.in) && !practising) setTimeout(() => { does.page({ to: now.go.page }); if (now.go.in) { ui.go = now.go.in; show(); } });
       went = now.go.at;
     } else went ??= 0;
     if (ui.page === 'projects') projects = await call('/api/projects').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
@@ -279,6 +279,7 @@ async function make() {
 
 const projectPages = projectActions({ ui, call, refresh, show, say, data: () => projects, apps: () => here?.apps || [],
   openCameras: (go) => { does.page({ to: 'cameras' }); ui.go = go; show(); },
+  openSync: (id) => { does.page({ to: 'sync' }); ui.go = `project:${id}`; show(); },
   openPrompter: () => { ui.way = here.here ? 'prompter' : 'remote'; return does.page({ to: 'prompter' }); } });
 
 const interviewPages = interviewActions({ ui, call, refresh, show, say, copy, data: () => interview });
@@ -496,6 +497,7 @@ el.addEventListener('change', (e) => {
   projectPages.changed(e.target);
   if (e.target.id === 'pickshoot') { ui.shoot = value; show(); }
   if (e.target.id === 'premiere') save({ premiere: Number(value) });
+  if (e.target.id === 'soundeditor') save({ sound_editor: value });
   if (d.can) change(`/api/connector/ais/${d.can}/can`, { can: value });
   if (d.feature) change(`/api/ai/features/${d.feature}`, { uses: value });
   if (d.model) change(`/api/ai/providers/${d.model}/models`, { [d.which]: value });

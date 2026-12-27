@@ -1,15 +1,19 @@
 package hub
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log"
 	"net/http"
+	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
 )
 
 // Editing in Premiere Pro, on the computer it is on. Off until the person
@@ -23,7 +27,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 	}
 	list := []mcp.Tool{
 		{Name: "premiere_project", Title: "See the Premiere project", Reads: true,
-			Description: "The project open in Premiere Pro on this computer: its file and its timelines, with how long each is in seconds, which is on screen, and which are copies you may work on. Start here for anything in Premiere.",
+			Description: "The project open in Premiere Pro on this computer: its file and its timelines, with how long each is in seconds, which is on screen, and which are copies you may work on. studio_edits are the edits Studio has made that premiere_open_edit can bring in. Start here for anything in Premiere.",
 			Do:          plainTool((asker{h, who}).premiereProject)},
 		{Name: "premiere_timeline", Title: "Look at a timeline", Reads: true, Required: []string{"timeline"},
 			Description: "What is on one timeline in Premiere: tracks, clips with their times and effects, transitions and markers. Long ones come in pages: pass pagination.nextOffset as from.",
@@ -44,7 +48,75 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 	list = append(list, mcp.Tool{Name: "premiere_copy_timeline", Title: "Work on a copy", Required: []string{"timeline"}, Risky: true,
 		Description: "Work on a copy of a timeline. The project's file is backed up and the timeline is copied. The person's own timeline is never edited.",
 		Input:       object{"timeline": text("The timeline's id, from premiere_project")}, Do: withArgs((asker{h, who}).premiereCopy)})
+	list = append(list, mcp.Tool{Name: "premiere_open_edit", Title: "Bring a project's edit into Premiere", Required: []string{"project"}, Risky: true,
+		Description: "Bring the finished edit of one of Studio's projects into the project open in Premiere Pro, so there is no file to look for. Its timelines come in as new ones, which you may then work on. The project's file is backed up first, and what is in it already isn't changed. The edit has to be made first, with make_edit. premiere_project lists the edits there are.",
+		Input:       object{"project": text("The Studio project's id, from premiere_project or list_projects")}, Do: withArgs((asker{h, who}).premiereOpenEdit)})
 	return append(list, (asker{h, who}).premiereEdits()...)
+}
+
+// editsForPremiere are Studio's projects with an edit on this machine, the newest first.
+func (h *Hub) editsForPremiere() []object {
+	v, err := h.running().Look(h.recordings())
+	if err != nil {
+		return []object{}
+	}
+	list := slices.DeleteFunc(v.Projects, func(p projects.Shown) bool {
+		return p.Edit == nil || p.Archived || !isThere(filepath.Join(p.Edit.Folder, p.Edit.File))
+	})
+	slices.SortStableFunc(list, func(a, b projects.Shown) int { return cmp.Compare(b.Edit.At, a.Edit.At) })
+	out := []object{}
+	for _, p := range list {
+		out = append(out, object{"project": p.ID, "name": p.Name, "edit": filepath.Join(p.Edit.Folder, p.Edit.File), "made": time.UnixMilli(p.Edit.At).Format(time.RFC3339)})
+	}
+	return out
+}
+
+func (a asker) premiereOpenEdit(ctx context.Context, args struct {
+	Project string `json:"project"`
+}) (any, error) {
+	id := a.studioID(ctx, args.Project)
+	p, _, err := a.projectNow(id)
+	if err != nil {
+		return nil, asRefusal(projectProblem(err))
+	}
+	if p.Edit == nil {
+		return nil, mcp.Refusal("That project has no edit yet. Make one with make_edit first.")
+	}
+	file := filepath.Join(p.Edit.Folder, p.Edit.File)
+	if !isThere(file) {
+		return nil, mcp.Refusal("That edit isn't on this machine any more. Make it again with make_edit, fresh.")
+	}
+	was, err := a.premiere.Project(ctx)
+	if err != nil {
+		return nil, premiereSays(err)
+	}
+	if was.Path == "" {
+		return nil, mcp.Refusal("No saved project is open in Premiere. Ask the person to open the one the edit should go in, or to make and save a new one. The edit is " + file)
+	}
+	what := "bring the edit “" + short(p.Edit.File, 60) + "” into Premiere"
+	note := "Into the project “" + short(was.Name, 60) + "”. Its file is backed up first, as you last saved it. The edit comes in as new timelines, and nothing that is there is changed."
+	return a.wait("premiere edit "+was.Path+" "+file, what, note, func(ctx context.Context) (any, error) {
+		if !a.premiere.On() {
+			return nil, mcp.Refusal("Premiere has been switched off in Studio.")
+		}
+		backup, err := a.premiere.Backup(ctx, was.Path)
+		if err != nil {
+			return nil, premiereSays(err)
+		}
+		made, err := a.premiere.Import(ctx, was.Path, file)
+		if err != nil {
+			return nil, premiereSays(err)
+		}
+		list := []object{}
+		a.copiesMu.Lock()
+		for _, t := range made {
+			a.copies = append(a.copies, workCopy{ai: a.who.ID, project: was.Path, timeline: t.ID})
+			list = append(list, object{"timeline": t.ID, "name": t.Name, "seconds": t.Length})
+		}
+		a.copiesMu.Unlock()
+		return object{"project": was.Name, "timelines": list, "backup": backup,
+			"next": "These are yours to edit. The longest holds the whole video, with each part's own timeline inside it: to change what is in a part, work on that part's timeline."}, nil
+	})
 }
 
 // workCopy is a timeline one AI was let loose on, in one project.
@@ -81,7 +153,7 @@ func (a asker) premiereProject(ctx context.Context) (any, error) {
 		list = append(list, object{"timeline": t.ID, "name": t.Name, "seconds": t.Length, "video_tracks": t.Video, "audio_tracks": t.Audio,
 			"on_screen": p.Active != nil && p.Active.ID == t.ID, "yours_to_edit": a.mayEdit(p, t.ID)})
 	}
-	return object{"project": p.Name, "file": p.Path, "timelines": list}, nil
+	return object{"project": p.Name, "file": p.Path, "timelines": list, "studio_edits": a.editsForPremiere()}, nil
 }
 
 func (a asker) mayEdit(p premiere.Project, timeline string) bool {

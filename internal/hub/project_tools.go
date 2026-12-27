@@ -2,6 +2,7 @@ package hub
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -58,6 +59,10 @@ func (a asker) projectTools() []mcp.Tool {
 			Description: "Ready to edit: write one timeline of the whole project from its parts' recordings, with a marked gap for each part not filmed yet. A part that was recorded but has no edit of its own yet gets one first, by itself: making names those, and calling this again gives the result. Later it adds what was filmed since as timelines of their own. It says where the file is, and left_out says why any part isn't in it: tell the person.",
 			Input: object{"project": text("The project's id, from list_projects"),
 				"fresh": object{"type": "boolean", "description": "true: make the whole edit again, not only what is new. For after a recording was corrected, cleaned or given another read. The file there was stays"}}, Do: withArgs(a.makeEdit)},
+		{Name: "open_edit", Title: "Open a project's edit", Required: []string{"project"},
+			Description: "Open a project on this machine's screen. With cameras it opens in AnySync, the whole project on one timeline, to check the syncs before it goes to an editor. With sound only it opens in the person's sound editor. Name another program in in to use that: an edit has to be made first, with make_edit.",
+			Input: object{"project": text("The project's id, from list_projects"),
+				"in": pick("Which program. Leave it out for the usual one", "anysync", "audition", "reaper", "premiere", "resolve")}, Do: withArgs(a.openEdit)},
 		{Name: "archive_project", Title: "Put a project away", Required: []string{"project", "away"},
 			Description: "Put a project in the Archive, out of the list in every app, or bring it back. Nothing in it is changed or deleted.",
 			Input:       object{"project": text("The project's id, from list_projects"), "away": object{"type": "boolean", "description": "true puts it away, false brings it back"}}, Do: withArgs(a.archiveProject)},
@@ -260,9 +265,52 @@ func (a asker) editSaid(project string, report Edited, err error) (any, error) {
 	}
 	out := object{"gaps": report.Gaps, "without": report.Without, "left_out": report.Left, "missing": report.Missing}
 	if p, _, perr := a.projectNow(project); perr == nil && p.Edit != nil {
-		out["file"], out["next"] = filepath.Join(p.Edit.Folder, p.Edit.File), "In Premiere: File, Import, and pick this file."
+		e, _ := editorNamed("premiere")
+		if own, ok := editorNamed(a.editorsNow().Sound); ok && p.Edit.Session != "" {
+			e = own
+			out["for_premiere"] = filepath.Join(p.Edit.Folder, p.Edit.File)
+		}
+		out["sound_only"] = p.Edit.SoundOnly
+		out["file"], out["next"] = filepath.Join(p.Edit.Folder, cmp.Or(fileFor(e, *p.Edit), p.Edit.File)), e.steps+" Or call open_edit, on the machine it is on, or premiere_open_edit to bring it into Premiere yourself."
 	}
 	return out, nil
+}
+
+func (a asker) openEdit(ctx context.Context, args struct {
+	Project string `json:"project"`
+	In      string `json:"in"`
+}) (any, error) {
+	if !a.hasScreen() {
+		return nil, mcp.Refusal("This machine has no screen to open it on.")
+	}
+	id := a.studioID(ctx, args.Project)
+	p, _, err := a.projectNow(id)
+	if err != nil {
+		return nil, asRefusal(projectProblem(err))
+	}
+	what := "Open the edit of " + a.projectName(id)
+	if args.In == "" && (p.Edit == nil || !p.Edit.SoundOnly) {
+		args.In = "anysync"
+	}
+	if args.In != "anysync" {
+		done, err := a.openInEditor(id, args.In)
+		if err != nil {
+			return a.did(what, nil, asRefusal(err))
+		}
+		return a.did(what, done, nil)
+	}
+	if err := a.showsInSync(a.Apps(ctx)); err != nil {
+		return nil, asRefusal(err)
+	}
+	flat, err := a.syncTimeline(id)
+	if err != nil {
+		return nil, asRefusal(err)
+	}
+	if !flat.Pictures() {
+		return nil, mcp.Refusal("It has sound only, so there is nothing to line up in AnySync. Leave in out, and it opens in the person's sound editor.")
+	}
+	a.showIn("sync", "project:"+id)
+	return a.did(what, object{"showing": "sync", "parts": flat.Parts, "note": "Studio's window turns to it within a few seconds, if one is open on this machine."}, nil)
 }
 
 func (a asker) archiveProject(ctx context.Context, args struct {

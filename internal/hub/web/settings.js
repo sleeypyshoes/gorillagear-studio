@@ -25,7 +25,7 @@ export const ENTRIES = [
   { id: 'prompter', name: 'Prompter', say: 'How the script looks and moves.', parts: [{ app: 'piprompter' }], rows: [], words: 'text size font mirror glass colours eye-line lines voice follow speech hey studio phone tablet' },
   { id: 'sound', name: 'Sound', say: 'Your microphone, your headphones and the clean copy.', parts: [{ app: 'piprompter' }], rows: [], words: 'microphone headphones speaker level audio noise clean loudness breaths sound check' },
   { id: 'cameras', name: 'Cameras and lights', say: 'Everything on a stand: add it, name it, take it off.', parts: [{ app: 'multicam' }, { app: 'piprompter' }], rows: [['On your other machine too', 'use them here carry over copy set-up move pi laptop']], words: 'camera add sony dji light battery record usb webcam' },
-  { id: 'sync', name: 'Sync and edit', say: 'What the finished edit is made for.', parts: [{ app: 'anysync' }], rows: [['Which Premiere do you edit with?', 'editor premiere pro version']], words: 'proxies proxy subtitles template project folder graphics card' },
+  { id: 'sync', name: 'Sync and edit', say: 'What the finished edit is made for.', parts: [{ app: 'anysync' }], rows: [['Which Premiere do you edit with?', 'editor premiere pro version'], ['What do you edit sound in?', 'sound editor audition reaper voiceover audio session']], words: 'proxies proxy subtitles template project folder graphics card' },
 ];
 // Not in the list: the clips coming in, which Home opens.
 export const CLIPS = { id: 'clips', name: 'Clips coming in', say: 'From a card, or from a camera over Wi-Fi.', parts: [{ app: 'piprompter' }] };
@@ -67,6 +67,12 @@ function premiere(here) {
   const last = Math.max(new Date().getFullYear() + 1, here.premiere);
   const years = Array.from({ length: last - 2020 + 1 }, (_, i) => last - i);
   return `<select class="field pick-one" id="premiere" aria-label="Which Premiere do you edit with?"><option value="0"${here.premiere ? '' : ' selected'}>Not sure</option>${years.map((y) => `<option value="${y}"${y === here.premiere ? ' selected' : ''}>${y}</option>`).join('')}</select>`;
+}
+
+// Left alone, it is whichever is on this machine
+function soundEditor({ editors: e }) {
+  const name = (id) => e.all.find((x) => x.id === id).name;
+  return `<select class="field pick-one" id="soundeditor" aria-label="What do you edit sound in?"><option value=""${e.chosen ? '' : ' selected'}>${e.here.length && !e.chosen ? `${name(e.sound)}, as it’s here` : 'Whichever is here'}</option>${e.all.map((x) => `<option value="${x.id}"${x.id === e.chosen ? ' selected' : ''}>${x.name}</option>`).join('')}</select>`;
 }
 
 function installed({ list, ui, switcher }) {
@@ -128,7 +134,8 @@ const own = {
   },
   plugins: ({ plugins, ui, ai, here }) => pluginsPage(plugins, ui, ai, here.here),
   cameras: ({ here, ui }) => usedCard(here, ui),
-  sync: ({ here }) => card('Your editor', row('Which Premiere do you edit with?', 'On the computer you edit on. Your edits are then made to open in it.', premiere(here))),
+  sync: ({ here }) => card('Your editor', row('Which Premiere do you edit with?', 'On the computer you edit on. Your edits are then made to open in it.', premiere(here))
+    + row('What do you edit sound in?', 'An edit with sound only, such as a voiceover, is then made to open in it.', soundEditor(here))),
 };
 
 // ---- The page

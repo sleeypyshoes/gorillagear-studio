@@ -23,7 +23,7 @@ const practiceProjects = () => ({
 
 const fresh = () => ({
   since: Date.now(), opened: '', looked: '',
-  theme: themes.includes(asked) ? asked : 'midnight', premiere: 0, open: false,
+  theme: themes.includes(asked) ? asked : 'midnight', premiere: 0, sound: '', open: false,
   folders: [{ path: 'Practice shoots', there: true }],
   pin: { on: false, chosen: true, pin: '', devices: [] },
   features: [feature('piprompter', 'PiPrompter', 'captions', 'Live captions'), feature('multicam', 'Multicam', 'switching', 'Live switching'), feature('multicam', 'Multicam', 'monitoring', 'Monitoring tools')],
@@ -51,11 +51,12 @@ const status = { batteries: [{ name: 'V-lock', percent: 82, charging: false, min
 
 const state = () => ({ machine: { name: 'your-computer', kind: 'computer' }, here: true, windows: true, folders: true, linked: false, looking: true, version: 'practice',
   apps: [{ ...app('piprompter', 'PiPrompter', 'A teleprompter that follows your voice'), remote: '/remote' }, app('multicam', 'Multicam', 'See, record and switch all your cameras'), app('anysync', 'AnySync', 'Lines up your footage and sound')],
-  shoots: [shoot()], status, theme: made.theme, premiere: made.premiere, open_to_network: made.open, settings: { link: '', folders: made.folders, pin: made.pin } });
+  shoots: [shoot()], status, theme: made.theme, premiere: made.premiere, editors: { sound: made.sound || 'premiere', chosen: made.sound, here: [], all: [['audition', 'Adobe Audition'], ['reaper', 'REAPER'], ['premiere', 'Premiere Pro'], ['resolve', 'DaVinci Resolve']].map(([id, name]) => ({ id, name, steps: '' })) }, open_to_network: made.open, settings: { link: '', folders: made.folders, pin: made.pin } });
 
 function settings(change) {
   if ('theme' in change) made.theme = change.theme;
   if ('premiere' in change) made.premiere = change.premiere;
+  if ('sound_editor' in change) made.sound = change.sound_editor;
   if ('open_to_network' in change) made.open = change.open_to_network;
   if ('add_shoots' in change || 'link' in change) refuse();
   if ('remove_shoots' in change) made.folders = made.folders.filter((f) => f.path !== change.remove_shoots);

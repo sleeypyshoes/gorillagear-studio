@@ -163,11 +163,17 @@ func (h *Hub) joinEdit(id string, fresh bool, why map[string]string) (Edited, er
 			break
 		}
 	}
-	file, err := writeNew(folder, fileName(name, 100), data)
+	file, err := writeNew(folder, fileName(name, 100), ".xml", data)
 	if err != nil {
 		return none, problem(http.StatusInternalServerError, "The edit couldn't be saved. Is the disk full, or read-only?")
 	}
 	made := projects.Made{Folder: folder, File: file}
+	if flat, err := timeline.Flatten(name, parts); err == nil && !flat.Pictures() {
+		made.SoundOnly = true
+		if made.Session, err = h.writeSession(flat, folder, file); err != nil {
+			return none, problem(http.StatusInternalServerError, "The edit couldn't be saved. Is the disk full, or read-only?")
+		}
+	}
 	for _, dir := range rep.Used {
 		made.Recordings = append(made.Recordings, ids[dir])
 	}
@@ -223,14 +229,14 @@ func fileName(name string, most int) string {
 }
 
 // writeNew saves under the first name that isn't taken.
-func writeNew(folder, name string, data []byte) (string, error) {
+func writeNew(folder, name, ending string, data []byte) (string, error) {
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return "", err
 	}
 	for n := 1; n < 1000; n++ {
-		file := name + ".xml"
+		file := name + ending
 		if n > 1 {
-			file = fmt.Sprintf("%s %d.xml", name, n)
+			file = fmt.Sprintf("%s %d%s", name, n, ending)
 		}
 		f, err := os.OpenFile(filepath.Join(folder, file), os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 		if errors.Is(err, fs.ErrExist) {
