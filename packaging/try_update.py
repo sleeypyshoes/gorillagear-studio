@@ -41,7 +41,7 @@ def main() -> None:
     need(waited(lambda: ask("/api/ping")["id"] == "hub"), "the hub opens")
     was = ask("/api/ping")["version"]
     ask("/api/settings", {"theme": "blue"})
-    ask("/api/connector/ais", {"name": "Claude", "can": "all"})
+    ask("/api/connector/ais", {"name": "Claude", "can": "do"})
     for name in PARTS:
         ask(f"/api/apps/{name}/section", {"view": ""})
     need(all(apps()[name]["running"] for name in PARTS), "every part is open")
