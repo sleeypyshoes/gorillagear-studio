@@ -58,7 +58,7 @@ async function walk(name, width, height, port) {
     assert.ok(stopped > 10 && stopped < 60, `it stopped on the way (${stopped})`);
     await press('Switch it on');
     await page.waitForFunction(() => /press Kit at the top/.test(document.querySelector('main').textContent));
-    assert.deepEqual(await page.locator('[data-do=tryexample]').allTextContents(), ['Try the DJI RS gimbal', 'Try the pretend gimbal'], 'the slider is no longer offered');
+    assert.deepEqual(await page.locator('[data-do=tryexample]').allTextContents(), ['Try the DJI RS gimbal', 'Try the Shark Nano II slider', 'Try the pretend gimbal'], 'the slider is no longer offered');
     await shot('added');
 
     // One an AI made, pasted in
