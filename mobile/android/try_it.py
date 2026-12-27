@@ -312,7 +312,7 @@ def main() -> None:
         say("a new phone can hold an interview", False, e.read().decode(errors="replace"))
     tap("More")
     time.sleep(1)
-    say("Studio's page has Interview", tap("Interview"))
+    say("Studio's page has Podcast", tap("Podcast"))
     time.sleep(3)
     say("the call screen can be opened", tap("Open the call screen", below=8))
     time.sleep(12)
