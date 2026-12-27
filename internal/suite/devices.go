@@ -1,6 +1,7 @@
 package suite
 
 import (
+	"cmp"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -32,6 +33,10 @@ type Device struct {
 	Via   string `json:"via"`
 	Added int64  `json:"added"`
 	Seen  int64  `json:"seen"`
+	// Where it was when it last opened a page, and whether it is a linked Studio: both only for showing one device once.
+	Address string `json:"address,omitempty"`
+	Studio  bool   `json:"studio,omitempty"`
+	Named   bool   `json:"named,omitempty"` // by a person, on a list
 }
 
 var pinRule = regexp.MustCompile(`^[0-9]{4,8}$`)
@@ -93,7 +98,7 @@ func LetIn(dir, token string) (bool, error) {
 				}
 			}
 			return rows
-		}, "")
+		}, nil)
 	}
 	return true, nil
 }
@@ -119,28 +124,69 @@ func addDevice(dir, token, name, kind, via string) error {
 			return rows // another app was quicker
 		}
 		return append(rows, added)
-	}, "")
+	}, nil)
 }
 
-// NameDevice notes what a device says it is, if that isn't known yet.
-func NameDevice(dir, token, name, kind string) error {
+// Note is what a device says of itself, and where it asked from.
+type Note struct {
+	Name, Kind, Address string
+	Studio              bool
+}
+
+// NoteDevice keeps that with the device, if it is news. A name that a person chose stays.
+func NoteDevice(dir, token string, n Note) error {
 	list, err := Devices(dir)
 	sum := tokenSum(token)
 	i := slices.IndexFunc(list, func(d Device) bool { return d.Token == sum })
-	if err != nil || i < 0 || list[i].Kind != "" || kind == "" {
+	if err != nil || i < 0 {
 		return err
+	}
+	d := list[i]
+	for _, w := range list { // it may have more rows, for windows of its own
+		if w.ID == d.ID {
+			d.Kind, d.Studio, d.Named = cmp.Or(d.Kind, w.Kind), d.Studio || w.Studio, d.Named || w.Named
+		}
+	}
+	learn := d.Kind == "" && n.Kind != ""
+	moved := n.Address != "" && n.Address != d.Address
+	// One that asked gave its name then. A linked Studio knows best what its machine is called.
+	name := !d.Named && n.Name != "" && n.Name != d.Name && (learn && d.Via == "pin" || n.Studio)
+	if !learn && !moved && !name && (!n.Studio || d.Studio) {
+		return nil
 	}
 	return changeDevices(dir, func(rows []fields) []fields {
 		for _, r := range rows {
-			if field(r, "id") == list[i].ID {
-				r["kind"], _ = json.Marshal(kind)
-				if name != "" && field(r, "via") == "pin" { // one that asked gave its name then
-					r["name"], _ = json.Marshal(name)
-				}
+			if field(r, "id") != d.ID {
+				continue
+			}
+			if learn {
+				r["kind"], _ = json.Marshal(n.Kind)
+			}
+			if name {
+				r["name"], _ = json.Marshal(n.Name)
+			}
+			if moved {
+				r["address"], _ = json.Marshal(n.Address)
+			}
+			if n.Studio {
+				r["studio"] = json.RawMessage("true")
 			}
 		}
 		return rows
-	}, "")
+	}, nil)
+}
+
+// RenameDevice is a person's own name for it.
+func RenameDevice(dir string, ids []string, name string) error {
+	return changeDevices(dir, func(rows []fields) []fields {
+		for _, r := range rows {
+			if slices.Contains(ids, field(r, "id")) {
+				r["name"], _ = json.Marshal(name)
+				r["named"] = json.RawMessage("true")
+			}
+		}
+		return rows
+	}, nil)
 }
 
 // DeviceOf is the id of the device a token belongs to.
@@ -179,7 +225,7 @@ func AddWindow(dir, id, window string) (string, error) {
 		added["by"], _ = json.Marshal(by)
 		rows = slices.DeleteFunc(rows, func(r fields) bool { return field(r, "id") == id && field(r, "by") == by })
 		return append(rows, added)
-	}, "")
+	}, nil)
 	if err == nil && !known {
 		err = errors.New("that device is signed out")
 	}
@@ -189,11 +235,11 @@ func AddWindow(dir, id, window string) (string, error) {
 	return token, nil
 }
 
-// RemoveDevice takes a device off, with every row it has.
-func RemoveDevice(dir, id string) error {
+// RemoveDevices takes devices off, with every row they have.
+func RemoveDevices(dir string, ids []string) error {
 	return changeDevices(dir, func(rows []fields) []fields {
-		return slices.DeleteFunc(rows, func(r fields) bool { return field(r, "id") == id })
-	}, id)
+		return slices.DeleteFunc(rows, func(r fields) bool { return slices.Contains(ids, field(r, "id")) })
+	}, ids)
 }
 
 func field(row fields, name string) string {
@@ -204,19 +250,21 @@ func field(row fields, name string) string {
 
 // changeDevices never makes the file: if it is gone while a PIN is on, that is
 // for a person to put right.
-func changeDevices(dir string, change func([]fields) []fields, removed string) error {
+func changeDevices(dir string, change func([]fields) []fields, removed []string) error {
 	return ChangeShared(filepath.Join(dir, devicesFile), func(f fields) (err error) {
 		var rows []fields
 		if f["devices"] == nil || json.Unmarshal(f["devices"], &rows) != nil {
 			return ErrPINFiles
 		}
-		if f["devices"], err = json.Marshal(append([]fields{}, change(rows)...)); err != nil || removed == "" {
+		if f["devices"], err = json.Marshal(append([]fields{}, change(rows)...)); err != nil || len(removed) == 0 {
 			return err
 		}
 		var gone []string
 		json.Unmarshal(f["removed"], &gone)
-		if !slices.Contains(gone, removed) {
-			gone = append(gone, removed)
+		for _, id := range removed {
+			if !slices.Contains(gone, id) {
+				gone = append(gone, id)
+			}
 		}
 		f["removed"], err = json.Marshal(gone)
 		return err

@@ -84,6 +84,7 @@ func (h *Hub) routes() http.Handler {
 	h.pinRoutes(mux)
 	h.addDeviceRoutes(mux)
 	h.letInRoutes(mux)
+	h.joinedRoutes(mux)
 	h.finderRoutes(mux)
 	h.setupRoutes(mux)
 	h.aiRoutes(mux)
@@ -127,6 +128,7 @@ type State struct {
 	Go       *Go            `json:"go,omitempty"` // the page an AI just turned to, for a page on this machine
 	Asks     []Asker        `json:"asks"`         // devices that wait to be let in, for those who may let them
 	Joined   []Joined       `json:"joined"`       // the phones, tablets and computers that use it
+	SignedIn bool           `json:"signed_in"`    // and they had to sign in, so they can be signed out
 	Status   Status         `json:"status"`
 	Update   *Update        `json:"update,omitempty"` // only for a page on this machine, where Studio updates itself
 }
@@ -156,8 +158,9 @@ func (h *Hub) state(r *http.Request) State {
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Editors: h.editorsNow(), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders), Setup: h.setupState()}
 	st.Editors.Sync = isLocal(r) && h.showsInSync(st.Apps) == nil
 	st.Asks, st.Joined = []Asker{}, []Joined{}
+	st.SignedIn, _ = suite.PINRequired(h.Dir)
 	if h.mayLetIn(r) {
-		st.Asks, st.Joined = h.askers.waiting(), h.joined()
+		st.Asks, st.Joined = h.askers.waiting(), h.joined(r)
 	}
 	if st.Here {
 		a, _ := find(st.Apps, thePrompter)
@@ -507,7 +510,7 @@ func (h *Hub) change(r *http.Request) error {
 			next.Link, next.LinkToken = link, ""
 		}
 		if ask.PIN != "" && link != "" {
-			if next.LinkToken, err = signInTo(r, link, ask.PIN); err != nil {
+			if next.LinkToken, err = h.signInTo(r, link, ask.PIN); err != nil {
 				return err
 			}
 		}

@@ -157,9 +157,6 @@ func (h *Hub) pinRoutes(mux *http.ServeMux) {
 		}
 		return nil
 	}))
-	mux.HandleFunc("POST /api/devices/{id}/remove", here(func(r *http.Request) error {
-		return suite.RemoveDevice(h.Dir, r.PathValue("id"))
-	}))
 }
 
 func (h *Hub) login(w http.ResponseWriter, r *http.Request, given, name, kind string) error {
@@ -179,7 +176,7 @@ func (h *Hub) login(w http.ResponseWriter, r *http.Request, given, name, kind st
 	if err != nil {
 		return saved(err)
 	}
-	suite.NameDevice(h.Dir, token, name, kind) // only for showing
+	suite.NoteDevice(h.Dir, token, suite.Note{Name: name, Kind: kind, Address: from}) // only for showing
 	http.SetCookie(w, deviceCookie(token))
 	return nil
 }
@@ -201,38 +198,24 @@ func deviceName(agent string) string {
 
 // PINState is only for a page on this machine.
 type PINState struct {
-	On      bool       `json:"on"`
-	Chosen  bool       `json:"chosen"`
-	Broken  bool       `json:"broken"` // on, but its files need putting right
-	PIN     string     `json:"pin,omitempty"`
-	Devices []signedIn `json:"devices"`
-}
-
-type signedIn struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Seen int64  `json:"seen"`
+	On     bool   `json:"on"`
+	Chosen bool   `json:"chosen"`
+	Broken bool   `json:"broken"` // on, but its files need putting right
+	PIN    string `json:"pin,omitempty"`
 }
 
 func (h *Hub) pinState() PINState {
 	var st PINState
 	st.On, st.Chosen = suite.PINRequired(h.Dir)
 	pin, pinErr := suite.PIN(h.Dir)
-	list, listErr := suite.Devices(h.Dir)
-	st.PIN, st.Broken, st.Devices = pin, st.On && (pinErr != nil || listErr != nil), []signedIn{}
-	for _, d := range list {
-		if i := slices.IndexFunc(st.Devices, func(s signedIn) bool { return s.ID == d.ID }); i >= 0 {
-			st.Devices[i].Seen = max(st.Devices[i].Seen, d.Seen)
-		} else {
-			st.Devices = append(st.Devices, signedIn{d.ID, d.Name, d.Seen})
-		}
-	}
+	_, listErr := suite.Devices(h.Dir)
+	st.PIN, st.Broken = pin, st.On && (pinErr != nil || listErr != nil)
 	return st
 }
 
 // signInTo enters the other machine's PIN and keeps the token it gives.
-func signInTo(r *http.Request, base, pin string) (string, error) {
-	data, _ := json.Marshal(map[string]string{"pin": pin})
+func (h *Hub) signInTo(r *http.Request, base, pin string) (string, error) {
+	data, _ := json.Marshal(map[string]string{"pin": pin, "name": h.Machine, "kind": h.asDevice()})
 	req, err := http.NewRequestWithContext(r.Context(), "POST", base+"/api/login", strings.NewReader(string(data)))
 	if err != nil {
 		return "", err

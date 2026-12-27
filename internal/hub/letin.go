@@ -7,11 +7,9 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
-	"log"
 	"math/big"
 	"net"
 	"net/http"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -228,7 +226,7 @@ func (h *Hub) askedIn(r *http.Request) Asked {
 		st.State = "in"
 		// PiPrompter may have let it in, which knows its name but not what it is
 		if d, ok := h.askers.take(func(d *Asker) bool { return d.token == token }, false); ok {
-			suite.NameDevice(h.Dir, token, "", d.Kind)
+			suite.NoteDevice(h.Dir, token, suite.Note{Kind: d.Kind, Address: d.from})
 		}
 		return st
 	}
@@ -318,79 +316,6 @@ func (h *Hub) passToPrompter(d Asker) {
 	}
 }
 
-// ---- The devices that join in: Home shows them by name
-
-// Joined is a phone, tablet or computer that uses this Studio in a browser or the app.
-type Joined struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	Seen int64  `json:"seen"`
-}
-
-const (
-	visitsFile = "visits.json"
-	mostVisits = 20
-	visitsFor  = 30 * 24 * time.Hour
-)
-
-// With no PIN nobody signs in, so what those devices call themselves is kept here. It is only for showing.
-type visits struct {
-	mu sync.Mutex
-}
-
-func (h *Hub) visited() []Joined {
-	var list []Joined
-	suite.ReadShared(filepath.Join(h.Dir, visitsFile), &struct {
-		Devices *[]Joined `json:"devices"`
-	}{&list})
-	return slices.DeleteFunc(list, func(d Joined) bool { return time.Since(time.UnixMilli(d.Seen)) > visitsFor })
-}
-
-func (h *Hub) joined() []Joined {
-	list := []Joined{}
-	if on, _ := suite.PINRequired(h.Dir); !on {
-		list = append(list, h.visited()...)
-	} else if rows, err := suite.Devices(h.Dir); err == nil {
-		for _, d := range rows {
-			if i := slices.IndexFunc(list, func(j Joined) bool { return j.ID == d.ID }); i >= 0 {
-				list[i].Seen = max(list[i].Seen, d.Seen)
-			} else {
-				list = append(list, Joined{d.ID, d.Name, d.Kind, d.Seen})
-			}
-		}
-	}
-	slices.SortStableFunc(list, func(a, b Joined) int { return int((b.Seen - a.Seen) / 1000) })
-	return list
-}
-
-// hello is a device's page saying what it is, once each time it opens.
-func (h *Hub) hello(r *http.Request) error {
-	var ask struct {
-		ID   string `json:"id"`
-		Name string `json:"name"`
-		Kind string `json:"kind"`
-	}
-	if err := body(r, &ask); err != nil {
-		return err
-	}
-	if isLocal(r) || !h.nearby(r) {
-		return nil
-	}
-	name, kind := called(ask.Name, ask.Kind, r.UserAgent())
-	if on, _ := suite.PINRequired(h.Dir); on {
-		return saved(suite.NameDevice(h.Dir, tokenOf(r), name, kind))
-	}
-	if !keyShape.MatchString(ask.ID) {
-		return problem(http.StatusBadRequest, "That wasn't understood.")
-	}
-	h.visits.mu.Lock()
-	defer h.visits.mu.Unlock()
-	list := slices.DeleteFunc(h.visited(), func(d Joined) bool { return d.ID == ask.ID })
-	list = append([]Joined{{ask.ID, name, kind, time.Now().UnixMilli()}}, list...)
-	return saved(suite.WriteJSON(filepath.Join(h.Dir, visitsFile), map[string]any{"version": 1, "devices": list[:min(len(list), mostVisits)]}))
-}
-
 func (h *Hub) letInRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ask", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.askIn(w, r)
@@ -414,13 +339,6 @@ func (h *Hub) letInRoutes(mux *http.ServeMux) {
 			}
 		} else if err == nil {
 			err = h.letIn(r, r.PathValue("id"), ask.Yes)
-		}
-		answer(w, struct{}{}, err)
-	})
-	mux.HandleFunc("POST /api/hello", func(w http.ResponseWriter, r *http.Request) {
-		err := h.hello(r)
-		if err != nil {
-			log.Print(err)
 		}
 		answer(w, struct{}{}, err)
 	})

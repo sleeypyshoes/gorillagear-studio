@@ -106,12 +106,13 @@ func TestALinkedMachinesWindowNeedsNoPIN(t *testing.T) {
 		}
 	}
 	// To a person it is one device, and removing that shuts every window, also one on its way.
-	list := pi.pinState().Devices
+	_, st := stateOf(t, pi, here)
+	list := st.Joined
 	if len(list) != 1 {
 		t.Fatalf("shown as %v", list)
 	}
 	_, first := open("multicam", "")
-	if err := suite.RemoveDevice(pi.Dir, list[0].ID); err != nil {
+	if err := suite.RemoveDevices(pi.Dir, list[0].IDs); err != nil {
 		t.Fatal(err)
 	}
 	if res := visit(t, first); len(res.Cookies()) != 0 || rows(t, pi) != 0 {

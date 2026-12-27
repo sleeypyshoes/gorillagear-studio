@@ -2,7 +2,7 @@ import { icon, logo, px } from './art.js';
 import { AIS, asking } from './connect.js';
 import { tryKit } from './kit.js';
 import { addButton, addDevice } from './add-device.js';
-import { devices, door, hello, lettingIn, sent, whichStudio, waitingOnes } from './letin.js';
+import { devices, door, hello, lettingIn, oldOnes, sent, whichStudio, waitingOnes } from './letin.js';
 import { hireHint, hireItem, hirePage, mayHire } from './hire.js';
 import { interviewActions } from './interview.js';
 import { podcastActions, podcastDrawn, podcastPage } from './podcast.js';
@@ -180,7 +180,7 @@ function home(list) {
     ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here && here.folders, hint: mayHire(here, list) ? hireHint(here, shoot, statusOf(shoot, list)) : '' })
     : emptyPanel(list.some((m) => m.own ? here.looking : other.looking), here.here);
   const m = list[ui.picked];
-  return (practising ? '' : whichStudio(here, found)) + clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, here })}</div>${practising ? '' : devices(here, other, found)}`;
+  return (practising ? '' : whichStudio(here, found)) + clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, here })}</div>${practising ? '' : devices(here, other, found, ui)}`;
 }
 
 function switcher(list) {
@@ -430,7 +430,13 @@ const does = {
   pinon: () => { if (here.settings.pin.pin) return change('/api/pin', { on: !here.settings.pin.on }); ui.setPin = true; show(); },
   pinoff: () => change('/api/pin', { on: false }),
   newpin: () => { ui.setPin = true; show(); },
-  signout: (d) => change(`/api/devices/${d.id}/remove`, {}),
+  alldevices: () => { ui.devices = !ui.devices; ui.naming = null; show(); },
+  namedevice: (d) => { ui.naming = d.id; show(); document.getElementById('devname')?.select(); },
+  signout: (d) => { if (!here.signed_in || confirm(`Sign ${d.name} out? It then needs an Allow or the PIN to come back.`)) return change('/api/devices/remove', { ids: d.ids.split(' ') }); },
+  signoutold: () => {
+    const old = oldOnes(here, other);
+    if (!here.signed_in || confirm(`Sign out ${old.length} devices that haven’t been here for a day or more? Any you still use then needs an Allow or the PIN to come back.\n\n${old.map((d) => d.name).join(', ')}`)) return change('/api/devices/remove', { ids: old.flatMap((d) => d.ids) });
+  },
   net: () => save({ open_to_network: !here.open_to_network }),
   ...showMe.does(ui, () => show()),
   full: () => {
@@ -542,6 +548,7 @@ el.addEventListener('submit', (e) => {
     return;
   }
   if (id.startsWith('sound-') && value) change(`/api/ai/sound/${id.slice(6)}`, { key: value, region: e.target.elements[`region-${id.slice(6)}`]?.value || '' });
+  if (id === 'devname') { ui.naming = null; if (value) change('/api/devices/name', { ids: e.target.dataset.ids.split(' '), name: value }); else show(); }
   if (id === 'newpin') change('/api/pin', { pin: value, on: true });
   if (id === 'linkpin') save({ link: here.settings.link, link_pin: value }, 'Linked');
   if (id === 'shoots') { if (value) save({ add_shoots: value }, 'Added').then((ok) => { if (ok) e.target.reset(); }); };
