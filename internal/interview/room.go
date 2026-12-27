@@ -93,6 +93,7 @@ type Talk struct {
 	Pieces     []*Piece `json:"recordings"`
 	Cameras    bool     `json:"cameras,omitempty"` // Multicam's cameras recorded as well
 	Synced     bool     `json:"synced,omitempty"`  // AnySync was asked to line it up
+	Away       bool     `json:"away,omitempty"`    // the guest can be anywhere, and comes by the meeting point
 }
 
 type letter struct {
@@ -205,7 +206,7 @@ func questions(from []string) []string {
 
 // Invite starts a new interview. One that still waits for something is only
 // let go of if the person says so.
-func (r *Room) Invite(name, host string, ask []string, port int, letGo bool) error {
+func (r *Room) Invite(name, host string, ask []string, port int, letGo, away bool) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	name, host = tidy(name, 80), tidy(host, 60)
@@ -228,7 +229,7 @@ func (r *Room) Invite(name, host string, ask []string, port int, letGo bool) err
 	}
 	r.finishAll()
 	r.host, r.guest = seat{page: r.host.page, asking: r.host.asking, seen: r.host.seen}, seat{}
-	r.talk = &Talk{Version: 1, Key: rand.Text()[:20], HostKey: rand.Text(), Name: name, Host: host, Port: port, Used: r.now().UnixMilli(), Phase: Invited,
+	r.talk = &Talk{Version: 1, Key: rand.Text()[:20], HostKey: rand.Text(), Name: name, Host: host, Port: port, Used: r.now().UnixMilli(), Phase: Invited, Away: away,
 		Takes: []Take{}, Questions: questions(ask), Pieces: []*Piece{}}
 	return r.changed()
 }
@@ -438,6 +439,20 @@ func (r *Room) Live() (port int, open bool) {
 	return t.Port, r.now().Sub(time.UnixMilli(t.Used)) < lasts
 }
 
+// Away says whether the guest comes by the meeting point.
+func (r *Room) Away() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.talk != nil && r.talk.Away
+}
+
+// Knows says whether a link is this interview's.
+func (r *Room) Knows(key string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.known(key)
+}
+
 func (r *Room) SetPort(port int) error { return r.Note(func(t *Talk) { t.Port = port }) }
 
 // known finds the interview by its link. The lock is held.
@@ -452,6 +467,7 @@ type Welcome struct {
 	Mine  bool   `json:"mine"`  // by this one
 	Over  bool   `json:"over"`
 	Guest string `json:"guest,omitempty"` // only to the one who gave it
+	Away  bool   `json:"away"`            // by the meeting point: recordings go straight across to the call screen
 }
 
 func (r *Room) Welcome(key, token string) (Welcome, error) {
@@ -461,7 +477,7 @@ func (r *Room) Welcome(key, token string) (Welcome, error) {
 		return Welcome{}, ErrNone
 	}
 	t := r.talk
-	w := Welcome{Name: t.Name, Host: t.Host, Words: t.Words(), Over: t.Phase == Over, Mine: t.Token != "" && same(token, t.Token)}
+	w := Welcome{Name: t.Name, Host: t.Host, Words: t.Words(), Over: t.Phase == Over, Away: t.Away, Mine: t.Token != "" && same(token, t.Token)}
 	w.Taken = t.Token != "" && !w.Mine
 	if w.Mine {
 		w.Guest = t.Guest
@@ -549,7 +565,8 @@ type News struct {
 	Name    string   `json:"name"`
 	Host    string   `json:"host"`
 	Guest   string   `json:"guest"`
-	Peer    string   `json:"peer"` // the page at the other end, "" when it isn't there
+	Peer    string   `json:"peer"`             // the page at the other end, "" when it isn't there
+	Across  string   `json:"across,omitempty"` // the page at the other end that recordings go straight to or from, for a guest from away
 	Moved   bool     `json:"moved"`
 	Letters []letter `json:"letters"`
 
@@ -558,6 +575,8 @@ type News struct {
 	At        int      `json:"at"`
 	Message   string   `json:"message,omitempty"`
 	Sending   []*Piece `json:"sending,omitempty"`
+	Waiting   int      `json:"waiting"` // recordings that haven't all come
+	Away      bool     `json:"away"`
 }
 
 // Sit takes a side's place for a page that has just opened. An older one there is told it has moved.
@@ -632,6 +651,9 @@ func (r *Room) tell(s Side, page string) News {
 	if (t.Phase == Talking || t.Phase == Recording) && theirs.here(r.now()) {
 		n.Peer = theirs.page
 	}
+	if t.across() && theirs.here(r.now()) {
+		n.Across = theirs.page
+	}
 	for _, l := range mine.letters {
 		if l.to == page {
 			n.Letters = append(n.Letters, l)
@@ -639,15 +661,21 @@ func (r *Room) tell(s Side, page string) News {
 	}
 	if s == HostSide {
 		n.Questions, n.At, n.Message, n.Sending = t.Questions, t.At, t.Message, copies(t.Pieces)
+		n.Waiting, n.Away = r.waiting(), t.Away
 	}
 	return n
+}
+
+// across says whether the two pages may find each other for the recordings, which goes on after the call.
+func (t *Talk) across() bool {
+	return t.Away && t.Token != "" && t.Phase != Invited && t.Phase != Knocking
 }
 
 // Post passes a letter to the other side's page: what the browsers need to find each other.
 func (r *Room) Post(s Side, page, to string, data json.RawMessage) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.talk == nil || r.talk.Phase != Talking && r.talk.Phase != Recording {
+	if r.talk == nil || r.talk.Phase != Talking && r.talk.Phase != Recording && !r.talk.across() {
 		return ErrNotYours
 	}
 	mine, theirs := r.seats(s)
@@ -689,6 +717,7 @@ type View struct {
 	HostKey string `json:"-"`
 	Port    int    `json:"-"`
 	Folder  string `json:"-"`
+	Away    bool   `json:"away"`
 }
 
 // Look is nil when there is no interview.
@@ -701,7 +730,7 @@ func (r *Room) Look() *View {
 	}
 	return &View{Phase: t.Phase, Name: t.Name, Host: t.Host, Guest: t.Guest, Headphones: t.Headphones, Here: r.guest.here(now), Screen: r.host.here(now),
 		Takes: slices.Clone(t.Takes), Stopped: t.Stopped, Questions: slices.Clone(t.Questions), At: t.At, Message: t.Message, Sending: copies(t.Pieces), Waiting: r.waiting(),
-		Cameras: t.Cameras, Synced: t.Synced, Now: now.UnixMilli(), Key: t.Key, HostKey: t.HostKey, Port: t.Port, Folder: t.Folder}
+		Cameras: t.Cameras, Synced: t.Synced, Now: now.UnixMilli(), Key: t.Key, HostKey: t.HostKey, Port: t.Port, Folder: t.Folder, Away: t.Away}
 }
 
 // ScreenOpen says whether the host's end of the call is there.

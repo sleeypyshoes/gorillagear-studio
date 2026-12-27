@@ -88,6 +88,7 @@ type Hub struct {
 	joining  joining
 	entries  entries // for the windows of a linked machine
 	guests   guests
+	calling  meetingLine // to where a guest from anywhere is met
 	podcast  *podcasts
 	linkedMu sync.Mutex
 	linked   linkedMachine // what the linked machine said it is called

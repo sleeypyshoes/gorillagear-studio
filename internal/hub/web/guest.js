@@ -1,22 +1,25 @@
 // The guest's page: agree, join, talk, and send in what this device recorded.
+import { Across } from './interview-across.js';
 import { asker, Call, clock, stayAwake } from './interview-call.js';
 import { canRecord, Recordings } from './interview-record.js';
 
 const page = document.getElementById('page'), base = location.pathname.replace(/\/$/, ''), KEPT = `guest ${base}`;
+const away = import.meta.url.includes('/i/'); // it came by the meeting point
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const $ = (id) => document.getElementById(id);
 const brand = '<div class="brand"><span class="j">GORILLAGEAR Studio</span></div>';
 let token = localStorage.getItem(KEPT) || '', ask = asker(base, token ? { 'X-Guest': token } : {});
-let about = null, mine = null, call = null, recordings = null, now = {}, making = null, muted = false, ended = false, theirs = null;
+let about = null, mine = null, call = null, recordings = null, now = {}, making = null, muted = false, ended = false, theirs = null, across = null;
 
 const simple = (title, text, more = '') => { page.className = ''; page.innerHTML = `${brand}<h1 class="j">${title}</h1><p>${text}</p>${more}`; };
 
 async function open() {
   try { about = await ask('/welcome'); } catch (e) {
     if (e.status === 410) simple('This link has finished.', 'Ask the person who sent it for a new one.');
-    else { simple('Studio isn’t answering.', 'Check that you’re on the same Wi-Fi. This page keeps trying.'); setTimeout(open, 3000); }
+    else { simple('Studio isn’t answering.', `${away ? 'Check your internet connection.' : 'Check that you’re on the same Wi-Fi.'} This page keeps trying.`); setTimeout(open, 3000); }
     return;
   }
+  if (about.away) across ||= new Across({ host: false, busy: () => now.phase === 'talking' || now.phase === 'recording', told: () => recordings && sending() });
   document.title = `${about.name} with ${about.host}`;
   if (about.taken) return simple('Someone has joined already.', `This link works for one person. If that was you, open it in the browser you used before. If it wasn’t, tell ${esc(about.host)}.`);
   if (!canRecord()) return simple('This browser can’t record.', 'Open the link in Chrome or Edge, or in Safari on an iPhone, iPad or Mac, kept up to date.');
@@ -78,7 +81,7 @@ function back(problem = '') {
 
 // ---- In the call
 
-function record() { recordings ||= new Recordings((...a) => ask(...a), sending); }
+function record() { recordings ||= new Recordings((path, more) => (across && more?.bytes ? across.send(path, more.bytes) : ask(path, more)), sending, !!across); }
 
 function join() {
   record();
@@ -90,7 +93,7 @@ function join() {
   $('me').srcObject = mine;
   $('mute').addEventListener('click', () => { muted = !muted; mine.getAudioTracks().forEach((t) => { t.enabled = !muted; }); $('mute').textContent = muted ? 'Unmute' : 'Mute'; $('mute').setAttribute('aria-pressed', muted); });
   $('stop').addEventListener('click', async () => { if (!confirm(`Stop recording you? ${about.host} will see that you did.`)) return; halt(); now.stopped = true; draw(); for (;;) { try { await ask('/stop', { json: {} }); return; } catch (e) { if (e.said) return; await new Promise((ok) => setTimeout(ok, 1000)); } } });
-  call = new Call({ ask: (...a) => ask(...a), host: false, news: hear, theirs: (s) => { theirs = s; $('them').srcObject = s; $('them').play().catch(() => {}); draw(); }, state: () => draw() });
+  call = new Call({ ask: (...a) => ask(...a), host: false, news: hear, theirs: (s) => { theirs = s; $('them').srcObject = s; $('them').play().catch(() => {}); draw(); }, state: () => draw(), across });
   call.use(mine);
   call.listen();
   setInterval(draw, 1000);
@@ -99,6 +102,7 @@ function join() {
 const halt = () => { const m = making; making = null; return m?.stop(); };
 
 function hear(n) {
+  if (sendingPage && n.out) { recordings.over = true; call.stop(); sending(); return; } // the call is over, and only the recording was still going
   if (n.lost) { now.lost = true; draw(); return; } // it goes on being recorded: that needs nobody else
   if (n.moved) { halt(); leave(); simple('The call is open in another tab.', 'Carry on there. You can close this one.'); return; }
   if (n.out) {
@@ -118,7 +122,7 @@ function hear(n) {
   if (n.phase === 'over') finish(); else draw();
 }
 
-function leave() { ended = true; call?.stop(); mine?.getTracks().forEach((t) => t.stop()); }
+function leave() { ended = true; call?.stop(); across?.close(); mine?.getTracks().forEach((t) => t.stop()); }
 
 const minutes = (s) => (s < 60 ? `${Math.round(s)} seconds` : `${Math.floor(s / 60)} minute${s < 120 ? '' : 's'}`);
 
@@ -147,13 +151,14 @@ async function finish() {
   sendingPage = true;
   record();
   const m = halt();
-  if (call) { await m; leave(); } else { // opened again afterwards: only to learn which interview this is
-    const c = new Call({ ask: (...a) => ask(...a), host: false, theirs: () => {}, news: (n) => { if (n.id) recordings.talk = n.id; if (n.out) { c.stop(); recordings.over = true; sending(); } } });
+  if (call && across) { await m; ended = true; mine?.getTracks().forEach((t) => t.stop()); } // it goes on listening, to find the way again if it's lost
+  else if (call) { await m; leave(); } else { // opened again afterwards: only to learn which interview this is
+    const c = call = new Call({ ask: (...a) => ask(...a), host: false, across, theirs: () => {}, news: (n) => { if (n.id) recordings.talk = n.id; if (n.out) { c.stop(); recordings.over = true; sending(); } } });
     c.listen();
   }
   page.className = '';
   page.innerHTML = `${brand}<h1 class="j push">Thank you, ${esc(about.guest)}.</h1><p id="keep">One moment.</p><div class="bar" id="bar" role="progressbar" aria-label="Sent" aria-valuemin="0" aria-valuemax="100"><i style="width:0"></i></div><p id="far" style="font-weight:600"></p>
-<section class="panel" id="need"><h2>Need to go?</h2><p>Open the same link again on this device, in the same browser and on the same Wi-Fi. It carries on from here.</p></section><p class="wrong" role="alert" id="wrong"></p><button class="b push" id="save">Save my recording myself</button>`;
+<section class="panel" id="need"><h2>Need to go?</h2><p>Open the same link again on this device, in the same browser${away ? '' : ' and on the same Wi-Fi'}. It carries on from here.</p></section><p class="wrong" role="alert" id="wrong"></p><button class="b push" id="save">Save my recording myself</button>`;
   $('save').addEventListener('click', async () => {
     const files = await recordings.files().catch(() => []);
     $('wrong').textContent = files.length ? '' : 'It isn’t all on this device any more.';
@@ -165,12 +170,13 @@ async function finish() {
 function sending() {
   if (!$('bar')) { draw(); return; }
   const c = recordings.count(), done = c.some && c.all || recordings.over, part = done ? 100 : c.made ? Math.min(99, Math.floor(100 * c.sent / c.made)) : 0;
+  if (across && done) { call?.stop(); across.close(); }
   $('bar').firstElementChild.style.width = `${part}%`;
   $('bar').setAttribute('aria-valuenow', part);
   $('bar').hidden = $('need').hidden = done || !c.some;
   $('save').hidden = !c.some;
   $('far').textContent = done || !c.some ? '' : `${part}% sent`;
-  $('keep').textContent = done || !c.some && recordings.talk ? `${c.some ? `${about.host} has your whole recording. ` : ''}You can close this page.` : recordings.refused ? recordings.refused : recordings.away ? 'The connection has gone. Keep this page open, and it carries on when it’s back.' : 'Please keep this page open while the last part is sent.';
+  $('keep').textContent = done || !c.some && recordings.talk ? `${c.some ? `${about.host} has your whole recording. ` : ''}You can close this page.` : recordings.refused ? recordings.refused : across && !across.open ? `Waiting for ${about.host}’s call screen, which takes your recording. Keep this page open.` : recordings.away ? 'The connection has gone. Keep this page open, and it carries on when it’s back.' : 'Please keep this page open while the last part is sent.';
 }
 
 addEventListener('beforeunload', (e) => { if (making || $('bar') && !$('bar').hidden) e.preventDefault(); });

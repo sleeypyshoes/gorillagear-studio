@@ -32,9 +32,9 @@ const kindOf = (list) => list.find((k) => window.MediaRecorder?.isTypeSupported(
 export const canRecord = () => !!(kindOf(VIDEO) && kindOf(AUDIO) && window.indexedDB && navigator.mediaDevices);
 
 export class Recordings {
-  /** ask(path, options) asks the other end. told() is called whenever something moved. */
-  constructor(ask, told) {
-    Object.assign(this, { ask, told, talk: '', live: new Map(), sent: new Map(), list: [], problem: '', away: false });
+  /** ask(path, options) asks the other end. told() is called whenever something moved. away: it all goes over the internet. */
+  constructor(ask, told, away = false) {
+    Object.assign(this, { ask, told, far: away, talk: '', live: new Map(), sent: new Map(), list: [], problem: '', away: false });
     this.#clear();
     this.#send();
   }
@@ -52,7 +52,7 @@ export class Recordings {
     const kind = kindOf(stream.getVideoTracks().length ? VIDEO : AUDIO);
     const id = `${who}-${take}-${[...crypto.getRandomValues(new Uint8Array(8))].map((x) => (x % 36).toString(36)).join('')}`;
     const rec = { id, talk: this.talk, who, take, kind, made: 0, size: 0, ended: false, done: false, began: Date.now() };
-    const r = new MediaRecorder(stream, { mimeType: kind, videoBitsPerSecond: 10e6, audioBitsPerSecond: 192e3, videoKeyFrameIntervalDuration: PIECE });
+    const r = new MediaRecorder(stream, { mimeType: kind, videoBitsPerSecond: this.far ? 6e6 : 10e6, audioBitsPerSecond: 192e3, videoKeyFrameIntervalDuration: PIECE });
     let turn = put(rec);
     const next = (f) => { turn = turn.then(f).catch((e) => { this.problem = e?.name === 'QuotaExceededError' ? 'This device is full, so the recording can’t go on.' : 'This browser couldn’t save the recording.'; this.told(); if (r.state !== 'inactive') r.stop(); }); };
     this.live.set(id, rec);
@@ -87,7 +87,7 @@ export class Recordings {
         this.away = false;
       } catch (e) { this.away = !e.said; if (e.said) this.refused = e.message; }
       this.told();
-      await later(this.away ? 2000 : 400);
+      await later(this.away || this.far ? 2000 : 400);
     }
   }
 

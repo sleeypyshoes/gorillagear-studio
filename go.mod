@@ -2,7 +2,10 @@ module github.com/sleeypyshoes/gorillagear-studio
 
 go 1.24
 
-require github.com/dop251/goja v0.0.0-20251103141225-af2ceb9156d7
+require (
+	github.com/coder/websocket v1.8.13
+	github.com/dop251/goja v0.0.0-20251103141225-af2ceb9156d7
+)
 
 require (
 	github.com/dlclark/regexp2 v1.11.4 // indirect

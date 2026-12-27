@@ -14,9 +14,9 @@ export const asker = (base, headers = {}) => async (path, { json, bytes, signal 
 };
 
 export class Call {
-  /** host: this end makes the call. news(n) hears everything Studio says; theirs(stream) gets the other end's picture. */
-  constructor({ ask, host, news, theirs, state = () => {} }) {
-    Object.assign(this, { ask, host, news, theirs, state, page: newID(), stream: null, to: '', id: '', pc: null, early: [], stopped: false });
+  /** host: this end makes the call. news(n) hears everything Studio says; theirs(stream) gets the other end's picture. across: how recordings go straight over. */
+  constructor({ ask, host, news, theirs, state = () => {}, across = null }) {
+    Object.assign(this, { ask, host, news, theirs, state, across, page: newID(), stream: null, to: '', id: '', pc: null, early: [], stopped: false });
   }
 
   /** Begins to listen, and carries on through lost connections. */
@@ -33,6 +33,7 @@ export class Call {
         this.skew = n.now - Date.now();
         for (const l of n.letters) { read = Math.max(read, l.n); await this.#read(l).catch((e) => console.warn('call', e)); }
         this.news(n);
+        this.across?.news(n.across || '', (to, data) => this.ask('/post', { json: { page: this.page, to, data } }), () => this.servers()).catch((e) => console.warn('across', e));
         if (this.host) await this.#ring(n.peer);
         else if (!n.peer) this.#hangUp();
       } catch (e) {
@@ -42,6 +43,13 @@ export class Call {
         await later(1000);
       }
     }
+  }
+
+  #found = null;
+  /** What the browser finds the other end by. At home it's nothing. */
+  async servers() {
+    if (!this.#found || Date.now() - this.#found.at > 36e5) this.#found = { at: Date.now(), list: (await this.ask('/find')).servers };
+    return this.#found.list;
   }
 
   /** The picture and sound to send. They can change during a call. */
@@ -60,14 +68,15 @@ export class Call {
     if (!this.stream) return;
     this.broken = false;
     this.to = peer;
-    this.#open(newID());
+    await this.#open(newID());
     await this.pc.setLocalDescription();
     await this.#post({ call: this.id, sdp: this.pc.localDescription });
   }
 
-  #open(id) {
+  async #open(id) {
+    const iceServers = await this.servers();
     this.pc?.close();
-    const pc = this.pc = new RTCPeerConnection(); // no servers: at home the two find each other directly
+    const pc = this.pc = new RTCPeerConnection({ iceServers });
     Object.assign(this, { id, early: [] });
     for (const t of this.stream.getTracks()) pc.addTrack(t, this.stream);
     const got = new MediaStream();
@@ -83,10 +92,11 @@ export class Call {
   }
 
   async #read({ from, data }) {
+    if (data.across) return this.across?.read(from, data);
     if (data.sdp?.type === 'offer' && !this.host) {
       if (!this.stream) return;
       this.to = from;
-      this.#open(data.call);
+      await this.#open(data.call);
       await this.pc.setRemoteDescription(data.sdp);
       await this.pc.setLocalDescription();
       await this.#post({ call: data.call, sdp: this.pc.localDescription });

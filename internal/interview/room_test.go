@@ -37,7 +37,7 @@ func sum(s string) string { b := sha256.Sum256([]byte(s)); return hex.EncodeToSt
 // talking has a guest in the call, both pages there.
 func talking(t *testing.T, r *Room) (key, token string) {
 	t.Helper()
-	must(t, r.Invite("Winter: rides", "Sam", []string{" How  did it start? ", "", "What next?"}, 8443, false))
+	must(t, r.Invite("Winter: rides", "Sam", []string{" How  did it start? ", "", "What next?"}, 8443, false, false))
 	key = r.Look().Key
 	token, err := r.Join(key, "Alex", true, true)
 	must(t, err)
@@ -49,7 +49,7 @@ func talking(t *testing.T, r *Room) (key, token string) {
 
 func TestOnlyWhoWasInvited(t *testing.T) {
 	r, _, _ := room(t)
-	must(t, r.Invite("Rides", "Sam", nil, 1, false))
+	must(t, r.Invite("Rides", "Sam", nil, 1, false, false))
 	key := r.Look().Key
 	if _, err := r.Join("nope", "Alex", true, false); err != ErrNone {
 		t.Error("a wrong link let someone in")
@@ -90,7 +90,7 @@ func TestTheGuestIsNeverToldTheQuestions(t *testing.T) {
 
 func TestAMessageStaysUntilItIsDealtWith(t *testing.T) {
 	r, _, _ := room(t)
-	must(t, r.Invite("Rides", "Sam", nil, 1, false))
+	must(t, r.Invite("Rides", "Sam", nil, 1, false, false))
 	if err := r.Do(Do{Do: "message", Text: "Hello"}); err == nil {
 		t.Error("a message with nobody to talk to")
 	}
@@ -200,12 +200,12 @@ func TestWhenTheDoorIsOpen(t *testing.T) {
 	must(t, r.Do(Do{Do: "end"}))
 	c.at = c.at.Add(48 * time.Hour)
 	open(true, "with the guest's recording still to come")
-	if err := r.Invite("Next", "Sam", nil, 1, false); err == nil {
+	if err := r.Invite("Next", "Sam", nil, 1, false, false); err == nil {
 		t.Error("a new interview would lose that recording")
 	}
 	must(t, r.Do(Do{Do: "finish"}))
 	open(false, "with nothing to come")
-	must(t, r.Invite("Next", "Sam", nil, 1, false))
+	must(t, r.Invite("Next", "Sam", nil, 1, false, false))
 	open(true, "invited")
 	c.at = c.at.Add(25 * time.Hour)
 	open(false, "a day later")
@@ -279,6 +279,80 @@ func TestTheGuestsDoor(t *testing.T) {
 	}
 	if ask("GET", "/i/"+key, "") != 404 || ask("GET", "/i/"+key+"/news?page=g&since=-1", "", me...) != 403 {
 		t.Error("it answered someone from another network")
+	}
+}
+
+func TestAGuestFromAway(t *testing.T) {
+	r, _, _ := room(t)
+	files := fstest.MapFS{"guest.html": {Data: []byte(`<script src="/studio/guest.js">`)}, "guest.js": {Data: []byte("js")}, "hub.js": {Data: []byte("hub")}}
+	away := (&Door{Room: r, Files: files, Nearby: func(*http.Request) bool { return false },
+		Find: func(*http.Request) (any, error) { return "servers", nil },
+		Host: map[string]func(*http.Request) (any, error){"POST /do": func(*http.Request) (any, error) { return nil, nil }}}).Away()
+	ask := func(method, path, body string, head ...string) (int, string) {
+		q := httptest.NewRequest(method, "https://meet.example"+path, strings.NewReader(body))
+		q.Header.Set("Content-Type", "application/json")
+		for i := 0; i < len(head); i += 2 {
+			q.Header.Set(head[i], head[i+1])
+		}
+		w := httptest.NewRecorder()
+		away.ServeHTTP(w, q)
+		return w.Code, w.Body.String()
+	}
+	must(t, r.Invite("Rides", "Sam", nil, 1, false, false))
+	if code, _ := ask("GET", "/i/"+r.Look().Key, ""); code == 200 {
+		t.Error("an interview at home was open to the internet")
+	}
+	must(t, r.Invite("Rides", "Sam", nil, 1, true, true))
+	key := r.Look().Key
+	if code, page := ask("GET", "/i/"+key, ""); code != 200 || page != `<script src="/i/`+key+`/studio/guest.js">` {
+		t.Error(code, page)
+	}
+	token, err := r.Join(key, "Alex", true, true)
+	must(t, err)
+	me := []string{tokenHeader, token}
+	for _, c := range []struct {
+		what, method, path, body string
+		head                     []string
+		want                     int
+	}{
+		{"its script", "GET", "/i/" + key + "/studio/guest.js", "", nil, 200},
+		{"its script by another link", "GET", "/i/OTHER/studio/guest.js", "", nil, 404},
+		{"Studio's own", "GET", "/i/" + key + "/studio/hub.js", "", nil, 404},
+		{"a page of another link", "GET", "/i/OTHER", "", nil, 410},
+		{"how to find the other end", "GET", "/i/" + key + "/find", "", me, 200},
+		{"that without the token", "GET", "/i/" + key + "/find", "", nil, 403},
+		{"a recording by this way", "POST", "/i/" + key + "/pieces/guest-1-abcdef/0", "x", append([]string{"Content-Type", "application/octet-stream"}, me...), 404},
+		{"how much of one there is", "GET", "/i/" + key + "/pieces/guest-1-abcdef", "", me, 200},
+		{"the host's end", "GET", "/host/news?page=h&since=-1", "", []string{hostHeader, r.Look().HostKey}, 404},
+		{"the host's buttons", "POST", "/host/do", `{"do":"record"}`, []string{hostHeader, r.Look().HostKey}, 404},
+		{"from another website", "POST", "/i/" + key + "/stop", `{}`, append([]string{"Origin", "https://evil.example"}, me...), 403},
+	} {
+		if got, _ := ask(c.method, c.path, c.body, c.head...); got != c.want {
+			t.Errorf("%s: %d, not %d", c.what, got, c.want)
+		}
+	}
+
+	// Recordings go across to the call screen, during the call and after it, and it hands them on
+	must(t, r.Sit(HostSide, "h"))
+	must(t, r.Sit(GuestSide, "g"))
+	across := func() string { n, err := r.Wait(t.Context(), HostSide, "h", -1, 0); must(t, err); return n.Across }
+	if across() != "" || r.Post(GuestSide, "g", "h", []byte("1")) == nil {
+		t.Error("the way across was open before they were let in")
+	}
+	must(t, r.Do(Do{Do: "letin"}))
+	must(t, r.Do(Do{Do: "record"}))
+	hand := httptest.NewRequest("POST", "/passed/x/0?made=1&type=video/mp4&sum="+sum("film"), strings.NewReader("film"))
+	hand.SetPathValue("id", "guest-1-abcdef")
+	hand.SetPathValue("n", "0")
+	if p, err := r.PageRoutes(HostSide)["POST /passed/{id}/{n}"](hand); err != nil || p.(Piece).Have != 1 {
+		t.Error(p, err)
+	}
+	if r.PageRoutes(GuestSide)["POST /passed/{id}/{n}"] != nil {
+		t.Error("a guest can hand things on")
+	}
+	must(t, r.Do(Do{Do: "end"}))
+	if across() != "g" || r.Post(GuestSide, "g", "h", []byte("1")) != nil {
+		t.Error("the way across shut before the recording was in")
 	}
 }
 
