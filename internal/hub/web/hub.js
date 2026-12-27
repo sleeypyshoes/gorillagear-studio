@@ -297,6 +297,7 @@ async function make() {
 }
 
 const projectPages = projectActions({ ui, call, refresh, show, say, data: () => projects,
+  openCameras: (go) => { does.page({ to: 'cameras' }); ui.go = go; show(); },
   openPrompter: () => { ui.way = here.here ? 'prompter' : 'remote'; return does.page({ to: 'prompter' }); } });
 
 const interviewPages = interviewActions({ ui, call, refresh, show, say, copy, data: () => interview });
@@ -353,7 +354,7 @@ const does = {
   fixadded: async (d) => say(await copy(plugins.plugins.find((p) => p.id === d.id).fix) ? 'Message copied. Give it to your AI' : 'This browser won’t copy. Try another one'),
   ...sectionActions({ ui, call, show, say, openApp }),
   more: () => { ui.more = !ui.more; show(); },
-  page: (d) => { ui.more = false; if (practising && sectionOf(d.to)) made.opened = d.to; if (d.to === 'projects') projectPages.start(); ui.page = d.to; ui.step = 0; show(); refresh(); scrollTo(0, 0); },
+  page: (d) => { ui.more = false; ui.go = ''; if (practising && sectionOf(d.to)) made.opened = d.to; if (d.to === 'projects') projectPages.start(); ui.page = d.to; ui.step = 0; show(); refresh(); scrollTo(0, 0); },
   machine: (d) => { ui.picked = Number(d.to); show(); },
   open: (d) => openApp(d.app, d.mode, d.view),
   shoot: (d) => call(`/api/shoots/${d.key}/open`, { what: d.what }).catch((e) => say(e.message)),
