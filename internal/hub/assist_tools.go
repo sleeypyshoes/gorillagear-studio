@@ -191,7 +191,17 @@ func (h *Hub) toolCheck(ctx context.Context, a struct {
 	if err := h.app(ctx, thePrompter, "GET", "/assist/recording/"+url.PathEscape(a.Session)+"?words=1&sound=1", nil, &got); err != nil {
 		return nil, err
 	}
-	if lines, ok := got["lines"].([]any); ok && !a.All {
+	lines, ok := got["lines"].([]any)
+	unread := []any{}
+	for _, v := range lines {
+		if line, _ := v.(object); line["takes"] == 0.0 {
+			unread = append(unread, line["line"])
+		}
+	}
+	if len(unread) > 0 {
+		got["lines_with_no_read"] = unread
+	}
+	if ok && !a.All {
 		look := slices.DeleteFunc(slices.Clone(lines), func(v any) bool {
 			line, _ := v.(object)
 			sound, _ := line["sound"].(object)
@@ -200,7 +210,13 @@ func (h *Hub) toolCheck(ctx context.Context, a struct {
 			check, _ := line["check"].(string)
 			return !again && check == "" && len(problems) == 0
 		})
-		got["lines"], got["lines_with_nothing_wrong"] = look, len(lines)-len(look)
+		silent := 0 // with no read, and nothing else to say of them
+		for _, v := range look {
+			if line, _ := v.(object); line["takes"] == 0.0 {
+				silent++
+			}
+		}
+		got["lines"], got["lines_with_nothing_wrong"] = look, len(lines)-len(look)-(len(unread)-silent)
 	}
 	return got, nil
 }

@@ -110,19 +110,19 @@ func TestAnAISeesWhatIsReallyRecorded(t *testing.T) {
 	line := func(n, more string) string { return `{"line":` + n + `,"sound":{"problems":[]}` + more + `}` }
 	asked := pretendApp(t, h, "piprompter", map[string]string{"/assist": readingNow, "/assist/sound": `{"microphone":"USB mic","level":{"peak":-12}}`,
 		"/recordings":          `{"recordings":[{"stamp":"s1","name":"Facts","takes":3}]}`,
-		"/assist/recording/s1": `{"recording":"s1","lines":[` + line("1", "") + `,` + line("2", `,"read_again":true,"why":"A word was missed"`) + `],"read_again":[2]}`,
+		"/assist/recording/s1": `{"recording":"s1","lines":[` + line("1", "") + `,` + line("2", `,"read_again":true,"why":"A word was missed"`) + `,` + line("3", `,"takes":0`) + `],"read_again":[2]}`,
 		"/assist/do":           `{"lines":1,"filename":"Facts.md","source":"saved","before":"b.md","sound":{"on":true}}`,
 		"/assist/look":         `{"text_size":60}`,
 		"/control":             `{"told":"Reading","sound":{"on":true,"file":"/x/run_01.wav"},"warnings":["No camera is connected, so this is sound only"]}`,
 		"/scripts/open":        `{}`,
 		"/scripts":             `{"projects":[],"scripts":[{"title":"Facts","filename":"Facts.md","source":"saved"}]}`,
 	})
-	for tool, want := range map[string]string{"recording_status": `"seconds":4.2`, "audio_status": "USB mic", "check_recording": `"lines_with_nothing_wrong":1`} {
+	for tool, want := range map[string]string{"recording_status": `"seconds":4.2`, "audio_status": "USB mic", "check_recording": `"lines_with_no_read":[3],"lines_with_nothing_wrong":1`} {
 		if said, ok := use(t, h, looker, tool, `{}`); !ok || !strings.Contains(said, want) {
 			t.Error(tool, said)
 		}
 	}
-	if said, _ := use(t, h, key, "check_recording", `{"session":"s1","all_lines":true}`); strings.Count(said, `"line":`) != 2 {
+	if said, _ := use(t, h, key, "check_recording", `{"session":"s1","all_lines":true}`); strings.Count(said, `"line":`) != 3 {
 		t.Error("every line when asked:", said)
 	}
 	for tool, args := range map[string]string{"redo_line": `{"lines":[2]}`, "clear_prompter": `{}`, "set_microphone": `{"microphone":2}`, "prompter_settings": `{"text_size":60}`,
