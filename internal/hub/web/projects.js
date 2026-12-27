@@ -121,7 +121,7 @@ function allPage(data, linked, ui = {}, here = null) {
   return title('Projects', first ? 'One project is one video. List its parts, film them on any day and in any order, and each recording goes to its place.' : '')
     + fetchBar({ id: DEVICE }, ui) + foundBar(data) + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
     + add('pjnew', 'Name of the new project', 'Name of the video', first ? 'Start a project' : 'New project', first) + archive
-    + (ui.device ? deviceBar(ui) : `<div class="pj-buttons"><button class="b q" data-do="pjdevice"${ui.fetch?.going ? ' disabled' : ''}>Fetch from another device</button></div>`)
+    + (ui.device ? deviceBar(ui) : fetchDoor(ui))
     + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '')
     + cloudBar(data.cloud, here, ui)
     + (!first || !data.loose.length ? '' : `<p class="m" style="font-size:14px">You have ${count(data.loose.length, 'recording')} already. Once there’s a project, you can add them to it.</p>`);
@@ -148,6 +148,11 @@ function fetchBar(project, ui) {
   const head = f.error ? 'It couldn’t be fetched' : f.going ? `Fetching from ${from}` : `Fetched from ${from}`;
   const next = f.device && !f.going && !f.error && f.taken ? ' Put the cameras’ cards in this machine, and it carries on from there.' : '';
   return `<section class="panel pj-bar" aria-label="Fetching" aria-live="polite"><div class="pj-words"><h2>${head}</h2><p class="m">${esc((f.error || f.said || '') + next)}</p>${far}</div>${f.going ? '' : '<button class="b q" data-do="pjfetched">OK</button>'}</section>`;
+}
+
+// The way in to fetching, shut: a bar of its own like the others on this page, so it is seen
+function fetchDoor(ui) {
+  return `<section class="panel pj-bar pj-door" aria-label="Fetch from another device">${px('tablet', 3)}<div class="pj-words"><h2>Filmed on another device?</h2><p class="m">Bring a shoot, its scripts and its edit here from a tablet, the Pi or another computer.</p></div><button class="b" data-do="pjdevice"${ui.fetch?.going ? ' disabled' : ''}>Fetch from another device</button></section>`;
 }
 
 // A shoot on a device that isn't the linked machine, such as a tablet that was out on location: find it, see what it has, fetch it

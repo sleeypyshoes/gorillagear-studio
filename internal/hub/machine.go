@@ -28,6 +28,7 @@ import (
 const (
 	runPath     = "/api/assist/run"
 	scriptPath  = "/api/assist/script"
+	givePath    = "/api/assist/script/give"
 	linkedAI    = "link:" // begins the id of an AI that is connected to the other machine
 	mostRelayed = 1 << 20
 	mostScripts = 50
@@ -37,7 +38,7 @@ const (
 var relay = func() *http.Client { c := *suite.Client; c.Timeout = 65 * time.Second; return &c }()
 
 // between are the tools that have to do with both machines, so they don't ask for one.
-var between = map[string]bool{"studio_status": true, "fetch_project": true, "send_project": true, "send_script": true}
+var between = map[string]bool{"studio_status": true, "fetch_project": true, "send_project": true, "send_script": true, "copy_script": true}
 
 type relayed struct {
 	Tool string          `json:"tool"`
@@ -352,6 +353,21 @@ func (h *Hub) machineRoutes(mux *http.ServeMux) {
 		got, err := asker{h, who}.takeScript(r.Context(), ask)
 		return got, plainRefusal(err)
 	}))
+	mux.HandleFunc("POST "+givePath, from(func(r *http.Request) (any, error) {
+		var ask struct {
+			Filename string    `json:"filename"`
+			By       relayedAI `json:"by"`
+		}
+		if err := read(r, &ask); err != nil {
+			return nil, err
+		}
+		who, err := ask.By.ai()
+		if err != nil {
+			return nil, err
+		}
+		got, err := asker{h, who}.giveScript(r.Context(), ask.Filename)
+		return got, plainRefusal(err)
+	}))
 }
 
 func (b relayedAI) ai() (connect.AI, error) {
@@ -395,6 +411,10 @@ func (a asker) sendTools() []mcp.Tool {
 		{Name: "send_script", Title: "Send a script to the linked machine", Required: []string{"filename"},
 			Description: "Put a copy of a script that is saved on this machine on the other, linked one, such as a script written on the PC on the Pi. A script of the same name there that says something else is left alone, and you are told, unless you give replace. It doesn't go on the prompter's screen: use show_script on that machine for that.",
 			Input:       object{"filename": text("From list_scripts on this machine. Only one whose source is saved"), "replace": replace}, Do: withArgs(a.sendScript)},
+		{Name: "copy_script", Title: "Copy a script from one machine to the other", Required: []string{"filename", "from"},
+			Description: "Copy a saved script from either machine to the other as it is: its words, name, folder, project and the date it was last edited. Nothing is retyped, so use this to move a script, never read_script and add_script. A script of the same name on the other machine that says something else is left alone, and you are told, unless you give replace. It doesn't go on the prompter's screen.",
+			Input: object{"filename": text("From list_scripts on the machine it is on. Only one whose source is saved"),
+				"from": text("The machine the script is on: “" + a.Machine + "”, which is this one, or “" + a.linkedName() + "”, the linked one. It is copied to the other"), "replace": replace}, Do: withArgs(a.copyScript)},
 		{Name: "send_project", Title: "Send a project to the linked machine", Required: []string{"project"},
 			Description: "Get a project ready to film on the other, linked machine: its parts in order, with their days, and all of its scripts. Recordings and edits aren't sent: fetch_project brings those to this machine from the other one. A script of the same name there that says something else is left alone, and you are told, unless you give replace.",
 			Input:       object{"project": text("The project's id, from list_projects"), "replace": replace}, Do: withArgs(a.sendProject)},
@@ -407,6 +427,7 @@ type sentScript struct {
 	Project  string    `json:"project"` // Studio's id, or none
 	Replace  bool      `json:"replace"`
 	By       relayedAI `json:"by"`
+	Edited   int64     `json:"edited,omitempty"` // when its words were last changed, in seconds, so the copy keeps its date
 }
 
 // How a script that was sent got on.
@@ -459,7 +480,7 @@ func (a asker) takeScript(ctx context.Context, sent sentScript) (takenScript, er
 			return out, nil
 		}
 		var got scriptChanged
-		err = a.assistDo(ctx, "edit_script", object{"filename": sent.Filename, "text": sent.Text}, &got)
+		err = a.assistDo(ctx, "edit_script", dated(object{"filename": sent.Filename, "text": sent.Text}, sent.Edited), &got)
 		if err == nil {
 			out.State = scriptReplaced
 			if got.Before != "" {
@@ -474,7 +495,7 @@ func (a asker) takeScript(ctx context.Context, sent sentScript) (takenScript, er
 	if folder == "." {
 		folder = ""
 	}
-	save := object{"name": name, "text": sent.Text, "project": a.known(ctx, sent.Project), "folder": folder}
+	save := dated(object{"name": name, "text": sent.Text, "project": a.known(ctx, sent.Project), "folder": folder}, sent.Edited)
 	var made projects.Script
 	err = a.app(ctx, thePrompter, "POST", "/scripts", save, &made)
 	if err != nil && folder != "" { // no folder of that name there
@@ -492,7 +513,7 @@ func (a asker) sendOne(ctx context.Context, p suite.Pong, filename, project stri
 		return nil, mcp.Refusal("The script “" + short(filename, 80) + "” couldn't be read on " + a.Machine + ". It has to be a saved one, and Prompter has to be open.")
 	}
 	var got takenScript
-	if err := a.sendTo(ctx, p, scriptPath, sentScript{filename, words, project, replace, a.asLinked(a.who)}, &got); err != nil {
+	if err := a.sendTo(ctx, p, scriptPath, sentScript{filename, words, project, replace, a.asLinked(a.who), a.scriptEdited(ctx, filename)}, &got); err != nil {
 		return nil, err
 	}
 	out := object{"script": filename, "state": got.State}
@@ -532,6 +553,108 @@ func (a asker) sendScript(ctx context.Context, args struct {
 		out["next"] = advice(p.Machine, out["state"] == scriptDiffers)
 	}
 	return a.did("Send the script “"+short(script.Title, 60)+"” to "+p.Machine, out, err)
+}
+
+// dated adds when a script's words were last changed to what PiPrompter is asked to save. One older than 0.37.0 takes no notice.
+func dated(save object, edited int64) object {
+	if edited > 0 {
+		save["edited"] = edited
+	}
+	return save
+}
+
+// scriptEdited is when a saved script here was last changed, in seconds, or 0 if it can't be told.
+func (a asker) scriptEdited(ctx context.Context, filename string) int64 {
+	var got struct {
+		Scripts []struct {
+			Filename string  `json:"filename"`
+			Source   string  `json:"source"`
+			Edited   float64 `json:"edited"`
+		} `json:"scripts"`
+	}
+	if a.app(ctx, thePrompter, "GET", "/scripts", nil, &got) != nil {
+		return 0
+	}
+	for _, s := range got.Scripts {
+		if s.Source == "saved" && s.Filename == filename {
+			return int64(s.Edited)
+		}
+	}
+	return 0
+}
+
+// giveScript is a saved script here as the linked machine takes it: its words, its project and its date.
+func (a asker) giveScript(ctx context.Context, filename string) (sentScript, error) {
+	script, err := a.script(ctx, scriptFor{Filename: filename}, "")
+	if err != nil {
+		return sentScript{}, err
+	}
+	if script == nil {
+		return sentScript{}, mcp.Refusal("Say which script.")
+	}
+	words, err := a.scriptWords(ctx, filename)
+	if err != nil {
+		return sentScript{}, mcp.Refusal("The script “" + short(filename, 80) + "” couldn't be read on " + a.Machine + ". It has to be a saved one, and Prompter has to be open.")
+	}
+	project := ""
+	if p, err := a.scriptProjects(ctx); err == nil {
+		project = p[filename]
+	}
+	return sentScript{Filename: filename, Text: words, Project: project, Edited: a.scriptEdited(ctx, filename)}, nil
+}
+
+// copyScript copies a script from the machine it is on to the other one, whichever of the two the AI is connected to.
+func (a asker) copyScript(ctx context.Context, args struct {
+	Filename string `json:"filename"`
+	From     string `json:"from"`
+	Replace  bool   `json:"replace"`
+}) (any, error) {
+	p, err := a.reach(ctx)
+	if err != nil {
+		return nil, err
+	}
+	switch {
+	case args.From == "" || sameMachine(args.From, a.Machine):
+		return a.sendScript(ctx, struct {
+			Filename string `json:"filename"`
+			Replace  bool   `json:"replace"`
+		}{args.Filename, args.Replace})
+	case !sameMachine(args.From, p.Machine) && !sameMachine(args.From, p.Kind):
+		return nil, mcp.Refusal("There's no machine called “" + short(args.From, 60) + "”. There are " + a.Machine + ", this one, and " + p.Machine + ", the linked one. Nothing was done.")
+	case strings.TrimSpace(args.Filename) == "":
+		return nil, mcp.Refusal("Say which script.")
+	}
+	a.catchUp() // so that its project is known here
+	var given sentScript
+	ask := object{"filename": args.Filename, "by": a.asLinked(a.who)}
+	if err := a.sendTo(ctx, p, givePath, ask, &given); err != nil {
+		return nil, err
+	}
+	given.Filename, given.Replace = args.Filename, args.Replace
+	got, err := a.takeScript(ctx, given)
+	if err != nil {
+		return nil, err
+	}
+	state := map[string]string{scriptNew: "copied", scriptSame: "here already, with the same words", scriptReplaced: "replaced the one here",
+		scriptDiffers: "not copied: one of that name is here and says something else"}[got.State]
+	out := object{"script": args.Filename, "state": state, "copied_from": p.Machine, "copied_to": a.Machine}
+	if given.Edited > 0 && got.State != scriptDiffers {
+		out["last_edited"] = time.Unix(given.Edited, 0).UTC().Format(time.RFC3339)
+	}
+	if got.Undo != "" {
+		out["undo"] = got.Undo
+		tagUndo(a.Machine, out, "undo")
+	}
+	if got.Filename != args.Filename && got.State == scriptNew {
+		out["called_here"] = got.Filename
+	}
+	switch got.State {
+	case scriptDiffers:
+		out["next"] = "Tell the person that " + a.Machine + " has another script of that name, and that nothing was changed. If they want it replaced, ask again with replace."
+	default:
+		out["next"] = "It is on both machines now. To use it on " + a.Machine + ", leave machine out of film_part or show_script."
+	}
+	return a.did("Copy the script “"+short(args.Filename, 60)+"” from "+p.Machine, out, nil)
 }
 
 func advice(machine string, differs bool) string {
