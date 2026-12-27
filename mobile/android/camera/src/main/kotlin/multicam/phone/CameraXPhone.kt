@@ -26,6 +26,7 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.lifecycle.awaitInstance
+import androidx.camera.video.FileOutputOptions
 import androidx.camera.video.MediaStoreOutputOptions
 import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
@@ -61,6 +62,7 @@ import multicam.phone.link.Plane
 import multicam.phone.link.PreviewPreset
 import multicam.phone.link.toNv21
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -88,7 +90,8 @@ private val LENSES = mapOf(
 class CameraXPhone(
     private val context: Context,
     private val owner: LifecycleOwner,
-    private val screen: Preview.SurfaceProvider,
+    /** Where on the screen its picture is shown, or null if nothing shows it here. */
+    private val screen: Preview.SurfaceProvider?,
     /** Pictures are only made while someone is watching. */
     private val watched: () -> Boolean,
     private val hasMicrophone: () -> Boolean,
@@ -98,9 +101,12 @@ class CameraXPhone(
     private val facing: () -> Int,
     startWith: String,
     startAt: String?,
+    name: String = Build.MODEL,
+    /** Where clips are recorded, in place of the phone's own videos, and who takes each once it is whole. */
+    private val keep: Pair<File, (File) -> Unit>? = null,
 ) : PhoneCamera {
     override val state = MutableStateFlow(PhoneState(
-        name = Build.MODEL, model = "${Build.MANUFACTURER} ${Build.MODEL}", note = "Opening the camera",
+        name = name, model = "${Build.MANUFACTURER} ${Build.MODEL}", note = "Opening the camera",
     ))
     override val frames = MutableStateFlow<Frame?>(null)
 
@@ -148,7 +154,7 @@ class CameraXPhone(
         val offered = Resolution.entries.filter { it.quality in can }
         val order = offered.filter { it >= wanted }.ifEmpty { offered.takeLast(1) }
         // Best: multicam's picture straight from the camera. Else the phone's own screen is copied for it
-        for ((copied, r) in listOf(false, true).flatMap { c -> order.map { c to it } }) {
+        for ((copied, r) in listOfNotNull(false, true.takeIf { screen != null }).flatMap { c -> order.map { c to it } }) {
             p.unbindAll()
             copying?.cancel()
             try {
@@ -174,7 +180,7 @@ class CameraXPhone(
     private fun bindAt(p: ProcessCameraProvider, selector: CameraSelector, r: Resolution, copied: Boolean): Camera {
         // The same shape as the recording: left alone, CameraX prefers 4:3 for these two
         val wide = AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY
-        val shown = Preview.Builder().setTargetRotation(rotation)
+        val shown = if (screen == null) null else Preview.Builder().setTargetRotation(rotation)
             .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(wide).build()).build().also { it.surfaceProvider = screen }
         val recorder = Recorder.Builder()
             .setQualitySelector(QualitySelector.from(r.quality))
@@ -184,7 +190,7 @@ class CameraXPhone(
         preview = shown
         video = v
         analysis = null
-        if (copied) return p.bindToLifecycle(owner, selector, shown, v)
+        if (copied) return p.bindToLifecycle(owner, selector, *listOfNotNull(shown, v).toTypedArray())
         val a = ImageAnalysis.Builder()
             .setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(wide).setResolutionStrategy(ResolutionStrategy(
                 Size(1280, 720), ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER)).build())
@@ -194,7 +200,7 @@ class CameraXPhone(
             .build()
         a.setAnalyzer(pictures) { image -> image.use(::sendPicture) }
         analysis = a
-        return p.bindToLifecycle(owner, selector, shown, v, a)
+        return p.bindToLifecycle(owner, selector, *listOfNotNull(shown, v, a).toTypedArray())
     }
 
     /** Tells multicam whether the camera is really open: another app may have it, or it may fail. */
@@ -225,6 +231,17 @@ class CameraXPhone(
 
     /** The app left the screen, and Android closes the camera. [follow] says when it's open again. */
     fun offScreen() = state.update { it.copy(ready = false, note = "Multicam Phone isn't open on the phone's screen") }
+
+    /** Lets the camera go, for others to use, until it is opened again. Not while it records. */
+    suspend fun letGo() = command.withLock {
+        if (take != null || video == null) return@withLock
+        opened?.removeObservers(owner)
+        copying?.cancel()
+        provider?.unbindAll()
+        video = null
+        frames.value = null
+        state.update { it.copy(ready = false, note = "Opening the camera") }
+    }
 
     fun close() {
         copying?.cancel()
@@ -305,6 +322,7 @@ class CameraXPhone(
         if (v == null || !state.value.ready) throw PhoneError(state.value.note ?: "The camera isn't open on the phone")
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.UK).format(Date())
         val name = state.value.name.replace(Regex("[^\\w-]+"), "-")
+        val here = keep?.let { (folder, _) -> folder.mkdirs(); File(folder, "${name}_$stamp.mp4") }
         val file = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, "${name}_$stamp.mp4")
             put(MediaStore.MediaColumns.MIME_TYPE, "video/mp4")
@@ -316,7 +334,7 @@ class CameraXPhone(
         val saved = CompletableDeferred<Unit>()
         turned()    // Android may not have said yet that it was
         Log.i(TAG, "Recording with the screen turned ${rotation * 90} degrees")
-        val pending = v.output.prepareRecording(context, to)
+        val pending = if (here != null) v.output.prepareRecording(context, FileOutputOptions.Builder(here).build()) else v.output.prepareRecording(context, to)
         if (hasMicrophone()) pending.withAudioEnabled()
         val recording = pending.start(ContextCompat.getMainExecutor(context)) { event ->
             when (event) {
@@ -325,7 +343,7 @@ class CameraXPhone(
                     state.update { it.copy(recording = true) }
                     started.complete(Unit)
                 }
-                is VideoRecordEvent.Finalize -> finished(event, started, saved)
+                is VideoRecordEvent.Finalize -> finished(event, here, started, saved)
             }
         }
         take = Take(recording, started, saved)
@@ -337,11 +355,12 @@ class CameraXPhone(
         }
     }
 
-    private fun finished(event: VideoRecordEvent.Finalize, started: CompletableDeferred<Unit>, saved: CompletableDeferred<Unit>) {
+    private fun finished(event: VideoRecordEvent.Finalize, here: File?, started: CompletableDeferred<Unit>, saved: CompletableDeferred<Unit>) {
         take = null
         state.update { it.copy(recording = false) }
         turned()
-        lastClip = event.outputResults.outputUri.takeIf { it != Uri.EMPTY }
+        if (here != null && here.length() > 0) keep?.second?.invoke(here)
+        lastClip = event.outputResults.outputUri.takeIf { it != Uri.EMPTY && here == null }
         lastClip?.let { Outbox.started(context, ContentUris.parseId(it), startedAt) }
         val problem = when (event.error) {
             VideoRecordEvent.Finalize.ERROR_NONE,

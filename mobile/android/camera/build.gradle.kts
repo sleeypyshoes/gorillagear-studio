@@ -17,6 +17,7 @@ android {
 dependencies {
     implementation(project(":link"))
     val camerax = "1.7.0"
+    api("androidx.camera:camera-core:$camerax")
     implementation("androidx.camera:camera-camera2:$camerax")
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-video:$camerax")
