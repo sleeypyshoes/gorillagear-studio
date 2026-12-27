@@ -262,9 +262,22 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         }
         // Another machine's pages have no business with the Studio on this one
         if let host = action.request.url?.host, Studios.isSelf(host), !Studios.isSelf(showing?.host ?? "") { return decide(.cancel) }
-        guard let url = action.request.url, url.scheme == Self.files || action.targetFrame?.isMainFrame ?? true, !ours(url) else { return decide(.allow) }
+        guard let url = action.request.url, url.scheme == Self.files || action.targetFrame?.isMainFrame ?? true, !ours(url) else {
+            if action.targetFrame?.isMainFrame ?? false { going = action.request.url }
+            return decide(.allow)
+        }
         follow(url)
         decide(.cancel)
+    }
+
+    /// The page on its way in, until it is there: the one to try again when something goes wrong in between.
+    private var going: URL?
+
+    /// Said in the simulator's log, for try_it.sh.
+    private func log(_ text: @autoclosure () -> String) {
+        #if targetEnvironment(simulator)
+        print(text())
+        #endif
     }
 
     /// How a page asks for a folder to be shown: the Files app opens at this address.
@@ -289,7 +302,9 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
 
     func webView(_ v: WKWebView, decidePolicyFor response: WKNavigationResponse, decisionHandler decide: @escaping (WKNavigationResponsePolicy) -> Void) {
         let said = (response.response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition") ?? ""
-        decide(said.lowercased().hasPrefix("attachment") || !response.canShowMIMEType ? .download : .allow)
+        let isFile = said.lowercased().hasPrefix("attachment") || !response.canShowMIMEType
+        if isFile { going = nil }
+        decide(isFile ? .download : .allow)
     }
 
     func webView(_ v: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) { download.delegate = self }
@@ -333,9 +348,8 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
     }
 
     func webView(_ v: WKWebView, didCommit navigation: WKNavigation!) {
-        #if targetEnvironment(simulator)
-        print("WENT \(v.url?.host ?? "")\(v.url?.path ?? "")")
-        #endif
+        log("WENT \(v.url?.host ?? "")\(v.url?.path ?? "")")
+        going = nil
         guard showing != nil else { return }
         page.isHidden = false
         stack.isHidden = true
@@ -428,15 +442,19 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
     /// One of the apps is still starting, or the Pi is off or out of reach.
     func webView(_ v: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
         guard let at = showing, (error as NSError).domain == NSURLErrorDomain, (error as NSError).code != NSURLErrorCancelled else { return }     // WebKit's own: it became a file, or went elsewhere
-        let again = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? at
+        let again = (error as NSError).userInfo[NSURLErrorFailingURLErrorKey] as? URL ?? going ?? at
+        log("FAILED \((error as NSError).code) on the way to \(again.path)")
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
             guard let self, self.showing == at else { return }
             self.page.load(URLRequest(url: again))
         }
     }
 
-    /// iOS took the page's memory back.
-    func webViewWebContentProcessDidTerminate(_ v: WKWebView) { v.reload() }
+    /// iOS took the page's memory back. On the way to another page, that one is what is wanted.
+    func webViewWebContentProcessDidTerminate(_ v: WKWebView) {
+        log("ENDED by iOS at \(v.url?.path ?? ""), on the way to \(going?.path ?? "nowhere")")
+        if let going, showing != nil { v.load(URLRequest(url: going)) } else { v.reload() }
+    }
 
     // The pages' own questions, which WebKit leaves to the app
     func webView(_ v: WKWebView, runJavaScriptAlertPanelWithMessage text: String, initiatedByFrame f: WKFrameInfo, completionHandler done: @escaping () -> Void) {
