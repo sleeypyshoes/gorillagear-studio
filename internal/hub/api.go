@@ -79,6 +79,7 @@ func (h *Hub) routes() http.Handler {
 	h.setupRoutes(mux)
 	h.aiRoutes(mux)
 	h.connectorRoutes(mux)
+	h.machineRoutes(mux)
 	return h.guard(mux)
 }
 

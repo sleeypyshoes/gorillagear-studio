@@ -345,8 +345,10 @@ func (a asker) script(ctx context.Context, want scriptFor, project string) (*pro
 			return &s, nil
 		}
 	}
-	return nil, mcp.Refusal("There's no script with that filename. Look at list_scripts.")
+	return nil, noSuchScript
 }
+
+const noSuchScript = mcp.Refusal("There's no script with that filename. Look at list_scripts.")
 
 // known is PiPrompter's id for a project, or none if it doesn't know it yet.
 func (a asker) known(ctx context.Context, project string) string {

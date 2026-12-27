@@ -78,6 +78,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	}
 	list = append(list, ask.projectTools()...)
 	list = append(list, ask.fetchTools()...)
+	list = append(list, ask.sendTools()...)
 	list = append(list, ask.assistTools(recording)...)
 	list = append(list, ask.kitTools()...)
 	list = append(list, ask.afterTools()...)
@@ -237,10 +238,10 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 	out := object{"this_machine": view(Machine{h.Machine, h.Kind}, h.Apps(ctx), h.lister.List(suite.ShootFolders(h.Dir)), Version)}
 	if h.snapshot().Link != "" {
 		if st, err := h.otherState(ctx); err != nil {
-			out["linked_machine"] = object{"problem": err.Error()}
+			out["linked_machine"] = object{"machine": h.linkedName(), "problem": err.Error() + " Nothing can be seen or done there until it does."}
 		} else {
 			v := view(st.Machine, st.Apps, st.Shoots, st.Version)
-			v["note"] = "You can only look at this one from here. To do things there, that machine needs its own connection."
+			v["note"] = "To see or do things on this one, give its name as the machine to any other tool. Left out, a tool works on " + h.Machine + "."
 			out["linked_machine"] = v
 		}
 	}
@@ -502,13 +503,18 @@ func (a asker) wait(key, what, note string, do func(context.Context) (any, error
 	if err != nil {
 		return nil, err
 	}
-	a.asked.offers(r.ID)
+	always := mayAlways
+	if strings.HasPrefix(a.who.ID, linkedAI) { // what it may do is set where it is connected
+		always = "To stop being asked, the person can choose Do what I ask in Settings, Accounts and AI, in Studio on the machine you are connected to."
+	} else {
+		a.asked.offers(r.ID)
+	}
 	go a.tellAsks()
 	where := "in GORILLAGEAR Studio on " + a.Machine + ", or on the prompter or its remote"
 	if a.openToNetwork(a.snapshot()) {
 		where += fmt.Sprintf(", or from another device at http://%s.local:%d", a.Machine, a.Port())
 	}
-	return object{"state": waiting, "request": r.ID, "what": r.What, "where": where, "to_stop_asking": mayAlways,
+	return object{"state": waiting, "request": r.ID, "what": r.What, "where": where, "to_stop_asking": always,
 		"next": "Nothing has happened yet. Tell the person what is waiting and where, then call check_request with this id."}, nil
 }
 
