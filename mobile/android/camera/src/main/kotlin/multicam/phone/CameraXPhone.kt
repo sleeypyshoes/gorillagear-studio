@@ -55,11 +55,14 @@ import multicam.phone.link.Frame
 import multicam.phone.link.KEY_LENS
 import multicam.phone.link.KEY_PREVIEW
 import multicam.phone.link.KEY_RESOLUTION
+import multicam.phone.link.KEY_ZOOM
+import multicam.phone.link.Lens
 import multicam.phone.link.PhoneCamera
 import multicam.phone.link.PhoneError
 import multicam.phone.link.PhoneState
 import multicam.phone.link.Plane
 import multicam.phone.link.PreviewPreset
+import multicam.phone.link.USUAL_LENS
 import multicam.phone.link.toNv21
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -121,6 +124,9 @@ class CameraXPhone(
     private var video: VideoCapture<Recorder>? = null
     private var analysis: ImageAnalysis? = null
     private var opened: LiveData<CameraState>? = null
+    private var camera: Camera? = null
+    private val glass by lazy { lensesHere(context) }
+    private var zoom = USUAL_LENS
     private var take: Take? = null
     /** The last clip that was saved. */
     var lastClip: Uri? = null
@@ -143,13 +149,18 @@ class CameraXPhone(
         if (there.isEmpty()) throw PhoneError("This phone has no camera")
         if (lens !in there) lens = there.first()
         state.update { it.copy(lenses = there) }
-        bind(lens, resolution)
+        bind(lens, zoom, resolution)
     }
 
-    /** Opens [newLens] at [wanted], or the next resolution down that this camera can do with a live picture as well. */
-    private fun bind(newLens: String, wanted: Resolution) {
+    private fun lensOf(side: String, name: String): Lens? = glass[side].orEmpty().let { some -> some.find { it.name == name } ?: some.find { it.name == USUAL_LENS } }
+
+    /** Opens [newLens] (the side) with its lens [newZoom] at [wanted], or the next resolution down that this camera can do with a live picture as well. */
+    private fun bind(newLens: String, newZoom: String, wanted: Resolution) {
         val p = provider ?: throw PhoneError("The camera isn't open on the phone")
-        val selector = LENSES.getValue(newLens)
+        val some = glass[newLens].orEmpty()
+        val glassWanted = lensOf(newLens, newZoom)
+        val usual = lensOf(newLens, USUAL_LENS)
+        val selector = if (glassWanted == null || glassWanted.id == usual?.id) LENSES.getValue(newLens) else only(glassWanted.id)
         val can = Recorder.getVideoCapabilities(p.getCameraInfo(selector)).getSupportedQualities(DynamicRange.SDR)
         val offered = Resolution.entries.filter { it.quality in can }
         val order = offered.filter { it >= wanted }.ifEmpty { offered.takeLast(1) }
@@ -158,7 +169,7 @@ class CameraXPhone(
             p.unbindAll()
             copying?.cancel()
             try {
-                follow(bindAt(p, selector, r, copied))
+                camera = bindAt(p, selector, r, copied).also(::follow)
             } catch (e: IllegalArgumentException) {   // this phone can't do all three at once at this size
                 Log.w(TAG, "$newLens camera at ${r.label}, screen copied: $copied: not possible", e)
                 continue
@@ -166,8 +177,11 @@ class CameraXPhone(
             if (copied) copying = owner.lifecycleScope.launch { copyScreen(mirrored = newLens == "Front") }
             lens = newLens
             resolution = r
+            zoom = glassWanted?.name ?: USUAL_LENS
+            if (glassWanted != null) camera?.cameraControl?.setZoomRatio(glassWanted.zoom)
             state.update {
-                it.copy(lens = newLens, resolution = r.label,
+                it.copy(lens = newLens, zoom = zoom, zooms = if (some.size > 1) some.map { l -> l.name } else emptyList(),
+                    zoomRests = some.distinctBy { l -> l.id }.size > 1, resolution = r.label,
                     resolutions = offered.map { o -> o.label }, bitrateMbps = r.mbps.toDouble())
             }
             return
@@ -386,18 +400,31 @@ class CameraXPhone(
             return@withContext null
         }
         command.withLock {
+            if (key == KEY_ZOOM && !state.value.zoomRests) {        // the same camera, also while it records
+                val to = lensOf(lens, value)?.takeIf { it.name == value } ?: throw PhoneError("This camera has no such lens")
+                (camera ?: throw PhoneError("The camera isn't open on the phone")).cameraControl.setZoomRatio(to.zoom)
+                zoom = value
+                state.update { it.copy(zoom = value) }
+                return@withLock null
+            }
             if (take != null) throw PhoneError("Stop recording first")
             when (key) {
                 KEY_LENS -> {
                     if (value !in state.value.lenses) throw PhoneError("This phone has no $value camera")
                     val before = resolution
-                    bind(value, before)
+                    bind(value, USUAL_LENS, before)
                     if (resolution != before) "This camera records up to ${resolution.label}" else null
+                }
+                KEY_ZOOM -> {
+                    if (value !in state.value.zooms) throw PhoneError("This camera has no such lens")
+                    val before = resolution
+                    bind(lens, value, before)
+                    if (resolution != before) "This lens records up to ${resolution.label}" else null
                 }
                 KEY_RESOLUTION -> {
                     val wanted = Resolution.entries.firstOrNull { it.label == value }
                         ?: throw PhoneError("The phone can't record $value")
-                    bind(lens, wanted)
+                    bind(lens, zoom, wanted)
                     if (resolution != wanted) "This phone can't do $value with a live picture, so it's on ${resolution.label}" else null
                 }
                 else -> throw PhoneError("The phone has no setting called $key")

@@ -8,6 +8,7 @@ import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.util.zip.ZipInputStream
+import multicam.phone.lensesHere
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -111,6 +112,7 @@ class Runtime(private val context: Context, private val key: String) {
         "GORILLAGEAR_DOOR_KEY" to key,
         "GORILLAGEAR_DEVICE" to device(context),
         "GORILLAGEAR_OWN_CAMERA" to "127.0.0.1:${OwnCamera.PORT}",
+        "GORILLAGEAR_OWN_LENSES" to JSONObject(lensesHere(context).mapValues { (_, some) -> JSONArray(some.map { it.name }.takeIf { it.size > 1 }.orEmpty()) }).toString(),
         "GORILLAGEAR_OWN_CLIPS" to OwnCamera.clips(context).path,
         "NODE_OPTIONS" to "--require=${File(root, "door.js")}",
         "AUTOCUE_MODELS" to File(root, "models").path,
