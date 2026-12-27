@@ -89,6 +89,17 @@ export const lettingIn = (list) => list.map((a) => `<section class="panel asks" 
 const ago = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 75 ? 'Here lately' : m < 36 * 60 ? `Last here ${Math.round(m / 60)} hours ago` : `Last here ${Math.round(m / 1440)} days ago`; };
 const tile = (kind, name, what, more = '') => `<li class="dev">${picture(kind, 3)}<div><b>${esc(name)}</b><span class="m">${what}</span>${more}</div></li>`;
 
+/** What the phone app says of itself, if this is in it: it keeps a Studio of its own, and a list of those it was let in to. */
+export const inApp = (nav = navigator) => { const m = /GorillaGearSwitch\/1(?: \(([^)]{1,20})\))?/.exec(nav.userAgent); return m && (m[1] || 'device'); };
+
+/** On a phone, tablet or computer that only joins in: which Studio it is looking at, and the others it can go to. Each lets it in once. */
+export function whichStudio(here, found) {
+  const app = inApp();
+  if (here.here || !found.length && !app) return '';
+  const to = (href, drawn, name) => `<a class="b" href="${esc(href)}">${drawn}<span>${esc(name)}</span></a>`;
+  return `<nav class="panel switch" aria-label="Which Studio"><span class="b p" aria-current="page">${picture(here.machine.kind)}<span>${esc(here.machine.name)}</span></span>${found.map((f) => to(`${f.address}/`, picture(f.kind), f.name)).join('')}${app ? to('gorillagear://here', picture(thisDevice()[0]), `This ${app}`) + to('gorillagear://studios', '', 'Other Studios') : ''}</nav>`;
+}
+
 /** The devices at the foot of Home: what runs Studio, and what joins in. */
 export function devices(here, other, found) {
   const own = tile(here.machine.kind, here.machine.name, here.here ? 'Runs Studio. You’re on it' : 'Runs Studio');

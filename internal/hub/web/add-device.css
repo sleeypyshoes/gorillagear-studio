@@ -19,6 +19,7 @@
 .add :is(input):focus-visible,.add button:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .dev{display:flex;align-items:center;gap:16px;min-width:0;text-align:left} .dev>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;align-items:flex-start} .dev b{overflow-wrap:anywhere} .dev .m{font-size:14px} .dev>div>.b{margin-top:8px}
 .devs{padding:22px 26px;display:flex;flex-direction:column;gap:16px} .devs h2{font-size:17px} .devs ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:18px 24px;align-items:center}
+.switch{display:flex;flex-wrap:wrap;gap:8px;padding:10px} .switch .b{flex:1 1 130px;min-width:0;text-decoration:none} .switch .b span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .asks-number{font-size:1.5em;color:var(--text);font-variant-numeric:tabular-nums}
 .door{padding:32px;display:flex;flex-direction:column;gap:18px;width:100%;max-width:440px} .door h1{font-size:32px} .door form{display:flex;flex-direction:column;gap:10px} #pinform{border-top:1px solid var(--line);padding-top:18px} .door-name{display:flex;align-items:center;gap:10px} .door-number{font:800 96px/1 Inter,"Segoe UI",system-ui,sans-serif;text-align:center;font-variant-numeric:tabular-nums}
 @container (max-width:700px){.add-kinds{gap:6px}.add-kinds .b{flex:1 1 30%;flex-direction:column;gap:4px;font-size:13px;min-height:62px;padding:6px 4px;white-space:normal}.devs{padding:18px}}

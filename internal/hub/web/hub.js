@@ -2,7 +2,7 @@ import { icon, logo, px } from './art.js';
 import { AIS, asking } from './connect.js';
 import { tryKit } from './kit.js';
 import { addButton, addDevice } from './add-device.js';
-import { devices, door, hello, lettingIn, sent, waitingOnes } from './letin.js';
+import { devices, door, hello, lettingIn, sent, whichStudio, waitingOnes } from './letin.js';
 import { hireHint, hireItem, hirePage, mayHire } from './hire.js';
 import { interviewActions, interviewPage } from './interview.js';
 import { openApps } from './open-apps.js';
@@ -82,10 +82,10 @@ async function refresh() {
 // The only thing a device sees before it is in.
 const askPin = (problem = '') => door({ el, call, refresh }, problem);
 
-// Other Studios on this network, for Home, while there is no other machine yet.
+// Other Studios on this network, for Home: to connect to, on this machine itself, and to switch to, on a phone or tablet.
 let found = [], lookedAt = 0;
 async function lookAround() {
-  if (practising || !here.here || here.linked || ui.page !== 'home' || Date.now() - lookedAt < 60e3) return;
+  if (practising || here.here && here.linked || ui.page !== 'home' || Date.now() - lookedAt < 60e3) return;
   lookedAt = Date.now();
   try { found = (await call('/api/found')).studios; show(); } catch { /* it is only an offer */ }
 }
@@ -163,7 +163,7 @@ function home(list) {
     ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here && here.folders, hint: mayHire(here, list) ? hireHint(here, shoot, statusOf(shoot, list)) : '' })
     : emptyPanel(list.some((m) => m.own ? here.looking : other.looking), here.here);
   const m = list[ui.picked];
-  return clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, here })}</div>${practising ? '' : devices(here, other, found)}`;
+  return (practising ? '' : whichStudio(here, found)) + clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, here })}</div>${practising ? '' : devices(here, other, found)}`;
 }
 
 function switcher(list) {

@@ -145,6 +145,27 @@ try {
       await own.keyboard.press('Escape');
       await own.locator('.devs .dev', { hasText: 'Runs Studio. Connected' }).waitFor();
       await own.screenshot({ path: join(pictures, 'linked.png'), fullPage: true });
+      // a phone or tablet goes from one Studio to the other at the top of Home, and each lets it in once
+      await ipad.route('**/api/found', (r) => r.fulfill({ json: { studios: [new URL(r.request().url()).port === String(port) ? { name: 'autocue', kind: 'pi', address: `http://${near}:${port2}`, linked: true } : { name: 'laptop', kind: 'windows', address: `http://${near}:${port}` }] } }));
+      await ipad.reload();
+      const other = ipad.getByRole('navigation', { name: 'Which Studio' }).getByRole('link');
+      await other.filter({ hasText: 'autocue' }).waitFor();
+      assert.equal(await other.count(), 1, 'the app’s own places only show in the app');
+      await ipad.screenshot({ path: join(pictures, 'switch.png') });
+      await other.click();
+      await ipad.waitForURL(`http://${near}:${port2}/`);
+      await ipad.getByRole('button', { name: 'Ask to come in' }).click();
+      await own.locator('.asks', { hasText: 'on autocue' }).getByRole('button', { name: 'Allow' }).click(); // the laptop shows the Pi's too
+      await ipad.locator('.switch a', { hasText: 'laptop' }).click();
+      await ipad.waitForURL(`http://${near}:${port}/`);
+      await ipad.locator('.switch a', { hasText: 'autocue' }).click();
+      await ipad.waitForURL(`http://${near}:${port2}/`);
+      await ipad.waitForSelector('#home');
+      const app = await (await browser.newContext({ viewport: { width: 390, height: 844 }, storageState: await phone.context().storageState(), userAgent: 'Mozilla/5.0 (iPhone) GorillaGearSwitch/1 (iPhone)' })).newPage();
+      await app.goto(`http://${near}:${port}/`);
+      assert.equal(await app.getByRole('link', { name: 'This iPhone' }).getAttribute('href'), 'gorillagear://here');
+      assert.equal(await app.getByRole('link', { name: 'Other Studios' }).getAttribute('href'), 'gorillagear://studios');
+      await app.screenshot({ path: join(pictures, 'switch-app.png') });
       for (const p of [own, ipad, phone, guest, pi]) assert.deepEqual(p.errors, []);
     } finally { second.kill(); rmSync(dir2, { recursive: true, force: true }); }
   }
