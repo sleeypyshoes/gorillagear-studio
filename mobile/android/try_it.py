@@ -122,11 +122,12 @@ def finish(out: Path) -> None:
     sys.exit(bool(failed))
 
 
-def tap(words: str) -> bool:
-    """Presses what has these words on it. A web page gives its words only once it has been asked, so it is asked again."""
+def tap(words: str, among: bool = False) -> bool:
+    """Presses what has these words on it, or `among` others. A web page gives its words only once it has been asked, so it is asked again."""
+    rest = '[^"]*' if among else ""
     for _ in range(5):
         said = shell("rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml 2>&1", check=False)
-        found = re.search(rf'(?:text|content-desc)="{re.escape(words)}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/screen.xml", check=False))
+        found = re.search(rf'(?:text|content-desc)="{rest}{re.escape(words)}{rest}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/screen.xml", check=False))
         if found:
             break
         time.sleep(2)
@@ -252,6 +253,8 @@ def main() -> None:
     say("Home has the script", tap("Script full screen"))
     time.sleep(12)
     picture(a.out, "5a-script")
+    say("PiPrompter's welcome can be skipped", tap("I know my way round", among=True))
+    time.sleep(3)
     say("the script takes the screen, and leads back", tap("Home"))
     time.sleep(6)
     ask = urllib.request.Request(f"http://127.0.0.1:{10000 + SERVERS['studio']}/api/interview/invite", json.dumps({"name": "Try", "host": "Sam", "questions": ["One?", "Two?"]}).encode(),
