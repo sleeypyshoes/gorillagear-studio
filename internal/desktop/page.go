@@ -1,6 +1,7 @@
 package desktop
 
 import (
+	"cmp"
 	"errors"
 	"net/url"
 	"os"
@@ -34,14 +35,15 @@ type page struct {
 
 // Open shows a web page in its own window, without browser bars where a
 // Chromium-based browser is installed, and in the usual browser otherwise.
-// With full nil, the window is as it was asked for last time.
-func (p *Pages) Open(address string, full *bool) error {
+// With full nil, the window is as it was asked for last time. first, if there
+// is one, is an address that signs the window in and sends it on to the page.
+func (p *Pages) Open(address, first string, full *bool) error {
 	if !HasScreen() {
 		return errors.New("no screen")
 	}
 	b := browser()
 	if b == "" {
-		return openWithSystem(address)
+		return openWithSystem(cmp.Or(first, address))
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -56,7 +58,7 @@ func (p *Pages) Open(address string, full *bool) error {
 	} else {
 		closeLeftOver(profile)
 	}
-	next.cmd = exec.Command(b, pageArgs(address, profile, next.full)...)
+	next.cmd = exec.Command(b, pageArgs(cmp.Or(first, address), profile, next.full)...)
 	detach(next.cmd)
 	if err := next.cmd.Start(); err != nil {
 		return err

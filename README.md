@@ -88,6 +88,8 @@ Cameras, lights, sliders, gimbals and scenes that were set up on one linked mach
 
 `internal/hub/setup.go` has how it works, and `internal/hub/carried.go` for the settings. `cameras-used.json` in the shared folder says whose turn it is, and Multicam goes by that. How two set-ups become one is in Multicam's `docs/carry.md`, and `tests/e2e_carry.py` there runs two of each. It has been tried with pretend cameras and kit only, both machines on one computer.
 
+The windows of a linked machine, with two Studios and the real PiPrompter and Multicam in a browser: `node internal/hub/enter.test.mjs <the built hub> <the autocue command> <the multicam command>`.
+
 The settings, with two Studios and the real PiPrompter and AnySync in a browser: `node internal/hub/carried.test.mjs <the built hub> <the autocue command> <AnySync's src/main/main.js>`.
 
 ## One Settings
@@ -156,7 +158,7 @@ The links to GORILLAGEAR's hire, where they show and that they can be turned off
 
 ## Who can use it
 
-A Pi is open to its own network. A computer isn't until you turn on "Use from other devices". You can add a PIN in Settings: each device enters it once, and you can sign any of them out. With no PIN, only devices on the machine's own network get in, and plug-ins are added and removed on the machine itself. Commands from other websites are refused.
+A Pi is open to its own network. A computer isn't until you turn on "Use from other devices". You can add a PIN in Settings: each device enters it once, and you can sign any of them out. A linked machine enters it once as well: the windows its Studio opens from there are signed in by a code that works once, for two minutes, and are signed out with it. With no PIN, only devices on the machine's own network get in, and plug-ins are added and removed on the machine itself. Commands from other websites are refused.
 
 A plug-in page can't open files, footage or the hub, and can't load or send anything the normal way. A dishonest one could still leak small amounts of what the app tells it, by hiding it in the address of a connection it asks for. We haven't found a way to stop that in a browser.
 

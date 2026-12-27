@@ -107,6 +107,52 @@ func AddDevice(dir, name string) (string, error) {
 	return token, err
 }
 
+// DeviceOf is the id of the device a token belongs to.
+func DeviceOf(dir, token string) (string, bool) {
+	list, err := Devices(dir)
+	if err != nil || token == "" {
+		return "", false
+	}
+	sum := tokenSum(token)
+	for _, d := range list {
+		if subtle.ConstantTimeCompare([]byte(d.Token), []byte(sum)) == 1 {
+			return d.ID, true
+		}
+	}
+	return "", false
+}
+
+// AddWindow gives a device that is in already one more token, for a window with cookies of its own. It takes the place
+// of the last one for that window, and goes when the device is removed. A device that is out by now gets none.
+func AddWindow(dir, id, window string) (string, error) {
+	token, now, known := rand.Text(), time.Now().UnixMilli(), false
+	by := "window " + window
+	err := changeDevices(dir, func(rows []fields) []fields {
+		var d Device
+		for _, r := range rows {
+			if field(r, "id") == id {
+				d.Name, d.Via, known = field(r, "name"), field(r, "via"), true
+			}
+		}
+		if !known {
+			return rows
+		}
+		row, _ := json.Marshal(Device{ID: id, Name: d.Name, Token: tokenSum(token), Via: d.Via, Added: now, Seen: now})
+		var added fields
+		json.Unmarshal(row, &added)
+		added["by"], _ = json.Marshal(by)
+		rows = slices.DeleteFunc(rows, func(r fields) bool { return field(r, "id") == id && field(r, "by") == by })
+		return append(rows, added)
+	}, "")
+	if err == nil && !known {
+		err = errors.New("that device is signed out")
+	}
+	if err != nil {
+		return "", err
+	}
+	return token, nil
+}
+
 // RemoveDevice takes a device off, with every row it has.
 func RemoveDevice(dir, id string) error {
 	return changeDevices(dir, func(rows []fields) []fields {

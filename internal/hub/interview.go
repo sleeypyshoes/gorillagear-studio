@@ -279,7 +279,7 @@ func (h *Hub) callScreen(full, local bool) (Opened, error) {
 	if h.onPhone() {
 		return Opened{URL: "/interview.html?in=app"}, nil
 	}
-	if h.openPage(suite.LocalURL(h.Port())+"/interview.html", &full) != nil {
+	if h.openPage(suite.LocalURL(h.Port())+"/interview.html", "", &full) != nil {
 		return Opened{}, problem(http.StatusConflict, "The call screen couldn't be opened. Is Chrome, Edge or Chromium on this machine?")
 	}
 	return Opened{}, nil

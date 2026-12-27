@@ -82,6 +82,7 @@ type Hub struct {
 	Replaced chan struct{} // closed once an update has put another hub in this one's place
 
 	guesses  guesses
+	entries  entries // for the windows of a linked machine
 	guests   guests
 	asked    requests     // what the connected AIs want a yes for
 	toClear  sync.Map     // footage an AI has been told to check about in the chat: AI and recording -> toClear
@@ -107,8 +108,8 @@ type Hub struct {
 	// Replaced in tests.
 	start     func(name string, args ...string) error
 	last      func(name string, args ...string) (string, error)
-	networks  func() []net.Addr                        // the networks this machine is on
-	openPage  func(url string, fullscreen *bool) error // nil: as last time
+	networks  func() []net.Addr                               // the networks this machine is on
+	openPage  func(url, first string, fullscreen *bool) error // first: where it goes before that, if anywhere. nil: as last time
 	openFile  func(path string) error
 	hasScreen func() bool
 	installer installer
@@ -153,7 +154,7 @@ func (h *Hub) snapshot() Settings {
 
 // Show opens the hub's own window, or brings it back as asked if it is open.
 func (h *Hub) Show(full *bool) error {
-	return h.openPage(suite.LocalURL(h.Port())+"/", full)
+	return h.openPage(suite.LocalURL(h.Port())+"/", "", full)
 }
 
 // openToNetwork says whether other devices may use this hub.
