@@ -60,6 +60,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Multicam's takes, newest first: when each began and ended, and how many camera switches and marks it has.",
 			Do:          plainTool(h.toolTakes)},
 	}
+	list = append(list, h.projectReads()...)
 	list = append(list, h.subtitleTools(who)...)
 	list = append(list, h.premiereTools(who)...)
 	if !who.Does() {
@@ -70,6 +71,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	if who.Can == connect.Record {
 		recording = "The person lets you do this without asking, so only do it when they tell you to."
 	}
+	list = append(list, ask.projectTools()...)
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
 			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
@@ -81,7 +83,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Put a script on the prompter, ready to read. Refused while somebody is reading.",
 			Input:       object{"filename": text("From list_scripts"), "source": pick("From list_scripts", "saved", "extras", "samples")}, Do: withArgs(ask.showScript)},
 		mcp.Tool{Name: "add_project", Title: "Start a new project", Required: []string{"name"},
-			Description: "Make a project in PiPrompter and switch to it. Refused while somebody is reading.",
+			Description: "Make a project in PiPrompter and switch to it. It shows in Studio's projects too, where add_part gives it parts. Refused while somebody is reading.",
 			Input:       object{"name": text("What to call it")}, Do: withArgs(ask.addProject)},
 		mcp.Tool{Name: "control_prompter", Title: "Run the prompter", Required: []string{"do"}, Risky: true,
 			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script. Start, stop, top and freestyle start or end a recording. " + recording,
