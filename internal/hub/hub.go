@@ -82,11 +82,17 @@ type Hub struct {
 	Replaced chan struct{} // closed once an update has put another hub in this one's place
 
 	guesses  guesses
+	askers   askers // devices that wait to be let in
+	visits   visits
+	finder   finder
+	joining  joining
 	entries  entries // for the windows of a linked machine
 	guests   guests
-	asked    requests     // what the connected AIs want a yes for
-	toClear  sync.Map     // footage an AI has been told to check about in the chat: AI and recording -> toClear
-	away     *http.Server // the door for the internet, while it is open
+	linkedMu sync.Mutex
+	linked   linkedMachine // what the linked machine said it is called
+	asked    requests      // what the connected AIs want a yes for
+	toClear  sync.Map      // footage an AI has been told to check about in the chat: AI and recording -> toClear
+	away     *http.Server  // the door for the internet, while it is open
 	awayPort int
 	signIns  signIns // of AIs that come in by it
 	meetMu   sync.Mutex
@@ -118,8 +124,8 @@ type Hub struct {
 
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
-		guesses: guesses{now: time.Now},
-		start:   desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
+		guesses: guesses{now: time.Now}, askers: askers{now: time.Now},
+		start: desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
@@ -127,7 +133,7 @@ func New(dir, kind, machine string) *Hub {
 	h.premiere = &premiere.Program{Dir: dir}
 	h.hearing = &shoots.Hearing{Dir: dir}
 	h.signIns.now = time.Now
-	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return h.connections().Still(ai) }
+	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
 	h.openPage = (&desktop.Pages{Dir: filepath.Join(dir, "windows")}).Open
 	if f, err := os.Open(h.settingsPath()); err == nil {
 		var s Settings

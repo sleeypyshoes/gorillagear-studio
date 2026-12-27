@@ -40,6 +40,9 @@ func (h *Hub) routes() http.Handler {
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("machine") == "other" {
 			v, err := h.otherState(r.Context())
+			if !h.mayLetIn(r) {
+				v.Asks, v.Joined = []Asker{}, []Joined{} // this machine is in there, and whoever is looking may not be
+			}
 			answer(w, v, err)
 			return
 		}
@@ -77,9 +80,13 @@ func (h *Hub) routes() http.Handler {
 	h.interviewRoutes(mux)
 	h.pluginRoutes(mux)
 	h.pinRoutes(mux)
+	h.addDeviceRoutes(mux)
+	h.letInRoutes(mux)
+	h.finderRoutes(mux)
 	h.setupRoutes(mux)
 	h.aiRoutes(mux)
 	h.connectorRoutes(mux)
+	h.machineRoutes(mux)
 	return h.guard(mux)
 }
 
@@ -115,6 +122,8 @@ type State struct {
 	Hire     bool           `json:"hire"`         // links to GORILLAGEAR's hire are shown
 	Requests []request      `json:"requests"`     // what a connected AI wants a yes for
 	Go       *Go            `json:"go,omitempty"` // the page an AI just turned to, for a page on this machine
+	Asks     []Asker        `json:"asks"`         // devices that wait to be let in, for those who may let them
+	Joined   []Joined       `json:"joined"`       // the phones, tablets and computers that use it
 	Status   Status         `json:"status"`
 	Update   *Update        `json:"update,omitempty"` // only for a page on this machine, where Studio updates itself
 }
@@ -142,6 +151,10 @@ func (h *Hub) state(r *http.Request) State {
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
 	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders), Setup: h.setupState()}
+	st.Asks, st.Joined = []Asker{}, []Joined{}
+	if h.mayLetIn(r) {
+		st.Asks, st.Joined = h.askers.waiting(), h.joined()
+	}
 	if st.Here {
 		st.Go = h.going()
 	}

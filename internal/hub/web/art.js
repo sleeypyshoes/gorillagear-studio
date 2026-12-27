@@ -1,8 +1,8 @@
 // Every drawing in the hub: small controls are lines, and the things themselves are pixel art, all on one sheet (pixels.png).
-// The sheet is squares of 16, 18 to a row. Row 0 is PICTURES, row 1 is the same in pale for a purple ground (hub.css picks),
+// The sheet is squares of 16, 21 to a row. Row 0 is PICTURES, row 1 is the same in pale for a purple ground (hub.css picks),
 // and each row after that is one that moves.
 const PICTURES = ['home', 'projects', 'interview', 'prompter', 'cameras', 'lights', 'sync', 'plugins', 'settings', 'laptop', 'box', 'card', 'edit', 'bag', 'parcel',
-  'tick', 'warn', 'cloud'];
+  'tick', 'warn', 'cloud', 'phone', 'tablet', 'handheld'];
 const MOVING = { sync: [2, 6, 1.1], reel: [3, 4, 0.6], cameras: [4, 2, 1.2], connect: [5, 6, 1.5], prompter: [6, 9, 2.7] }; // row, frames, seconds
 
 /** A picture, drawn size times over, so its pixels stay square. */
@@ -26,6 +26,7 @@ export const icon = {
   back: line(20, '<path d="M15 5l-7 7 7 7"/>'),
   plugins: px('plugins'),
   settings: px('settings'),
+  add: line(20, '<rect x="3" y="2.5" width="10" height="19" rx="2.5"/><path d="M7 18h2M19 8.5v7M15.5 12h7"/>'),
   full: line(18, '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>'),
   tick: line(18, '<path d="M5 12.5l4.5 4.5L19 7.5"/>', 2.6),
   warn: line(20, '<path d="M12 4L2.8 20h18.4z M12 10v4.5M12 17.4v.1"/>'),
