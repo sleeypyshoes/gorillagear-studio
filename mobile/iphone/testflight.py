@@ -67,6 +67,10 @@ def ask(path: str, body: dict | None = None, **query: str) -> dict:
             except (ValueError, KeyError):
                 why = "no reason given"
             raise Refused(clean(f"{path.split('/')[0]}: {e.code} {why}")) from None
+        except OSError:         # no answer at all. Only a question is asked again: a change may have been made
+            if body is not None or not again:
+                raise
+            time.sleep(again)
     raise AssertionError
 
 
