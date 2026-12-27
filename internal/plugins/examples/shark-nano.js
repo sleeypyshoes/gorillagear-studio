@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.2.10",
+  "version": "0.3.0",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -90,6 +90,8 @@ function heard(bytes) {
   }
 }
 
+const straight = (to, seconds) => (k, from, time) => from + (to[k] - from) * Math.min(1, time / seconds);
+
 const way = (k) => PLUS[k] * (k === 'slide' && kept.round ? -1 : 1);
 
 let slots = '';                                   // which of its own keyframes are set, 01 for each, A first
@@ -164,6 +166,7 @@ function there(data) {
   if (tries < TRIES && Object.keys(goal).some((k) => Math.abs(goal[k] - at[k]) > OFF[k]) && Object.keys(goal).every((k) => Math.abs(goal[k] - at[k]) < WRONG[k])) {
     tries++;
     line = { from: { ...at }, to: goal, began: Date.now(), seconds: Math.max(0.3, ...Object.keys(goal).map((k) => Math.abs(goal[k] - at[k]) / SPEED[k] * 4)) };
+    line.along = straight(line.to, line.seconds);
     answered = Date.now();
   } else goal = null;
 }
@@ -231,7 +234,7 @@ async function tick() {
     count_up();
     const time = (Date.now() - line.began) / 1000, want = { slide: 0, pan: 0 };
     for (const k of Object.keys(line.to)) {
-      const next = line.from[k] + (line.to[k] - line.from[k]) * Math.min(1, (time + TICK / 1000) / line.seconds);
+      const next = line.along(k, line.from[k], time + TICK / 1000);
       const steps = (next - at[k]) / (TICK / 1000) / (SPEED[k] / 100) * way(k);
       want[k] = Math.max(-MOST, Math.min(MOST, Math.round(k === 'slide' && steps < -0.5 ? steps - LESS : steps)));
     }
@@ -286,11 +289,11 @@ kit({
     keep();
   },
 
-  async move(to, seconds) {
+  async move(to, seconds, along = straight(to, seconds)) {
     if (!line) answered = Date.now();
     if (!device.pretend) count_up();
     [goal, tries, due] = [{ ...to }, 0, 0];
-    line = { from: { ...at }, to, began: Date.now(), seconds: Math.max(0.1, seconds) };
+    line = { from: { ...at }, to, began: Date.now(), seconds, along };
     if (!device.pretend) await tick();
   },
 
@@ -312,8 +315,8 @@ kit({
 function pretend() {
   if (!line) return;
   goal = null;
-  const part = Math.min(1, (Date.now() - line.began) / 1000 / line.seconds);
-  for (const k of Object.keys(line.to)) at[k] = line.from[k] + (line.to[k] - line.from[k]) * part;
-  if (part === 1) { line = null; keep(); }
+  const time = (Date.now() - line.began) / 1000;
+  for (const k of Object.keys(line.to)) at[k] = line.along(k, line.from[k], time);
+  if (time >= line.seconds + 0.3) { line = null; keep(); }
   device.at({ ...at });
 }

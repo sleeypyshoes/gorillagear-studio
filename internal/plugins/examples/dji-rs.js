@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "for": ["multicam"],
   "kit": { "device": "gimbal", "connect": { "how": "bluetooth", "names": ["RS 2", "RS 3", "RS 4", "RS 5", "DJI RS"] } }
 }
@@ -129,12 +129,11 @@ async function tick() {
     const time = (now - line.began) / 1000, here = where(now), speed = { pan: 0, tilt: 0 };
     let there = time >= line.seconds;
     for (const k of Object.keys(line.to)) {
-      const way = line.to[k] - line.from[k];
-      const next = line.from[k] + way * Math.min(1, (time + TICK / 1000) / line.seconds);      // where it should be at the next message
+      const next = line.along(k, line.from[k], time + TICK / 1000);      // where it should be at the next message
       const off = next - here[k];
       if (Math.abs(off) > OFF) throw new Error('It didn’t go where it was sent, so it was stopped.');
       if (Math.abs(line.to[k] - here[k]) > CLOSE) there = false;
-      const steady = time < line.seconds ? way / line.seconds : 0;
+      const steady = (next - line.along(k, line.from[k], time)) / (TICK / 1000);
       const wanted = steady + (off - steady * TICK / 1000) * (time < line.seconds ? 1.5 : 3);
       speed[k] = Math.max(-MOST, Math.min(MOST, wanted / rate[k]));
     }
@@ -180,8 +179,8 @@ kit({
     setInterval(device.pretend ? pretend : tick, device.pretend ? 50 : TICK);
   },
 
-  async move(to, seconds) {
-    line = { from: base ? where(Date.now()) : { ...at }, to, began: Date.now(), seconds: Math.max(0.2, seconds), rest: 0 };
+  async move(to, seconds, along = (k, from, time) => from + (to[k] - from) * Math.min(1, time / seconds)) {
+    line = { from: base ? where(Date.now()) : { ...at }, to, began: Date.now(), seconds, along, rest: 0 };
   },
 
   async stop() {
@@ -192,8 +191,8 @@ kit({
 
 function pretend() {
   if (!line) return;
-  const part = Math.min(1, (Date.now() - line.began) / 1000 / line.seconds);
-  for (const k of Object.keys(line.to)) at[k] = line.from[k] + (line.to[k] - line.from[k]) * part;
-  if (part === 1) line = null;
+  const time = (Date.now() - line.began) / 1000;
+  for (const k of Object.keys(line.to)) at[k] = line.along(k, line.from[k], time);
+  if (time >= line.seconds + 0.3) line = null;
   device.at(at);
 }
