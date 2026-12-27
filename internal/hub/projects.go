@@ -87,7 +87,8 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 		answer(w, v, projectProblem(err))
 	})
 	mux.HandleFunc("POST /api/projects/{id}/edit/show", func(w http.ResponseWriter, r *http.Request) {
-		answer(w, struct{}{}, h.showEdit(r))
+		v, err := h.showEdit(r)
+		answer(w, v, err)
 	})
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {

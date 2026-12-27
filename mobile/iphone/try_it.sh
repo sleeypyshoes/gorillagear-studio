@@ -70,13 +70,29 @@ xcrun simctl boot "$phone" || true
 xcrun simctl bootstatus "$phone" > /dev/null
 xcrun simctl install "$phone" Studio.app
 xcrun simctl privacy "$phone" grant microphone $APP         # no one is there to say yes
+xcrun simctl privacy "$phone" grant camera $APP || true
 xcrun simctl launch "$phone" $APP > /dev/null
 sleep 5
 picture ipad-choose
 xcrun simctl terminate "$phone" $APP
+shoot="$(xcrun simctl get_app_container "$phone" $APP data)/Documents/PiPrompter/sessions/Bike review, day 1"
+mkdir -p "$shoot"
+echo '{"format":"shoot","version":1,"id":"try","name":"Bike review","started":{"ts":1798300000000},"takes":[],"devices":[]}' > "$shoot/shoot.json"
 SIMCTL_CHILD_GORILLAGEAR_WHERE=here SIMCTL_CHILD_GORILLAGEAR_TOUR=Prompter,Cameras,Sync xcrun simctl launch --console-pty "$phone" $APP > ipad.txt 2>&1 &
 for _ in $(seq 45); do if answers 8070 > /dev/null; then break; fi; sleep 2; done
 sections ipad.txt ipad
+# What opens a window on a computer. The last of it leaves Studio for the Files app
+for what in Script Home Interview; do
+  for _ in $(seq 60); do if grep -qE "TOUR ($what (ok|didn't)|over)" ipad.txt; then break; fi; sleep 1; done
+  sleep 2
+  picture "ipad-$what"
+done
+for _ in $(seq 90); do if grep -q "TOUR over" ipad.txt; then break; fi; sleep 1; done
+sleep 4
+picture ipad-Files
+for what in Script Home Interview Recording Back; do grep -q "TOUR $what ok" ipad.txt && got=0 || got=1; say $got "$what, all in the one window (ipad)"; done
+grep -q "HANDED shareddocuments ok" ipad.txt && got=0 || got=1; say $got "a shoot's folder is shown in Files (ipad)"
+grep -E "TOUR|HANDED" ipad.txt | cut -c1-600
 for port in 8070 8000 8080 8060; do answers $port > /dev/null && got=0 || got=1; say $got "$port still answers (ipad)"; done
 grep REFUSED said.txt ipad.txt && say 1 "nothing a real one would end the app for" || say 0 "nothing a real one would end the app for"
 grep TRIED said.txt || true         # first, and whole: two engines can write on one line

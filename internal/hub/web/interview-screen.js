@@ -8,6 +8,11 @@ const $ = (id) => document.getElementById(id), base = '/api/interview', ask = as
 const kept = { get: (k) => localStorage.getItem(`interview ${k}`) || '', set: (k, v) => localStorage.setItem(`interview ${k}`, v) };
 let now = {}, mirror = false, mine = null, call = null, recordings = null, sound = null, making = null, stopping = null, picture = null, said = '';
 
+// In the app on a phone or tablet this page is in Studio's own place, so it has the way back, and buttons for what a clicker does.
+const inApp = new URLSearchParams(location.search).get('in') === 'app';
+document.body.classList.toggle('in-app', inApp);
+const leave = '<button class="b" type="button" data-do="leave">Back to Studio</button>';
+
 // ---- Choosing the camera and microphone
 
 const raw = () => { const clean = !$('phones')?.checked; return { echoCancellation: clean, noiseSuppression: false, autoGainControl: false }; };
@@ -17,7 +22,7 @@ let trying = 0;
 async function setup(problem = '') {
   if (!window.isSecureContext || !canRecord()) {
     $('setup').hidden = false;
-    $('setup').innerHTML = `<form><h1 class="j">Open this on the machine itself.</h1><p>${window.isSecureContext ? 'This browser can’t record. Studio needs Chrome, Edge or Chromium for the call.' : 'A browser only lets a page use the microphone there. In Studio, press “Open the call screen”.'}</p></form>`;
+    $('setup').innerHTML = `<form><h1 class="j">Open this on the machine itself.</h1><p>${window.isSecureContext ? `${inApp ? 'It can’t record here. Bring it up to date in its Settings, under General, then try again.' : 'This browser can’t record. Studio needs Chrome, Edge or Chromium for the call.'}` : 'A browser only lets a page use the microphone there. In Studio, press “Open the call screen”.'}</p>${inApp ? leave : ''}</form>`;
     return;
   }
   $('setup').hidden = false;
@@ -25,7 +30,7 @@ async function setup(problem = '') {
 <label class="f">Microphone<select id="mic"></select></label><div class="meter" role="img" aria-label="How loud your microphone is"><i id="loud"></i></div>
 <label class="f">What your guest sees<select id="cam"></select></label><p class="m" id="about"></p>
 <label class="t"><input type="checkbox" id="phones"${kept.get('phones') ? ' checked' : ''}><span>I’m wearing headphones or an earpiece<br><span class="m">Or your guest’s voice is in your recording too.</span></span></label>
-<p class="wrong" role="alert" id="wrong">${esc(problem)}</p><button class="b p" id="go" disabled>Ready</button></form>`;
+<p class="wrong" role="alert" id="wrong">${esc(problem)}</p><button class="b p" id="go" disabled>Ready</button>${inApp ? leave : ''}</form>`;
   const form = $('setup').firstElementChild;
   form.addEventListener('change', (e) => { if (e.target.id === 'phones') kept.set('phones', e.target.checked ? '1' : ''); if (e.target.id === 'mic') kept.set('mic', e.target.value); if (e.target.id === 'cam') kept.set('cam', e.target.value); choose(); });
   form.addEventListener('submit', (e) => { e.preventDefault(); if (mine) begin(); });
@@ -60,7 +65,7 @@ async function choose() {
     meter(turn);
   } catch (e) {
     if (turn !== trying) return;
-    wrong(e.name === 'NotAllowedError' ? 'The browser isn’t letting Studio use them. Press the picture of a camera or a lock in the address bar, or look in the system’s privacy settings.' : e.name === 'NotFoundError' ? 'No microphone was found. Plug one in, then choose it.' : e.said ? e.message : 'That one couldn’t be started. Is another app using it?');
+    wrong(e.name === 'NotAllowedError' ? inApp ? 'Studio isn’t allowed to use them. Allow the camera and the microphone for Studio in this device’s Settings.' : 'The browser isn’t letting Studio use them. Press the picture of a camera or a lock in the address bar, or look in the system’s privacy settings.' : e.name === 'NotFoundError' ? 'No microphone was found. Plug one in, then choose it.' : e.said ? e.message : 'That one couldn’t be started. Is another app using it?');
     if (!$('cam').options.length) { $('cam').innerHTML = `<option value="${NOTHING}">Nothing, only my voice</option>`; }
     setTimeout(() => { if (turn === trying && !$('setup').hidden && !mine) choose(); }, 4000);
   }
@@ -171,6 +176,13 @@ const doing = {
   mirror: async () => { await ask('/settings', { json: { mirror: !mirror } }).catch(() => {}); look(); },
   devices: () => { setup(); },
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}),
+  leave: () => {
+    const left = recordings?.count();
+    if (left && !left.all && !confirm('Your side is still being saved. Go back anyway? It carries on when you open the call screen again.')) return;
+    if (now.phase === 'talking' && now.peer && !confirm('Go back to Studio? Your guest can’t see or hear you until you open the call screen again.')) return;
+    location.assign('/');
+  },
+  before: () => doing.move(-1), after: () => doing.move(1),
   move: (by) => act({ do: 'question', at: now.at + by }),
 };
 
@@ -191,7 +203,7 @@ function draw() {
   $('alert').textContent = warn;
   const b = (what, text, more = '') => `<button class="b" data-do="${what}"${more}>${text}</button>`, main = (what, text, c = 'p') => `<button class="b ${c}" data-do="${what}">${text}</button>`;
   const html = (now.phase === 'knocking' ? main('letin', 'Let them in') + b('refuse', 'Not now') : now.phase === 'talking' ? main('record', 'Record', 'r') + b('end', 'End') : rec ? main('stop', 'Stop recording') : '')
-    + (rec ? '' : b('mirror', 'Mirror', ` aria-pressed="${mirror}"`) + b('devices', 'Camera and mic')) + b('full', 'Full screen');
+    + (rec ? '' : b('mirror', 'Mirror', ` aria-pressed="${mirror}"`) + b('devices', 'Camera and mic')) + (!inApp ? b('full', 'Full screen') : (talk && now.at > 0 ? b('before', 'Previous question') : '') + (talk && q[now.at + 1] ? b('after', 'Next question') : '') + (rec ? '' : b('leave', 'Back to Studio')));
   if (html !== $('bar').was) { $('bar').was = html; $('bar').innerHTML = html; if (now.phase === 'knocking') awake(); }
 }
 
@@ -199,6 +211,7 @@ function draw() {
 let rest;
 function awake() { $('bar').classList.remove('away'); document.body.style.cursor = ''; clearTimeout(rest); rest = setTimeout(() => { if (now.phase === 'talking' || now.phase === 'recording') { $('bar').classList.add('away'); document.body.style.cursor = 'none'; } }, 4000); }
 for (const e of ['mousemove', 'touchstart', 'focusin']) addEventListener(e, awake);
+$('setup').addEventListener('click', (e) => { if (e.target.closest('[data-do=leave]')) doing.leave(); });
 $('bar').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { doing[b.dataset.do](); b.blur(); } });
 // A clicker or a pedal goes through the questions.
 addEventListener('keydown', (e) => {

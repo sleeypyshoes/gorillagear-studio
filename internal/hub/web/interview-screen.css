@@ -11,6 +11,7 @@ body{margin:0;background:#000;color:var(--text);font:400 17px/1.4 Inter,"Segoe U
 /* The producer's message: the other way round from everything else, so it is seen without looking for it. */
 #note{align-self:center;max-width:100%;padding:.22em .6em;border-radius:14px;background:var(--text);color:var(--bg);font:700 clamp(24px,3.8vw,58px)/1.2 Inter,"Segoe UI",sans-serif;text-wrap:balance;overflow-wrap:anywhere}
 #bar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:10px;border-radius:18px;background:var(--panel);max-width:calc(100vw - 24px);transition:opacity .2s} #bar.away{opacity:0;pointer-events:none}
+.in-app #bar{top:22px;bottom:auto} .in-app #alert{top:110px} /* its buttons turn the questions, which have to be seen meanwhile */
 .b{font:600 16px/1.2 Inter,"Segoe UI",system-ui,sans-serif;min-height:48px;padding:0 18px;border:0;border-radius:12px;background:var(--raised);color:var(--text);cursor:pointer} .b:hover{background:var(--raised-2)} .b.p,.b[aria-pressed=true]{background:var(--accent);color:var(--on-accent)} .b.r{background:var(--rec);color:var(--on-rec)}
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 #setup{position:fixed;inset:0;overflow:auto;background:var(--bg);padding:4vh 20px} #setup form{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:18px} #setup h1{font-size:40px}

@@ -1,6 +1,6 @@
 // Projects: one video each, with its parts in order, and the page for sorting recordings into them.
 import { icon, px } from './art.js';
-import { esc } from './page.js';
+import { esc, visit } from './page.js';
 
 const KINDS = { camera: 'To camera', freestyle: 'Freestyle', interview: 'Interview' };
 const NEW = 'new'; // "A new part", in the menu
@@ -152,7 +152,7 @@ function editPage(project, data, ui, here) {
   const where = e.folder ? ` It’s in ${esc(e.folder)}` : ' It’s in the Projects folder, beside your shoots';
   const more = late.length && !just ? `<section class="panel pj-bar"><div class="pj-words"><h2>Filmed since: ${esc(list(late.map((p) => p.name)))}</h2><p class="m">${late.length === 1 ? 'It comes as its own timeline, to put in its gap.' : 'Each comes as its own timeline, to put in its gap.'} The edit you’ve started isn’t touched.</p></div><button class="b p" data-do="pjmake">Add to my edit</button></section>` : '';
   return back + title('Your edit is ready.', `Made ${esc(dayName(dayOf(e.at)))} at ${clock(e.at)}`) + told + wait + make + more
-    + `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(e.file)}</h2><p class="m">In Premiere, choose File, then Import, and pick this file.${where}.</p></div>${here.here ? '<button class="b" data-do="pjshow">Show the folder</button>' : ''}</section>`
+    + `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(e.file)}</h2><p class="m">In Premiere, choose File, then Import, and pick this file.${where}.</p></div>${here.folders ? '<button class="b" data-do="pjshow">Show the folder</button>' : ''}</section>`
     + (gaps.length ? `<p class="m pj-say">Still to film: ${esc(list(gaps.map((p) => p.name)))}. Film ${gaps.length === 1 ? 'it' : 'them'} when you like, then come back here.</p>` : '')
     + `<div><button class="b q pj-fresh" data-do="pjmake" data-fresh="true">Make a new edit of the whole video</button></div>`;
 }
@@ -324,7 +324,7 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       if (made) { ui.made = made; top(); }
     },
     pjtimeline: async (d) => { if (await act(`/api/recordings/${encodeURIComponent(d.id)}/timeline`)) say('AnySync is making it. You can carry on.'); },
-    pjshow: () => call(`${post(ui.project)}/edit/show`, {}).catch((e) => say(e.message)),
+    pjshow: () => call(`${post(ui.project)}/edit/show`, {}).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
     pjsort: () => { Object.assign(ui, { sorting: true, older: false, picks: {} }); top(); },
     pjsorted: () => { ui.sorting = false; top(); },
     pjolder: () => { ui.older = !ui.older; show(); },

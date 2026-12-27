@@ -23,6 +23,8 @@
     <string name="none_found">None found. Check that both are on the same Wi-Fi, or type the address.</string>
     <string name="found">%1$s\n%2$s</string>
     <string name="pick">Pick one, or type an address.</string>
+    <string name="kept">%1$s is in your Downloads.</string>
+    <string name="not_kept">%1$s couldn\'t be saved.</string>
     <string name="address">Address, like 192.168.0.10</string>
     <string name="go">Join</string>
     <string name="not_address">That isn\'t an address on your Wi-Fi.</string>

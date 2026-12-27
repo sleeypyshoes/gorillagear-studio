@@ -5,7 +5,7 @@ import { tryKit } from './kit.js';
 import { hireHint, hireItem, hirePage, hireRows, mayHire } from './hire.js';
 import { interviewActions, interviewPage } from './interview.js';
 import { openApps } from './open-apps.js';
-import { draw, esc } from './page.js';
+import { draw, esc, visit } from './page.js';
 import { copy, play, pluginsPage } from './plugins.js';
 import { answer, made, practising } from './practice.js';
 import { projectActions, projectsPage } from './projects.js';
@@ -144,7 +144,7 @@ function home(list) {
   const shoots = allShoots(list);
   const shoot = shoots.find((s) => s.key === ui.shoot) || shoots.find((s) => s.status === 'working') || shoots[0];
   const panel = shoot
-    ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here, hint: mayHire(here, list) ? hireHint(here, shoot, statusOf(shoot, list)) : '' })
+    ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here && here.folders, hint: mayHire(here, list) ? hireHint(here, shoot, statusOf(shoot, list)) : '' })
     : emptyPanel(list.some((m) => m.own ? here.looking : other.looking), here.here);
   const m = list[ui.picked];
   return `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, here })}</div>`;
@@ -232,7 +232,7 @@ function show() {
   el.dataset.ggTheme = here.theme;
   showMe.check();
   const { strip, card } = showMe.html(ui);
-  const tools = `${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button>`;
+  const tools = `${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}${here.here && !here.windows ? '' : `<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button>`}`;
   el.classList.toggle('in-section', !!section);
   draw(el, `${rail}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}><div class="brand">${logo}<span class="j">Studio</span></div>${statusBar(list[0].status)}<div class="tools">${tools}</div></header>
 <main class="main" id="${section ? 'section' : ui.page}">${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'interview' ? interviewPage({ data: interview, ui, here }) : ui.page === 'plugins' ? pluginsPage(plugins, ui, ai, here.here) : ui.page === 'hire' ? hirePage() : settings(list))}</main><div id="frames"${section ? '' : ' hidden'}></div>
@@ -358,7 +358,7 @@ const does = {
   page: (d) => { ui.more = false; ui.go = ''; if (practising && sectionOf(d.to)) made.opened = d.to; if (d.to === 'projects') projectPages.start(); ui.page = d.to; ui.step = 0; show(); refresh(); scrollTo(0, 0); },
   machine: (d) => { ui.picked = Number(d.to); show(); },
   open: (d) => openApp(d.app, d.mode, d.view),
-  shoot: (d) => call(`/api/shoots/${d.key}/open`, { what: d.what }).catch((e) => say(e.message)),
+  shoot: (d) => call(`/api/shoots/${d.key}/open`, { what: d.what }).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
   tab: (d) => { ui.tab = d.to; show(); },
   plug: (d) => { ui.plug = d.to; show(); },
   switch: (d) => change(`/api/plugins/${d.id}/switch`, { on: d.on === 'true' }),

@@ -2,6 +2,7 @@ package gorillagear.studio
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
@@ -9,11 +10,15 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.MediaStore
 import android.view.View
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
+import android.webkit.PermissionRequest
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.URLUtil
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -38,8 +43,13 @@ import androidx.core.view.isVisible
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import java.io.IOException
+import java.net.HttpURLConnection
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import multicam.phone.CameraActivity
 
 /**
@@ -232,8 +242,97 @@ class MainActivity : ComponentActivity() {
         settings.userAgentString += " GorillaGearStudio/" + BuildConfig.VERSION_NAME
         // PiPrompter shows Multicam's page in a frame, with its own sign-in
         CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
-        webChromeClient = WebChromeClient()
+        settings.javaScriptCanOpenWindowsAutomatically = true       // the pages are our own, and "a window" is another app
+        webChromeClient = Around()
         webViewClient = Client()
+        setDownloadListener { url, _, said, type, _ -> keep(url, said, type) }
+    }
+
+    // ------------------------------------------------------------------------------------------------- what a browser would do for the pages
+
+    private var picking: ValueCallback<Array<Uri>>? = null
+    private val pick = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        picking?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(it.resultCode, it.data))
+        picking = null
+    }
+
+    private var wanted: PermissionRequest? = null
+    private val allow = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grant() }
+
+    /** A page gets what the person lets the app have. */
+    private fun grant() {
+        val may = wanted?.resources.orEmpty().filter { r -> USES[r]?.let { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } == true }
+        if (may.isEmpty()) wanted?.deny() else wanted?.grant(may.toTypedArray())
+        wanted = null
+    }
+
+    private inner class Around : WebChromeClient() {
+        /** The call screen of an interview uses the camera and the microphone. */
+        override fun onPermissionRequest(request: PermissionRequest) {
+            if (request.origin.host !in OURS && request.origin.host != Uri.parse(where).host) return request.deny()
+            wanted?.deny()
+            wanted = request
+            val missing = request.resources.mapNotNull { USES[it] }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+            if (missing.isEmpty()) grant() else allow.launch(missing.toTypedArray())
+        }
+
+        override fun onPermissionRequestCanceled(request: PermissionRequest) {
+            if (wanted == request) wanted = null
+        }
+
+        override fun onShowFileChooser(view: WebView, answer: ValueCallback<Array<Uri>>, how: FileChooserParams): Boolean {
+            picking?.onReceiveValue(null)
+            picking = answer
+            // Not createIntent(): the files a camera's look comes in have no type Android knows
+            val ask = Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+                .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, how.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+            if (runCatching { pick.launch(ask) }.isSuccess) return true
+            picking = null
+            return false
+        }
+
+        private var full: View? = null
+        private var after: CustomViewCallback? = null
+
+        override fun onShowCustomView(view: View, callback: CustomViewCallback) {
+            if (full != null) return callback.onCustomViewHidden()
+            full = view
+            after = callback
+            pageBox.addView(view)
+            page?.visibility = View.INVISIBLE
+        }
+
+        override fun onHideCustomView() {
+            pageBox.removeView(full ?: return)
+            page?.visibility = View.VISIBLE
+            after?.onCustomViewHidden()
+            full = null
+            after = null
+        }
+    }
+
+    /** A file a page gives, such as a cut list, goes in the phone's Downloads. */
+    private fun keep(url: String, said: String?, type: String?) {
+        val name = URLUtil.guessFileName(url, said, type)
+        val cookies = CookieManager.getInstance().getCookie(url)
+        lifecycleScope.launch {
+            val good = withContext(Dispatchers.IO) {
+                runCatching {
+                    val from = URL(url).openConnection() as HttpURLConnection
+                    cookies?.let { from.setRequestProperty("Cookie", it) }
+                    if (from.responseCode != 200) throw IOException("${from.responseCode}")
+                    val about = ContentValues().apply { put(MediaStore.Downloads.DISPLAY_NAME, name); type?.let { put(MediaStore.Downloads.MIME_TYPE, it.substringBefore(';')) } }
+                    val to = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, about) ?: throw IOException("no room")
+                    try {
+                        from.inputStream.use { i -> contentResolver.openOutputStream(to)!!.use { i.copyTo(it) } }
+                    } catch (e: IOException) {
+                        contentResolver.delete(to, null, null)
+                        throw e
+                    }
+                }.isSuccess
+            }
+            Toast.makeText(this@MainActivity, getString(if (good) R.string.kept else R.string.not_kept, name), Toast.LENGTH_LONG).show()
+        }
     }
 
     /** Pages from before a change of Studio aren't gone back to. */
@@ -323,6 +422,7 @@ class MainActivity : ComponentActivity() {
         /** The pages are drawn with color-mix() and :has(). Older ones show them in a jumble. */
         const val OLDEST_ENGINE = 111
         const val HERE = "here"
+        val USES = mapOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE to Manifest.permission.RECORD_AUDIO, PermissionRequest.RESOURCE_VIDEO_CAPTURE to Manifest.permission.CAMERA)
         val OURS = setOf("127.0.0.1", "localhost")
     }
 }
