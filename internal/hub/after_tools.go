@@ -3,8 +3,12 @@ package hub
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -20,6 +24,10 @@ func (a asker) afterTools() []mcp.Tool {
 			Description: "Use another read of a line in the edit, in place of the one the prompter chose. check_recording with all_lines lists the reads of each line that has more than one. This puts the recording on the prompter. An edit made before has to be made again.",
 			Input: object{"session": text("The recording's id. Leave it out for the one on the prompter"), "line": whole("The line's number, from check_recording"),
 				"read": whole("The number of the read, which check_recording calls take")}, Do: withArgs(a.chooseRead)},
+		{Name: "adjust_sync", Title: "Move a camera or a clip in a sync", Required: []string{"shoot", "what"},
+			Description: "Once a shoot is synced, move a whole camera or recorder, or one clip, by a set amount, and make AnySync's timelines again. Moving it back the same amount undoes it, and so does syncing again from the start. An editor that has the old timeline open keeps it: the new one has to be imported. This is AnySync's sync, not the edit PiPrompter makes.",
+			Input: object{"shoot": text("The shoot's key, from studio_status"), "what": text("The camera's or recorder's name in the sync, such as Wide, or a clip's file name, such as C0001.MP4"),
+				"frames": number("How many frames later. Less than 0 is earlier. Give this or seconds"), "seconds": number("How many seconds later. Less than 0 is earlier")}, Do: withArgs(a.adjustSync)},
 		{Name: "after_filming", Title: "Choose what happens after filming", Required: []string{"mode"},
 			Description: "Automatic copies the clips, makes the edit and uploads it by itself, for what is filmed from now on, so only when the person asks for it. Manual waits until they start each one.",
 			Input:       object{"mode": pick("Which", "automatic", "manual")}, Do: withArgs(a.afterFilming)},
@@ -58,6 +66,119 @@ func (a asker) afterFilming(ctx context.Context, args struct {
 	}
 	said, err := do(ctx)
 	return a.did("Set After filming to Manual", said, err)
+}
+
+const (
+	movesFrom  = "0.21.0"         // the first AnySync that can move a clip
+	adjustWait = 45 * time.Second // how long the AI is kept waiting for a move: it takes seconds, unless something is recording
+)
+
+func (a asker) adjustSync(ctx context.Context, args struct {
+	Shoot   string  `json:"shoot"`
+	What    string  `json:"what"`
+	Frames  float64 `json:"frames"`
+	Seconds float64 `json:"seconds"`
+}) (any, error) {
+	what := strings.TrimSpace(args.What)
+	if what == "" || (args.Frames == 0) == (args.Seconds == 0) {
+		return nil, mcp.Refusal("Say what to move, and how far: in frames or in seconds, not both.")
+	}
+	s, err := a.toSync(args.Shoot)
+	if err != nil {
+		return nil, err
+	}
+	app, ok := find(a.Apps(ctx), "anysync")
+	if !ok || !app.Installed || len(app.Launch) == 0 {
+		return nil, errNoAnySync
+	}
+	if older(app.Version, movesFrom) {
+		return nil, mcp.Refusal(fmt.Sprintf("AnySync %s on %s is too old for that: it needs %s or newer. Tell the person to update it there.", app.Version, a.Machine, movesFrom))
+	}
+	made := lastSynced(s.Dir)
+	if made.IsZero() {
+		return nil, mcp.Refusal("AnySync hasn't synced that shoot yet, so there is nothing to move. sync_shoot does that.")
+	}
+	by, unit, size := args.Frames, "f", args.Frames
+	if by == 0 {
+		by, unit, size = args.Seconds, "", args.Seconds
+	}
+	a.syncMu.Lock()
+	if asked := a.synced[s.Dir]; time.Since(asked) < syncAgain && !made.After(asked) {
+		a.syncMu.Unlock()
+		return nil, mcp.Refusal("AnySync is still working on that shoot. Try again when it has finished.")
+	}
+	if a.synced == nil {
+		a.synced = map[string]time.Time{}
+	}
+	a.synced[s.Dir] = time.Now()
+	a.syncMu.Unlock()
+
+	type answer struct {
+		Result string   `json:"result"`
+		Notes  []string `json:"notes"`
+	}
+	done := make(chan answer, 1)
+	go func() {
+		var got answer
+		line, err := a.last(app.Launch[0], append(slices.Clone(app.Launch[1:]), "--sync", s.Dir, "--move", what+"="+strconv.FormatFloat(by, 'f', -1, 64)+unit)...)
+		if err != nil || json.Unmarshal([]byte(line), &got) != nil {
+			got = answer{Result: "stopped", Notes: []string{"AnySync couldn't be started."}}
+		}
+		a.syncMu.Lock()
+		delete(a.synced, s.Dir)
+		a.syncMu.Unlock()
+		done <- got
+	}()
+	words := "frames"
+	if unit == "" {
+		words = "seconds"
+	}
+	way := "later"
+	if size < 0 {
+		size, way = -size, "earlier"
+	}
+	did := fmt.Sprintf("Move %s in “%s” %s %s %s", short(what, 60), short(s.Name, 60), strconv.FormatFloat(size, 'f', -1, 64), words, way)
+	select {
+	case got := <-done:
+		if got.Result == "stopped" {
+			return a.did(did, nil, mcp.Refusal("Nothing was moved. AnySync said: "+clean(strings.Join(got.Notes, " "))))
+		}
+		out := object{"moved": true, "next": "The new timelines are in the shoot's folder. An editor that has the old one open needs the new one imported."}
+		if len(got.Notes) > 0 {
+			out["notes"] = got.Notes
+		}
+		return a.did(did, out, nil)
+	case <-time.After(adjustWait):
+	case <-ctx.Done():
+	}
+	return a.did(did, object{"started": true, "next": "It isn't finished yet. AnySync waits while anything records, and does it by itself afterwards. Don't ask for it again: that would move it twice."}, nil)
+}
+
+// older says whether a version such as 0.9.1 comes before another. One that can't be read does.
+func older(version, than string) bool {
+	a, b := strings.Split(version, "."), strings.Split(than, ".")
+	for i := range b {
+		if i >= len(a) {
+			return true
+		}
+		x, err := strconv.Atoi(a[i])
+		y, _ := strconv.Atoi(b[i])
+		if err != nil || x != y {
+			return err != nil || x < y
+		}
+	}
+	return false
+}
+
+// lastSynced is when AnySync last saved its sync of a shoot, or no time at all.
+func lastSynced(dir string) (at time.Time) {
+	inside, _ := os.ReadDir(dir)
+	for _, f := range inside {
+		if i, err := os.Stat(filepath.Join(dir, f.Name(), "AnySync", "sync.json")); err == nil && i.ModTime().After(at) {
+			at = i.ModTime()
+		}
+	}
+	return at
 }
 
 // toClear is footage the person is being asked about in the chat.

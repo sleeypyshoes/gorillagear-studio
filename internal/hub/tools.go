@@ -94,7 +94,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. " + recording,
 			Input:       object{"do": pick("What to do", "start", "stop", "top", "again", "pause", "resume", "freestyle")}, Do: withArgs(ask.prompter)},
 		mcp.Tool{Name: "sync_shoot", Title: "Sync a shoot", Required: []string{"shoot"},
-			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot.",
+			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot. To move a camera or a clip by a set amount afterwards, use adjust_sync.",
 			Input:       object{"shoot": text("The shoot's key, from studio_status"), "again": yesNo("true: from the start, even if its sync is up to date. For one that came out wrong")}, Do: withArgs(ask.sync)},
 		mcp.Tool{Name: "work_on_session", Title: "Work on a recording", Required: []string{"session", "what"}, Risky: true,
 			Description: "Have PiPrompter do the work on a session that comes after filming: copy the clips and make the edit, or that and the sync, or all of it and the upload. Only finish with an upload when the person asks for one.",
@@ -644,19 +644,28 @@ func (a asker) prompter(ctx context.Context, args struct {
 	return a.recording(ctx, "prompter "+args.Do, what, do)
 }
 
+// toSync is a shoot that AnySync may be given now.
+func (a asker) toSync(key string) (shoots.Shoot, error) {
+	s, err := a.shoot(key)
+	if err != nil {
+		return s, err
+	}
+	switch s.Status {
+	case shoots.Working, shoots.Queued, shoots.CutOff:
+		return s, mcp.Refusal("That shoot is being worked on already.")
+	case shoots.Newer, shoots.Damaged:
+		return s, mcp.Refusal("That shoot can't be synced from here: " + told(s.Status) + ".")
+	}
+	return s, nil
+}
+
 func (a asker) sync(ctx context.Context, args struct {
 	Shoot string `json:"shoot"`
 	Again bool   `json:"again"`
 }) (any, error) {
-	s, err := a.shoot(args.Shoot)
+	s, err := a.toSync(args.Shoot)
 	if err != nil {
 		return nil, err
-	}
-	switch s.Status {
-	case shoots.Working, shoots.Queued, shoots.CutOff:
-		return nil, mcp.Refusal("That shoot is being worked on already.")
-	case shoots.Newer, shoots.Damaged:
-		return nil, mcp.Refusal("That shoot can't be synced from here: " + told(s.Status) + ".")
 	}
 	var more []string
 	if args.Again {
