@@ -110,6 +110,13 @@ def own_camera(key: str) -> None:
         return
     with of_multicam(f"/stream/{own['id']}", key) as r:
         say("it sends its picture", b"\xff\xd8" in r.read(20000))
+    side = next((e for e in camera()["state"]["extra"] if e["key"] == "lens"), {"options": []})
+    if len(side["options"]) > 1:            # as the emulator is set up: a front and a back
+        to = next(o for o in side["options"] if o != side["value"])
+        with of_multicam(f"/api/cameras/{own['id']}/setting", key, {"key": "lens", "value": to}) as r:
+            said = json.load(r)
+        now = next(e for e in camera()["state"]["extra"] if e["key"] == "lens")["value"]
+        say("it flips to its other side", said.get("ok") is True and now == to and bool(wait(lambda: camera()["state"]["connected"], 30)), said.get("error") or now)
     for on in (True, False):
         with of_multicam(f"/api/cameras/{own['id']}/record", key, {"on": on}) as r:
             said = json.load(r)

@@ -50,6 +50,28 @@ enum Studios {
         return Found(name: name.isEmpty ? base.host ?? "" : name, base: base)
     }
 
+    /// Studios joined before, the last one first.
+    static var joined: [Found] {
+        (UserDefaults.standard.array(forKey: "joined") as? [[String: String]] ?? []).compactMap { one in
+            URL(string: one["at"] ?? "").map { Found(name: one["name"] ?? $0.host ?? "", base: $0) }
+        }
+    }
+
+    /// A machine keeps its name when its address changes, so the name goes with its newest address.
+    static func remember(_ one: Found) {
+        let others = joined.filter { $0.base != one.base && $0.name != one.name }
+        UserDefaults.standard.set(([one] + others).prefix(6).map { ["name": $0.name, "at": $0.base.absoluteString] }, forKey: "joined")
+    }
+
+    /// The front door of the machine a page is on: its address without the page.
+    static func door(_ page: URL) -> URL? {
+        guard page.scheme == "https" || page.scheme == "http", let host = page.host, isNear(host), !isSelf(host), var u = URLComponents(url: page, resolvingAgainstBaseURL: false) else { return nil }
+        (u.path, u.query, u.fragment, u.user, u.password) = ("", nil, nil, nil, nil)
+        return u.url
+    }
+
+    static func isSelf(_ host: String) -> Bool { host == "localhost" || host.hasSuffix(".localhost") || host == "0.0.0.0" || host.hasPrefix("127.") || host.contains(":") }
+
     /// The Studios among this phone's neighbours on the Wi-Fi.
     static func find() async -> [Found] {
         var hosts: [String] = []
