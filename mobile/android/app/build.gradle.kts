@@ -67,6 +67,7 @@ tasks.named("preBuild") { dependsOn(fromTv) }
 
 dependencies {
     implementation(project(":camera"))
+    implementation(project(":link"))
     implementation("androidx.core:core-ktx:1.17.0")
     implementation("androidx.activity:activity-ktx:1.13.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.11.1")

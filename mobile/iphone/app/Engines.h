@@ -12,4 +12,7 @@ void StartNode(NSArray<NSString *> *words);
 /// Who answers sounddevice.py: given one end of a pair of sockets each time.
 void AnswerSound(void (^answer)(int));
 
+/// Who answers own_camera.py, in the same way.
+void AnswerCamera(void (^answer)(int));
+
 NS_ASSUME_NONNULL_END

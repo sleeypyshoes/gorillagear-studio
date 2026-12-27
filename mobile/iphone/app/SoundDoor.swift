@@ -50,7 +50,7 @@ enum SoundDoor {
 
     // MARK: what there is
 
-    private static func session() throws -> AVAudioSession {
+    static func session() throws -> AVAudioSession {
         let s = AVAudioSession.sharedInstance()
         if s.category != .playAndRecord {
             try s.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker, .allowBluetoothA2DP, .mixWithOthers])
@@ -68,7 +68,7 @@ enum SoundDoor {
         } + [["name": "Speaker or headphones", "id": "out", "in": 0, "out": 2, "rate": 48000]]
     }
 
-    private static func allowed() -> Bool {
+    static func allowed() -> Bool {
         if AVAudioApplication.shared.recordPermission == .undetermined {
             let answered = DispatchSemaphore(value: 0)
             AVAudioApplication.requestRecordPermission { _ in answered.signal() }
