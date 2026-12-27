@@ -54,7 +54,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "The words of one script, in Markdown.",
 			Input:       object{"filename": text("From list_scripts"), "source": pick("From list_scripts", "saved", "extras", "samples")}, Do: withArgs(h.toolRead)},
 		{Name: "camera_status", Title: "See the cameras", Reads: true,
-			Description: "Multicam's cameras: connected, recording, battery, space left and settings, which one is live, and the take being recorded.",
+			Description: "Multicam's cameras: connected, recording, battery, space left, settings and the choices for each, which one is live, and the take being recorded.",
 			Do:          plainTool(h.toolCameras)},
 		{Name: "list_takes", Title: "List takes", Reads: true,
 			Description: "Multicam's takes, newest first: when each began and ended, and how many camera switches and marks it has.",
@@ -62,6 +62,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	}
 	list = append(list, h.assistReads()...)
 	list = append(list, h.projectReads()...)
+	list = append(list, h.kitReads()...)
 	list = append(list, h.subtitleTools(who)...)
 	list = append(list, h.premiereTools(who)...)
 	if !who.Does() {
@@ -74,6 +75,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	}
 	list = append(list, ask.projectTools()...)
 	list = append(list, ask.assistTools(recording)...)
+	list = append(list, ask.kitTools()...)
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
 			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
@@ -424,6 +426,7 @@ func (h *Hub) toolCameras(ctx context.Context) (any, error) {
 				Charging       any            `json:"charging"`
 				Storage        any            `json:"storage"`
 				Settings       map[string]any `json:"settings"`
+				Options        map[string]any `json:"options"`
 			} `json:"state"`
 		} `json:"cameras"`
 	}
@@ -433,7 +436,7 @@ func (h *Hub) toolCameras(ctx context.Context) (any, error) {
 	cams := []object{}
 	for _, c := range got.Cameras {
 		v := object{"id": c.ID, "name": c.Name, "on": c.Enabled, "on_hold": c.Held, "connected": c.State.Connected, "model": c.State.Model, "lens": c.State.Lens,
-			"recording": c.State.Recording, "battery": c.State.Battery, "charging": c.State.Charging, "storage": c.State.Storage, "settings": c.State.Settings}
+			"recording": c.State.Recording, "battery": c.State.Battery, "charging": c.State.Charging, "storage": c.State.Storage, "settings": c.State.Settings, "choices": c.State.Options}
 		if c.State.Unsure {
 			v["recording"] = "not sure: look at the camera"
 		}
