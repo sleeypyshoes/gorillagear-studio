@@ -197,7 +197,7 @@ function openBar(e, where, ui, here) {
   const file = own && !ui.opened ? e.session : e.file;
   const said = ui.opened ? `${esc(ui.opened.editor)} is opening${ui.opened.steps ? `. ${esc(ui.opened.steps)}` : ' with your edit in it.'}` : `${esc(how.steps)}`;
   const also = own && !ui.opened ? ` For Premiere there is ${esc(e.file)}, in the same folder.` : '';
-  return `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(ui.opened ? ui.opened.file : file)}</h2><p class="m" aria-live="polite">${said}${where}.${also}</p></div><div class="pj-buttons">${sync ? '<button class="b p" data-do="pjsync">Open in AnySync</button>' : ''}${open.map((x, i) => `<button class="b${i || sync ? '' : ' p'}" data-do="pjopen" data-in="${x.id}">Open in ${esc(x.name)}</button>`).join('')}${here.folders ? '<button class="b" data-do="pjshow">Show the folder</button>' : ''}</div></section>`;
+  return `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(ui.opened ? ui.opened.file : file)}</h2><p class="m" aria-live="polite">${said}${where}.${also}</p></div><div class="pj-buttons">${sync ? '<button class="b p" data-do="pjsync">Open in AnySync</button>' : ''}${open.map((x, i) => `<button class="b${i || sync ? '' : ' p'}" data-do="pjinto" data-in="${x.id}">Open in ${esc(x.name)}</button>`).join('')}${here.folders ? '<button class="b" data-do="pjshow">Show the folder</button>' : ''}</div></section>`;
 }
 
 function editPage(project, data, ui, here) {
@@ -299,7 +299,7 @@ function sortPage(data, ui) {
 
 // ---- Doing things
 
-export function projectActions({ ui, call, refresh, show, say, data, apps, openPrompter, openCameras }) {
+export function projectActions({ ui, call, refresh, show, say, data, apps, openPrompter, openCameras, openSync }) {
   // What a device has, asked before anything is copied
   async function lookThere(from) {
     const d = ui.device;
@@ -460,7 +460,7 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       if (made) { Object.assign(ui, { made, opened: null }); top(); }
     },
     pjsync: () => openSync(ui.project),
-    pjopen: async (d) => {
+    pjinto: async (d) => {
       const o = await act(`${post(ui.project)}/edit/open`, { editor: d.in });
       if (o) { ui.opened = { ...o, file: o.file.split(/[\\/]/).pop() }; show(); }
     },

@@ -113,7 +113,7 @@ func TestAnySyncAsksForTheProjects(t *testing.T) {
 
 func TestOnlyANewEnoughAnySyncShowsAProject(t *testing.T) {
 	h, _ := newHub(t, suite.Pi)
-	for version, ok := range map[string]bool{"0.21.0": false, "0.22.0": true} {
+	for version, ok := range map[string]bool{"0.22.0": false, "0.23.0": true} {
 		if got := h.showsInSync([]suite.App{{ID: "anysync", Installed: true, Version: version}}) == nil; got != ok {
 			t.Error(version, got)
 		}

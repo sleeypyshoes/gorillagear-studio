@@ -15,7 +15,7 @@ import (
 // know how Studio keeps its projects or its folders. On this machine only, as it is given where the footage is.
 
 // syncSince is the first AnySync that can show a project.
-const syncSince = "0.22.0"
+const syncSince = "0.23.0"
 
 type syncProject struct {
 	ID       string     `json:"id"`
