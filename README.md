@@ -133,7 +133,7 @@ Trying a plug-in that controls kit: `node internal/hub/kit.test.mjs /tmp/hub`.
 
 Add a device, with the PIN in large figures: `node internal/hub/add-device.test.mjs /tmp/hub`. Its PIN is only for this machine's own screen and for devices that signed in with it, on its own network (`adddevice.go`).
 
-Coming in without the PIN (`letin.go`): a device presses Ask to come in, and one press of Allow lets it in for good, from this machine, the prompter's own screen or a device that is already in. Both show the same number. Asking works on the home network only. For an app: `POST /api/ask {name, kind}` gives `{state, number, machine}` and sets the cookie, and `GET /api/ask` then says `waiting`, `in`, `no` or `gone`. Kinds are phone, tablet, handheld, computer and pi.
+Coming in without the PIN (`letin.go`): a device presses Ask to come in, and one press of Allow lets it in for good, from this machine, the prompter's own screen or a device that is already in. Both show the same number. Asking works on the home network only. For an app: `POST /api/ask {name, kind}` gives `{state, number, machine}` and sets the cookie, and `GET /api/ask` then says `waiting`, `in` or `no`, or nothing once it is no longer asking. Kinds are phone, tablet, handheld, computer and pi.
 
 Studios find each other (`finder.go`): `GET /api/found` tries port 8070 on the neighbouring addresses of the home network, and `POST /api/join {address}` asks one to connect. A Studio is found only while it lets other devices in, which a Pi does from the start and a computer does once that is turned on.
 
