@@ -2,10 +2,10 @@
 //   node internal/hub/premiere.test.mjs <the hub, built> <premiere-pro-mcp, built> [folder for pictures]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import vm from 'node:vm';
 
@@ -91,9 +91,22 @@ const razor = (t) => ({ isSyncLocked: () => true, isLocked: () => false, razor(c
   const [h, m, sec, f] = code.split(/[:;]/).map(Number), at = ((h * 3600 + m * 60 + sec) * 25 + f) * FRAME;
   for (const c of [...t.all]) if (c.a < at && c.b > at) { t.all.splice(t.all.indexOf(c) + 1, 0, clip(t, c.path, at, c.b, c.inside + at - c.a)); c.b = at; }
 } });
-const qe = { project: { getActiveSequence: () => ({ getVideoTrackAt: (i) => razor(app.project.activeSequence.v[i]), getAudioTrackAt: (i) => razor(app.project.activeSequence.s[i]) }) } };
+// Premiere's quick way to a still: it adds the ending itself
+const stills = [];
+let photo;
+const qe = { project: { getActiveSequence: () => ({ name: app.project.activeSequence.name, exportFrameJPEG(code, to) { stills.push([app.project.activeSequence.sequenceID, code]); writeFileSync(`${to}.jpg`, photo); return true; }, getVideoTrackAt: (i) => razor(app.project.activeSequence.v[i]), getAudioTrackAt: (i) => razor(app.project.activeSequence.s[i]) }) } };
 const $ = { os: 'test', evalFile: (f) => vm.runInContext(readFileSync(f.fsName || f, 'utf8'), engine) };
-const engine = vm.createContext({ app, qe, $, Sequence: { CAPTION_FORMAT_SUBTITLE: 1 }, Time: function Time() { this.ticks = '0'; }, File: function File(p) { this.fsName = p; this.exists = existsSync(p); } });
+class OnDisk {
+  constructor(p) { this.fsName = p; }
+  get exists() { return existsSync(this.fsName); }
+  get length() { return this.exists ? statSync(this.fsName).size : 0; }
+  get name() { return basename(this.fsName); }
+  get parent() { return new OnDisk(dirname(this.fsName)); }
+  getFiles() { return readdirSync(this.fsName).map((n) => new OnDisk(join(this.fsName, n))); }
+  remove() { rmSync(this.fsName); return true; }
+  rename(n) { renameSync(this.fsName, join(dirname(this.fsName), n)); return true; }
+}
+const engine = vm.createContext({ app, qe, $, Sequence: { CAPTION_FORMAT_SUBTITLE: 1 }, Time: function Time() { this.ticks = '0'; }, File: OnDisk, Folder: OnDisk });
 $.global = vm.runInContext('this', engine);
 const ran = [];
 let broken = false;
@@ -138,7 +151,7 @@ try {
   await page.click('[data-do=premiere][data-on=true]');
   await page.waitForSelector('[data-do=premiere][aria-pressed=true]');
   await page.screenshot({ path: join(pictures, '1-switch.png') });
-  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_copy_timeline', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_template', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on']);
+  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_copy_timeline', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_template', 'premiere_look', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on']);
   assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates'], 'one that may only look');
 
   const before = await call('premiere_project');
@@ -212,6 +225,23 @@ try {
   assert.deepEqual(readPremiereTitleText(copied.v[named.video_track].all[0].path), ['Lucy', 'Cyclist']);
   assert.ok((await call('premiere_title', { timeline: 'id-2', text: 'Lucy', at: 1 })).refused, 'a design that is not here');
   assert.equal(JSON.stringify([shape(sequences[0]), shape(sequences[1])]), others, "the person's own timelines");
+
+  // Seeing it: a 4K picture comes back smaller, and nothing is left on the disk
+  photo = Buffer.from((await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 3840; c.height = 2160; const g = c.getContext('2d'); g.fillStyle = '#0a0'; g.fillRect(0, 0, 3840, 2160); return c.toDataURL('image/jpeg'); })).split(',')[1], 'base64');
+  const see = async (args, k = key) => (await post('mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'premiere_look', arguments: args } }, k)).result;
+  const shown = await see({ timeline: 'id-2', at: [1.6, 2] });
+  assert.ok(!shown.isError, shown.content[0].text);
+  assert.deepEqual(shown.content.map((c) => c.type), ['text', 'text', 'image', 'text', 'image']);
+  assert.equal(shown.content[1].text, 'At 1.60 seconds');
+  const sent = Buffer.from(shown.content[2].data, 'base64');
+  const frame = sent.indexOf(Buffer.from([0xff, 0xc0])); // where a JPEG says its size
+  assert.deepEqual([sent.readUInt16BE(frame + 7), sent.readUInt16BE(frame + 5)], [1280, 720]);
+  assert.deepEqual(stills, [['id-2', '00:00:01:15'], ['id-2', '00:00:02:00']], 'the right timeline at the right frame');
+  assert.deepEqual(readdirSync(join(dir, 'premiere stills')), []);
+  assert.match((await see({ timeline: 'id-0', at: [1] })).content[0].text, /copy you made/, "never the person's own timeline");
+  assert.match((await see({ timeline: 'id-2', at: [500] })).content[0].text, /inside it/);
+  assert.match((await see({ timeline: 'id-2', at: [1, 1, 1, 1, 1, 1, 1] })).content[0].text, /between 1 and 6/);
+  assert.equal(stills.length, 2);
 
   // A change that fails half way locks editing until the person says otherwise
   assert.match((await call('premiere_carry_on')).refused, /isn't locked/);
