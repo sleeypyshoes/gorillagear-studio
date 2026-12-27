@@ -37,7 +37,7 @@ Names, notes, scripts and errors in the answers were written by people or read f
 
 The person may be talking to you from in front of the camera, with no hands free. Or they may be on their phone, by voice. Then answer in a sentence or two they can listen to, don't read out lists, paths or ids, and do what they said without going over it again. "Fresh take" is top in control_prompter, and "take that again" is again. If a name could be one of several, ask which.
 
-To record a voiceover or a read: add_project, add_part (kind voiceover for sound alone) with its script, film_part, audio_status to check the microphone, then control_prompter start. It answers once the sound is being recorded. Never say that something is recording, or is on the screen, unless a tool said so: recording_status tells you. After stop, check_recording says which lines to read again, and redo_line has them read.
+To record a voiceover or a read: add_project, add_part (kind voiceover for sound alone) with its script, film_part, audio_status to check the microphone, then control_prompter start. It answers once the sound is being recorded. Never say that something is recording, or is on the screen, unless a tool said so: recording_status tells you. Keep quiet from start to stop: the person may hear you through speakers, and then your voice is in the recording. Headphones avoid that. After stop, check_recording says what is wrong. Where a take was only cut in the wrong place, correct_recording puts it right with nothing read again; redo_line has the others read. play_recording lets the person hear it, clean_sound cleans it, and make_edit makes the edit.
 
 What the person asks you for is their yes, so do it and don't ask them again. Never record, upload, delete or move kit unless they asked for it, and if what they said could mean one of several things, ask which. Some people have Studio ask them on its screen as well: when an answer says it is waiting, tell them what for and where, then call check_request. Don't look for a way round a no. A project, part or script that is deleted can be put back with undo_delete. Footage cleared with clear_footage can't, so never suggest it unless the person asks.
 
@@ -60,11 +60,16 @@ func (h *Hub) mayConnect(r *http.Request) error {
 func (h *Hub) mcp(away bool) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		now, err := h.connections().Settings()
-		if err != nil {
+		switch {
+		case err != nil:
 			log.Print(err)
-		}
-		if err != nil || !now.On || away && !now.Away {
+			answer(w, nil, problem(http.StatusServiceUnavailable, "Studio couldn't read who may connect (connector.json), so nobody was let in. The connector hasn't been switched off. Try again in a minute. If it goes on, open Studio: Settings, Accounts and AI."))
+			return
+		case !now.On:
 			answer(w, nil, problem(http.StatusForbidden, "The connector is off. Turn it on in Studio: Settings, Accounts and AI."))
+			return
+		case away && !now.Away:
+			answer(w, nil, problem(http.StatusForbidden, "The connector is closed to the internet. Open it in Studio: Settings, Accounts and AI."))
 			return
 		}
 		scheme, key, _ := strings.Cut(r.Header.Get("Authorization"), " ")
@@ -238,6 +243,7 @@ func (h *Hub) connectorRoutes(mux *http.ServeMux) {
 			if err := h.connections().SetOn(*ask.On); err != nil {
 				return nil, err
 			}
+			log.Printf("connector: switched on: %v, by %s", *ask.On, r.RemoteAddr)
 		}
 		if ask.Sees != nil {
 			if err := h.connections().SetSees(*ask.Sees); err != nil {

@@ -28,10 +28,10 @@ const dayWanted = "The day it is planned for, such as 2026-12-31. Empty for no d
 func (h *Hub) assistReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "recording_status", Title: "See what is being recorded", Reads: true,
-			Description: "What is happening at the prompter right now: whether the sound is being recorded, for how long and into which file; the script that is really on the screen and the line it is at; the cameras; and anything wrong. Look here before you say that something is recording.",
+			Description: "What is happening at the prompter right now: whether the sound is being recorded, for how long and into which file; the script that is really on the screen and the line it is at; the cameras; and anything wrong; and what is being played back. Look here before you say that something is recording. Stay silent from the moment it says the sound is on until it is off: with no headphones, your voice goes into the recording.",
 			Do:          plainTool(h.toolRecording)},
 		{Name: "audio_status", Title: "Check the microphone", Reads: true,
-			Description: "The microphone in use, the others there are, and its level right now, with advice if it is too quiet, too loud or silent. It listens for about 3 seconds, so have the person say something first.",
+			Description: "The microphone in use, the others there are, and its level right now, with advice if it is too quiet, too loud or silent. It listens for about 3 seconds, so have the person say something first. If they hear you through speakers in the same room, suggest headphones before they read.",
 			Do:          plainTool(h.toolSound)},
 		{Name: "check_recording", Title: "Check a recording", Reads: true,
 			Description: "How a recording went, line by line: the prompter's own flags for what to read again and why, the sound (level, clipping, room noise, long pauses), the words that were said beside the script's, and the full path of each sound file. Lines with nothing wrong are left out unless you ask for all of them. The words are made out on this computer and it makes mistakes: a word that differs is a reason to listen, not proof. If they are still being made out, ask again in a minute.",
@@ -74,7 +74,7 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 			Description: "Give a project another name, in every app.",
 			Input:       object{"project": text("The project's id"), "name": text("Its new name")}, Do: withArgs(a.renameProject)},
 		{Name: "delete_project", Title: "Delete a project", Required: []string{"project"}, Risky: true,
-			Description: "Take a project and its running order away. Its recordings and scripts are kept. Only when the person asks for it. undo_delete puts it back. To only put it out of the way, use archive_project.",
+			Description: "Take a project and its running order away. No recording or script is deleted, and it says how many are kept. It also deletes one that is only on the prompter, from list_scripts. Only when the person asks for it. undo_delete puts it back. To only put it out of the way, use archive_project.",
 			Input:       object{"project": text("The project's id")}, Do: withArgs(a.deleteProject)},
 		{Name: "update_script", Title: "Edit a script", Required: []string{"filename"},
 			Description: "Give a saved script new words, or another name. The old words are kept, and undo_delete brings them back. On the prompter it changes there too. Read it first with read_script, and give all of its words, with any camera marks, not only the changed ones. " + cameraMarks,
@@ -83,7 +83,7 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 			Description: "Delete a saved script. Only when the person asks for it. A copy is kept: undo_delete brings it back.",
 			Input:       object{"filename": text("From list_scripts. Only one whose source is saved")}, Do: withArgs(a.deleteScript)},
 		{Name: "undo_delete", Title: "Bring something back", Required: []string{"undo"},
-			Description: "Put back a project, a part or a script that was deleted, or a script's old words.",
+			Description: "Put back a project, a part or a script that was deleted, a script's old words, or a recording's takes as they were before correct_recording.",
 			Input:       object{"undo": text("The undo you were given when it was deleted or changed")}, Do: withArgs(a.undo)},
 		{Name: "clear_prompter", Title: "Clear the prompter",
 			Description: "Take the script off the prompter's screen. The script itself stays. Refused while somebody is reading.",
@@ -96,7 +96,7 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 			Input: object{"text_size": number("20 to 160"), "line_height": number("1 to 3"), "eye_line": number("How far down the screen the line being read is, 5 to 80 per cent"), "side_margin": number("0 to 40 per cent"),
 				"mirror": yesNo("Mirrored left to right, for a glass"), "upside_down": yesNo("Turned top to bottom"), "moves": pick("voice follows the reader, steady scrolls at one speed", "voice", "steady"), "words_a_minute": number("The speed, when it is steady")}, Do: withArgs(a.prompterSettings)},
 		{Name: "redo_line", Title: "Read lines again", Risky: true,
-			Description: "Have the person read lines again. The prompter shows each in turn, and every new take is saved with the line it belongs to. This records. " + recording + " To only move the script to a line, give go_to, which records nothing by itself.",
+			Description: "Have the person read lines again. The prompter shows each in turn, and every new take is saved with the line it belongs to. This records. " + recording + " To only move the script to a line, give go_to, which records nothing by itself. While lines are being read again, go_to goes back to one of them, or adds another. If the words are there and the take was only cut wrong, use correct_recording and read nothing again.",
 			Input: object{"session": text("The recording's id. Leave it out for the one on the prompter"), "lines": object{"type": "array", "items": object{"type": "integer"}, "description": "The lines' numbers, from check_recording. Leave it out for every line that is flagged"},
 				"go_to": whole("Only move the script to this line")}, Do: withArgs(a.redoLine)},
 		{Name: "open_page", Title: "Show a page of Studio", Required: []string{"page"},
@@ -177,26 +177,32 @@ func (h *Hub) toolCheck(ctx context.Context, a struct {
 	Session string `json:"session"`
 	All     bool   `json:"all_lines"`
 }) (any, error) {
-	if a.Session == "" {
-		list, err := h.sessions(ctx)
-		if err != nil {
-			return nil, err
-		}
-		if len(list) == 0 {
-			return nil, mcp.Refusal("Nothing has been recorded yet.")
-		}
-		a.Session = list[0].Stamp
+	stamp, err := h.latest(ctx, a.Session)
+	if err != nil {
+		return nil, err
 	}
+	a.Session = stamp
 	var got object
 	if err := h.app(ctx, thePrompter, "GET", "/assist/recording/"+url.PathEscape(a.Session)+"?words=1&sound=1", nil, &got); err != nil {
 		return nil, err
 	}
 	lines, ok := got["lines"].([]any)
-	unread := []any{}
+	unread, wrong := []any{}, []any{}
+	noRead := func(line object) bool { // a line that was read and only not kept has something to say of it
+		check, _ := line["check"].(string)
+		return line["takes"] == 0.0 && check == ""
+	}
 	for _, v := range lines {
-		if line, _ := v.(object); line["takes"] == 0.0 {
+		line, _ := v.(object)
+		if noRead(line) {
 			unread = append(unread, line["line"])
 		}
+		if line["cut_wrong"] != nil {
+			wrong = append(wrong, line["line"])
+		}
+	}
+	if len(wrong) > 0 {
+		got["lines_cut_wrong"], got["next"] = wrong, "The words of lines_cut_wrong are in the sound, and only the take was cut in the wrong place. Don't have them read again: correct_recording with fit puts them right."
 	}
 	if len(unread) > 0 {
 		got["lines_with_no_read"] = unread
@@ -212,7 +218,7 @@ func (h *Hub) toolCheck(ctx context.Context, a struct {
 		})
 		silent := 0 // with no read, and nothing else to say of them
 		for _, v := range look {
-			if line, _ := v.(object); line["takes"] == 0.0 {
+			if line, _ := v.(object); noRead(line) {
 				silent++
 			}
 		}
@@ -479,7 +485,11 @@ func (a asker) removePart(ctx context.Context, args struct {
 		return nil, err
 	}
 	return a.wait("remove part "+args.Part, "remove the part "+name+" from "+a.projectName(project), "Its recordings are kept, and it can be put back.", func(context.Context) (any, error) {
-		return a.removed(a.running().RemovePart(project, args.Part))
+		out, err := a.removed(a.running().RemovePart(project, args.Part))
+		if err != nil {
+			return nil, err
+		}
+		return out, nil
 	})
 }
 
@@ -488,15 +498,24 @@ func (a asker) deleteProject(ctx context.Context, args struct {
 }) (any, error) {
 	project := a.studioID(ctx, args.Project)
 	if _, _, err := a.running().Order(project); err != nil {
+		if p, ok := a.theirs(ctx, args.Project); ok {
+			return a.deleteTheirs(ctx, p)
+		}
 		return nil, asRefusal(err)
 	}
-	return a.wait("delete project "+project, "delete the project "+a.projectName(project), "Its recordings and scripts are kept, and it can be put back.", func(context.Context) (any, error) {
-		return a.removed(a.running().Remove(project))
+	return a.wait("delete project "+project, "delete the project "+a.projectName(project), keepsAll, func(ctx context.Context) (any, error) {
+		recordings, scripts := a.holds(ctx, project)
+		out, err := a.removed(a.running().Remove(project))
+		if err != nil {
+			return nil, err
+		}
+		out["kept"] = kept(recordings, scripts)
+		return out, nil
 	})
 }
 
 // removed says how to undo what was just taken out of a running order.
-func (a asker) removed(err error) (any, error) {
+func (a asker) removed(err error) (object, error) {
 	a.orderChanged(err)
 	if err != nil {
 		return nil, asRefusal(err)
@@ -536,7 +555,11 @@ func (a asker) assistDo(ctx context.Context, do string, with object, get any) er
 	for k, v := range with {
 		send[k] = v
 	}
-	return a.app(ctx, thePrompter, "POST", "/assist/do", send, get)
+	err := a.app(ctx, thePrompter, "POST", "/assist/do", send, get)
+	if err != nil && strings.HasSuffix(err.Error(), "No such command") {
+		return mcp.Refusal("PiPrompter on " + a.Machine + " is too old for that: it needs 0.33.0 or newer. Tell the person to update it there.")
+	}
+	return err
 }
 
 func (a asker) updateScript(ctx context.Context, args struct {
@@ -615,6 +638,19 @@ func (a asker) undo(ctx context.Context, args struct {
 		var got scriptChanged
 		err := a.assistDo(ctx, "restore_script", object{"before": is[1], "filename": is[2], "project": is[3]}, &got)
 		return a.did("Bring back a script as it was", object{"filename": got.Filename, "source": got.Source, "title": got.Title}, err)
+	}
+	if is, ok := isUndo(args.Undo, "correction", 3); ok {
+		var got object
+		err := a.assistDo(ctx, "correct", object{"recording": is[1], "how": "undo", "undo": is[2]}, &got)
+		if behind, _ := got["edit_behind"].(bool); behind {
+			got["next"] = editAgain
+		}
+		return a.did("Undo a correction to a recording", got, err)
+	}
+	if is, ok := isUndo(args.Undo, "prompter", 2); ok {
+		var got object
+		err := a.assistDo(ctx, "restore_project", object{"undo": is[1]}, &got)
+		return a.did("Put back a project on the prompter", got, err)
 	}
 	return nil, mcp.Refusal("That isn't an undo you were given.")
 }
