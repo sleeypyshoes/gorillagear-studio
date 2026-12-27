@@ -27,7 +27,8 @@ import (
 )
 
 // Door is the guest's way in: a server of its own, open only while there is an
-// interview, with the guest's page and nothing else of Studio behind it. A
+// interview, with the two ends of the call and nothing else of Studio behind it.
+// The host's end is for a device that isn't this machine, and has a key of its own. A
 // browser only lets a page use the camera over https, so it has a certificate.
 // Nobody vouches for that one, as nobody can for an address at home, so the
 // guest's browser asks first whether to go on.
@@ -35,17 +36,20 @@ type Door struct {
 	Room   *Room
 	Files  fs.FS // the page's own files
 	Nearby func(*http.Request) bool
+	Host   map[string]func(*http.Request) (any, error) // what else the host's end asks for, by method and path
+	Camera http.HandlerFunc                            // the host's cameras in Multicam, by {id}
 }
 
-// What a guest may have, by the name it has there.
+// What the pages are made of, by the name it has there.
 var guestFiles = map[string]string{
 	"guest.js": "text/javascript", "interview-call.js": "text/javascript", "interview-record.js": "text/javascript",
+	"interview.html": "text/html; charset=utf-8", "interview-screen.js": "text/javascript", "page.js": "text/javascript", "interview-screen.css": "text/css",
 	"guest.css": "text/css", "theme.css": "text/css", "icon.svg": "image/svg+xml", "fonts/inter.woff2": "font/woff2", "fonts/jost.woff2": "font/woff2",
 }
 
 const guestCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
-const tokenHeader = "X-Guest"
+const tokenHeader, hostHeader = "X-Guest", "X-Host"
 
 func (d *Door) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", guestCSP)
@@ -93,6 +97,19 @@ func (d *Door) routes() http.Handler {
 		method, rest, _ := strings.Cut(path, " ")
 		mux.HandleFunc(method+" /i/{key}"+rest, d.ask(true, do))
 	}
+	for _, list := range []map[string]func(*http.Request) (any, error){d.Room.PageRoutes(HostSide), d.Host} {
+		for path, do := range list {
+			method, rest, _ := strings.Cut(path, " ")
+			mux.HandleFunc(method+" /host"+rest, d.answer(func(r *http.Request) bool { return d.Room.Hosts(r.Header.Get(hostHeader)) }, do))
+		}
+	}
+	mux.HandleFunc("GET /host/camera/{id}", func(w http.ResponseWriter, r *http.Request) { // a picture can't bring a header
+		if d.Camera == nil || !d.Nearby(r) || !d.Room.Hosts(r.URL.Query().Get("key")) {
+			http.NotFound(w, r)
+			return
+		}
+		d.Camera(w, r)
+	})
 	return mux
 }
 
@@ -109,11 +126,17 @@ func (d *Door) file(w http.ResponseWriter, name, kind string) {
 
 // ask answers one of the page's questions. Past the first two, only the browser that joined gets an answer.
 func (d *Door) ask(joined bool, do func(*http.Request) (any, error)) http.HandlerFunc {
+	return d.answer(func(r *http.Request) bool {
+		return !joined || d.Room.Mine(r.PathValue("key"), r.Header.Get(tokenHeader))
+	}, do)
+}
+
+func (d *Door) answer(may func(*http.Request) bool, do func(*http.Request) (any, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var v any
 		err := error(ErrNotYours)
 		status := http.StatusForbidden
-		if d.Nearby(r) && ownPage(r) && (!joined || d.Room.Mine(r.PathValue("key"), r.Header.Get(tokenHeader))) {
+		if d.Nearby(r) && ownPage(r) && may(r) {
 			v, err = do(r)
 			status = http.StatusConflict
 		}
