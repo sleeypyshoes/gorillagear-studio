@@ -290,7 +290,7 @@ func (h *Hub) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	who, ok := h.connections().Who(strings.TrimSpace(q.Get("key")))
 	if !ok {
-		view.Wrong = "That isn’t one of this Studio’s keys. Copy it again, or connect a new AI in Studio: Settings, AI."
+		view.Wrong = "That isn’t one of this Studio’s keys. Copy it again, or connect a new AI in Studio: Settings, Accounts and AI."
 		h.showSignIn(w, http.StatusForbidden, view, redirect)
 		return
 	}

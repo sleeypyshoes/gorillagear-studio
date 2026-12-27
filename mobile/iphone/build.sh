@@ -52,7 +52,7 @@ unzip -q "$runtime" -d runtime
 node=$app/Frameworks/NodeMobile.framework/NodeMobile
 if [ "$(lipo -archs "$node")" != arm64 ]; then lipo "$node" -thin arm64 -output node.thin && mv node.thin "$node"; fi       # the other half is for Intel Macs
 for part in piprompter multicam anysync models door.js; do cp -R "runtime/$part" "$app/code/"; done
-cp "$here"/engines/* "$app/code/"
+cp "$here"/engines/* "$app/code/" && rm "$app"/code/test_*
 # Python's own modules: those every kind shares, then this kind's compiled ones
 for lib in "$(dirname "$PY")/lib" "$PY/lib" "$PY/lib-arm64"; do [ ! -d "$lib" ] || cp -R "$lib/" "$app/python/lib/"; done
 site=$app/python/lib/python3.15/site-packages

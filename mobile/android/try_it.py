@@ -85,6 +85,42 @@ def section(app: str, key: str) -> str:
         return str(e)
 
 
+def of_multicam(path: str, key: str, body: dict | None = None):
+    ask = urllib.request.Request(f"http://127.0.0.1:{10000 + SERVERS['multicam']}{path}", json.dumps(body).encode() if body is not None else None,
+                                 headers={"X-Gorillagear-Door": key, "Content-Type": "application/json", "Host": f"127.0.0.1:{SERVERS['multicam']}"})
+    try:
+        return urllib.request.urlopen(ask, timeout=30)
+    except urllib.error.HTTPError as e:
+        return e
+
+
+def own_camera(key: str) -> None:
+    """The phone's own camera (the emulator has a pretend one), from Multicam's button to PiPrompter's sessions."""
+    def camera() -> dict:
+        with of_multicam("/api/state", key) as r:
+            return next((c for c in json.load(r)["cameras"] if c["driver"] == "device"), {})
+
+    own = wait(camera, 30)
+    if not say("Multicam has the phone's own camera, turned off", bool(own) and not own["state"]["connected"], own and own["name"]):
+        return
+    adb("forward", "tcp:18090", "tcp:8090")
+    say("it answers no other app on the phone", asked(8090, "/api/state") == 403)
+    of_multicam(f"/api/cameras/{own['id']}/enabled", key, {"on": True}).close()
+    if not say("it opens when it is turned on", bool(wait(lambda: camera()["state"]["connected"], 30)), camera()["state"].get("note") or ""):
+        return
+    with of_multicam(f"/stream/{own['id']}", key) as r:
+        say("it sends its picture", b"\xff\xd8" in r.read(20000))
+    for on in (True, False):
+        with of_multicam(f"/api/cameras/{own['id']}/record", key, {"on": on}) as r:
+            said = json.load(r)
+        say("it records" if on else "it stops, and the clip is whole", said.get("ok") is True, said.get("error") or "")
+        time.sleep(12 if on else 0)
+    clips = wait(lambda: inside("find -L files/home/PiPrompter -name '*.mp4' -size +10k 2>/dev/null"), 150)
+    say("PiPrompter puts it with a session", bool(clips) and "/" in clips, clips or inside("find files/home/Videos files/recording -name '*.mp4'; tail -5 files/home/logs/piprompter.log"))
+    say("and it isn't kept twice", "mp4" not in inside("find files/home/Videos/Camera files/recording -name '*.mp4' 2>/dev/null"))
+    of_multicam(f"/api/cameras/{own['id']}/enabled", key, {"on": False}).close()
+
+
 def ping(port: int) -> dict:
     with urllib.request.urlopen(f"http://127.0.0.1:{10000 + port}/api/ping", timeout=5) as r:
         return json.load(r)
@@ -249,6 +285,10 @@ def main() -> None:
     time.sleep(3)
     tap("Skip")
     for page, words in (("3-prompter", "Prompter"), ("4-cameras", "Cameras"), ("5-sync", "Sync")):
+        if words == "Sync":         # under More on a phone, where the bar has room for four. From Home, as Cameras has a More of its own
+            for first in ("Home", "More"):
+                tap(first)
+                time.sleep(2)
         say(f"Studio's bar has {words}", tap(words))
         time.sleep(12)
         picture(a.out, page)
@@ -281,6 +321,9 @@ def main() -> None:
     time.sleep(5)
     picture(a.out, "5c-call")
     say("and leads back", tap("Back to Studio", below=8))
+
+    own_camera(key)
+    shell(f"am force-stop {APP}")       # the camera's own screen, next, uses the same address
 
     # The phone as a camera, with the emulator's pretend one. Only the app itself or root may open that screen
     if "root" in adb("root", check=False).stdout.decode():

@@ -41,8 +41,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 import java.net.InetAddress
+import java.security.MessageDigest
 
 const val DEFAULT_PORT = 8080
+private const val DOOR = "X-Gorillagear-Door"        // as in door.py
 private const val BOUNDARY = "multicamframe"
 
 /**
@@ -51,8 +53,11 @@ private const val BOUNDARY = "multicamframe"
  *
  * Like a relay box it has no PIN: anyone on the same Wi-Fi can see the picture and press record. Requests
  * from outside the local network, and from web pages, are refused.
+ *
+ * With a [door] key it is for this phone's own Multicam and nobody else: it answers on the phone's own address only, and there
+ * only those who show the key, as every app on the phone can reach it.
  */
-class RelayServer(private val phone: PhoneCamera, private val version: String, private val port: Int = DEFAULT_PORT) {
+class RelayServer(private val phone: PhoneCamera, private val version: String, private val port: Int = DEFAULT_PORT, private val door: String? = null) {
     private val _viewers = MutableStateFlow(0)
 
     /** How many multicams (or browsers) are connected now. */
@@ -63,7 +68,7 @@ class RelayServer(private val phone: PhoneCamera, private val version: String, p
     /** Throws if the port is taken. */
     suspend fun start() {
         check(server == null) { "already started" }
-        val made = embeddedServer(CIO, port = port, host = "0.0.0.0") { routes() }
+        val made = embeddedServer(CIO, port = port, host = if (door == null) "0.0.0.0" else "127.0.0.1") { routes() }
         made.startSuspend(wait = false)
         server = made
     }
@@ -76,7 +81,8 @@ class RelayServer(private val phone: PhoneCamera, private val version: String, p
     private fun io.ktor.server.application.Application.routes() {
         install(WebSockets)
         intercept(ApplicationCallPipeline.Plugins) {
-            if (!isLocal(call.request.origin.remoteAddress) || call.request.header(HttpHeaders.Origin) != null) {
+            if (!isLocal(call.request.origin.remoteAddress) || call.request.header(HttpHeaders.Origin) != null ||
+                door != null && !MessageDigest.isEqual(call.request.header(DOOR).orEmpty().encodeToByteArray(), door.encodeToByteArray())) {
                 call.fail("Only multicam on the same network can use this phone", HttpStatusCode.Forbidden)
                 finish()
             }

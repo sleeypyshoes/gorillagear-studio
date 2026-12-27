@@ -1,5 +1,5 @@
-// Quiet ways to GORILLAGEAR's own hire: a line in the menu and in Settings, About, and one on Home where another camera would have
-// helped. They are links and nothing else: nothing is fetched, counted or sent. One switch in Settings, About turns them all off.
+// Quiet ways to GORILLAGEAR's own hire: a line in the menu and in Settings, This machine, and one on Home where another camera would have
+// helped. They are links and nothing else: nothing is fetched, counted or sent. One switch in Settings, This machine turns them all off.
 import { icon } from './art.js';
 
 // QR is ADDRESS, drawn. Change both together: python3 -c "import segno; print(segno.make('<address>', error='m', micro=False).svg_inline())"

@@ -35,7 +35,7 @@ export const updateActions = ({ ui, call, refresh, say, show }) => {
     await refresh();
   };
   return {
-    update: async (d) => { await put(d.to); if (ui.page === 'home') { ui.page = 'settings'; ui.set = 'machine'; show(); } },
+    update: async (d) => { await put(d.to); if (ui.page === 'home') { ui.page = 'settings'; ui.set = 'machine'; ui.setOpen = true; show(); } },
     goback: (d) => { if (confirm(`Go back to Studio ${d.to}? Every part goes back with it. Your scripts, recordings and settings stay.`)) return put(d.to); },
     updatelater: (d) => { localStorage.setItem('later', d.to); show(); },
     updateseen: (d) => { ui.updateSeen = d.to; show(); },

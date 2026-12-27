@@ -40,7 +40,8 @@ async function walk(name, width, height, port) {
     for (let i = 0; ; i++) { try { await fetch(`${home}api/state`); break; } catch (e) { if (i > 80) throw e; } await new Promise((r) => setTimeout(r, 100)); }
     await page.goto(`${home}`);
     if (width < 600) await page.click('[data-do=more]');
-    await page.locator('.nav [data-to=plugins]:visible').click();
+    await page.locator('.nav [data-to=settings]:visible').click();
+    await page.click('.set-list [data-to=plugins]');
     await page.waitForSelector('[data-do=tryexample]');
     await shot('offer');
     await press('Try the pretend slider');

@@ -43,7 +43,7 @@ try {
     await page.keyboard.press('Escape');
     if (name === 'phone') await page.click('[data-do=more]');
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
-    await page.getByRole('button', { name: 'AI', exact: true }).click();
+    await page.click('.set-list [data-to=accounts]');
     if (name === 'phone') await page.click('[data-do=connecting]');
     await page.waitForSelector('form[data-ask=connect]');
     await fits(); await shot('1-connect');

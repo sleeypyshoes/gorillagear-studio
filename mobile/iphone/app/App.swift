@@ -301,7 +301,8 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
             try? await Task.sleep(nanoseconds: 3_000_000_000)
             var before = ""
             for name in ["Skip"] + tour.split(separator: ",").map(String.init) {
-                let pressed = try? await v.evaluateJavaScript("(() => { const b = [...document.querySelectorAll('button, a')].find((e) => e.textContent.trim() === '\(name)' && e.offsetParent); if (b) b.click(); return !!b; })()")
+                // On a phone, Sync is under More
+                let pressed = try? await v.evaluateJavaScript("(() => { const find = () => [...document.querySelectorAll('button, a')].find((e) => e.textContent.trim() === '\(name)' && e.offsetParent); if (!find() && '\(name)' !== 'Skip') document.querySelector('[data-do=more]')?.click(); const b = find(); if (b) b.click(); return !!b; })()")
                 // A section that opened has the app's own page in a frame. One that didn't says why, and has none
                 var shown = "", seconds = 0
                 while seconds < (name == "Skip" ? 1 : 60), shown.isEmpty || shown == before {
