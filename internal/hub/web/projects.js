@@ -217,7 +217,7 @@ function sortPage(data, ui) {
 
 // ---- Doing things
 
-export function projectActions({ ui, call, refresh, show, say, data, openPrompter, openCameras }) {
+export function projectActions({ ui, call, refresh, show, say, data, apps, openPrompter, openCameras }) {
   Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false, older: false, picks: {}, scripts: null, scenes: null });
   const project = () => data().projects.find((p) => p.id === ui.project);
   const top = () => { show(); scrollTo(0, 0); };
@@ -237,6 +237,10 @@ export function projectActions({ ui, call, refresh, show, say, data, openPrompte
   const place = (rec, to) => act(`/api/recordings/${encodeURIComponent(rec)}/place`, to);
   const edit = (part, change) => act(post(ui.project, part), change);
 
+  // Which of the apps with the scripts and the scenes are here and open. If one couldn't answer, it's asked again once this changes.
+  const askable = () => apps().filter((a) => a.id === 'piprompter' || a.id === 'multicam').map((a) => [a.id, a.installed, a.running].join()).join(' ');
+  let asked = '';
+
   async function findScripts() {
     try { ui.scripts = (await call('/api/scripts')).scripts; } catch (e) { ui.scripts = e.message; }
     show();
@@ -254,7 +258,7 @@ export function projectActions({ ui, call, refresh, show, say, data, openPrompte
       ui.part = ui.part === d.part && !d.open ? null : d.part;
       show();
       if (d.open) document.getElementById(`part-${d.part}`)?.scrollIntoView({ block: 'nearest' });
-      if (ui.part) { findScripts(); findScenes(); }
+      if (ui.part) { asked = askable(); findScripts(); findScenes(); }
     },
     pjrenaming: () => { ui.renaming = !ui.renaming; show(); if (ui.renaming) focus('pjrename'); },
     pjremove: async () => {
@@ -327,6 +331,14 @@ export function projectActions({ ui, call, refresh, show, say, data, openPrompte
   return {
     does,
     start: () => Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false }),
+
+    /** The hub has just been asked how things are. */
+    looked() {
+      if (!ui.part || askable() === asked) return;
+      asked = askable();
+      if (typeof ui.scripts === 'string') findScripts();
+      if (typeof ui.scenes === 'string') findScenes();
+    },
 
     /** A menu or box on these pages has a new value. */
     changed({ value, dataset: d }) {
