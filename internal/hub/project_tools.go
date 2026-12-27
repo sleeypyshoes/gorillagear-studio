@@ -64,7 +64,7 @@ func (a asker) projectTools() []mcp.Tool {
 			Description: "Add a project that list_projects found in a folder on this machine (carried on a drive, or fetched) and that isn't in the list. It comes with its parts and its recordings fall into them.",
 			Input:       object{"project": text("Its id, from found_in_folders in list_projects")}, Do: withArgs(a.addFound)},
 		{Name: "place_footage", Title: "Say what clips on a card are for", Required: []string{"to"}, Risky: true,
-			Description: "Answer “What is it for?” for clips on a camera card that were filmed without the prompter: they are copied into a recording in that part's folder, and nothing on the card is changed. Give a shooting's key for all of it, or a clip's device and id for one. If an upload would follow by itself, it waits for the person's yes.",
+			Description: "Answer “What is it for?” for clips on a camera card that were filmed without the prompter: they are copied into a recording in that part's folder, and nothing on the card is changed. Give a shooting's key for all of it, or a clip's device and id for one. If After filming is set to Automatic, an upload follows by itself.",
 			Input: object{"to": text("One of the choices in footage_to_place, from list_projects"), "shooting": text("A shooting's key, for everything filmed in one go"),
 				"device": text("One clip's device"), "clip": text("One clip's id")}, Do: withArgs(a.placeFootage)},
 	}

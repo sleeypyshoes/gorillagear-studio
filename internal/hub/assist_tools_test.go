@@ -147,22 +147,26 @@ func TestAnAISeesWhatIsReallyRecorded(t *testing.T) {
 	contains(t, "what is on the screen", said, `"right_script":true`, `"line":2`)
 }
 
-func TestAlwaysLettingItRecord(t *testing.T) {
+func TestAskingIsTheYes(t *testing.T) {
 	h, _ := newHub(t, suite.Windows)
 	key := connectAI(t, h, connect.Do)
 	asked := pretendApp(t, h, "piprompter", map[string]string{"/control": `{"told":"Reading"}`, "/scripts": `{"projects":[],"scripts":[{"title":"Facts","filename":"Facts.md","source":"saved"}]}`})
 	said, _ := use(t, h, key, "control_prompter", `{"do":"start"}`)
 	var ask struct{ Request string }
 	json.Unmarshal([]byte(said), &ask)
-	contains(t, "it says how to stop being asked", said, "Always let it record")
+	contains(t, "it says how to stop being asked", said, "Always do what I ask")
 	does(t, h, "/api/requests/"+ask.Request, `{"yes":true,"always":true}`, 200)
 	if said, ok := use(t, h, key, "control_prompter", `{"do":"start"}`); !ok || strings.Contains(said, waiting) || len(*asked) != 2 {
 		t.Error("the next one isn't asked about:", said, *asked)
 	}
-	// Only a question about recording gives that
-	said, _ = use(t, h, connectAI(t, h, connect.Do), "delete_script", `{"filename":"Facts.md"}`)
-	json.Unmarshal([]byte(said), &ask)
-	does(t, h, "/api/requests/"+ask.Request, `{"yes":true,"always":true}`, 409)
+	// Nor anything else, and that once is enough for all of it
+	if said, _ := use(t, h, key, "after_filming", `{"mode":"automatic"}`); strings.Contains(said, waiting) {
+		t.Error(said)
+	}
+	// Recording without asking, from before, stays only that
+	if said, _ := use(t, h, connectAI(t, h, connect.Record), "after_filming", `{"mode":"automatic"}`); !strings.Contains(said, waiting) {
+		t.Error(said)
+	}
 }
 
 func TestSeeingThroughTheCameras(t *testing.T) {

@@ -304,7 +304,7 @@ const does = {
   reply: async (d) => {
     try {
       await call(`/api/requests/${d.id}`, { yes: d.yes === 'true', always: d.always === 'true', machine: d.on });
-      say(d.always ? 'Done. It can record without asking now' : d.yes === 'true' ? 'Done' : 'Told it no');
+      say(d.always ? 'Done. It won’t ask again' : d.yes === 'true' ? 'Done' : 'Told it no');
     } catch (e) { say(e.message); }
     await refresh();
   },

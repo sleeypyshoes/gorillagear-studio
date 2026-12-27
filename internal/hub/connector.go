@@ -39,7 +39,7 @@ The person may be talking to you from in front of the camera, with no hands free
 
 To record a voiceover or a read: add_project, add_part (kind voiceover for sound alone) with its script, film_part, audio_status to check the microphone, then control_prompter start. It answers once the sound is being recorded. Never say that something is recording, or is on the screen, unless a tool said so: recording_status tells you. After stop, check_recording says which lines to read again, and redo_line has them read.
 
-Uploading and deleting wait for the person's yes in Studio, and so does recording unless they let you record without asking. When an answer says it is waiting, tell the person what for and where, then call check_request. Don't look for a way round a no. A project, part or script that is deleted can be put back with undo_delete. Footage cleared with clear_footage can't, so never suggest it unless the person asks.
+What the person asks you for is their yes, so do it and don't ask them again. Never record, upload, delete or move kit unless they asked for it, and if what they said could mean one of several things, ask which. Some people have Studio ask them on its screen as well: when an answer says it is waiting, tell them what for and where, then call check_request. Don't look for a way round a no. A project, part or script that is deleted can be put back with undo_delete. Footage cleared with clear_footage can't, so never suggest it unless the person asks.
 
 If there are premiere_ tools, they work on the project open in Premiere Pro on this computer, and only ever edit a copy of a timeline.
 
@@ -264,7 +264,7 @@ func (h *Hub) connectorRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/requests/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
 			Yes     *bool  `json:"yes"`
-			Always  bool   `json:"always"` // and it may record without asking from now on
+			Always  bool   `json:"always"` // and it needn't ask from now on
 			Machine string `json:"machine"`
 		}
 		err := body(r, &ask)
@@ -277,11 +277,11 @@ func (h *Hub) connectorRoutes(mux *http.ServeMux) {
 		default:
 			if ask.Always && *ask.Yes {
 				if err = h.mayConnect(r); err == nil {
-					ai := h.asked.recorder(r.PathValue("id"))
+					ai := h.asked.asker(r.PathValue("id"))
 					if ai == "" {
 						err = problem(http.StatusConflict, "That isn't waiting any more.")
 					} else {
-						err = saved(gone(h.connections().SetCan(ai, connect.Record)))
+						err = saved(gone(h.connections().SetCan(ai, connect.All)))
 					}
 				}
 			}

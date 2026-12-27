@@ -43,8 +43,8 @@ type request struct {
 	What  string `json:"what"`
 	Note  string `json:"note,omitempty"`
 	Asked int64  `json:"asked"`
-	// It is only about recording, so the page also offers to let this AI record from now on
-	Records bool `json:"records,omitempty"`
+	// The page also offers to let this AI do what it is asked from now on. Not for what is asked about every time
+	Always bool `json:"always,omitempty"`
 
 	ai, state, key string
 	result         any
@@ -129,30 +129,30 @@ func (q *requests) waiting() []request {
 	list := []request{}
 	for _, r := range q.all {
 		if r.state == waiting {
-			list = append(list, request{ID: r.ID, By: r.By, What: r.What, Note: r.Note, Asked: r.Asked, Records: r.Records})
+			list = append(list, request{ID: r.ID, By: r.By, What: r.What, Note: r.Note, Asked: r.Asked, Always: r.Always})
 		}
 	}
 	return list
 }
 
-// records marks a question as one about recording.
-func (q *requests) records(id string) {
+// offers marks a question as one that needn't be asked again.
+func (q *requests) offers(id string) {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	for _, r := range q.all {
 		if r.ID == id {
-			r.Records = true
+			r.Always = true
 		}
 	}
 }
 
-// recorder is the AI that asked, if the question is about recording and still stands.
-func (q *requests) recorder(id string) string {
+// asker is the AI that asked, if the question needn't be asked again and still stands.
+func (q *requests) asker(id string) string {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	q.tidy()
 	for _, r := range q.all {
-		if r.ID == id && r.state == waiting && r.Records {
+		if r.ID == id && r.state == waiting && r.Always {
 			return r.ai
 		}
 	}

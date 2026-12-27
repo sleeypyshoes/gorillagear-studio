@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
@@ -40,5 +41,26 @@ func TestAnAIAfterFilming(t *testing.T) {
 	}
 	if len(*asked) != before {
 		t.Error("nothing may be done before the yes:", (*asked)[before:])
+	}
+
+	// One that does what it is asked checks in the chat before footage goes
+	key = connectAI(t, h, connect.All)
+	said, _ := use(t, h, key, "clear_footage", `{"do":"clear","session":"a"}`)
+	var first struct{ Code string }
+	json.Unmarshal([]byte(said), &first)
+	if first.Code == "" || !strings.Contains(said, "2.5 GB") || len(*asked) != before {
+		t.Fatal("nothing goes the first time:", said)
+	}
+	if said, _ := use(t, h, key, "clear_footage", `{"do":"clear","session":"a","code":"wrong"}`); !strings.Contains(said, "Nothing has been deleted") || len(*asked) != before {
+		t.Error(said)
+	}
+	said, _ = use(t, h, key, "clear_footage", `{"do":"clear","session":"a"}`)
+	json.Unmarshal([]byte(said), &first)
+	use(t, h, key, "clear_footage", `{"do":"clear","session":"a","code":"`+first.Code+`"}`)
+	if len(*asked) != before+1 || !strings.Contains((*asked)[before], `"clear"`) {
+		t.Error("the yes in the chat clears it, once:", (*asked)[before:])
+	}
+	if use(t, h, key, "clear_footage", `{"do":"clear","session":"a","code":"`+first.Code+`"}`); len(*asked) != before+1 {
+		t.Error("a code works once")
 	}
 }

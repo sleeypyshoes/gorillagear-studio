@@ -23,14 +23,15 @@ import (
 const (
 	Look   = "look"   // see everything it is shown, change nothing
 	Do     = "do"     // also do things, with the person's yes for some
-	Record = "record" // the same, and start and stop recording without asking
+	Record = "record" // the same, and start and stop recording without asking. From before All, for those who chose it
+	All    = "all"    // do what the person asks it to: their asking is the yes
 )
 
 // Known says whether that is something a connection may be set to.
-func Known(can string) bool { return can == Look || can == Do || can == Record }
+func Known(can string) bool { return can == Look || can == Do || can == Record || can == All }
 
 // Does says whether it may do things at all.
-func (a AI) Does() bool { return a.Can == Do || a.Can == Record }
+func (a AI) Does() bool { return a.Can == Do || a.Can == Record || a.Can == All }
 
 const (
 	keyStart  = "ggs_"

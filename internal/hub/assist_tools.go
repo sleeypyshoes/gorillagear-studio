@@ -68,19 +68,19 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 			Description: "Attach a script to a part, change which it is, or take it off. You can write a new script and attach it in one go. film_part then puts it on the prompter.",
 			Input:       with(object{"project": text("The project's id"), "part": text("The part's id"), "remove": yesNo("true: the part has no script any more. The script itself stays")}), Do: withArgs(a.setPartScript)},
 		{Name: "remove_part", Title: "Remove a part", Required: []string{"project", "part"}, Risky: true,
-			Description: "Take a part out of a project. Its recordings are kept, with no part. Waits for the person's yes, and undo_delete puts it back.",
+			Description: "Take a part out of a project. Its recordings are kept, with no part. Only when the person asks for it. undo_delete puts it back.",
 			Input:       object{"project": text("The project's id"), "part": text("The part's id")}, Do: withArgs(a.removePart)},
 		{Name: "rename_project", Title: "Rename a project", Required: []string{"project", "name"},
 			Description: "Give a project another name, in every app.",
 			Input:       object{"project": text("The project's id"), "name": text("Its new name")}, Do: withArgs(a.renameProject)},
 		{Name: "delete_project", Title: "Delete a project", Required: []string{"project"}, Risky: true,
-			Description: "Take a project and its running order away. Its recordings and scripts are kept. Waits for the person's yes, and undo_delete puts it back. To only put it out of the way, use archive_project.",
+			Description: "Take a project and its running order away. Its recordings and scripts are kept. Only when the person asks for it. undo_delete puts it back. To only put it out of the way, use archive_project.",
 			Input:       object{"project": text("The project's id")}, Do: withArgs(a.deleteProject)},
 		{Name: "update_script", Title: "Edit a script", Required: []string{"filename"},
 			Description: "Give a saved script new words, or another name. The old words are kept, and undo_delete brings them back. On the prompter it changes there too. Read it first with read_script, and give all of its words, not only the changed ones.",
 			Input:       object{"filename": text("From list_scripts. Only one whose source is saved"), "text": text("All of its words, in Markdown"), "name": text("Its new name")}, Do: withArgs(a.updateScript)},
 		{Name: "delete_script", Title: "Delete a script", Required: []string{"filename"}, Risky: true,
-			Description: "Delete a saved script. Waits for the person's yes, and a copy is kept: undo_delete brings it back.",
+			Description: "Delete a saved script. Only when the person asks for it. A copy is kept: undo_delete brings it back.",
 			Input:       object{"filename": text("From list_scripts. Only one whose source is saved")}, Do: withArgs(a.deleteScript)},
 		{Name: "undo_delete", Title: "Bring something back", Required: []string{"undo"},
 			Description: "Put back a project, a part or a script that was deleted, or a script's old words.",
@@ -726,7 +726,7 @@ func (a asker) settled(ctx context.Context) object {
 	return got
 }
 
-// mayRecord is what to tell an AI that has to ask each time.
-const mayRecord = "To stop being asked, the person can press “Always let it record” on the question in Studio, or choose Record without asking in Settings, Accounts and AI."
+// mayAlways is what to tell an AI that has to ask each time.
+const mayAlways = "To stop being asked, the person can press “Always do what I ask” on the question in Studio, or choose Do what I ask in Settings, Accounts and AI."
 
-func (a asker) asksToRecord() bool { return a.who.Can != connect.Record }
+func (a asker) asksToRecord() bool { return a.who.Can == connect.Do }

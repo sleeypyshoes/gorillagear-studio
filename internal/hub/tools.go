@@ -70,7 +70,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	}
 	ask := asker{h, who}
 	recording := "Waits for the person's yes."
-	if who.Can == connect.Record {
+	if who.Can != connect.Do {
 		recording = "The person lets you do this without asking, so only do it when they tell you to."
 	}
 	list = append(list, ask.projectTools()...)
@@ -97,13 +97,13 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot.",
 			Input:       object{"shoot": text("The shoot's key, from studio_status"), "again": yesNo("true: from the start, even if its sync is up to date. For one that came out wrong")}, Do: withArgs(ask.sync)},
 		mcp.Tool{Name: "work_on_session", Title: "Work on a recording", Required: []string{"session", "what"}, Risky: true,
-			Description: "Have PiPrompter do the work on a session that comes after filming: copy the clips and make the edit, or that and the sync, or all of it and the upload. Anything that ends in an upload waits for the person's yes.",
+			Description: "Have PiPrompter do the work on a session that comes after filming: copy the clips and make the edit, or that and the sync, or all of it and the upload. Only finish with an upload when the person asks for one.",
 			Input:       object{"session": text("The session's id, from list_sessions"), "what": pick("How far to go", "edit", "sync", "upload")}, Do: withArgs(ask.work)},
 		mcp.Tool{Name: "record_cameras", Title: "Start or stop recording", Required: []string{"recording"}, Risky: true,
 			Description: "Start or stop recording on every camera in Multicam, without the prompter. " + recording,
 			Input:       object{"recording": object{"type": "boolean", "description": "true starts, false stops"}}, Do: withArgs(ask.record)},
 		mcp.Tool{Name: "check_request", Title: "Check for a yes", Required: []string{"request"}, Reads: true,
-			Description: "How something that waits for the person's yes is getting on. It holds on for up to 20 seconds.",
+			Description: "How something that waits for the person's yes in Studio is getting on. It holds on for up to 20 seconds.",
 			Input:       object{"request": text("The id you were given")}, Do: withArgs(ask.check)},
 	)
 }
@@ -479,17 +479,26 @@ func (a asker) did(what string, result any, err error) (any, error) {
 	return result, err
 }
 
+// wait does something after a yes in Studio, or straight away for an AI whose person lets it do what they ask.
 func (a asker) wait(key, what, note string, do func(context.Context) (any, error)) (any, error) {
+	if a.who.Can == connect.All {
+		// It isn't left half done if the AI stops listening
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		said, err := do(ctx)
+		return a.did(what, said, err)
+	}
 	r, err := a.asked.ask(a.who, key, what, note, do)
 	if err != nil {
 		return nil, err
 	}
+	a.asked.offers(r.ID)
 	go a.tellAsks()
 	where := "in GORILLAGEAR Studio on " + a.Machine + ", or on the prompter or its remote"
 	if a.openToNetwork(a.snapshot()) {
 		where += fmt.Sprintf(", or from another device at http://%s.local:%d", a.Machine, a.Port())
 	}
-	return object{"state": waiting, "request": r.ID, "what": r.What, "where": where,
+	return object{"state": waiting, "request": r.ID, "what": r.What, "where": where, "to_stop_asking": mayAlways,
 		"next": "Nothing has happened yet. Tell the person what is waiting and where, then call check_request with this id."}, nil
 }
 
@@ -497,12 +506,7 @@ func (a asker) wait(key, what, note string, do func(context.Context) (any, error
 // straight away for an AI the person lets record without asking.
 func (a asker) recording(ctx context.Context, key, what string, do func(context.Context) (any, error)) (any, error) {
 	if a.asksToRecord() {
-		said, err := a.wait(key, what, "", do)
-		if v, ok := said.(object); ok {
-			v["to_stop_asking"] = mayRecord
-			a.asked.records(v["request"].(string))
-		}
-		return said, err
+		return a.wait(key, what, "", do)
 	}
 	said, err := do(ctx)
 	return a.did(what, said, err)

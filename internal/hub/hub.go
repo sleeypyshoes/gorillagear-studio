@@ -82,6 +82,7 @@ type Hub struct {
 	guesses  guesses
 	guests   guests
 	asked    requests     // what the connected AIs want a yes for
+	toClear  sync.Map     // footage an AI has been told to check about in the chat: AI and recording -> toClear
 	away     *http.Server // the door for the internet, while it is open
 	awayPort int
 	signIns  signIns // of AIs that come in by it
