@@ -13,17 +13,30 @@ import json
 import os
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
 from try_installer import QUIET, apps, ask, icons, install, need, waited
 
 PARTS = ("piprompter", "multicam", "anysync")
+RELEASES = "https://api.github.com/repos/sleeypyshoes/gorillagear-studio/releases?per_page=20"
+
+
+def listed() -> bool:
+    """GitHub answers only so many questions an hour from one address, which build machines share. Studio asks once an hour."""
+    try:
+        with urllib.request.urlopen(RELEASES, timeout=20) as answer:
+            return answer.status == 200
+    except OSError as why:
+        print(f"     GitHub's list of releases: {why}", flush=True)
+        return False
 
 
 def main() -> None:
     old = Path(sys.argv[1]).resolve()
     hub = Path(os.environ["LOCALAPPDATA"]) / "Programs/GORILLAGEAR Studio/gorillagear-studio.exe"
     install(old)
+    need(waited(listed, 900, 30), "GitHub gives this machine its list of releases")
     subprocess.Popen([hub, "--installed"])
     need(waited(lambda: ask("/api/ping")["id"] == "hub"), "the hub opens")
     was = ask("/api/ping")["version"]

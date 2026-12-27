@@ -85,3 +85,16 @@ func (h *Hub) tellPrompter(ctx context.Context) {
 		h.app(ctx, thePrompter, "PUT", "/projects/studio", list, nil)
 	}
 }
+
+// tellAsks has PiPrompter show what an AI wants a yes for, for somebody who is looking at the prompter and not at Studio. An older one
+// can't, and it is on Studio's own page all the same.
+func (h *Hub) tellAsks() {
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	if a, ok := find(h.Apps(ctx), thePrompter); !ok || !a.Running {
+		return
+	}
+	h.asking.Lock()
+	defer h.asking.Unlock()
+	h.app(ctx, thePrompter, "PUT", "/assist/asks", map[string]any{"asks": h.asked.waiting()}, nil)
+}

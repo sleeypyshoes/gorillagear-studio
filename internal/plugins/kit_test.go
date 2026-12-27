@@ -44,7 +44,7 @@ func TestReadsKit(t *testing.T) {
 // Multicam makes the same words in multicam/kit/plugins.py, and its test has this same table.
 func TestWhatKitAgreesTo(t *testing.T) {
 	for in, want := range map[string]string{
-		`{"device":"gimbal","connect":{"how":"none"}}`: "kit.gimbal",
+		`{"device":"gimbal","connect":{"how":"none"}}`:                                                             "kit.gimbal",
 		`{"device":"slider","connect":{"how":"none"}}`:                                                             "kit.slider",
 		`{"device":"camera","connect":{"how":"http","ports":[8080,80,80]}}`:                                        "kit.camera reach.http:80,8080",
 		`{"device":"other","connect":{"how":"http","https":true,"ports":[443]}}`:                                   "kit.other reach.https:443",

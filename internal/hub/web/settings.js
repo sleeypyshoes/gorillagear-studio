@@ -24,7 +24,7 @@ export const ENTRIES = [
   { id: 'plugins', name: 'Plug-ins', all: true, wide: true, say: '', rows: [['Added plug-ins', 'plugin add on remove'], ['Built in features', 'switch off feature'], ['Build a plug-in with AI', 'make plugin']] },
   { id: 'prompter', name: 'Prompter', say: 'How the script looks and moves.', parts: [{ app: 'piprompter' }], rows: [], words: 'text size font mirror glass colours eye-line lines voice follow speech hey studio phone tablet' },
   { id: 'sound', name: 'Sound', say: 'Your microphone, your headphones and the clean copy.', parts: [{ app: 'piprompter' }], rows: [], words: 'microphone headphones speaker level audio noise clean loudness breaths sound check' },
-  { id: 'cameras', name: 'Cameras and lights', say: 'Everything on a stand: add it, name it, take it off.', parts: [{ app: 'multicam' }, { app: 'piprompter' }], rows: [], words: 'camera add sony dji light battery record usb webcam' },
+  { id: 'cameras', name: 'Cameras and lights', say: 'Everything on a stand: add it, name it, take it off.', parts: [{ app: 'multicam' }, { app: 'piprompter' }], rows: [['On your other machine too', 'use them here carry over copy set-up move pi laptop']], words: 'camera add sony dji light battery record usb webcam' },
   { id: 'sync', name: 'Sync and edit', say: 'What the finished edit is made for.', parts: [{ app: 'anysync' }], rows: [['Which Premiere do you edit with?', 'editor premiere pro version']], words: 'proxies proxy subtitles template project folder graphics card' },
 ];
 // Not in the list: the clips coming in, which Home opens.
@@ -78,6 +78,24 @@ function installed({ list, ui, switcher }) {
   }).join('');
 }
 
+// The cameras and lights on two machines (setup.go): one uses them at a time, and the set-up goes along.
+function usedCard(here, ui) {
+  if (practising || !here.apps.find((a) => a.id === 'multicam')?.installed) return '';
+  const s = here.setup, title = 'On your other machine too', mine = here.here ? 'This machine' : esc(here.machine.name);
+  if (!s) return card(title, row('Set them up once', 'Link your two machines, and your cameras, lights and scenes come along to the other one.', here.settings ? '<button class="b" data-do="entry" data-to="devices" data-find="link">Link them</button>' : ''));
+  const other = esc(s.here ? s.other || 'the other machine' : s.name), moving = ui.moving || s.moving;
+  const button = `<button class="b p" data-do="usehere"${moving ? ' disabled' : ''}>${moving ? 'Bringing them over' : 'Use them here'}</button>`;
+  const notes = (s.here && ui.brought || []).map((n) => row(esc(n), '')).join('');
+  if (s.needs === 'pin') {
+    return card(title, row('The other machine has to know this one', 'Your cameras’ passwords and your lights’ keys go along, so they are only sent after a PIN. Turn on the PIN there, in Settings, Wi-Fi and devices, then enter it here. After that you can turn it off again.', here.settings ? ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in') : ''));
+  }
+  if (s.needs === 'update') return card(title, row('Studio on the other machine needs an update', 'Then your cameras, lights and scenes can come along.'));
+  const trouble = s.error ? row(esc(s.error), '') : '';
+  if (!s.turn) return card(title, row('Each has cameras and lights of its own', `Bring them together and use them here. ${other === 'the other machine' ? 'The other machine' : other} then lets go of them, until you press this there.`, button) + trouble + notes);
+  if (s.here) return card(title, row(`${mine} uses the cameras and lights`, `To use them on ${other}, press “Use them here” on it. Everything you set up comes along.`) + trouble + notes);
+  return card(title, row(`${other} uses the cameras and lights`, 'Use them here and everything set up there comes along. Not in the middle of a recording.', button) + trouble + notes);
+}
+
 // ---- What Studio itself has in each entry. The parts' own settings follow it.
 
 const own = {
@@ -95,7 +113,7 @@ const own = {
     if (!s) return '<p>Who may use this machine is set on the machine itself.</p>';
     return card('Phones, tablets and computers', row('Use from other devices', `Open Studio in a browser on your phone, tablet or laptop, at ${esc(here.machine.name)}.local:${esc(location.port || 80)}`, toggle('net', here.open_to_network, 'Use from other devices'))
       + pinRows(s.pin, ui)
-      + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}.` : 'Link it to see both machines here.', ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link'))
+      + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}. Your projects and settings are the same on both.` : 'Link it to see both machines here.', ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link'))
       + (other?.error?.includes('wants its PIN') ? row('The other machine’s PIN', 'You’ll find it in Settings there.', ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in')) : ''));
   },
   storage({ here }) {
@@ -109,6 +127,7 @@ const own = {
       + (!ui.keys ? '' : ai?.error ? `<p>${esc(ai.error)}</p>` : aiPage(ai, ui));
   },
   plugins: ({ plugins, ui, ai, here }) => pluginsPage(plugins, ui, ai, here.here),
+  cameras: ({ here, ui }) => usedCard(here, ui),
   sync: ({ here }) => card('Your editor', row('Which Premiere do you edit with?', 'On the computer you edit on. Your edits are then made to open in it.', premiere(here))),
 };
 

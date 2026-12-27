@@ -2,7 +2,7 @@
 import { icon, px } from './art.js';
 import { esc, visit } from './page.js';
 
-const KINDS = { camera: 'To camera', freestyle: 'Freestyle', interview: 'Interview' };
+const KINDS = { camera: 'To camera', voiceover: 'Voiceover, sound only', freestyle: 'Freestyle', interview: 'Interview' };
 const NEW = 'new'; // "A new part", in the menu
 const count = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 const post = (project, part = '') => `/api/projects/${encodeURIComponent(project)}${part && `/parts/${encodeURIComponent(part)}`}`;
@@ -32,8 +32,8 @@ const isFilming = (data, project, part) => data.filming?.project === project.id 
 
 // How a part is getting on, from the work on its recordings.
 function progress(part, data, project) {
-  if (isFilming(data, project, part)) return { text: 'Filming now', mark: 'var(--accent-text)' };
-  if (!part.recordings.length) return { text: 'Still to film', quiet: true };
+  if (isFilming(data, project, part)) return { text: part.kind === 'voiceover' ? 'On the prompter now' : 'Filming now', mark: 'var(--accent-text)' };
+  if (!part.recordings.length) return { text: part.kind === 'voiceover' ? 'Still to record' : 'Still to film', quiet: true };
   const some = (...states) => part.recordings.some((r) => states.includes(r.status));
   if (some('stopped', 'cutoff', 'damaged')) return { text: 'Needs a look', warn: true };
   if (some('footage')) return { text: 'Needs a timeline', warn: true };
@@ -116,15 +116,25 @@ function filmingBar(project, data, here) {
   return `<section class="panel pj-bar" aria-label="Filming today"><div class="pj-words"><h2>What are you filming today?</h2><p class="m">${next ? `${esc(next.name)} is planned for today. You can also choose any part below.` : 'Choose any part below, or just record and sort it out later.'}</p></div>${next ? `<button class="b p" data-do="pjfilm" data-part="${esc(next.id)}">Film ${esc(next.name)}</button>` : ''}</section>`;
 }
 
+// How far the fetching of this project from the linked machine has got, or how it ended
+function fetchBar(project, ui) {
+  const f = ui.fetch;
+  if (!f || f.project !== project.id) return '';
+  const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${Math.round(n / 1e6)} MB`);
+  const far = f.going && f.total ? `<progress max="${f.total}" value="${f.done}" aria-label="Fetched so far"></progress><p class="m">${mb(f.done)} of ${mb(f.total)}${f.rate ? `, ${(f.rate / 1e6).toFixed(1)} MB a second` : ''}</p>` : '';
+  const head = f.error ? 'It couldn’t be fetched' : f.going ? 'Fetching from the other machine' : 'Fetched from the other machine';
+  return `<section class="panel pj-bar" aria-label="Fetching" aria-live="polite"><div class="pj-words"><h2>${head}</h2><p class="m">${esc(f.error || f.said || '')}</p>${far}</div>${f.going ? '' : '<button class="b q" data-do="pjfetched">OK</button>'}</section>`;
+}
+
 function orderPage(project, data, ui, here) {
   const back = `<button class="b q pj-back" data-do="pjall">${icon.back}Projects</button>`;
   const name = ui.renaming
     ? `<form class="ask pj-add" data-ask="pjrename"><input class="field" id="pjrename" aria-label="Name of the project" value="${esc(project.name)}" maxlength="80" autocomplete="off"><button class="b p">Save</button><button class="b" type="button" data-do="pjrenaming">Cancel</button></form>`
-    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjaway">${project.archived ? 'Bring back from the Archive' : 'Put in the Archive'}</button><button class="b q" data-do="pjremove">Remove</button>${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}</div></div>`;
+    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjaway">${project.archived ? 'Bring back from the Archive' : 'Put in the Archive'}</button><button class="b q" data-do="pjremove">Remove</button>${data.shared ? `<button class="b q" data-do="pjfetch"${ui.fetch?.going ? ' disabled' : ''}>Fetch from the other machine</button>` : ''}${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}</div></div>`;
   if (!project.parts.length) {
-    return back + name + `<div class="pj-list"><h2>Running order</h2><p class="m">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p></div>` + add('pjadd', 'Name of the part', 'Name of the first part', 'Add it', true);
+    return back + name + fetchBar(project, ui) + `<div class="pj-list"><h2>Running order</h2><p class="m">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p></div>` + add('pjadd', 'Name of the part', 'Name of the first part', 'Add it', true);
   }
-  return back + name + strip(project, data) + filmingBar(project, data, here) + sortBar(data)
+  return back + name + fetchBar(project, ui) + strip(project, data) + filmingBar(project, data, here) + sortBar(data)
     + `<div class="pj-list"><h2>Running order</h2>${project.parts.map((p, i) => partRow(p, i, project, data, ui, here)).join('')}</div>`
     + add('pjadd', 'Name of the new part', 'Name of another part', 'Add a part');
 }
@@ -157,15 +167,17 @@ function editPage(project, data, ui, here) {
     + `<div><button class="b q pj-fresh" data-do="pjmake" data-fresh="true">Make a new edit of the whole video</button></div>`;
 }
 
+const film = (p, has) => (p.kind === 'voiceover' ? has ? 'Record more' : 'Record this' : has ? 'Film more' : 'Film this');
+
 function partRow(p, i, project, data, ui, here) {
   const open = ui.part === p.id, has = p.recordings.length > 0, now = isFilming(data, project, p), id = esc(p.id);
   const sub = [KINDS[p.kind], p.script && 'with a script', p.scene && `scene: ${sceneOf(p, ui).name}`, !has && p.day && `planned for ${dayName(p.day)}`].filter(Boolean).join(', ');
-  return `<section class="panel pj-part" id="part-${id}"><div class="pj-line"><button class="pj-name" data-do="pjpart" data-part="${id}" aria-expanded="${open}"><span class="m pj-num">${i + 1}</span>${sceneOf(p, ui)?.picture ? still(sceneOf(p, ui)) : ''}<span class="pj-words"><strong>${esc(p.name)}</strong><span class="m">${esc(sub)}</span></span></button>${state(progress(p, data, project))}${now ? '' : `<button class="b pj-film" data-do="pjfilm" data-part="${id}" aria-label="${has ? 'Film more of' : 'Film'} ${esc(p.name)}">${has ? 'Film more' : 'Film this'}</button>`}</div>${open ? partOpen(p, i, project, data, ui, here) : ''}</section>`;
+  return `<section class="panel pj-part" id="part-${id}"><div class="pj-line"><button class="pj-name" data-do="pjpart" data-part="${id}" aria-expanded="${open}"><span class="m pj-num">${i + 1}</span>${sceneOf(p, ui)?.picture ? still(sceneOf(p, ui)) : ''}<span class="pj-words"><strong>${esc(p.name)}</strong><span class="m">${esc(sub)}</span></span></button>${state(progress(p, data, project))}${now ? '' : `<button class="b pj-film" data-do="pjfilm" data-part="${id}" aria-label="${p.kind === 'voiceover' ? has ? 'Record more of' : 'Record' : has ? 'Film more of' : 'Film'} ${esc(p.name)}">${film(p, has)}</button>`}</div>${open ? partOpen(p, i, project, data, ui, here) : ''}</section>`;
 }
 
 /** The scenes to choose from: this project's first, then the rest. */
 function sceneField(p, project, ui, here) {
-  if (!p.scene && !here.apps.some((a) => a.id === 'multicam' && a.installed)) return '';
+  if (p.kind === 'voiceover' || !p.scene && !here.apps.some((a) => a.id === 'multicam' && a.installed)) return '';
   const id = esc(p.id), all = Array.isArray(ui.scenes) ? ui.scenes : [], own = (s) => s.project === project.name;
   const known = [...all.filter(own), ...all.filter((s) => !own(s))];
   const gone = p.scene && !known.some((s) => s.id === p.scene.id);
@@ -180,7 +192,7 @@ function partOpen(p, i, project, data, ui, here) {
   const known = Array.isArray(ui.scripts) ? ui.scripts : [];
   const same = (s) => p.script && s.filename === p.script.filename && s.source === p.script.source;
   const scripts = p.script && !known.some(same) ? [p.script, ...known] : known;
-  const script = p.kind !== 'camera' ? '' : field(`script-${id}`, 'Script', scripts.length
+  const script = p.kind !== 'camera' && p.kind !== 'voiceover' ? '' : field(`script-${id}`, 'Script', scripts.length
     ? `<select class="field" id="script-${id}" data-pj="script" data-part="${id}">${option('', 'No script chosen', !p.script)}${scripts.map((s) => option(JSON.stringify([s.title, s.filename, s.source]), s.title, same(s))).join('')}</select>`
     : `<p class="m pj-note" id="script-${id}">${esc(typeof ui.scripts === 'string' ? ui.scripts : ui.scripts ? 'PiPrompter has no scripts yet.' : 'Looking for your scripts')}</p>`);
   const recs = p.recordings.map((r) => `<div class="pj-rec"><span class="pj-words"><strong>${esc(when(r))}</strong><span class="m">${esc([r.name, facts(r)].filter(Boolean).join(', '))}${r.here ? '' : '. Not on this machine right now'}</span></span><div class="pj-buttons">${r.here && r.has_edit && here.here ? `<button class="b" data-do="shoot" data-key="${esc(r.key)}" data-what="edit">Open the edit</button>` : ''}<button class="b" data-do="pjout" data-rec="${esc(r.id)}" data-part="${id}" aria-label="Take out the recording from ${esc(when(r))}">Take it out</button></div></div>`).join('');
@@ -226,7 +238,7 @@ function sortPage(data, ui) {
 // ---- Doing things
 
 export function projectActions({ ui, call, refresh, show, say, data, apps, openPrompter, openCameras }) {
-  Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false, older: false, picks: {}, scripts: null, scenes: null });
+  Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false, older: false, picks: {}, scripts: null, scenes: null, fetch: null });
   const project = () => data().projects.find((p) => p.id === ui.project);
   const top = () => { show(); scrollTo(0, 0); };
   const focus = (id) => document.getElementById(id)?.focus();
@@ -275,6 +287,23 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       const f = (data().found || []).find((x) => x.id === d.id);
       if (await act('/api/projects/found', { id: d.id })) say(`${f ? f.name : 'It'} is in your projects, with its recordings.`);
     },
+    // Its recordings, scripts and edit come from the linked machine to this one, and nothing there changes
+    pjfetch: async () => {
+      const id = ui.project;
+      try {
+        ui.fetch = { ...(await call(`${post(id)}/fetch`, {})), project: id };
+      } catch (e) {
+        ui.fetch = { project: id, going: false, error: e.message };
+      }
+      show();
+      while (ui.fetch?.going) {
+        await new Promise((r) => setTimeout(r, 1000));
+        try { ui.fetch = { ...(await call('/api/projects/fetch')), project: id }; } catch (e) { ui.fetch = { project: id, going: false, error: e.message }; }
+        show();
+      }
+      await refresh();
+    },
+    pjfetched: () => { ui.fetch = null; show(); },
     // Nothing in the project changes: it only leaves the list, here and on the prompter, until it is brought back
     pjaway: async () => {
       const p = project(), away = !p.archived;
@@ -291,9 +320,10 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       const said = await act('/api/filming', { project: ui.project, part: d.part });
       if (!said) return;
       ui.part = null;
-      say([`Filming ${part.name}`, said.script === 'ready' && 'Its script is on the prompter', said.script === 'not' && `Its script isn’t up: ${said.why}`, said.scene === 'not' && `Its scene isn’t set: ${said.unset}`].filter(Boolean).map((t) => t.replace(/\.$/, '')).join('. '));
+      say([`${part.kind === 'voiceover' ? 'Recording' : 'Filming'} ${part.name}`, said.script === 'ready' && 'Its script is on the prompter', said.script === 'not' && `Its script isn’t up: ${said.why}`, said.scene === 'not' && `Its scene isn’t set: ${said.unset}`].filter(Boolean).map((t) => t.replace(/\.$/, '')).join('. '));
       // Where things can be seen moving, and stopped. Multicam asks there if the live camera would have to move.
-      if (said.scene === 'ready' || said.scene === 'asks') openCameras(said.scene === 'asks' ? 'part' : 'scenes'); else scrollTo(0, 0);
+      if (part.kind === 'voiceover') openPrompter(); // there are no cameras to look at: the script is what is needed
+      else if (said.scene === 'ready' || said.scene === 'asks') openCameras(said.scene === 'asks' ? 'part' : 'scenes'); else scrollTo(0, 0);
     },
     pjfinish: async () => { if (await act('/api/filming')) say('Finished. Anything you filmed is in its part'); },
     pjprompter: () => openPrompter(),
