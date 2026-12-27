@@ -130,11 +130,17 @@ const appAnswer = 8 << 20
 
 // since is the first version of an app that answers there.
 var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0",
-	"multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0"}
+	"multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0",
+	"multicam /api/setup/give": "0.33.0", "multicam /api/setup/take": "0.33.0"}
 
 // app asks one of the apps on this machine. The hub asks as a program on the
 // machine itself, so what an AI may have is decided here, not there.
 func (h *Hub) app(ctx context.Context, id, method, path string, send, get any) error {
+	return h.appUpTo(ctx, appAnswer, id, method, path, send, get)
+}
+
+// appUpTo is the same, for an answer of up to most bytes.
+func (h *Hub) appUpTo(ctx context.Context, most int, id, method, path string, send, get any) error {
 	a, ok := find(h.Apps(ctx), id)
 	if !ok || !a.Installed {
 		return mcp.Refusal(cmp.Or(a.Name, id) + " isn't on this machine.")
@@ -160,8 +166,8 @@ func (h *Hub) app(ctx context.Context, id, method, path string, send, get any) e
 		return mcp.Refusal(a.Name + " didn't answer.")
 	}
 	defer res.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(res.Body, appAnswer+1))
-	if err != nil || len(body) > appAnswer {
+	body, err := io.ReadAll(io.LimitReader(res.Body, int64(most)+1))
+	if err != nil || len(body) > most {
 		return mcp.Refusal(a.Name + "'s answer couldn't be read.")
 	}
 	if res.StatusCode != http.StatusOK {
