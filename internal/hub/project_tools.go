@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
@@ -56,7 +57,7 @@ func (a asker) projectTools() []mcp.Tool {
 		{Name: "make_edit", Title: "Make a project's edit", Required: []string{"project"},
 			Description: "Ready to edit: write one timeline of the whole project from its parts' recordings, with a marked gap for each part not filmed yet. Later it adds what was filmed since as timelines of their own. It says where the file is and what was left out.",
 			Input: object{"project": text("The project's id, from list_projects"),
-				"fresh": object{"type": "boolean", "description": "true: make the whole edit again, not only what is new"}}, Do: withArgs(a.makeEdit)},
+				"fresh": object{"type": "boolean", "description": "true: make the whole edit again, not only what is new. For after a recording was corrected, cleaned or given another read. The file there was stays"}}, Do: withArgs(a.makeEdit)},
 		{Name: "archive_project", Title: "Put a project away", Required: []string{"project", "away"},
 			Description: "Put a project in the Archive, out of the list in every app, or bring it back. Nothing in it is changed or deleted.",
 			Input:       object{"project": text("The project's id, from list_projects"), "away": object{"type": "boolean", "description": "true puts it away, false brings it back"}}, Do: withArgs(a.archiveProject)},
@@ -228,11 +229,15 @@ func (a asker) makeEdit(ctx context.Context, args struct {
 }) (any, error) {
 	args.Project = a.studioID(ctx, args.Project)
 	report, err := a.Hub.makeEdit(asRequest(ctx, args, "id", args.Project))
+	refused := asRefusal(err)
+	if err != nil && !args.Fresh && strings.HasPrefix(err.Error(), nothingNew) {
+		refused = mcp.Refusal(nothingNew + " To make the whole edit again, for a recording that was corrected or cleaned since, use fresh.")
+	}
 	out := object{"gaps": report.Gaps, "without": report.Without, "missing": report.Missing}
 	if p, _, perr := a.projectNow(args.Project); err == nil && perr == nil && p.Edit != nil {
 		out["file"], out["next"] = filepath.Join(p.Edit.Folder, p.Edit.File), "In Premiere: File, Import, and pick this file."
 	}
-	return a.did("Make the edit of "+a.projectName(args.Project), out, asRefusal(err))
+	return a.did("Make the edit of "+a.projectName(args.Project), out, refused)
 }
 
 func (a asker) archiveProject(ctx context.Context, args struct {

@@ -49,7 +49,7 @@ func (h *Hub) latest(ctx context.Context, stamp string) (string, error) {
 	return list[0].Stamp, nil
 }
 
-const editAgain = "The edit was made before this. To have it in there, make it again: work_on_session with edit, then make_edit for the project."
+const editAgain = "The edit was made before this. To have it in there, make it again: work_on_session with edit, then make_edit for the project with fresh."
 
 func (a asker) correct(ctx context.Context, args struct {
 	Session string   `json:"session"`
@@ -159,7 +159,7 @@ type soundVersions struct {
 	OldEdit bool   `json:"oldEdit"`
 	Off     bool   `json:"off"`
 	Runs    []struct {
-		Have []string `json:"have"`
+		Have map[string]any `json:"have"`
 	} `json:"runs"`
 	Stages map[string]struct {
 		State    string   `json:"state"`
@@ -180,12 +180,11 @@ var versions = map[string]string{"raw": "original", "clean": "clean", "enhanced"
 func (s soundVersions) told(stamp string) object {
 	have := []string{}
 	for _, name := range []string{"raw", "clean", "enhanced"} {
-		if slices.ContainsFunc(s.Runs, func(r struct {
-			Have []string `json:"have"`
-		}) bool {
-			return slices.Contains(r.Have, name)
-		}) {
-			have = append(have, versions[name])
+		for _, r := range s.Runs {
+			if r.Have[name] != nil {
+				have = append(have, versions[name])
+				break
+			}
 		}
 	}
 	out := object{"session": stamp, "uses": versions[s.Used], "versions": have, "cleaning_is_off": s.Off}

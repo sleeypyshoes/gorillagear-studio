@@ -71,6 +71,18 @@ func TestReadsAShootAndNothingElse(t *testing.T) {
 		t.Error("the script or a full path would be sent to the page")
 	}
 
+	// A voiceover's edit is Audition's timeline: there is nothing for the other editors
+	write(t, filepath.Join(dir, "XML", "Intro - Takes.xml"), "")
+	write(t, filepath.Join(dir, "jobs.json"), `{"version":1,"steps":[{"step":"sync","state":"done"}],"notes":["a"]}`)
+	if s = l.List([]string{root})[0]; s.HasEdit {
+		t.Errorf("every take whole isn't an edit: %s", s.Edit)
+	}
+	write(t, filepath.Join(dir, "XML", "Intro - Audition.xml"), "")
+	write(t, filepath.Join(dir, "jobs.json"), `{"version":1,"steps":[{"step":"sync","state":"done"}],"notes":["ab"]}`)
+	if s = l.List([]string{root})[0]; !s.HasEdit || !strings.HasSuffix(s.Edit, "Audition.xml") {
+		t.Errorf("got %+v", s)
+	}
+
 	// A change is picked up, and so is damage.
 	write(t, filepath.Join(dir, "Premiere", "Intro.prproj"), "")
 	write(t, filepath.Join(dir, "jobs.json"), `{"version":1,"steps":[{"step":"sync","state":"done"}],"notes":["look"]}`)

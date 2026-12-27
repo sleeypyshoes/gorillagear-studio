@@ -90,7 +90,7 @@ func TestAnAIPlaysARecording(t *testing.T) {
 
 func TestAnAICleansTheSound(t *testing.T) {
 	sound := func(more string) string {
-		return `{"used":"raw","edit":"raw","oldEdit":false,"runs":[{"have":["raw"]}],"stages":{"clean":{"state":"running","asked":true,"progress":0.4},"enhance":{"state":"waiting"}},` + more + `}`
+		return `{"used":"raw","edit":"raw","oldEdit":false,"runs":[{"have":{"raw":{"gain":1}}}],"stages":{"clean":{"state":"running","asked":true,"progress":0.4},"enhance":{"state":"waiting"}},` + more + `}`
 	}
 	h, _ := newHub(t, suite.Windows)
 	key := connectAI(t, h, connect.Do)

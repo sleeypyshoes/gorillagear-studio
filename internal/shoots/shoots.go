@@ -390,6 +390,16 @@ func findEdit(root *os.Root, dir string) string {
 			return newest
 		}
 	}
+	// A voiceover has no project for an editor: its edit is the timeline Audition opens
+	if f, err := root.Open("XML"); err == nil {
+		defer f.Close()
+		files, _ := f.ReadDir(-1)
+		for _, file := range files {
+			if file.Type().IsRegular() && strings.HasSuffix(strings.ToLower(file.Name()), " - audition.xml") {
+				return filepath.Join(dir, "XML", file.Name())
+			}
+		}
+	}
 	return ""
 }
 

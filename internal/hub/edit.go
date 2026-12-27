@@ -20,6 +20,8 @@ import (
 // editsFolder is beside the shoots. It has no shoot.json, so it isn't taken for one.
 const editsFolder = "Projects"
 
+const nothingNew = "Nothing has been filmed since you started the edit."
+
 // recordings is every shoot, and every folder of clips that was copied in by hand.
 func (h *Hub) recordings() []shoots.Shoot {
 	folders := suite.ShootFolders(h.Dir)
@@ -87,8 +89,11 @@ func (h *Hub) makeEdit(r *http.Request) (timeline.Report, error) {
 			parts, added = append(parts, t), append(added, part.Name)
 		}
 	}
+	if len(parts) == 0 && whole {
+		return none, problem(http.StatusConflict, "This project has no parts yet, so there is nothing to edit.")
+	}
 	if len(parts) == 0 {
-		return none, problem(http.StatusConflict, "Nothing has been filmed since you started the edit.")
+		return none, problem(http.StatusConflict, nothingNew)
 	}
 	name := p.Name
 	if !whole {
