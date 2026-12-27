@@ -13,6 +13,25 @@ let now = {}, mirror = false, mine = null, call = null, recordings = null, sound
 // In the app on a phone or tablet this page is in Studio's own place, so it has the way back, and buttons for what a clicker does.
 const inApp = new URLSearchParams(location.search).get('in') === 'app';
 document.body.classList.toggle('in-app', inApp);
+// On a prompter's screen on a machine with no desktop there may be nobody to press anything: it begins by itself, and closes when it's over.
+const onPrompter = new URLSearchParams(location.search).get('in') === 'prompter', opened = Date.now();
+const borrow = () => ask('/microphone', { json: {} }).catch(() => {});
+let touched = !onPrompter, begins = 0, closing = 0;
+function closeSoon(wait) {
+  closing ||= setTimeout(() => {
+    if (recordings && !recordings.count().all) { closing = 0; return; } // the rest of it is still being sent: drawing asks again
+    halt(); release(); window.close();
+  }, wait);
+}
+if (onPrompter) {
+  for (const e of ['pointerdown', 'keydown']) addEventListener(e, () => { touched = true; clearInterval(begins); if ($('by')) $('by').textContent = ''; });
+  setInterval(borrow, 8000);
+  setInterval(async () => { // before the call has begun it hears no news
+    if (call) return;
+    const s = await ask('').catch(() => null);
+    if ((s && !s.interview) || (!touched && Date.now() - opened > 90000)) closeSoon(0); // or it covers the script for nothing
+  }, 3000);
+}
 const leave = '<button class="b" type="button" data-do="leave">Back to Studio</button>';
 
 // ---- Choosing the camera and microphone
@@ -28,7 +47,7 @@ async function setup(problem = '') {
     return;
   }
   $('setup').hidden = false;
-  $('setup').innerHTML = `<form><h1 class="j">Your side of the call</h1><video id="see" muted playsinline autoplay></video>
+  $('setup').innerHTML = `<form><h1 class="j">Your side of the call</h1><p class="m" id="by"></p><video id="see" muted playsinline autoplay></video>
 <label class="f">Microphone<select id="mic"></select></label><div class="meter" role="img" aria-label="How loud your microphone is"><i id="loud"></i></div>
 <label class="f">What your guest sees<select id="cam"></select></label><p class="m" id="about"></p>
 <label class="t"><input type="checkbox" id="phones"${kept.get('phones') ? ' checked' : ''}><span>I’m wearing headphones or an earpiece<br><span class="m">Or your guest’s voice is in your recording too.</span></span></label>
@@ -36,7 +55,18 @@ async function setup(problem = '') {
   const form = $('setup').firstElementChild;
   form.addEventListener('change', (e) => { if (e.target.id === 'phones') kept.set('phones', e.target.checked ? '1' : ''); if (e.target.id === 'mic') kept.set('mic', e.target.value); if (e.target.id === 'cam') kept.set('cam', e.target.value); choose(); });
   form.addEventListener('submit', (e) => { e.preventDefault(); if (mine) begin(); });
+  if (onPrompter) await borrow();
   await choose();
+}
+
+// Counts down, for a screen that nobody may be at.
+function byItself() {
+  if (touched) return;
+  let left = 8;
+  clearInterval(begins);
+  const say = () => { $('by').textContent = `Starts by itself in ${left}`; };
+  say();
+  begins = setInterval(() => { if (--left > 0) { say(); return; } clearInterval(begins); if (mine) { touched = true; begin(); } }, 1000);
 }
 
 async function choose() {
@@ -65,6 +95,7 @@ async function choose() {
     $('about').textContent = cam.startsWith(LIVE) ? 'That camera records itself, so only your voice is recorded here.' : show ? 'Your picture is recorded here too.' : 'Only your voice is recorded here.';
     $('go').disabled = false;
     meter(turn);
+    byItself();
   } catch (e) {
     if (turn !== trying) return;
     wrong(e.name === 'NotAllowedError' ? inApp ? 'Studio isn’t allowed to use them. Allow the camera and the microphone for Studio in this device’s Settings.' : 'The browser isn’t letting Studio use them. Press the picture of a camera or a lock in the address bar, or look in the system’s privacy settings.' : e.name === 'NotFoundError' ? 'No microphone was found. Plug one in, then choose it.' : e.said ? e.message : 'That one couldn’t be started. Is another app using it?');
@@ -156,6 +187,7 @@ function hear(n) {
   if (n.lost) { now.lost = true; draw(); return; }
   if (n.moved) { halt(); release(); $('bar').hidden = true; $('glass').hidden = true; $('setup').hidden = false; $('setup').innerHTML = '<form><h1 class="j">The call is open in another window.</h1><p>Carry on there. You can close this one.</p></form>'; return; }
   now = n;
+  if (onPrompter && !n.phase) closeSoon(0);
   if (n.id) recordings.talk = n.id;
   const want = n.phase === 'recording';
   if (making && (!want || making.take !== n.take)) halt();
@@ -201,6 +233,7 @@ const doing = {
 
 function draw() {
   if (!call) return;
+  if (onPrompter && now.phase === 'over' && !making && recordings.count().all) closeSoon(5000);
   const q = now.questions || [], live = $('them').srcObject && call.pc?.connectionState === 'connected', rec = now.phase === 'recording', name = now.guest || 'Your guest';
   $('them').style.visibility = live ? '' : 'hidden';
   $('say').hidden = !!live;
@@ -222,7 +255,7 @@ function draw() {
 
 // The buttons go away by themselves, and come back with the mouse or a touch.
 let rest;
-function awake() { $('bar').classList.remove('away'); document.body.style.cursor = ''; clearTimeout(rest); rest = setTimeout(() => { if (now.phase === 'talking' || now.phase === 'recording') { $('bar').classList.add('away'); document.body.style.cursor = 'none'; } }, 4000); }
+function awake() { $('bar').classList.remove('away'); document.body.style.cursor = ''; clearTimeout(rest); rest = setTimeout(() => { if (onPrompter || now.phase === 'talking' || now.phase === 'recording') { $('bar').classList.add('away'); document.body.style.cursor = 'none'; } }, 4000); }
 for (const e of ['mousemove', 'touchstart', 'focusin']) addEventListener(e, awake);
 $('setup').addEventListener('click', (e) => { if (e.target.closest('[data-do=leave]')) doing.leave(); });
 $('bar').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { doing[b.dataset.do](); b.blur(); } });

@@ -129,7 +129,20 @@ async def filmed() -> str:
         if not found:
             return f"filmed, and it was not put with a session: {[str(p) for p in clips.rglob('*')]}"
         left = [p.name for p in clips.rglob("*.mov")]
-        return f"ok {found[0].relative_to(sessions.resolve())}" if not left else f"is kept twice: {left}"
+        if left:
+            return f"is kept twice: {left}"
+        said = await edited(found[0])
+        return f"ok {found[0].relative_to(sessions.resolve())}, and {said}" if "Errno" not in said else said
+
+
+async def edited(clip: Path) -> str:
+    """The edit of it, asked for as PiPrompter does. It was a program of its own, which an iPad refuses (27 December)."""
+    from autocue.conform import apart
+    root = next((p.parent for p in clip.parents if p.name == "Footage"), clip.parent)
+    try:
+        return f"its edit is in {(await apart.make(root, edits=root.parent, without=[], alone='all')).name}"
+    except RuntimeError as why:
+        return f"no edit was made: {why}"
 
 
 def tried() -> None:

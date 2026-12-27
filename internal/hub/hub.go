@@ -31,7 +31,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.20.0"
+	Version = "0.21.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -86,6 +86,7 @@ type Hub struct {
 	visits   visits
 	finder   finder
 	joining  joining
+	entries  entries // for the windows of a linked machine
 	guests   guests
 	asked    requests     // what the connected AIs want a yes for
 	toClear  sync.Map     // footage an AI has been told to check about in the chat: AI and recording -> toClear
@@ -111,17 +112,18 @@ type Hub struct {
 	// Replaced in tests.
 	start     func(name string, args ...string) error
 	last      func(name string, args ...string) (string, error)
-	networks  func() []net.Addr                        // the networks this machine is on
-	openPage  func(url string, fullscreen *bool) error // nil: as last time
+	networks  func() []net.Addr                               // the networks this machine is on
+	openPage  func(url, first string, fullscreen *bool) error // first: where it goes before that, if anywhere. nil: as last time
 	openFile  func(path string) error
 	hasScreen func() bool
+	hasKiosk  func() bool // a prompter's screen, on a machine with no desktop
 	installer installer
 }
 
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
 		guesses: guesses{now: time.Now}, askers: askers{now: time.Now},
-		start: desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen,
+		start: desktop.Start, last: desktop.Last, openFile: desktop.File, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
@@ -157,7 +159,7 @@ func (h *Hub) snapshot() Settings {
 
 // Show opens the hub's own window, or brings it back as asked if it is open.
 func (h *Hub) Show(full *bool) error {
-	return h.openPage(suite.LocalURL(h.Port())+"/", full)
+	return h.openPage(suite.LocalURL(h.Port())+"/", "", full)
 }
 
 // openToNetwork says whether other devices may use this hub.

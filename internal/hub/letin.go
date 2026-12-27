@@ -150,10 +150,6 @@ func newKey() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-func keep(w http.ResponseWriter, token string) {
-	http.SetCookie(w, &http.Cookie{Name: suite.CookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 400 * 24 * 3600})
-}
-
 func tokenOf(r *http.Request) string {
 	if c, err := r.Cookie(suite.CookieName); err == nil {
 		return c.Value
@@ -218,7 +214,7 @@ func (h *Hub) askIn(w http.ResponseWriter, r *http.Request) (Asked, error) {
 	if err != nil {
 		return st, err
 	}
-	keep(w, token)
+	http.SetCookie(w, deviceCookie(token))
 	if isNew {
 		go h.passToPrompter(d)
 	}

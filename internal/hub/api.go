@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"cmp"
 	"context"
 	"embed"
 	"encoding/json"
@@ -178,7 +179,8 @@ func body(r *http.Request, v any) error {
 // Opened tells the page what is left for it to do. With a url, the page opens
 // it itself, because the person is at another device or this one has no screen.
 type Opened struct {
-	URL string `json:"url,omitempty"`
+	URL   string `json:"url,omitempty"`
+	Enter string `json:"enter,omitempty"` // for a linked machine: a code that signs its window in
 }
 
 func (h *Hub) openApp(r *http.Request) (Opened, error) {
@@ -187,6 +189,7 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 		Machine string `json:"machine"`
 		Screen  int    `json:"screen"` // for full screen on this machine: which of its screens, from 1
 		View    string `json:"view"`   // "remote", "prompter", or nothing for the app as it opens itself
+		Enter   bool   `json:"enter"`  // a linked machine asks, and wants its window signed in
 	}
 	if err := body(r, &ask); err != nil {
 		return Opened{}, err
@@ -199,11 +202,14 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	}
 	full, onScreen := ask.Mode == "fullscreen", isLocal(r) && h.hasScreen()
 	if ask.Machine == "other" {
-		to, err := h.openOnOther(r.Context(), r.PathValue("id"), ask.View)
-		if err == nil && onScreen && h.openPage(to.URL, &full) == nil {
+		to, err := h.openOnOther(r.Context(), r.PathValue("id"), ask.View, isLocal(r))
+		if err != nil {
+			return Opened{}, err
+		}
+		if onScreen && h.openPage(to.URL, to.Enter, &full) == nil {
 			return Opened{}, nil
 		}
-		return to, err
+		return Opened{URL: cmp.Or(to.Enter, to.URL)}, nil
 	}
 
 	h.forgetApps()
@@ -245,10 +251,14 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 		host = "127.0.0.1"
 	}
 	page := pageOf(a, ask.View, host, isLocal(r))
-	if onScreen && h.openPage(page, &full) == nil {
+	if onScreen && h.openPage(page, "", &full) == nil {
 		return Opened{}, nil
 	}
-	return Opened{URL: page}, nil
+	to := Opened{URL: page}
+	if ask.Enter {
+		to.Enter = h.entryFor(r, a.ID+" "+ask.View, page)
+	}
+	return to, nil
 }
 
 // pageOf is the address of one of an app's pages.

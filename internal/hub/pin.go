@@ -113,6 +113,7 @@ func beforePIN(r *http.Request) bool {
 }
 
 func (h *Hub) pinRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET "+enterPath, h.enter)
 	mux.HandleFunc("POST /api/login", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
 			PIN  string `json:"pin"`
@@ -179,8 +180,12 @@ func (h *Hub) login(w http.ResponseWriter, r *http.Request, given, name, kind st
 		return saved(err)
 	}
 	suite.NameDevice(h.Dir, token, name, kind) // only for showing
-	http.SetCookie(w, &http.Cookie{Name: suite.CookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 400 * 24 * 3600})
+	http.SetCookie(w, deviceCookie(token))
 	return nil
+}
+
+func deviceCookie(token string) *http.Cookie {
+	return &http.Cookie{Name: suite.CookieName, Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteLaxMode, MaxAge: 400 * 24 * 3600}
 }
 
 // deviceName is a name people will recognise in the list.
