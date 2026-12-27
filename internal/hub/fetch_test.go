@@ -83,3 +83,64 @@ func TestFetchAProjectFromTheLinkedMachine(t *testing.T) {
 		t.Errorf("refused: %d %s", code, text)
 	}
 }
+
+// A shoot is fetched from a device that isn't the linked machine, such as a
+// tablet that was out on location: Studio asks its own PiPrompter to find it,
+// say what it has, and take it over.
+func TestFetchAShootFromAnotherDevice(t *testing.T) {
+	pc, _ := newHub(t, suite.Windows)
+	write(t, filepath.Join(pc.Dir, "security.json"), `{"version":1,"pin_required":false}`)
+
+	// Without Prompter here there is nothing to fetch with
+	if code, text := ask(pc, here, "GET", "/api/fetch/devices", ""); code == 200 {
+		t.Errorf("no prompter here: %d %s", code, text)
+	}
+	tablet := "http://192.168.1.20:8000"
+	mine := pretendApp(t, pc, "piprompter", map[string]string{
+		"/fetch/others": `{"others":[{"address":"` + tablet + `","name":"iPad","kind":"ios"}]}`,
+		"/fetch/there":  `{"from":"` + tablet + `","projects":[{"id":"s1","name":"Potato history","finished":0,"unfinished":2}],"loose":{"finished":0,"unfinished":1},"bytes":4200}`,
+		"/fetch":        `{"going":true,"project":"s1","done":0,"total":4200,"rate":0,"said":"Asking the other machine ...","error":"","recordings":0,"scripts":0,"taken":0}`})
+	if code, text := ask(pc, here, "GET", "/api/fetch/devices", ""); code != 200 || !strings.Contains(text, `"name":"iPad"`) || !strings.Contains(text, tablet) {
+		t.Errorf("devices: %d %s", code, text)
+	}
+	if code, text := ask(pc, here, "GET", "/api/fetch/there?from="+tablet, ""); code != 200 || !strings.Contains(text, `"unfinished":2`) || !strings.Contains(text, `"bytes":4200`) {
+		t.Errorf("what is there: %d %s", code, text)
+	}
+	if code, text := ask(pc, here, "POST", "/api/fetch/device", `{"project":"s1"}`); code != 400 || !strings.Contains(text, "Which device?") {
+		t.Errorf("no device: %d %s", code, text)
+	}
+	if code, text := ask(pc, here, "POST", "/api/fetch/device", `{"from":"`+tablet+`","project":"s1"}`); code != 200 || !strings.Contains(text, `"going":true`) {
+		t.Errorf("one project: %d %s", code, text)
+	}
+	if code, text := ask(pc, here, "POST", "/api/fetch/device", `{"from":"`+tablet+`"}`); code != 200 || !strings.Contains(text, `"going":true`) {
+		t.Errorf("everything: %d %s", code, text)
+	}
+	want := `/fetch {"from":"` + tablet + `","project":"s1"} | /fetch {"all":true,"from":"` + tablet + `"}`
+	if got := strings.Join(*mine, " | "); got != want {
+		t.Errorf("this machine's prompter was asked %s, want %s", got, want)
+	}
+
+	// An AI can do the same; one that only looks can't
+	key := connectAI(t, pc, connect.Do)
+	if said, ok := use(t, pc, key, "fetch_from_device", `{}`); !ok || !strings.Contains(said, `"name":"iPad"`) {
+		t.Errorf("the AI lists devices: %v %s", ok, said)
+	}
+	if said, ok := use(t, pc, key, "fetch_from_device", `{"device":"`+tablet+`"}`); !ok || !strings.Contains(said, `"unfinished":2`) {
+		t.Errorf("the AI asks what is there: %v %s", ok, said)
+	}
+	if said, ok := use(t, pc, key, "fetch_from_device", `{"device":"`+tablet+`","everything":true}`); !ok || !strings.Contains(said, `"going":true`) {
+		t.Errorf("the AI fetches: %v %s", ok, said)
+	}
+	if len(*mine) != 3 {
+		t.Errorf("asked %d times, want 3: %v", len(*mine), *mine)
+	}
+	if said, ok := use(t, pc, connectAI(t, pc, connect.Look), "fetch_from_device", `{"device":"`+tablet+`","everything":true}`); ok {
+		t.Error("one that only looks could fetch:", said)
+	}
+
+	// What this machine's prompter says is wrong is said in its own words
+	pretendApp(t, pc, "piprompter", map[string]string{"/fetch/there": `409 {"error":"That isn't the address of a machine on this network"}`})
+	if code, text := ask(pc, here, "GET", "/api/fetch/there?from=http://example.com", ""); code != 409 || !strings.Contains(text, "isn't the address of a machine on this network") {
+		t.Errorf("refused: %d %s", code, text)
+	}
+}
