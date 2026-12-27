@@ -156,6 +156,8 @@ func (h *Hub) state(r *http.Request) State {
 		st.Asks, st.Joined = h.askers.waiting(), h.joined()
 	}
 	if st.Here {
+		a, _ := find(st.Apps, thePrompter)
+		h.looked(r, slices.Contains(a.Busy, "prompting"))
 		st.Go = h.going()
 	}
 	if h.mayUpdate(r) {

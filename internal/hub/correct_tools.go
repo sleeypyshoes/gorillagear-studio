@@ -11,16 +11,18 @@ import (
 )
 
 // Putting a recording right after it was made, for an AI: where its takes were cut, its sound, and playing it back.
-// PiPrompter's side is its assist.py and correct.py, from 0.33.0.
+// PiPrompter's side is its assist.py and correct.py, from 0.33.0. Cutting something out, and a line made good that has no
+// take, are from 0.37.0.
 
 func (a asker) correctTools() []mcp.Tool {
 	session := text("The recording's id, from list_sessions. Leave it out for the latest one")
-	lines := object{"type": "array", "items": object{"type": "integer"}, "description": "The lines' numbers, from check_recording. For fit, leave it out for every line that was cut wrong"}
+	lines := object{"type": "array", "items": object{"type": "integer"}, "description": "The lines' numbers, from check_recording. For fit and repeats, leave it out for every line that needs it"}
 	return []mcp.Tool{
 		{Name: "correct_recording", Title: "Correct where takes were cut", Required: []string{"how"},
-			Description: "Put right a take that begins or ends in the wrong place, so that nothing has to be read again when the words are there. Start with fit: it moves takes to the words that were heard, for the lines given or all that check_recording says were cut wrong. times sets a line's start or end yourself. split gives the rest of a take to another line. join makes one of two reads of a line. read_again and good_as_it_is change whether a line is to be read again. The sound itself is never changed, the takes there were are kept, and the undo it answers with goes to undo_delete. Play the line back afterwards with play_recording.",
-			Input: object{"session": session, "how": pick("What to do", "fit", "times", "split", "join", "read_again", "good_as_it_is"), "lines": lines, "line": whole("The line, for times, split and join"),
+			Description: "Put right a take that begins or ends in the wrong place, so that nothing has to be read again when the words are there. Start with fit: it moves takes to the words that were heard, for the lines given or all that check_recording says were cut wrong. times sets a line's start or end yourself. split gives the rest of a take to another line. join makes one of two reads of a line. cut takes a stumble out of the middle of a take, from one time to another; repeats cuts out the words that were said twice, for the lines given or all in lines_said_twice. read_again and good_as_it_is change whether a line is to be read again: when the person says that a line is good, good_as_it_is keeps it, clears its warning and has it in the edit, also one with no take. The sound itself is never changed, the takes there were are kept, and the undo it answers with goes to undo_delete. Play the line back afterwards with play_recording.",
+			Input: object{"session": session, "how": pick("What to do", "fit", "times", "split", "join", "cut", "repeats", "read_again", "good_as_it_is"), "lines": lines, "line": whole("The line, for times, split, join and cut"),
 				"start": number("times: where the take starts, in seconds into its sound file. Leave it out to keep it"), "end": number("times: where it ends. Leave it out to keep it"),
+				"from": number("cut: where what goes begins, in seconds into the sound file"), "until": number("cut: and where it ends"),
 				"run": text("times: the sound file, from check_recording. Only for a line with no take, when there are several files"),
 				"at":  number("split: where, in seconds into the sound file"), "to": whole("split: the line the second part belongs to. Leave it out for the next line; the same line makes two reads of it"),
 				"read": whole("split: which read of the line. Leave it out for the one in use"), "reads": object{"type": "array", "items": object{"type": "integer"}, "description": "join: the numbers of the reads, which check_recording calls takes"}}, Do: withArgs(a.correct)},
@@ -59,6 +61,8 @@ func (a asker) correct(ctx context.Context, args struct {
 	Start   *float64 `json:"start"`
 	End     *float64 `json:"end"`
 	Run     string   `json:"run"`
+	From    *float64 `json:"from"`
+	Until   *float64 `json:"until"`
 	At      *float64 `json:"at"`
 	To      int      `json:"to"`
 	Read    int      `json:"read"`
@@ -75,7 +79,7 @@ func (a asker) correct(ctx context.Context, args struct {
 	if args.Line == 0 && len(lines) == 1 {
 		args.Line = lines[0]
 	}
-	if args.How != "fit" && len(lines) == 0 {
+	if args.How != "fit" && args.How != "repeats" && len(lines) == 0 {
 		return nil, mcp.Refusal("Say which line, by its number from check_recording.")
 	}
 	send, what := object{"recording": stamp, "how": args.How}, ""
@@ -85,6 +89,17 @@ func (a asker) correct(ctx context.Context, args struct {
 		if len(lines) > 0 {
 			send["lines"] = lines
 		}
+	case "repeats":
+		what = "Cut out words that were said twice"
+		if len(lines) > 0 {
+			send["lines"] = lines
+		}
+	case "cut":
+		if args.From == nil || args.Until == nil {
+			return nil, mcp.Refusal("Say from where until where to cut, in seconds into the sound file.")
+		}
+		what = fmt.Sprintf("Cut something out of the take of line %d", args.Line)
+		send["line"], send["from"], send["until"] = args.Line, args.From, args.Until
 	case "times":
 		if args.Start == nil && args.End == nil {
 			return nil, mcp.Refusal("Give the start, the end, or both, in seconds into the sound file.")
@@ -113,7 +128,7 @@ func (a asker) correct(ctx context.Context, args struct {
 		what = "Change which lines are to be read again"
 		send["how"], send["lines"], send["again"] = "flag", lines, args.How == "read_again"
 	default:
-		return nil, mcp.Refusal("Pick fit, times, split, join, read_again or good_as_it_is.")
+		return nil, mcp.Refusal("Pick fit, times, split, join, cut, repeats, read_again or good_as_it_is.")
 	}
 	var got object
 	if err := a.assistDo(ctx, "correct", send, &got); err != nil {

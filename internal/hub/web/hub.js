@@ -11,7 +11,7 @@ import { partActions, partsDrawn } from './part-settings.js';
 import { copy, play } from './plugins.js';
 import { answer, made, practising } from './practice.js';
 import { projectActions, projectsPage } from './projects.js';
-import { SECTIONS, appSection, sectionActions, sectionOf, sectionPage, sectionsDrawn } from './sections.js';
+import { SECTIONS, appSection, sectionActions, sectionOf, sectionOpen, sectionPage, sectionsDrawn } from './sections.js';
 import { CLIPS, clipsPage, entryOf, settingsPage, settingsTop, toSettings } from './settings.js';
 import { clipsTile, emptyPanel, shootPanel } from './shoot.js';
 import { showMe } from './show-me.js';
@@ -31,7 +31,7 @@ let connector = null; // the AIs that may use the suite, without their keys
 let here = null; // the hub that served this page
 let other = null; // the linked machine, or { error }
 let lost = false;
-let went = null; // when an AI last turned the page. Null until the first answer: what was asked for before this page opened is over
+let went = null; // when an AI last turned the page. Null until the first answer
 
 const inSettings = (id) => ui.page === 'settings' && ui.set === id;
 
@@ -50,14 +50,28 @@ async function call(path, send, signal) {
   return data;
 }
 
+// What can be seen of this window, in the hub's words for it (screens.go): nothing while it is hidden, or its section isn't open yet.
+function onScreen() {
+  if (document.hidden) return '';
+  if (sectionOf(ui.page) && !sectionOpen(ui)) return '';
+  return encodeURIComponent([ui.page, ui.page === 'prompter' ? ui.way : ui.page === 'settings' ? ui.set || '' : ''].filter(Boolean).join('.'));
+}
+
+function turnTo(go) {
+  if (go.way) ui.way = go.way; // for now only: which of the two somebody likes best stays as they chose it
+  if (go.set) settings(go.set, go.find || '');
+  else if (ui.page !== go.page || go.way) does.page({ to: go.page });
+  setTimeout(refresh, 700); // so that the hub hears at once that it is there
+}
+
 async function refresh() {
   try {
-    const now = await call('/api/state');
+    const now = await call(`/api/state${here?.here ? `?on=${onScreen()}` : ''}`);
     if (here && here.version !== now.version) { location.reload(); return; } // Studio was updated, and this page with it
     here = now;
     lost = false;
     if (now.go && now.go.at !== went) { // an AI turned to a page, for the person to see
-      if (went !== null && ui.page !== now.go.page && !practising) setTimeout(() => does.page({ to: now.go.page }));
+      if (!practising) setTimeout(() => turnTo(now.go)); // also a window that has only just been opened for it
       went = now.go.at;
     } else went ??= 0;
     if (ui.page === 'projects') projects = await call('/api/projects').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });

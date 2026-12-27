@@ -65,6 +65,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	}
 	list = append(list, h.assistReads()...)
 	list = append(list, h.projectReads()...)
+	list = append(list, h.settingsReads()...)
 	list = append(list, h.kitReads()...)
 	list = append(list, h.subtitleTools(who)...)
 	list = append(list, h.premiereTools(who)...)
@@ -81,6 +82,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, ask.sendTools()...)
 	list = append(list, ask.assistTools(recording)...)
 	list = append(list, ask.correctTools()...)
+	list = append(list, ask.settingsTools()...)
 	list = append(list, ask.kitTools()...)
 	list = append(list, ask.afterTools()...)
 	return append(list,
@@ -135,7 +137,7 @@ var slow = func() *http.Client { c := *suite.Client; c.Timeout = 45 * time.Secon
 const appAnswer = 8 << 20
 
 // since is the first version of an app that answers there.
-var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0", "piprompter /api/lend-microphone": "0.32.0", "piprompter /fetch/others": "0.34.0", "piprompter /cloud/orders": "0.35.0",
+var since = map[string]string{"piprompter /scripts": "0.20.0", "piprompter /scripts/open": "0.20.0", "piprompter /control": "0.20.0", "piprompter /projects/studio": "0.27.0", "piprompter /fetch": "0.31.0", "piprompter /api/lend-microphone": "0.32.0", "piprompter /fetch/others": "0.34.0", "piprompter /cloud/orders": "0.35.0", "piprompter " + settingsPath: "0.37.0", "piprompter " + aboutPath: "0.37.0",
 	"multicam /api/scenes": "0.28.0", "multicam /api/scenes/order": "0.28.0",
 	"multicam /api/setup/give": "0.33.0", "multicam /api/setup/take": "0.33.0"}
 
@@ -187,7 +189,7 @@ func (h *Hub) appUpTo(ctx context.Context, most int, id, method, path string, se
 		case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusMethodNotAllowed:
 			needs := "a newer version"
 			v := since[id+" "+path]
-			if strings.HasPrefix(path, "/assist") {
+			if v == "" && strings.HasPrefix(path, "/assist") {
 				v = "0.30.0"
 			}
 			if v != "" {
@@ -650,6 +652,7 @@ func (a asker) prompter(ctx context.Context, args struct {
 			got["next"] = "check_recording says how it went, and what to read again."
 		case args.Do == "start" || args.Do == "top" || args.Do == "freestyle":
 			a.show("prompter")
+			quietNow(got)
 		}
 		return got, err
 	}
@@ -659,6 +662,13 @@ func (a asker) prompter(ctx context.Context, args struct {
 		return a.did(what, said, err)
 	}
 	return a.recording(ctx, "prompter "+args.Do, what, do)
+}
+
+// quietNow tells an AI, in the answer it gets as a recording begins, to say nothing. What it said then went into the recording.
+func quietNow(got object) {
+	if sound, _ := got["sound"].(map[string]any); sound["on"] == true {
+		got["next"] = "The recording is on. Say nothing now, not even that it has started, until it has stopped: your voice would be in it. The person reads the script from the screen, so never read it out, prompt them or give the next line."
+	}
 }
 
 // toSync is a shoot that AnySync may be given now.

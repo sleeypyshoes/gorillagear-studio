@@ -66,7 +66,10 @@ type Hub struct {
 
 	telling sync.Mutex // the same, for PiPrompter and the projects
 	asking  sync.Mutex // the same, for PiPrompter and what an AI wants a yes for
-	goTo    *Go        // the page of Studio's window an AI turned to last
+	goTo    *Go        // the screen Studio's windows were turned to last (screens.go)
+	windows onScreen
+	heard   heardNote
+	turnsIn time.Duration
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
@@ -144,6 +147,7 @@ func New(dir, kind, machine string) *Hub {
 	h.hearing = &shoots.Hearing{Dir: dir}
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
+	h.turnsIn = turnsIn
 	h.openPage = (&desktop.Pages{Dir: filepath.Join(dir, "windows")}).Open
 	if f, err := os.Open(h.settingsPath()); err == nil {
 		var s Settings

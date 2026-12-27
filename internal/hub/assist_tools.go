@@ -99,9 +99,10 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 			Description: "Have the person read lines again. The prompter shows each in turn, and every new take is saved with the line it belongs to. This records. " + recording + " To only move the script to a line, give go_to, which records nothing by itself. While lines are being read again, go_to goes back to one of them, or adds another. If the words are there and the take was only cut wrong, use correct_recording and read nothing again.",
 			Input: object{"session": text("The recording's id. Leave it out for the one on the prompter"), "lines": object{"type": "array", "items": object{"type": "integer"}, "description": "The lines' numbers, from check_recording. Leave it out for every line that is flagged"},
 				"go_to": whole("Only move the script to this line")}, Do: withArgs(a.redoLine)},
-		{Name: "open_page", Title: "Show a page of Studio", Required: []string{"page"},
-			Description: "Turn Studio's own window on this machine to one of its pages, for the person to see.",
-			Input:       object{"page": pick("Which page", pages...)}, Do: withArgs(a.openPageFor)},
+		{Name: "open_page", Title: "Show a screen of Studio", Required: []string{"page"},
+			Description: "Turn Studio's window on this machine to any of its screens and bring it to the front, for the person to see. prompter is the script as it is read; remote is what runs the prompter, with the takes. It works while recording too. Only say that it is showing when the answer does: showing is true once the screen itself has said so.",
+			Input: object{"page": pick("Which screen. clips is the clips coming in from a card or camera", screenNames...), "settings": pick("With settings: which entry of it", settingsEntries...),
+				"setting": text("With settings: a setting there to go to, by its name, such as Voice control")}, Do: withArgs(a.openPageFor)},
 	}
 }
 
@@ -187,7 +188,7 @@ func (h *Hub) toolCheck(ctx context.Context, a struct {
 		return nil, err
 	}
 	lines, ok := got["lines"].([]any)
-	unread, wrong := []any{}, []any{}
+	unread, wrong, twice, next := []any{}, []any{}, []any{}, []string{}
 	noRead := func(line object) bool { // a line that was read and only not kept has something to say of it
 		check, _ := line["check"].(string)
 		return line["takes"] == 0.0 && check == ""
@@ -200,9 +201,20 @@ func (h *Hub) toolCheck(ctx context.Context, a struct {
 		if line["cut_wrong"] != nil {
 			wrong = append(wrong, line["line"])
 		}
+		if line["said_twice"] != nil {
+			twice = append(twice, line["line"])
+		}
 	}
 	if len(wrong) > 0 {
-		got["lines_cut_wrong"], got["next"] = wrong, "The words of lines_cut_wrong are in the sound, and only the take was cut in the wrong place. Don't have them read again: correct_recording with fit puts them right."
+		got["lines_cut_wrong"] = wrong
+		next = append(next, "The words of lines_cut_wrong are in the sound, and only the take was cut in the wrong place. Don't have them read again: correct_recording with fit puts them right.")
+	}
+	if len(twice) > 0 {
+		got["lines_said_twice"] = twice
+		next = append(next, "In lines_said_twice the reader began again: said_twice has the first go, which correct_recording with repeats cuts out. Say which words those are, and that you can cut them.")
+	}
+	if len(next) > 0 {
+		got["next"] = strings.Join(next, " ") + " If correct_recording or play_recording isn't in your list of tools, use_tool runs it."
 	}
 	if len(unread) > 0 {
 		got["lines_with_no_read"] = unread
@@ -723,46 +735,13 @@ func (a asker) redoLine(ctx context.Context, args struct {
 		err := a.assistDo(ctx, "redo", object{"recording": args.Session, "lines": args.Lines}, &got)
 		if err == nil {
 			a.show("prompter")
+			quietNow(got)
 		}
 		return got, err
 	})
 }
 
-// ---- Studio's own window
-
-var pages = []string{"home", "projects", "prompter", "cameras", "lights", "interview", "sync", "settings"}
-
-// Go is a page an AI has turned Studio to. Each window goes there once.
-type Go struct {
-	Page string `json:"page"`
-	At   int64  `json:"at"`
-}
-
-func (h *Hub) show(page string) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	h.goTo = &Go{page, time.Now().UnixMilli()}
-}
-
-// going is the page to turn to, if that was asked for just now.
-func (h *Hub) going() *Go {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.goTo == nil || time.Since(time.UnixMilli(h.goTo.At)) > 15*time.Second {
-		return nil
-	}
-	return h.goTo
-}
-
-func (a asker) openPageFor(_ context.Context, args struct {
-	Page string `json:"page"`
-}) (any, error) {
-	if !slices.Contains(pages, args.Page) {
-		return nil, mcp.Refusal("Pick one of: " + strings.Join(pages, ", ") + ".")
-	}
-	a.show(args.Page)
-	return object{"showing": args.Page, "note": "Studio's window turns to it within a few seconds, if one is open on this machine."}, nil
-}
+// ---- What is on the screen
 
 // settled waits a moment for the prompter's screen to say that it shows the script it was given, and says how that went.
 func (a asker) settled(ctx context.Context) object {
