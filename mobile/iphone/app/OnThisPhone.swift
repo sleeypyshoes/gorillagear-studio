@@ -30,6 +30,16 @@ enum OnThisPhone {
         try? files.removeItem(at: videos)
         try files.createSymbolicLink(at: videos, withDestinationURL: shoots)
 
+        // What PiPrompter records too. Its settings and scripts stay where nobody deletes them by mistake
+        let takes = home.appendingPathComponent("PiPrompter/takes"), seen = shoots.appendingPathComponent("PiPrompter")
+        if (try? files.destinationOfSymbolicLink(atPath: takes.path)) != nil { try files.removeItem(at: takes) }
+        else if files.fileExists(atPath: takes.path), !files.fileExists(atPath: seen.path) { try files.moveItem(at: takes, to: seen) }      // from before 27 December 2026
+        if !files.fileExists(atPath: takes.path) {
+            try files.createDirectory(at: seen, withIntermediateDirectories: true)
+            try files.createDirectory(at: takes.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try files.createSymbolicLink(at: takes, withDestinationURL: seen)
+        }
+
         // The notes Studio goes by. All of them run already, so there is nothing for it to start
         for from in ["piprompter/autocue", "multicam/multicam", "anysync"] {
             let data = try Data(contentsOf: code.appendingPathComponent(from + "/suite-app.json"))

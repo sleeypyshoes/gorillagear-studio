@@ -246,6 +246,30 @@ def main() -> None:
         time.sleep(12)
         picture(a.out, page)
 
+    # What opens a window on a computer. A phone has the one, so each takes the page's place and leads back
+    say("Studio's page has Home", tap("Home"))
+    time.sleep(3)
+    say("Home has the script", tap("Script full screen"))
+    time.sleep(12)
+    picture(a.out, "5a-script")
+    say("the script takes the screen, and leads back", tap("Home"))
+    time.sleep(6)
+    ask = urllib.request.Request(f"http://127.0.0.1:{10000 + SERVERS['studio']}/api/interview/invite", json.dumps({"name": "Try", "host": "Sam", "questions": ["One?", "Two?"]}).encode(),
+                                 method="POST", headers={"X-Gorillagear-Door": key, "Content-Type": "application/json", "Host": "127.0.0.1:8070"})
+    with urllib.request.urlopen(ask, timeout=20) as r:
+        r.read()
+    tap("More")
+    time.sleep(1)
+    say("Studio's page has Interview", tap("Interview"))
+    time.sleep(3)
+    say("the call screen can be opened", tap("Open the call screen"))
+    time.sleep(12)
+    picture(a.out, "5b-call")
+    say("it can use the camera and the microphone", tap("Ready"))
+    time.sleep(5)
+    picture(a.out, "5c-call")
+    say("and leads back", tap("Back to Studio"))
+
     # The phone as a camera, with the emulator's pretend one. Only the app itself or root may open that screen
     if "root" in adb("root", check=False).stdout.decode():
         adb("wait-for-device")

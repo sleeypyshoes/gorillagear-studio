@@ -49,7 +49,7 @@ function shoot() {
 // One battery and a full signal, so the top of the page looks as it does on a Pi.
 const status = { batteries: [{ name: 'V-lock', percent: 82, charging: false, minutes_left: 390 }], wifi: { connected: true, band: '5', signal: 88, bars: 4 }, space: { free: 412e9, total: 1000e9 } };
 
-const state = () => ({ machine: { name: 'your-computer', kind: 'computer' }, here: true, linked: false, looking: true, version: 'practice',
+const state = () => ({ machine: { name: 'your-computer', kind: 'computer' }, here: true, windows: true, folders: true, linked: false, looking: true, version: 'practice',
   apps: [{ ...app('piprompter', 'PiPrompter', 'A teleprompter that follows your voice'), remote: '/remote' }, app('multicam', 'Multicam', 'See, record and switch all your cameras'), app('anysync', 'AnySync', 'Lines up your footage and sound')],
   shoots: [shoot()], status, theme: made.theme, premiere: made.premiere, open_to_network: made.open, settings: { link: '', folders: made.folders, pin: made.pin } });
 

@@ -63,7 +63,8 @@ func (h *Hub) routes() http.Handler {
 		answer(w, struct{}{}, err)
 	})
 	mux.HandleFunc("POST /api/shoots/{key}/open", func(w http.ResponseWriter, r *http.Request) {
-		answer(w, struct{}{}, h.openShoot(r))
+		v, err := h.openShoot(r)
+		answer(w, v, err)
 	})
 	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, struct{}{}, h.change(r))
@@ -94,7 +95,9 @@ type Machine struct {
 
 type State struct {
 	Machine  Machine        `json:"machine"`
-	Here     bool           `json:"here"` // the page is open on this machine
+	Here     bool           `json:"here"`    // the page is open on this machine
+	Windows  bool           `json:"windows"` // and Studio can open more windows on it
+	Folders  bool           `json:"folders"` // and show a folder
 	Apps     []suite.App    `json:"apps"`
 	Shoots   []shoots.Shoot `json:"shoots"`
 	Looking  bool           `json:"looking"` // it knows where shoots are kept
@@ -131,7 +134,7 @@ func (h *Hub) theme() string {
 func (h *Hub) state(r *http.Request) State {
 	h.seen.page()
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
-	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
+	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders)}
 	if h.mayUpdate(r) {
 		st.Update = h.updateNow()
@@ -286,7 +289,7 @@ func (h *Hub) startQuietly(ctx context.Context, a suite.App) (suite.App, error) 
 		return a, nil
 	}
 	name := a.Name
-	if len(a.Launch) == 0 && (h.Kind == "iphone" || h.Kind == "android") {
+	if len(a.Launch) == 0 && h.onPhone() {
 		// They all start with the phone's own app, and this one takes longer than Studio does
 		a, ok := h.waitFor(ctx, a.ID, 75)
 		if !ok {
@@ -335,15 +338,44 @@ func find(apps []suite.App, id string) (suite.App, bool) {
 	return apps[i], true
 }
 
-func (h *Hub) openShoot(r *http.Request) error {
+// onPhone: Studio is an app on a phone or tablet, with the one window it has.
+func (h *Hub) onPhone() bool { return h.Kind == "iphone" || h.Kind == "android" }
+
+// showsFolders says whether a folder of this machine can be shown to whoever asks. An iPhone or iPad does it in its Files app.
+// Android has no way to show another app a folder that is Studio's own.
+func (h *Hub) showsFolders(r *http.Request) bool {
+	return isLocal(r) && (h.hasScreen() || h.Kind == "iphone")
+}
+
+// showFolder shows it, or gives the address by which the page does.
+func (h *Hub) showFolder(path string) (Opened, error) {
+	if h.Kind != "iphone" {
+		if h.openFile(path) != nil {
+			return Opened{}, problem(http.StatusBadGateway, "Nothing on this machine could open that.")
+		}
+		return Opened{}, nil
+	}
+	home, _ := os.UserHomeDir()
+	files, err := filepath.EvalSymlinks(filepath.Join(home, "Videos")) // the app's folder in Files (OnThisPhone.swift)
+	real, err2 := filepath.EvalSymlinks(path)
+	if err != nil || err2 != nil {
+		return Opened{}, problem(http.StatusNotFound, "That folder has moved or gone.")
+	}
+	if in, err := filepath.Rel(files, real); err != nil || !filepath.IsLocal(in) {
+		return Opened{}, problem(http.StatusConflict, "That one is kept where the Files app can't show it.")
+	}
+	return Opened{URL: (&url.URL{Scheme: "shareddocuments", Path: real}).String()}, nil
+}
+
+func (h *Hub) openShoot(r *http.Request) (Opened, error) {
 	var ask struct {
 		What string `json:"what"`
 	}
 	if err := body(r, &ask); err != nil {
-		return err
+		return Opened{}, err
 	}
-	if !isLocal(r) || !h.hasScreen() {
-		return problem(http.StatusConflict, "That only opens on the machine the shoot is on.")
+	if !h.showsFolders(r) {
+		return Opened{}, problem(http.StatusConflict, "That only opens on the machine the shoot is on.")
 	}
 	for _, s := range h.lister.List(suite.ShootFolders(h.Dir)) {
 		if s.Key != r.PathValue("key") {
@@ -352,15 +384,12 @@ func (h *Hub) openShoot(r *http.Request) error {
 		target := s.Dir
 		if ask.What == "edit" {
 			if target = s.Edit; target == "" {
-				return problem(http.StatusNotFound, "There's no edit in this shoot yet.")
+				return Opened{}, problem(http.StatusNotFound, "There's no edit in this shoot yet.")
 			}
 		}
-		if h.openFile(target) != nil {
-			return problem(http.StatusBadGateway, "Nothing on this machine could open that.")
-		}
-		return nil
+		return h.showFolder(target)
 	}
-	return problem(http.StatusNotFound, "That shoot has moved or gone.")
+	return Opened{}, problem(http.StatusNotFound, "That shoot has moved or gone.")
 }
 
 func (h *Hub) change(r *http.Request) error {

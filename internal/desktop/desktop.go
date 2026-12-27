@@ -10,9 +10,14 @@ import (
 )
 
 // HasScreen says whether a window can be opened from here. A service started
-// before anyone signs in on a Pi has no screen to use.
+// before anyone signs in on a Pi has no screen to use, and the app on a phone
+// can't open a second one: its page goes there itself.
 func HasScreen() bool {
-	if runtime.GOOS != "linux" {
+	switch runtime.GOOS {
+	case "ios", "android":
+		return false
+	case "linux":
+	default:
 		return true
 	}
 	return os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""
