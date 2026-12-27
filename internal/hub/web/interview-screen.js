@@ -1,12 +1,14 @@
-// The call screen: the guest's picture with the questions under it, on the machine the prompter's screen belongs to. It is the
+// The call screen: the guest's picture with the questions under it, on Studio's own machine or on the device the host is using. It is the
 // host's end of the call, and records the host and a copy of the call's sound. The copy is what the two recordings are lined up by.
 import { asker, Call, clock, stayAwake } from './interview-call.js';
 import { canRecord, Recordings } from './interview-record.js';
 import { esc } from './page.js';
 
-const $ = (id) => document.getElementById(id), base = '/api/interview', ask = asker(base);
+const $ = (id) => document.getElementById(id);
+// On another device than Studio's own it comes by the guest's door, as a browser needs https for the camera. The key is only in this page's address.
+const key = location.hash.slice(1), base = key ? '/host' : '/api/interview', ask = asker(base, key ? { 'X-Host': key } : {});
 const kept = { get: (k) => localStorage.getItem(`interview ${k}`) || '', set: (k, v) => localStorage.setItem(`interview ${k}`, v) };
-let now = {}, mirror = false, mine = null, call = null, recordings = null, sound = null, making = null, stopping = null, picture = null, said = '';
+let now = {}, mirror = false, mine = null, call = null, recordings = null, sound = null, making = null, stopping = null, picture = null, said = '', done = false;
 
 // In the app on a phone or tablet this page is in Studio's own place, so it has the way back, and buttons for what a clicker does.
 const inApp = new URLSearchParams(location.search).get('in') === 'app';
@@ -76,7 +78,7 @@ function release() { mine?.getTracks().forEach((t) => t.stop()); picture?.stop()
 // Multicam's cameras come as one photo after another. They are drawn here, and the drawing is what is sent.
 async function fromMulticam(id) {
   const img = new Image(), canvas = document.createElement('canvas');
-  await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(Object.assign(new Error('That camera has no live picture now.'), { said: true })); img.src = `${base}/camera/${encodeURIComponent(id)}`; setTimeout(img.onerror, 8000); });
+  await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(Object.assign(new Error('That camera has no live picture now.'), { said: true })); img.src = `${base}/camera/${encodeURIComponent(id)}${key && `?${new URLSearchParams({ key })}`}`; setTimeout(img.onerror, 8000); });
   const fit = Math.min(1, 1280 / img.naturalWidth);
   Object.assign(canvas, { width: Math.round(img.naturalWidth * fit / 2) * 2, height: Math.round(img.naturalHeight * fit / 2) * 2 });
   const pen = canvas.getContext('2d', { alpha: false });
@@ -135,11 +137,22 @@ function guest(stream) {
 }
 
 async function look() { // what isn't part of the call's own news
-  const s = await ask('').catch(() => null);
+  if (done) return;
+  const s = await ask(key ? '/state' : '').catch(() => null);
   if (s && mirror !== s.mirror) { mirror = s.mirror; $('glass').classList.toggle('flip', mirror); draw(); }
 }
 
 function hear(n) {
+  if (n.out || (n.lost && key && now.phase === 'over' && recordings.count().all)) { // the door shuts once everything is in
+    done = true;
+    call.stop();
+    halt();
+    release();
+    $('bar').hidden = $('glass').hidden = true;
+    $('setup').hidden = false;
+    $('setup').innerHTML = `<form><h1 class="j">${n.out ? 'This call screen has stopped working.' : 'That’s a wrap.'}</h1><p>${n.out ? 'Its interview is over. For a new one, open the call screen from Studio again.' : 'Your side is in Studio. You can close this page.'}</p></form>`;
+    return;
+  }
   if (n.lost) { now.lost = true; draw(); return; }
   if (n.moved) { halt(); release(); $('bar').hidden = true; $('glass').hidden = true; $('setup').hidden = false; $('setup').innerHTML = '<form><h1 class="j">The call is open in another window.</h1><p>Carry on there. You can close this one.</p></form>'; return; }
   now = n;
@@ -220,5 +233,5 @@ addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 addEventListener('beforeunload', (e) => { if (making) e.preventDefault(); });
-fetch('/api/state').then((r) => r.json()).then((s) => { if (s.theme) document.body.dataset.ggTheme = s.theme; }).catch(() => {});
+if (!key) fetch('/api/state').then((r) => r.json()).then((s) => { if (s.theme) document.body.dataset.ggTheme = s.theme; }).catch(() => {});
 setup();

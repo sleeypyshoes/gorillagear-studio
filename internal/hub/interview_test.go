@@ -98,3 +98,21 @@ func TestInterviewIsLinedUpOnce(t *testing.T) {
 		t.Error(d.started)
 	}
 }
+
+func TestTheCallOnTheDeviceInHand(t *testing.T) {
+	h, _ := newHub(t, suite.Pi)
+	defer h.closeDoor()
+	h.guests.first = 18463
+	h.hasScreen = func() bool { return false }
+	suite.ChangeShootFolders(h.Dir, t.TempDir(), "")
+	if err := h.guests.room.Invite("Rides", "Sam", nil, 0, false); err != nil {
+		t.Fatal(err)
+	}
+	key := h.guests.room.Look().HostKey
+	if _, text := ask(h, phone, "GET", "/api/interview", ""); h.homeAddress() != "" && !strings.Contains(text, `/studio/interview.html#`+key+`"`) || !strings.Contains(text, `"can_open_screen":false`) {
+		t.Error(text)
+	}
+	if _, text := ask(h, here, "GET", "/api/interview", ""); !strings.Contains(text, `"on_this_device":"/interview.html"`) || strings.Contains(text, key) {
+		t.Error(text)
+	}
+}

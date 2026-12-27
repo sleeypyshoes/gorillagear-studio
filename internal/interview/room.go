@@ -75,6 +75,7 @@ type Talk struct {
 	Version    int      `json:"version"`
 	Key        string   `json:"key"`             // in the link
 	Token      string   `json:"token,omitempty"` // of the browser that joined
+	HostKey    string   `json:"host_key"`        // lets the host's end in by the same door, from a device that isn't this machine
 	Name       string   `json:"name"`
 	Host       string   `json:"host"`
 	Guest      string   `json:"guest,omitempty"`
@@ -144,6 +145,9 @@ func (r *Room) Open() {
 	if err := suite.ReadJSON(f, &t); err != nil || t.Version != 1 || t.Key == "" {
 		log.Print("interview.json can't be used, so there is no interview")
 		return
+	}
+	if t.HostKey == "" { // from before there was one
+		t.HostKey = rand.Text()
 	}
 	r.talk = &t
 }
@@ -224,7 +228,7 @@ func (r *Room) Invite(name, host string, ask []string, port int, letGo bool) err
 	}
 	r.finishAll()
 	r.host, r.guest = seat{page: r.host.page, asking: r.host.asking, seen: r.host.seen}, seat{}
-	r.talk = &Talk{Version: 1, Key: rand.Text()[:20], Name: name, Host: host, Port: port, Used: r.now().UnixMilli(), Phase: Invited,
+	r.talk = &Talk{Version: 1, Key: rand.Text()[:20], HostKey: rand.Text(), Name: name, Host: host, Port: port, Used: r.now().UnixMilli(), Phase: Invited,
 		Takes: []Take{}, Questions: questions(ask), Pieces: []*Piece{}}
 	return r.changed()
 }
@@ -492,6 +496,13 @@ func (r *Room) Mine(key, token string) bool {
 	return r.mine(key, token)
 }
 
+// Hosts says whether this key is the host's.
+func (r *Room) Hosts(key string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.talk != nil && r.talk.HostKey != "" && same(key, r.talk.HostKey)
+}
+
 // StopMine is the guest's own button: they are recorded no more in this take.
 func (r *Room) StopMine() error {
 	return r.Note(func(t *Talk) {
@@ -666,9 +677,10 @@ type View struct {
 	Synced     bool     `json:"synced"`
 	Now        int64    `json:"now"`
 
-	Key    string `json:"-"`
-	Port   int    `json:"-"`
-	Folder string `json:"-"`
+	Key     string `json:"-"`
+	HostKey string `json:"-"`
+	Port    int    `json:"-"`
+	Folder  string `json:"-"`
 }
 
 // Look is nil when there is no interview.
@@ -681,7 +693,7 @@ func (r *Room) Look() *View {
 	}
 	return &View{Phase: t.Phase, Name: t.Name, Host: t.Host, Guest: t.Guest, Headphones: t.Headphones, Here: r.guest.here(now), Screen: r.host.here(now),
 		Takes: slices.Clone(t.Takes), Stopped: t.Stopped, Questions: slices.Clone(t.Questions), At: t.At, Message: t.Message, Sending: copies(t.Pieces), Waiting: r.waiting(),
-		Cameras: t.Cameras, Synced: t.Synced, Now: now.UnixMilli(), Key: t.Key, Port: t.Port, Folder: t.Folder}
+		Cameras: t.Cameras, Synced: t.Synced, Now: now.UnixMilli(), Key: t.Key, HostKey: t.HostKey, Port: t.Port, Folder: t.Folder}
 }
 
 // ScreenOpen says whether the host's end of the call is there.
