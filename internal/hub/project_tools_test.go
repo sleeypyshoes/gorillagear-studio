@@ -52,10 +52,10 @@ func TestAnAIRunsAProject(t *testing.T) {
 	// a recording with no part is sorted, moved and set aside
 	write(t, filepath.Join(folder, "A recording", "shoot.json"), `{"format":"shoot","version":1,"id":"rec1","name":"Spuds","started":{"ts":1}}`)
 	write(t, filepath.Join(folder, "A recording", "XML", "x synced.xml"), `<xmeml><project><children><sequence id="s"><duration>250</duration><rate><timebase>25</timebase></rate><media/></sequence></children></project></xmeml>`)
-	contains(t, "loose", does("list_projects", `{}`), `"no_part_yet":[{"id":"rec1"`)
+	contains(t, "loose", does("list_projects", `{}`), `"no_part_yet":[{`, `"id":"rec1"`, `"camera_takes":0`)
 	refused("place_recording", `{"recording":"rec1"}`, "Say which project and part")
 	does("place_recording", `{"recording":"rec1","project":"`+id+`","part":"`+part.Part+`"}`)
-	contains(t, "sorted", does("list_projects", `{}`), `"no_part_yet":[]`, `"recordings":[{"id":"rec1"`)
+	contains(t, "sorted", does("list_projects", `{}`), `"no_part_yet":[]`, `"id":"rec1"`)
 	refused("place_recording", `{"recording":"rec1","project":"`+id+`","part":"nope"}`, "isn't in the running order any more")
 
 	// Ready to edit

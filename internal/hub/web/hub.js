@@ -29,6 +29,7 @@ let connector = null; // the AIs that may use the suite, without their keys
 let here = null; // the hub that served this page
 let other = null; // the linked machine, or { error }
 let lost = false;
+let went = null; // when an AI last turned the page. Null until the first answer: what was asked for before this page opened is over
 
 const inSettings = (id) => ui.page === 'settings' && ui.set === id;
 
@@ -53,6 +54,10 @@ async function refresh() {
     if (here && here.version !== now.version) { location.reload(); return; } // Studio was updated, and this page with it
     here = now;
     lost = false;
+    if (now.go && now.go.at !== went) { // an AI turned to a page, for the person to see
+      if (went !== null && ui.page !== now.go.page && !practising) setTimeout(() => does.page({ to: now.go.page }));
+      went = now.go.at;
+    } else went ??= 0;
     if (ui.page === 'projects') projects = await call('/api/projects').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
     if (ui.page === 'interview') interview = await call('/api/interview').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
     if (inSettings('plugins')) plugins = await call('/api/plugins');
@@ -293,12 +298,13 @@ const does = {
   copytext: async (d) => say(await copy(d.text) ? 'Copied' : 'This browser won’t copy. Select it and copy it yourself'),
   connector: (d) => change('/api/connector/switch', { on: d.on === 'true' }),
   premiere: (d) => change('/api/connector/switch', { premiere: d.on === 'true' }),
+  sees: (d) => change('/api/connector/switch', { sees: d.on === 'true' }),
   away: (d) => change('/api/connector/switch', { away: d.on === 'true' }),
   unconnect: (d) => { if (confirm('Remove this connection? Its key stops working straight away.')) return change(`/api/connector/ais/${d.id}/remove`, {}); },
   reply: async (d) => {
     try {
-      await call(`/api/requests/${d.id}`, { yes: d.yes === 'true', machine: d.on });
-      say(d.yes === 'true' ? 'Done' : 'Told it no');
+      await call(`/api/requests/${d.id}`, { yes: d.yes === 'true', always: d.always === 'true', machine: d.on });
+      say(d.always ? 'Done. It won’t ask again' : d.yes === 'true' ? 'Done' : 'Told it no');
     } catch (e) { say(e.message); }
     await refresh();
   },

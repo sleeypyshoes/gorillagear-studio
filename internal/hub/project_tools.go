@@ -39,17 +39,13 @@ func asRefusal(err error) error {
 func (h *Hub) projectReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "list_projects", Title: "See the projects", Reads: true,
-			Description: "Studio's projects (one project is one video) with their parts in order: each part's id, how it is filmed, its script, and its recordings. Also the part being filmed now, recordings that have no part yet with Studio's guess for each, projects found in a folder that aren't in the list, and clips on a camera card that are waiting to be told what they are for.",
+			Description: "Studio's projects (one project is one video) with their parts in order: each part's id, how it is filmed, its script, and its recordings, with how many takes the cameras made (camera_takes) and how many lines were read on the prompter (reads). Also the part being filmed now, recordings that have no part yet with Studio's guess for each, projects found in a folder that aren't in the list, and clips on a camera card that are waiting to be told what they are for.",
 			Do:          plainTool(h.toolProjects)},
 	}
 }
 
 func (a asker) projectTools() []mcp.Tool {
 	return []mcp.Tool{
-		{Name: "add_part", Title: "Add a part to a project", Required: []string{"project", "name"},
-			Description: "Add a part to the end of a project's running order. Make the project first with add_project, and find its id with list_projects.",
-			Input: object{"project": text("The project's id, from list_projects"), "name": text("What the part is called"),
-				"kind": pick("How it is filmed. Leave it out for to camera", projects.ToCamera, projects.Freestyle, projects.Interview)}, Do: withArgs(a.addPart)},
 		{Name: "film_part", Title: "Say which part is being filmed", Required: []string{"project", "part"},
 			Description: "Film this: every recording made from now on goes into this part, and its script goes on the prompter if it has one. It records nothing itself: start the read with control_prompter. Give an empty part to finish filming.",
 			Input:       object{"project": text("The project's id, from list_projects"), "part": text("The part's id, or empty to finish")}, Do: withArgs(a.filmPart)},
@@ -68,7 +64,7 @@ func (a asker) projectTools() []mcp.Tool {
 			Description: "Add a project that list_projects found in a folder on this machine (carried on a drive, or fetched) and that isn't in the list. It comes with its parts and its recordings fall into them.",
 			Input:       object{"project": text("Its id, from found_in_folders in list_projects")}, Do: withArgs(a.addFound)},
 		{Name: "place_footage", Title: "Say what clips on a card are for", Required: []string{"to"}, Risky: true,
-			Description: "Answer “What is it for?” for clips on a camera card that were filmed without the prompter: they are copied into a recording in that part's folder, and nothing on the card is changed. Give a shooting's key for all of it, or a clip's device and id for one. If an upload would follow by itself, it waits for the person's yes.",
+			Description: "Answer “What is it for?” for clips on a camera card that were filmed without the prompter: they are copied into a recording in that part's folder, and nothing on the card is changed. Give a shooting's key for all of it, or a clip's device and id for one. If After filming is set to Automatic, an upload follows by itself.",
 			Input: object{"to": text("One of the choices in footage_to_place, from list_projects"), "shooting": text("A shooting's key, for everything filmed in one go"),
 				"device": text("One clip's device"), "clip": text("One clip's id")}, Do: withArgs(a.placeFootage)},
 	}
@@ -119,7 +115,8 @@ func (h *Hub) toolProjects(ctx context.Context) (any, error) {
 		return nil, asRefusal(err)
 	}
 	found, _ := h.running().Unknown(shoots.ProjectFolders(suite.ShootFolders(h.Dir)))
-	out := object{"projects": v.Projects, "filming": v.Filming, "no_part_yet": v.Loose, "today": v.Today, "found_in_folders": found}
+	list, loose := h.withReads(ctx, v)
+	out := object{"projects": list, "filming": v.Filming, "no_part_yet": loose, "today": v.Today, "found_in_folders": found}
 	if f, err := h.footage(ctx); err == nil && len(f.For) > 0 && (len(f.Older) > 0 || len(f.List.Rows) > 0) {
 		clips := []object{}
 		for _, r := range f.List.Rows {
@@ -129,6 +126,52 @@ func (h *Hub) toolProjects(ctx context.Context) (any, error) {
 			"next": "Ask the person what each is for unless they have said, then use place_footage."}
 	}
 	return out, nil
+}
+
+// withReads says of each recording what it holds of both kinds: the cameras' takes and the prompter's reads.
+func (h *Hub) withReads(ctx context.Context, v projects.View) (list, loose []object) {
+	reads, session := map[string]int{}, map[string]string{}
+	stamps := h.stamps(ctx)
+	if all, err := h.sessions(ctx); err == nil {
+		for _, s := range all {
+			reads[s.Stamp] = s.Takes
+		}
+		for _, s := range h.recordings() {
+			session[projects.ID(s)] = stamps[s.Dir]
+		}
+	}
+	tell := func(thing any) object {
+		var o object
+		b, _ := json.Marshal(thing)
+		json.Unmarshal(b, &o)
+		return o
+	}
+	recording := func(o object, id string) object {
+		o["camera_takes"] = o["takes"]
+		delete(o, "takes")
+		if s := session[id]; s != "" {
+			o["session"], o["reads"] = s, reads[s]
+		}
+		return o
+	}
+	list, loose = []object{}, []object{}
+	for _, p := range v.Projects {
+		o, parts := tell(p), []object{}
+		for _, x := range p.Parts {
+			part, recs := tell(x), []object{}
+			for _, r := range x.Recordings {
+				recs = append(recs, recording(tell(r), r.ID))
+			}
+			part["recordings"] = recs
+			parts = append(parts, part)
+		}
+		o["parts"] = parts
+		list = append(list, o)
+	}
+	for _, l := range v.Loose {
+		loose = append(loose, recording(tell(l), l.ID))
+	}
+	return list, loose
 }
 
 func (a asker) projectName(id string) string {
@@ -141,20 +184,11 @@ func (a asker) projectName(id string) string {
 	return "a project"
 }
 
-func (a asker) addPart(_ context.Context, args struct {
-	Project string `json:"project"`
-	Name    string `json:"name"`
-	Kind    string `json:"kind"`
-}) (any, error) {
-	id, err := a.running().AddPart(args.Project, args.Name, args.Kind)
-	a.orderChanged(err)
-	return a.did("Add the part “"+short(args.Name, 60)+"” to "+a.projectName(args.Project), object{"part": id}, asRefusal(err))
-}
-
 func (a asker) filmPart(ctx context.Context, args struct {
 	Project string `json:"project"`
 	Part    string `json:"part"`
 }) (any, error) {
+	args.Project = a.studioID(ctx, args.Project)
 	said, err := a.film(asRequest(ctx, args))
 	if args.Part == "" {
 		return a.did("Finish filming", object{"filming": false}, asRefusal(err))
@@ -172,6 +206,7 @@ func (a asker) placeRecording(ctx context.Context, args struct {
 	if !args.Aside && (args.Project == "" || args.Part == "") {
 		return nil, mcp.Refusal("Say which project and part, or set it aside.")
 	}
+	args.Project = a.studioID(ctx, args.Project)
 	err := a.place(asRequest(ctx, args, "id", args.Recording))
 	a.orderChanged(err)
 	what := "Put a recording in " + a.projectName(args.Project)
@@ -185,6 +220,7 @@ func (a asker) makeEdit(ctx context.Context, args struct {
 	Project string `json:"project"`
 	Fresh   bool   `json:"fresh"`
 }) (any, error) {
+	args.Project = a.studioID(ctx, args.Project)
 	report, err := a.Hub.makeEdit(asRequest(ctx, args, "id", args.Project))
 	out := object{"gaps": report.Gaps, "without": report.Without, "missing": report.Missing}
 	if p, _, perr := a.projectNow(args.Project); err == nil && perr == nil && p.Edit != nil {
@@ -193,10 +229,11 @@ func (a asker) makeEdit(ctx context.Context, args struct {
 	return a.did("Make the edit of "+a.projectName(args.Project), out, asRefusal(err))
 }
 
-func (a asker) archiveProject(_ context.Context, args struct {
+func (a asker) archiveProject(ctx context.Context, args struct {
 	Project string `json:"project"`
 	Away    bool   `json:"away"`
 }) (any, error) {
+	args.Project = a.studioID(ctx, args.Project)
 	name := a.projectName(args.Project)
 	err := a.running().Archive(args.Project, args.Away)
 	a.orderChanged(err)

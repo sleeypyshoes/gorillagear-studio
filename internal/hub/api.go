@@ -108,8 +108,9 @@ type State struct {
 	Linked   bool           `json:"linked"`
 	Settings *ownSettings   `json:"settings,omitempty"` // only for a page on this machine
 	Open     bool           `json:"open_to_network"`
-	Hire     bool           `json:"hire"`     // links to GORILLAGEAR's hire are shown
-	Requests []request      `json:"requests"` // what a connected AI wants a yes for
+	Hire     bool           `json:"hire"`         // links to GORILLAGEAR's hire are shown
+	Requests []request      `json:"requests"`     // what a connected AI wants a yes for
+	Go       *Go            `json:"go,omitempty"` // the page an AI just turned to, for a page on this machine
 	Status   Status         `json:"status"`
 	Update   *Update        `json:"update,omitempty"` // only for a page on this machine, where Studio updates itself
 }
@@ -137,6 +138,9 @@ func (h *Hub) state(r *http.Request) State {
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
 	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.lister.List(folders),
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders)}
+	if st.Here {
+		st.Go = h.going()
+	}
 	if h.mayUpdate(r) {
 		st.Update = h.updateNow()
 	}
