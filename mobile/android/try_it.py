@@ -115,8 +115,11 @@ def own_camera(key: str) -> None:
         to = next(o for o in side["options"] if o != side["value"])
         with of_multicam(f"/api/cameras/{own['id']}/setting", key, {"key": "lens", "value": to}) as r:
             said = json.load(r)
-        now = next(e for e in camera()["state"]["extra"] if e["key"] == "lens")["value"]
-        say("it flips to its other side", said.get("ok") is True and now == to and bool(wait(lambda: camera()["state"]["connected"], 30)), said.get("error") or now)
+        def flipped() -> bool:      # what it said just before the flip can still arrive after it
+            state = camera()["state"]
+            return state["connected"] and next(e for e in state["extra"] if e["key"] == "lens")["value"] == to
+
+        say("it flips to its other side", said.get("ok") is True and bool(wait(flipped, 30)), said.get("error") or to)
     for on in (True, False):
         with of_multicam(f"/api/cameras/{own['id']}/record", key, {"on": on}) as r:
             said = json.load(r)

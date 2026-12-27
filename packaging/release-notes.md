@@ -1,28 +1,30 @@
-## What's new in 0.22.0
+## What's new in 0.23.0
 
-**Claude puts a recording right**
-- A saved take has the whole of its line. Before, some lost words at the start or the end.
-- Ask Claude, or another AI you've connected, to **correct a recording**: fit takes to what was said, move a start or an end, join two or split one. What was recorded is never changed, and each correction can be undone.
-- Ask it to **play a recording back** through the computer's speakers, and to **clean its sound**. A recording made for its sound alone is cleaned before its edit by itself.
-- **Make the edit** works for a recording with sound only.
-- Projects that are only on the prompter can be deleted, and Claude says what is kept. It also says when a part's script isn't on this machine.
-- If an AI can't connect, it is told whether the connector is off or just couldn't be read.
-- Tried with the real apps together on one Linux computer and a made-up voice, not yet on Windows, a Mac or a Pi.
+**Podcast**, in place of Interview in the menu. It starts with who's taking part.
+- **All in the room:** a microphone and a camera for each person, through one audio interface or wireless receiver. Everyone gets a sound file of their own, the live camera follows whoever is talking, and pressing a question starts a chapter. Afterwards there is a sound-only version with your music, and chapters to copy for YouTube.
+- **Someone by link:** what Interview did, and your guest can now be **anywhere**. Studio puts a small meeting point in a free Cloudflare account of your own, once: **Set it up** on the page goes through it. The call and the recordings then go straight between you, and nothing is opened on your router. Keep your call screen open until your guest's recording is in.
+- Tried with a made-up microphone box, cameras and home networks only. Not yet with real ones, Cloudflare itself, an iPhone or a Pi, so try it before a recording that matters.
 
-**Claude can run your Raspberry Pi from the PC.** Ask for something "on the Pi", and it is done there over the link, with no second connection. Claude can also send a script or a project to it. Update both machines. Tried between two Studios on one computer, not yet on a real Pi.
+**Your projects on every device.** Turn it on, on the Projects page of each device, and your projects and parts are kept in your own Google Drive and are the same wherever you sign in. It uses the Google Drive sign-in in the prompter's settings, and the prompter must be open. Tried with stand-in machines and a stand-in Drive only, not yet with the real Google Drive.
 
-**Add a device**
-- At the top of Home and in the menu. Pick a phone, tablet, Steam Deck, computer or Raspberry Pi and get the steps for it, with the PIN in large figures.
-- No PIN to type: a new device presses **Ask to come in**, and one press of **Allow** lets it in for good.
-- Studios on the same Wi-Fi find each other. Press **Connect** on one, then **Allow** on the other. A computer is found once **Use from other devices** is on in its Settings.
-- Home shows each of your devices by name, with what it can be used for. On a phone or tablet, the top of Home goes from one Studio to another, such as from your laptop to your Pi. Each lets the device in once.
-- Not tried yet on a real Raspberry Pi, phone, iPad, Steam Deck or Windows PC.
+**A shoot filmed on one device goes to your Google Drive by itself** when your projects are on every device. The Projects page says when it is there and the device can be shut. On another device, **Fetch from another device** lists Your Google Drive, and the shoot is carried on with there. The cameras' clips still come from their cards. Tried with stand-in machines and a stand-in Drive only.
 
-**Film on a tablet, finish on your computer.** Projects has **Fetch from another device**: pick the tablet, and its shoot comes over into the same project and parts, recordings that aren't edited yet included. Then put the cameras' cards in this machine and it carries on. On the tablet, open the prompter, press **Add a device**, then **Let them in**, and keep Studio on its screen. Claude can do the same. Tried between two stand-in machines on one computer, not yet with a real tablet.
+**From the finished edit to your editor.** **Ready to edit** first makes any part's edit that is missing, and says why a part is left out. A project with sound only opens in Adobe Audition or REAPER, with every part in order. Choose yours in **Settings**, **Sync and edit**. Claude can open it for you, in your sound editor or in the project you have open in Premiere, after a backup.
+The Audition file was tried in Audition 2027 on Windows. The rest was tried with made-up footage and stand-ins, not yet in the real Premiere or REAPER.
 
-**Lights in your Home Assistant.** Connect it once under Lights, pick your lamps, and use them in scenes or ask Claude to set them. Only what you pick is used. Not yet tried with lamps in a real home.
+**Also**
+- **Fetch from another device** is easier to find on Projects: it has its own bar and button.
+- Claude can copy a script from the Pi to the PC, or the other way, as it is, with its name and project. Nothing is typed out again. Both machines need this Studio.
+- Claude can set your LED strips' effects, move several lights together, and put the lights back as they were.
+- Claude can open any screen for you, such as the prompter, its remote or a place in Settings, also while you record. It stays silent while you do.
+- Claude can see still pictures from its own copy of your Premiere timeline, to check what a graphic covers. Not yet tried in a real Premiere.
+- When a read starts and the script is on no screen, Studio turns to the prompter by itself.
+- After an update, Claude can use Studio's new tools without its app being closed and opened again.
+- A part can have a look, for only the lights, in place of a scene. Filming the part sets it.
 
-It has PiPrompter 0.34.0, Multicam 0.34.0 and AnySync 0.21.0 inside.
+It has PiPrompter 0.36.0, Multicam 0.36.0 and AnySync 0.21.0 inside.
+
+**New since 0.21.0:** Claude can put a recording right, and run your Raspberry Pi from the PC. **Add a device** brings in phones, tablets and other computers with no PIN to type. **Fetch from another device** brings a tablet's shoot over to finish on your computer. The lamps in your Home Assistant can be in your scenes. Tried between stand-ins on one computer only.
 
 **New since 0.20.0:** an interview's call can open on the device in your hand, or on the prompter's own screen. Linked machines open each other's windows without a second PIN. **Close** on the remote puts a script away. Tried with made-up cameras only.
 
@@ -59,11 +61,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.22.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.23.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.22.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.22.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.23.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.23.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.22.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.22.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.22.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.23.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.23.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.23.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
