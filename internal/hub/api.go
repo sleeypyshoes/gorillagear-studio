@@ -266,6 +266,12 @@ func (h *Hub) section(r *http.Request) (Opened, error) {
 	if !a.Framed {
 		return Opened{}, problem(http.StatusConflict, "This version of %s only opens in its own window.", a.Name)
 	}
+	if (h.Kind == "iphone" || h.Kind == "android") && len(a.Launch) == 0 && !(a.Running && a.HasPage) {
+		// They all start with the phone's own app, and this one takes longer than Studio does
+		if a, ok = h.waitFor(r.Context(), a.ID, 75); !ok {
+			return Opened{}, problem(http.StatusBadGateway, "That part isn't answering. Closing Studio and opening it again usually fixes that.")
+		}
+	}
 	if !a.Running || !a.HasPage {
 		if len(a.Launch) == 0 {
 			return Opened{}, problem(http.StatusBadGateway, "%s isn't answering. Restarting the machine usually fixes that.", a.Name)

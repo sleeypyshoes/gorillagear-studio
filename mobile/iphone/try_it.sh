@@ -69,6 +69,7 @@ phone=$(xcrun simctl list devices available -j | python3 -c 'import json,sys; pr
 xcrun simctl boot "$phone" || true
 xcrun simctl bootstatus "$phone" > /dev/null
 xcrun simctl install "$phone" Studio.app
+xcrun simctl privacy "$phone" grant microphone $APP         # no one is there to say yes
 xcrun simctl launch "$phone" $APP > /dev/null
 sleep 5
 picture ipad-choose
