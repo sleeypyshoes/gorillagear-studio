@@ -99,8 +99,9 @@ function allPage(data, linked, ui = {}) {
   const archive = !away.length ? '' : `<div class="pj-list"><button class="b q" data-do="pjarchive" aria-expanded="${!!ui.archive}">Archive: ${count(away.length, 'project')} put away</button>${ui.archive ? away.map(row).join('') : ''}</div>`;
   const first = !data.projects.length;
   return title('Projects', first ? 'One project is one video. List its parts, film them on any day and in any order, and each recording goes to its place.' : '')
-    + foundBar(data) + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
+    + fetchBar({ id: DEVICE }, ui) + foundBar(data) + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
     + add('pjnew', 'Name of the new project', 'Name of the video', first ? 'Start a project' : 'New project', first) + archive
+    + (ui.device ? deviceBar(ui) : `<div class="pj-buttons"><button class="b q" data-do="pjdevice"${ui.fetch?.going ? ' disabled' : ''}>Fetch from another device</button></div>`)
     + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '')
     + (!first || !data.loose.length ? '' : `<p class="m" style="font-size:14px">You have ${count(data.loose.length, 'recording')} already. Once there’s a project, you can add them to it.</p>`);
 }
@@ -120,10 +121,32 @@ function filmingBar(project, data, here) {
 function fetchBar(project, ui) {
   const f = ui.fetch;
   if (!f || f.project !== project.id) return '';
+  const from = f.device ? 'the other device' : 'the other machine';
   const mb = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(2)} GB` : `${Math.round(n / 1e6)} MB`);
   const far = f.going && f.total ? `<progress max="${f.total}" value="${f.done}" aria-label="Fetched so far"></progress><p class="m">${mb(f.done)} of ${mb(f.total)}${f.rate ? `, ${(f.rate / 1e6).toFixed(1)} MB a second` : ''}</p>` : '';
-  const head = f.error ? 'It couldn’t be fetched' : f.going ? 'Fetching from the other machine' : 'Fetched from the other machine';
-  return `<section class="panel pj-bar" aria-label="Fetching" aria-live="polite"><div class="pj-words"><h2>${head}</h2><p class="m">${esc(f.error || f.said || '')}</p>${far}</div>${f.going ? '' : '<button class="b q" data-do="pjfetched">OK</button>'}</section>`;
+  const head = f.error ? 'It couldn’t be fetched' : f.going ? `Fetching from ${from}` : `Fetched from ${from}`;
+  const next = f.device && !f.going && !f.error && f.taken ? ' Put the cameras’ cards in this machine, and it carries on from there.' : '';
+  return `<section class="panel pj-bar" aria-label="Fetching" aria-live="polite"><div class="pj-words"><h2>${head}</h2><p class="m">${esc((f.error || f.said || '') + next)}</p>${far}</div>${f.going ? '' : '<button class="b q" data-do="pjfetched">OK</button>'}</section>`;
+}
+
+// A shoot on a device that isn't the linked machine, such as a tablet that was out on location: find it, see what it has, fetch it
+const DEVICE = '\u0000device';
+function deviceBar(ui) {
+  const d = ui.device;
+  if (!d) return '';
+  const words = '<h2>Fetch from another device</h2><p class="m">A shoot filmed on a tablet or another computer on this Wi-Fi. On that device, open the prompter, press Add a device, then Let them in, and keep Studio on its screen. What isn’t edited yet is carried on with here: afterwards, put the cameras’ cards in this machine.</p>';
+  const found = d.looking ? '<p class="m" aria-live="polite">Looking for devices…</p>'
+    : (d.devices || []).length ? `<div class="pj-buttons">${d.devices.map((x) => `<button class="b${d.from === x.address ? ' p' : ''}" data-do="pjthere" data-from="${esc(x.address)}">${esc(x.name)}</button>`).join('')}</div>`
+      : `<p class="m" aria-live="polite">${esc(d.error || 'No other device was found. On it, has Let them in been pressed, under Add a device on the prompter? Is it on this Wi-Fi, with Studio on its screen? You can type the address it shows instead.')}</p>`;
+  const typed = `<form class="ask pj-add" data-ask="pjaddress"><input class="field" id="pjaddress" aria-label="The device’s address" placeholder="Its address, such as 192.168.1.20" maxlength="80" autocomplete="off" inputmode="url"><button class="b">Look there</button></form>`;
+  const t = d.there;
+  const has = (x) => [x.unfinished && `${count(x.unfinished, 'recording')} to carry on with`, x.finished && `${count(x.finished, 'finished recording')}`].filter(Boolean).join(', ') || 'its scripts and edit';
+  const there = d.asking ? '<p class="m" aria-live="polite">Asking what it has…</p>'
+    : d.thereError ? `<p class="m" aria-live="polite">${esc(d.thereError)}</p>`
+      : !t ? ''
+        : !t.projects.length && !t.loose.finished && !t.loose.unfinished ? '<p class="m" aria-live="polite">It has nothing to fetch yet.</p>'
+          : `<div class="pj-list" aria-live="polite">${t.projects.map((x) => `<div class="pj-rec"><span class="pj-words"><strong>${esc(x.name || 'A project')}</strong><span class="m">${has(x)}</span></span><button class="b" data-do="pjtake" data-project="${esc(x.id)}">Fetch</button></div>`).join('')}${t.loose.finished + t.loose.unfinished ? `<p class="m">${count(t.loose.finished + t.loose.unfinished, 'recording')} in no project.</p>` : ''}<div class="pj-buttons"><button class="b p" data-do="pjtake">Fetch everything</button></div></div>`;
+  return `<section class="panel pj-bar" aria-label="Fetch from another device"><div class="pj-words">${words}${found}${typed}${there}</div><button class="b q" data-do="pjdevice">Close</button></section>`;
 }
 
 function orderPage(project, data, ui, here) {
@@ -238,6 +261,16 @@ function sortPage(data, ui) {
 // ---- Doing things
 
 export function projectActions({ ui, call, refresh, show, say, data, apps, openPrompter, openCameras }) {
+  // What a device has, asked before anything is copied
+  async function lookThere(from) {
+    const d = ui.device;
+    if (!d || !from) return;
+    Object.assign(d, { from, there: null, thereError: '', asking: true });
+    show();
+    try { d.there = await call(`/api/fetch/there?from=${encodeURIComponent(from)}`); d.thereError = d.there.error || ''; } catch (e) { d.thereError = e.message; }
+    d.asking = false;
+    if (ui.device === d) show();
+  }
   Object.assign(ui, { project: null, part: null, sorting: false, editing: false, made: null, renaming: false, older: false, picks: {}, scripts: null, scenes: null, fetch: null });
   const project = () => data().projects.find((p) => p.id === ui.project);
   const top = () => { show(); scrollTo(0, 0); };
@@ -304,6 +337,34 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       await refresh();
     },
     pjfetched: () => { ui.fetch = null; show(); },
+    // A device that isn't the linked machine: PiPrompter here looks for prompters on this network
+    pjdevice: async () => {
+      if (ui.device) { ui.device = null; show(); return; }
+      const d = ui.device = { looking: true };
+      show();
+      try { d.devices = (await call('/api/fetch/devices')).devices; } catch (e) { d.devices = []; d.error = e.message; }
+      d.looking = false;
+      if (ui.device === d) show();
+    },
+    pjthere: (d) => lookThere(d.from),
+    // One project of it, or with none everything it gives. What isn't edited is taken over, and nothing there is removed
+    pjtake: async (d) => {
+      const from = ui.device?.from;
+      if (!from) return;
+      ui.device = null;
+      try {
+        ui.fetch = { ...(await call('/api/fetch/device', { from, project: d.project || '' })), project: DEVICE, device: true };
+      } catch (e) {
+        ui.fetch = { project: DEVICE, device: true, going: false, error: e.message };
+      }
+      show();
+      while (ui.fetch?.going) {
+        await new Promise((r) => setTimeout(r, 1000));
+        try { ui.fetch = { ...(await call('/api/projects/fetch')), project: DEVICE, device: true }; } catch (e) { ui.fetch = { project: DEVICE, device: true, going: false, error: e.message }; }
+        show();
+      }
+      await refresh();
+    },
     // Nothing in the project changes: it only leaves the list, here and on the prompter, until it is brought back
     pjaway: async () => {
       const p = project(), away = !p.archived;
@@ -401,9 +462,10 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
 
     /** One of these pages' forms was sent. Says whether it was one of them. */
     sent(id, form) {
-      if (!['pjnew', 'pjadd', 'pjrename'].includes(id)) return false;
+      if (!['pjnew', 'pjadd', 'pjrename', 'pjaddress'].includes(id)) return false;
       const name = form.elements[id].value.trim();
       if (!name) { focus(id); return true; }
+      if (id === 'pjaddress') { lookThere(/^https?:\/\//.test(name) ? name : `http://${name}`); return true; }
       if (id === 'pjnew') act('/api/projects', { name }).then((made) => { if (made) { ui.project = made.id; top(); focus('pjadd'); } });
       if (id === 'pjadd') act(`${post(ui.project)}/parts`, { name }).then((made) => { if (made) { form.reset(); focus('pjadd'); } });
       if (id === 'pjrename') act(post(ui.project), { name }).then((ok) => { if (ok) { ui.renaming = false; show(); } });
