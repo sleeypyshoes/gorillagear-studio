@@ -112,6 +112,7 @@ export async function answer(path, send) {
   if (path === '/api/ai') return { error: 'This is where you’d add your own AI. Leave the practice first.' };
   if (path === '/api/connector') return { error: 'This is where you’d connect the AI you already use. Leave the practice first.' };
   if (path === '/api/interview' || path === '/api/podcast') return { error: 'This is where you’d record a podcast, or invite a guest by a link. Leave the practice first.' };
+  if (path === '/api/editor') return { error: 'This is where you’d follow an edit in Premiere, and get its posts ready. Leave the practice first.' };
   if (path === '/api/settings') return settings(send);
   if (what === 'apps' && act === 'open') { made.opened = id; return {}; }
   if (what === 'shoots' && act === 'open') { made.looked = send.what; return {}; }

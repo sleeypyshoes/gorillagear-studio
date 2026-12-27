@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
@@ -83,6 +84,9 @@ func (a asker) own(ctx context.Context, timeline string) (premiere.Place, premie
 	if i < 0 || !a.mayEdit(p, timeline) {
 		return premiere.Place{}, none, mcp.Refusal("You may only change a copy you made. Ask for one with premiere_copy_timeline, or bring one of Studio's edits in with premiere_open_edit. After Studio has been closed, that means a new one.")
 	}
+	if err := a.mayWork(p.Path, timeline); err != nil {
+		return premiere.Place{}, none, err
+	}
 	at := premiere.Place{Project: p.Path, Timeline: timeline}
 	return at, p.Timelines[i], premiereSays(a.premiere.Show(ctx, at))
 }
@@ -98,6 +102,8 @@ func (a asker) change(ctx context.Context, timeline string, do func(context.Cont
 		return nil, mcp.Refusal("Premiere is still busy with the last change. Wait a minute, then look at the timeline before doing more.")
 	}
 	defer a.editing.Unlock()
+	a.edit.busy.Store(true)
+	defer a.edit.busy.Store(false)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), longest)
 	defer cancel()
 	at, t, err := a.own(ctx, timeline)
@@ -169,25 +175,19 @@ func (a asker) premiereCut(ctx context.Context, args struct {
 	}
 	return a.change(ctx, args.Timeline, func(ctx context.Context, at premiere.Place, t premiere.Timeline) (any, error) {
 		if math.Abs(args.Length-t.Length) > 0.1 {
-			return nil, mcp.Refusal(fmt.Sprintf("The timeline is %.2f seconds long now, not %.2f, so those times are out of date. Read it again first.", t.Length, args.Length))
+			return nil, mcp.Refusal(outOfDate(t.Length, args.Length))
 		}
 		out, err := goes(args.What, args.Pieces, t.Length)
 		if err != nil {
 			return nil, err
 		}
-		// From the end, so that what is still to come out hasn't moved.
-		for left := out; len(left) > 0; {
-			from := max(0, len(left)-premiere.MostRanges)
-			if err := a.premiere.Remove(ctx, at, left[from:]); err != nil {
-				err = premiereSays(err)
-				said := sentence(err)
-				if len(left) < len(out) {
-					said = fmt.Sprintf("Only the cuts from %.0f seconds on were made. %s", left[len(left)-1].End, said)
-				}
-				_, err = a.did("cut a copy of a timeline in Premiere", nil, mcp.Refusal(said+" Look at the timeline before going on, or start again with a new copy."))
-				return nil, err
+		if done, err := a.takeOut(ctx, at, out); err != nil {
+			said := sentence(premiereSays(err))
+			if done > 0 {
+				said = fmt.Sprintf("Only the cuts from %.0f seconds on were made. %s", out[len(out)-done].Start, said)
 			}
-			left = left[:from]
+			_, err = a.did("cut a copy of a timeline in Premiere", nil, mcp.Refusal(said+" Look at the timeline before going on, or start again with a new copy."))
+			return nil, err
 		}
 		now := t.Length
 		if p, err := a.premiere.Project(ctx); err == nil {
@@ -197,9 +197,33 @@ func (a asker) premiereCut(ctx context.Context, args struct {
 				}
 			}
 		}
+		note := clock(t.Length) + " became " + clock(now)
+		a.worked(worked{project: at.Project, timeline: t.ID, step: edits.Cut, note: note, what: "Cut: " + note, changed: true}, func(e *edits.Edit) error {
+			if v := e.On(t.ID); v != nil {
+				v.Seconds = now
+			}
+			return nil
+		})
 		return a.did("cut a copy of a timeline in Premiere", object{"timeline": t.ID, "cuts": len(out), "seconds_before": round(t.Length), "seconds_now": round(now),
 			"next": "Every time has changed: read the timeline again before doing more."}, nil)
 	})
+}
+
+func outOfDate(now, was float64) string {
+	return fmt.Sprintf("The timeline is %.2f seconds long now, not %.2f, so those times are out of date. Read it again first.", now, was)
+}
+
+// takeOut cuts all of these, in lots, and says how many were done. It goes from the end, so that what is still to come out hasn't moved.
+func (h *Hub) takeOut(ctx context.Context, at premiere.Place, out []premiere.Range) (done int, err error) {
+	for left := out; len(left) > 0; {
+		from := max(0, len(left)-premiere.MostRanges)
+		if err := h.premiere.Remove(ctx, at, left[from:]); err != nil {
+			return done, err
+		}
+		done += len(left) - from
+		left = left[:from]
+	}
+	return done, nil
 }
 
 func round(s float64) float64 { return math.Round(s*100) / 100 }
@@ -291,6 +315,7 @@ func (h *Hub) premiereWords(ctx context.Context, args struct {
 		return nil, premiereSays(err)
 	}
 	all := words(clips, h.said)
+	h.readTimeline(args.Timeline)
 	if len(all) == 0 {
 		return nil, mcp.Refusal("Nothing is known of what is said here. Use premiere_listen on the sound track with the voice, then read this again.")
 	}
@@ -531,6 +556,7 @@ func (a asker) premiereSubtitles(ctx context.Context, args struct {
 		if !sure {
 			out["check"] = "Premiere can't confirm that they are on the timeline. Ask the person to look, above the pictures. If there's no subtitle track, the CC button at the top of the timeline may be hiding it."
 		}
+		a.worked(worked{project: at.Project, timeline: t.ID, step: edits.Subtitles, note: "From what’s said in the cut", what: fmt.Sprintf("Subtitles, %d lines", count), changed: true}, nil)
 		return a.did("add subtitles in Premiere", out, nil)
 	})
 }
@@ -620,6 +646,7 @@ func (a asker) graphic(ctx context.Context, timeline, template string, lines []s
 		if len(check) > 0 {
 			out["check"] = strings.Join(append(check, "Ask the person to look at it."), " ")
 		}
+		a.worked(worked{project: at.Project, timeline: t.ID, step: edits.Graphics, what: "“" + short(lines[0], 60) + "” at " + clock(from), changed: true}, nil)
 		return a.did("add a graphic in Premiere", out, nil)
 	})
 }
@@ -725,6 +752,16 @@ func (a asker) premiereSound(ctx context.Context, args struct {
 			}
 			out["heard"] = *args.Heard
 		}
+		done := fmt.Sprintf("Sound track %d", *args.Track+1)
+		if args.DB != nil {
+			done += fmt.Sprintf(", %+g decibels", *args.DB)
+		}
+		if args.Heard != nil && !*args.Heard {
+			done += ", switched off"
+		} else if args.Heard != nil {
+			done += ", switched on"
+		}
+		a.worked(worked{project: at.Project, timeline: t.ID, step: edits.Sound, what: done, changed: true}, nil)
 		return a.did(what, out, nil)
 	})
 }

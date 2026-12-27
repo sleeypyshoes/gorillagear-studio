@@ -1,0 +1,150 @@
+package edits
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+var then = time.UnixMilli(1000)
+
+func begun(t *testing.T) (*Store, Edit) {
+	t.Helper()
+	s := Open(t.TempDir())
+	e, err := s.Start(Edit{Name: "Bike review", Project: "p1", App: Premiere, File: "/a.prproj", Helper: "ai", Named: "Claude"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, e
+}
+
+func TestAnEditIsKeptAndTheSameProjectComesBackToIt(t *testing.T) {
+	s, e := begun(t)
+	if err := s.Change(e.ID, func(e *Edit) error { _, err := e.Add(Long, "Main", "t1", 60); return err }); err != nil {
+		t.Fatal(err)
+	}
+	again, err := Open(filepath.Dir(s.path)).Start(Edit{Name: "Bike review", Project: "p1", App: Resolve})
+	if err != nil || again.ID != e.ID || again.App != Resolve || len(again.Videos) != 1 || again.File != "/a.prproj" || again.Helper != "" {
+		t.Fatalf("%+v %v", again, err)
+	}
+	if _, ok := s.In("/b.prproj"); ok {
+		t.Fatal("another project's")
+	}
+	if _, err := s.Start(Edit{Name: "x", App: "word"}); err == nil {
+		t.Fatal("an app that isn't one")
+	}
+}
+
+func TestAFileFromANewerStudioIsLeftAlone(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "edits.json")
+	os.WriteFile(path, []byte(`{"version":9}`), 0o600)
+	if _, err := Open(dir).Start(Edit{Name: "x", App: Premiere}); err == nil {
+		t.Fatal("it was written over")
+	}
+	if got, _ := os.ReadFile(path); string(got) != `{"version":9}` {
+		t.Fatalf("%s", got)
+	}
+}
+
+func TestStepsFollowEachOther(t *testing.T) {
+	_, e := begun(t)
+	e.Work(Cut, Now, "24:10 became 8:42", then)
+	e.Work(Sound, Now, "", then)
+	if e.Steps[Cut] != (Step{Done, "24:10 became 8:42"}) || e.Steps[Sound].State != Now {
+		t.Fatalf("%+v", e.Steps)
+	}
+	e.Finish()
+	if !e.Ready || e.Steps[Sound].State != Done || e.Steps[Graphics].State != "" {
+		t.Fatalf("%+v", e.Steps)
+	}
+	if e.Work("dance", Now, "", then) == nil {
+		t.Fatal("a step that isn't one")
+	}
+}
+
+func TestThereIsOneLongVideoAndItIsFirst(t *testing.T) {
+	_, e := begun(t)
+	e.Add(Short, "One", "s1", 30)
+	v, _ := e.Add(Long, "Main", "t1", 60)
+	v.Write(Post{Title: "Hello", Places: []string{"YouTube"}}, "Claude", false)
+	v.Approve(true, then)
+	v, err := e.Add(Long, "Main again", "t2", 50)
+	if err != nil || len(e.Videos) != 2 || e.Videos[0].Timeline != "t2" || v.Post.Title != "Hello" || v.Approved != 0 {
+		t.Fatalf("%+v %v", e.Videos, err)
+	}
+	if _, err := e.Add(Short, "x", "t2", 1); err == nil {
+		t.Fatal("one timeline, twice")
+	}
+}
+
+func TestAnAIDoesntWriteOverThePersonAndCantKeepAnApproval(t *testing.T) {
+	_, e := begun(t)
+	v, _ := e.Add(Short, "One", "s1", 30)
+	if v.Approve(true, then) == nil {
+		t.Fatal("approved with no title")
+	}
+	mine := Post{Title: "Mine", Places: []string{"TikTok", "YouTube"}}
+	if err := v.Write(mine, "", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Approve(true, then); err != nil || v.Approved == 0 {
+		t.Fatal(err)
+	}
+	if err := v.Write(v.Post, "", false); err != nil || v.Approved == 0 {
+		t.Fatal("nothing changed, so it is still approved")
+	}
+	if v.Write(Post{Title: "Its own", Places: mine.Places}, "Claude", false) == nil || v.Post.Title != "Mine" || v.Approved == 0 {
+		t.Fatal("it wrote over the person")
+	}
+	if err := v.Write(Post{Title: "Asked for", Places: mine.Places}, "Claude", true); err != nil || v.Approved != 0 || v.Hand {
+		t.Fatalf("%+v %v", v, err)
+	}
+	v.Approve(true, then)
+	if v.Changed(); v.Approved != 0 || v.Old {
+		t.Fatal("the picture changed after it was approved")
+	}
+}
+
+func TestWhatAPostMayHold(t *testing.T) {
+	_, e := begun(t)
+	v, _ := e.Add(Short, "One", "s1", 30)
+	for _, p := range []Post{{Title: strings.Repeat("a", 101)}, {Words: strings.Repeat("a", 5001)}, {Places: []string{"Friendster"}}} {
+		if v.Write(p, "", false) == nil {
+			t.Fatalf("%.40v", p)
+		}
+	}
+	v.Write(Post{Title: "a <b>", Places: []string{"YouTube"}}, "", false)
+	if v.Approve(true, then) == nil {
+		t.Fatal("YouTube refuses that")
+	}
+	v.Write(Post{Title: "a <b>", Places: []string{"TikTok"}}, "", false)
+	if err := v.Approve(true, then); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestTakingOverMakesTheAILookAgain(t *testing.T) {
+	_, e := begun(t)
+	e.Add(Long, "Main", "t1", 60)
+	e.Add(Short, "By hand", "", 0)
+	e.Pause(true)
+	if !e.Paused || e.Videos[0].Stale {
+		t.Fatal("not yet")
+	}
+	e.Pause(false)
+	if e.Paused || !e.Videos[0].Stale || e.Videos[1].Stale {
+		t.Fatalf("%+v", e.Videos)
+	}
+}
+
+func TestAFileHalfMadeWhenStudioClosedSaysSo(t *testing.T) {
+	s, e := begun(t)
+	s.Change(e.ID, func(e *Edit) error { v, _ := e.Add(Short, "One", "s1", 30); v.State = Making; return nil })
+	got, _ := Open(filepath.Dir(s.path)).Now()
+	if got.Videos[0].State != Failed || got.Videos[0].Why == "" {
+		t.Fatalf("%+v", got.Videos[0])
+	}
+}

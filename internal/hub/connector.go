@@ -45,6 +45,8 @@ What the person asks you for is their yes, so do it and don't ask them again. Ne
 
 If there are premiere_ tools, they work on the project open in Premiere Pro on this computer, and only ever edit a copy of a timeline.
 
+The person follows an edit on Studio's Editor page: what you are doing, the videos that come out of it, and the words each one goes out with. Start with editor_status, say with editor_progress which step you are on, and say ready there when you are done. They can take over at any time. Then you stop, and once they carry on you read the timeline again and keep what they did. Write each video's title, description and hashtags with editor_post: only the person approves them, and only they upload anything.
+
 To carry on with an edit in Premiere Pro or another editor through a different connector, get_shoot gives the full paths of the footage folder and the timelines on the machine it names. They only open on that machine.`
 
 func (h *Hub) connections() connect.Store { return connect.Store{Dir: h.Dir} }

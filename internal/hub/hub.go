@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/desktop"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/kit"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/plugins"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
@@ -77,6 +78,10 @@ type Hub struct {
 	copies   []workCopy // the timelines AIs may edit, until Studio closes
 	editing  sync.Mutex // held while one of them is changed
 	hearing  *shoots.Hearing
+	edits    *edits.Store // what the Editor page shows
+	edit     editing
+	drafts   sending
+	eachLook time.Duration // at a video that is being made
 
 	subtitlesMu sync.Mutex // one correction at a time
 
@@ -152,6 +157,7 @@ func New(dir, kind, machine string) *Hub {
 	h.installer = thisInstaller(kind)
 	h.premiere = &premiere.Program{Dir: dir}
 	h.hearing = &shoots.Hearing{Dir: dir}
+	h.edits, h.eachLook = edits.Open(dir), eachLook
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
 	h.turnsIn = turnsIn
