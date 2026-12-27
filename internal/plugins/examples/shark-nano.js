@@ -7,7 +7,7 @@
   "kind": "plugin",
   "type": "kit",
   "by": "GORILLAGEAR",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "for": ["multicam"],
   "kit": { "device": "slider", "connect": { "how": "bluetooth", "names": ["Nano_II"] } }
 }
@@ -26,6 +26,7 @@ const SPEED = { slide: RATE / STEPS.slide, pan: RATE / STEPS.pan };      // cm a
 const PLUS = { slide: 1, pan: 1 };                // 1 if more is to the right, seen from the front of the slider, or -1 (pan NOT CHECKED YET)
 const MOST = 100, QUIET = 1500;                   // the furthest the joystick goes, and ms without an answer before it is stopped
 const LENGTHS = { 460: 23, 660: 43, 860: 63 };    // how far each model slides, in cm
+const LESS = 1.5;                                 // to the left it goes this much slower than the joystick says (measured on one slider)
 const TURN = 180;
 const REPEAT = 20;                                // how often it is told to let go, at most
 const REST = 400;                                 // ms after letting go before it is asked where it is
@@ -183,12 +184,14 @@ async function where() {
   await send(frame(0x03, 0x03, [1, 2, 2, 2, 2, 2, 2, 2]));
 }
 
+const real = (k, stick) => (k === 'slide' && stick < 0 ? Math.min(0, stick + LESS) : stick);
+
 // How far it has gone since the last look
 function count_up() {
   const now = Date.now(), time = (now - since) / 1000;
   since = now;
-  for (const k of AXES) at[k] += joy[k] * way(k) * SPEED[k] / 100 * time;
-  if (told && (joy.slide || joy.pan)) { told.time += time * 1000; for (const k of AXES) told[k] += joy[k] * time; }
+  for (const k of AXES) at[k] += real(k, joy[k]) * way(k) * SPEED[k] / 100 * time;
+  if (told && (joy.slide || joy.pan)) { told.time += time * 1000; for (const k of AXES) told[k] += real(k, joy[k]) * time; }
 }
 async function push(want) {
   count_up();
@@ -228,7 +231,7 @@ async function tick() {
     for (const k of Object.keys(line.to)) {
       const next = line.from[k] + (line.to[k] - line.from[k]) * Math.min(1, (time + TICK / 1000) / line.seconds);
       const steps = (next - at[k]) / (TICK / 1000) / (SPEED[k] / 100) * way(k);
-      want[k] = Math.max(-MOST, Math.min(MOST, Math.round(steps)));
+      want[k] = Math.max(-MOST, Math.min(MOST, Math.round(k === 'slide' && steps < -0.5 ? steps - LESS : steps)));
     }
     if (time >= line.seconds && AXES.every((k) => !want[k]) || time > line.seconds + 2) rest();
     await push(want);
