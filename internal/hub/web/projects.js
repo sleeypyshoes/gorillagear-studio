@@ -81,6 +81,11 @@ function sortBar(data) {
   return n ? `<section class="panel pj-bar" aria-label="Recordings with no part"><span style="color:var(--warn);display:flex">${icon.warn}</span><div class="pj-words"><h2>${n === 1 ? '1 recording has no part yet' : `${n} recordings have no part yet`}</h2><p class="m">${n === 1 ? 'It’s safe. It just needs' : 'They’re safe. They just need'} a place in a video.</p></div><button class="b" data-do="pjsort">Sort ${n === 1 ? 'it' : 'them'}</button></section>` : '';
 }
 
+// A project's own folder is on this machine (carried on a drive, or fetched) and the project isn't in the list
+function foundBar(data) {
+  return (data.found || []).map((f) => `<section class="panel pj-bar" aria-label="A project found in a folder"><div class="pj-words"><h2>${esc(f.name)} is in a folder here</h2><p class="m">It has ${count(f.parts.length, 'part')} and isn’t in your projects yet.${f.folder ? ` ${esc(f.folder)}` : ''}</p></div><button class="b" data-do="pjfound" data-id="${esc(f.id)}">Add it</button></section>`).join('');
+}
+
 function shared(s, linked) {
   const it = !linked ? 'the other machine' : linked.kind === 'pi' ? 'the Pi' : esc(linked.name); // nobody knows its name while it's off
   if (s.error) return `${esc(s.error)} You can carry on here, and your changes go across when it’s back.`;
@@ -94,7 +99,7 @@ function allPage(data, linked, ui = {}) {
   const archive = !away.length ? '' : `<div class="pj-list"><button class="b q" data-do="pjarchive" aria-expanded="${!!ui.archive}">Archive: ${count(away.length, 'project')} put away</button>${ui.archive ? away.map(row).join('') : ''}</div>`;
   const first = !data.projects.length;
   return title('Projects', first ? 'One project is one video. List its parts, film them on any day and in any order, and each recording goes to its place.' : '')
-    + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
+    + foundBar(data) + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
     + add('pjnew', 'Name of the new project', 'Name of the video', first ? 'Start a project' : 'New project', first) + archive
     + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '')
     + (!first || !data.loose.length ? '' : `<p class="m" style="font-size:14px">You have ${count(data.loose.length, 'recording')} already. Once there’s a project, you can add them to it.</p>`);
@@ -265,6 +270,11 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
     },
     pjrenaming: () => { ui.renaming = !ui.renaming; show(); if (ui.renaming) focus('pjrename'); },
     pjarchive: () => { ui.archive = !ui.archive; show(); },
+    // Its parts come with the ids their folders have, so the recordings in them fall into place
+    pjfound: async (d) => {
+      const f = (data().found || []).find((x) => x.id === d.id);
+      if (await act('/api/projects/found', { id: d.id })) say(`${f ? f.name : 'It'} is in your projects, with its recordings.`);
+    },
     // Nothing in the project changes: it only leaves the list, here and on the prompter, until it is brought back
     pjaway: async () => {
       const p = project(), away = !p.archived;

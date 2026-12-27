@@ -3,10 +3,12 @@ package hub
 import (
 	"errors"
 	"net/http"
+	"slices"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
 func (h *Hub) running() projects.Store { return projects.Store{Dir: h.Dir} }
@@ -45,10 +47,36 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 				}
 			}
 		}
+		// A project's own folder that is here (on a drive, or fetched) while the project isn't in the list: offered, to add
+		found, _ := h.running().Unknown(shoots.ProjectFolders(suite.ShootFolders(h.Dir)))
+		for i := range found {
+			if !isLocal(r) {
+				found[i].Folder = ""
+			}
+		}
 		answer(w, struct {
 			projects.View
-			Shared *Sharing `json:"shared"` // null when no other machine is linked
-		}{v, h.meet()}, projectProblem(err))
+			Shared *Sharing       `json:"shared"` // null when no other machine is linked
+			Found  []shoots.Found `json:"found"`
+		}{v, h.meet(), found}, projectProblem(err))
+	})
+	mux.HandleFunc("POST /api/projects/found", func(w http.ResponseWriter, r *http.Request) {
+		var in struct {
+			ID string `json:"id"`
+		}
+		if err := suite.ReadJSON(r.Body, &in); err != nil {
+			answer(w, nil, problem(http.StatusBadRequest, "That wasn't understood."))
+			return
+		}
+		found, err := h.running().Unknown(shoots.ProjectFolders(suite.ShootFolders(h.Dir)))
+		i := slices.IndexFunc(found, func(f shoots.Found) bool { return f.ID == in.ID })
+		if err == nil && i < 0 {
+			err = projects.ErrGone
+		}
+		if err == nil {
+			err = h.running().Adopt(found[i])
+		}
+		made(w, in.ID, err)
 	})
 	mux.HandleFunc("POST /api/projects/shared", func(w http.ResponseWriter, r *http.Request) {
 		v, err := h.takeShared(r)
