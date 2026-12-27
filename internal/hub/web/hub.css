@@ -11,7 +11,7 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 .top{display:flex;align-items:center;gap:24px;padding:14px 28px} .nav{display:flex;gap:4px}
 .main{flex:1;width:100%;max-width:1320px;margin:0 auto;padding:14px 28px 32px;display:flex;flex-direction:column;gap:20px}
 .home{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 316px;gap:20px} .job{padding:32px;display:flex;flex-direction:column;gap:26px}
-.h{font-size:60px} .lane{height:52px} .steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px} .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto}
+.h{font-size:52px} .lane{height:52px} .steps{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px} .acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:auto}
 .quick{padding:22px;display:flex;flex-direction:column;gap:10px} .qrow{display:flex;align-items:center;gap:8px} .row{display:flex;align-items:center;gap:20px;padding:22px 26px}
 .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:20px;align-items:start} .set{display:flex;align-items:center;gap:20px;padding:15px 24px} .opts{display:flex;flex-wrap:wrap;gap:6px}
 .note{position:absolute;right:28px;bottom:28px;max-width:340px;padding:15px 20px;border-radius:12px;background:var(--raised-2);border:1px solid var(--line);font-weight:600;box-shadow:0 12px 40px rgba(0,0,0,.5)}
@@ -21,8 +21,8 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 .sw{border:0;background:transparent;color:var(--text);font:600 15px/1 Inter,"Segoe UI",system-ui,sans-serif;min-height:48px;padding:0 4px 0 8px;display:inline-flex;align-items:center;gap:10px;cursor:pointer;flex:none} .track{width:54px;height:30px;border-radius:15px;background:var(--raised-2);position:relative;flex:none} .track::after{content:"";position:absolute;left:4px;top:4px;width:22px;height:22px;border-radius:50%;background:var(--muted);transition:transform .18s ease} .sw[aria-pressed="true"] .track{background:var(--accent)} .sw[aria-pressed="true"] .track::after{transform:translateX(24px);background:var(--on-accent)} .swt{width:26px;text-align:left}
 .qrow{background:var(--raised);border-radius:26px;overflow:hidden;gap:0} .qrow button{border:0;background:transparent;color:var(--text);min-height:52px;cursor:pointer;display:flex;align-items:center} .qrow button:hover{background:var(--raised-2)} .qrow .n{flex:1;min-width:0;gap:13px;padding:0 18px} .qrow .full{width:54px;justify-content:center;border-left:1px solid var(--line);color:var(--muted)} .ai{display:flex;color:var(--accent-text)}
 .hub button:focus-visible{outline:3px solid var(--focus);outline-offset:-3px} .cards{height:190px;color:var(--text)}
-@keyframes sweep{from{transform:translateX(-15px)}to{transform:translateX(15px)}} @keyframes slot{0%,25%{transform:none}75%,100%{transform:translateX(-10px)}} .sweep{animation:sweep 2.6s ease-in-out infinite alternate} .card{animation:slot 1.6s ease-in-out infinite alternate}
-@media (prefers-reduced-motion:reduce){.sweep,.card{animation:none}.thumb,.track::after{transition:none}}
+@keyframes slot{0%,25%{transform:none}75%,100%{transform:translateX(24px)}}
+@media (prefers-reduced-motion:reduce){.going-in .px:first-child{animation:none}.thumb,.track::after{transition:none}}
 .pick{flex:1;min-width:0;min-height:76px;flex-direction:column;align-items:flex-start;gap:5px;text-align:left;white-space:normal;padding:10px 20px;background:var(--panel);border:1px solid transparent} .b.pick[aria-pressed="true"]{background:var(--raised);color:var(--text);border-color:var(--line)}
 .half{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:20px;align-items:start}
 @container (max-width:980px){.half{grid-template-columns:minmax(0,1fr)}.top{padding:8px 16px;gap:12px}.main{padding:6px 16px 16px;gap:12px}.home{display:flex;flex-direction:column;gap:10px}.tl-none{display:none!important}.job{flex:1;padding:14px 20px;gap:11px}.h{font-size:32px}.lane{height:16px}.quick{padding:0;background:none;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.quick .w{display:none!important}.qrow{background:var(--panel)}.qrow .full{width:48px}.cards{height:104px}.two{grid-template-columns:minmax(0,1fr)}.link{display:none}}
@@ -96,7 +96,6 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 .sec-bar :is(.two-up button,.b)::after{content:"";position:absolute;inset:-8px 0} /* small to look at, still easy to press */
 .update{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;padding:16px 24px}
 .sec-say{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:40px 24px;text-align:center} .sec-say h1{font-size:38px;text-wrap:balance} .sec-say p{max-width:46ch;font-size:16px} .sec-say .opts{justify-content:center;margin-top:8px}
-.sec-mark{width:84px;height:84px;border-radius:26px;background:var(--raised);display:grid;place-items:center} .sec-mark svg{width:42px;height:42px}
 .in-section .asks{border-radius:0} .go{justify-content:flex-start;gap:13px;min-height:54px;white-space:normal;text-align:left;border-radius:16px}
 .more{position:fixed;left:10px;right:10px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:3;display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:8px;border-radius:18px;background:var(--raised-2);box-shadow:0 12px 40px rgba(0,0,0,.5)}
 @media (max-width:980px),(max-height:560px){.rail{width:76px;padding:6px 5px;gap:1px} .ri{min-height:50px;font-size:12px;gap:3px;border-radius:11px} .rail hr{margin:3px auto} .ri i{top:5px;right:16px}}
@@ -118,3 +117,11 @@ a.ri{text-decoration:none} .hub a.ri:hover{color:var(--text)} .hub a:focus-visib
 .hint{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;font-size:14px} .to{border:0;background:none;font:inherit;padding:0 6px;min-height:44px;display:inline-flex;align-items:center;color:var(--accent-text);text-decoration:underline;text-underline-offset:3px;cursor:pointer} .to.m{color:var(--muted)} .to:hover{color:var(--text)}
 .acts+.hint{margin-top:-14px}
 .qr{width:min(190px,34vh);border-radius:12px}
+/* The pixel art (art.js). It is only ever shown at whole steps, or its pixels come out uneven. */
+.px{--k:2;--on:0;--cell:calc(16px*var(--k));display:block;flex:none;width:var(--cell);height:var(--cell);background:url(pixels.png) calc(var(--x)*-1*var(--cell)) calc((var(--y) + var(--on))*-1*var(--cell))/calc(18*var(--cell)) auto no-repeat;image-rendering:pixelated}
+@keyframes px{to{background-position-x:calc(var(--n)*-1*var(--cell))}} .px.moves{animation:px var(--s) steps(var(--n)) infinite}
+:is(.ri[aria-current="page"],.b.p,.two-up [aria-pressed="true"]) .px:not(.moves){--on:1}
+.b .px{margin:-2px 0} .ri .px{margin:-2px 0 -1px} .titled{display:flex;align-items:center;gap:20px;min-width:0} .mach{position:relative;display:block} .mach .px+.px{position:absolute;right:-34px;bottom:0}
+.cards{display:flex;align-items:center;justify-content:center} .going-in{display:flex;align-items:center;gap:22px} .going-in .px:first-child{animation:slot 1.6s steps(6) infinite alternate} .sm-parts{display:flex;gap:14px}
+@container (max-width:980px){.titled>.px{--k:2!important} .titled{gap:14px} .going-in .px{--k:4!important}}
+@media (prefers-reduced-motion:reduce){.px.moves{animation:none}}

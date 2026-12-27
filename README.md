@@ -109,7 +109,7 @@ The links to GORILLAGEAR's hire, where they show and that they can be turned off
 | `internal/plugins` | Plug-ins, the on and off switches, and the brief for making one with AI |
 | `internal/desktop` | Opens windows, pages and files on each system |
 | `internal/hub` | The service, its API and who may use it |
-| `internal/hub/web` | The page. No build step. Drawings are in `art.js`, opening apps in `open-apps.js` |
+| `internal/hub/web` | The page. No build step. Drawings are in `art.js`, with the pixel art on one sheet, `pixels.png`; opening apps in `open-apps.js` |
 | `tv` | The Android app that shows the script and cameras on a TV. Built by itself: see its README |
 | `cmd/standins` | The made-up apps, and a made-up AI |
 | `internal/kit` | The closed-off runner for plug-ins that control kit, started as `gorillagear-studio --kit-run` |

@@ -1,6 +1,6 @@
 // The parts of the suite as sections of this page. Each is still a program of its own, with its own page on its own port, shown
 // here in a frame: one that stops takes nothing else with it. The frames stay where they are when another section is looked at.
-import { icon } from './art.js';
+import { icon, px } from './art.js';
 import { esc } from './page.js';
 import { practising } from './practice.js';
 
@@ -10,6 +10,7 @@ export const SECTIONS = [
   { id: 'lights', name: 'Lights', app: 'multicam', icon: 'light', go: 'lights' },
   { id: 'sync', name: 'Sync', app: 'anysync', icon: 'anysync' },
 ];
+const PICTURE = { prompter: 'prompter', cameras: 'cameras', lights: 'lights', sync: 'sync' };
 export const sectionOf = (page) => SECTIONS.find((s) => s.id === page);
 export const appSection = (app) => SECTIONS.find((s) => s.app === app)?.id;
 
@@ -27,7 +28,7 @@ function tellFrame(f, message) {
 /** What the section's part of the page says until its frame is there, and the prompter's own bar. */
 export function sectionPage(s, ui, here) {
   const a = here.apps.find((x) => x.id === s.app), f = frames.get(frameName(s, ui));
-  const say = (title, text, buttons = '') => `<section class="sec-say" role="status"><span class="sec-mark">${icon[s.icon]}</span><h1 class="j">${title}</h1><p class="m">${text}</p><div class="opts">${buttons}</div></section>`;
+  const say = (title, text, buttons = '', mark = px(PICTURE[s.id], 6)) => `<section class="sec-say" role="status">${mark}<h1 class="j">${title}</h1><p class="m">${text}</p><div class="opts">${buttons}</div></section>`;
   const again = '<button class="b p" data-do="secagain">Try again</button>';
   const own = here.here ? `<button class="b" data-do="secown" data-app="${s.app}">Open it in its own window</button>` : '';
   let body = '';
@@ -36,7 +37,7 @@ export function sectionPage(s, ui, here) {
   else if (a.here_only && !here.here || s.app === 'anysync' && !here.here) body = say(`${s.name} opens on the machine itself.`, 'It needs to choose folders there, so it can’t be used from another device yet.');
   else if (!a.framed) body = say(`${s.name} needs an update.`, 'This version only opens in its own window.', own);
   else if (f?.state === 'stopped') body = say(`${s.name} stopped.`, esc(f.why || 'The rest of Studio carries on.'), again + own);
-  else if (f?.state !== 'open') body = say(`Opening ${s.name}`, 'The first time takes a few seconds.');
+  else if (f?.state !== 'open') body = say(`Opening ${s.name}`, 'The first time takes a few seconds.', '', s.id === 'lights' ? undefined : px(PICTURE[s.id], 6, true));
   if (s.app !== 'piprompter' || !a?.installed) return body;
   const way = (id, name) => `<button data-do="way" data-to="${id}" aria-pressed="${ui.way === id}">${name}</button>`;
   // The prompter counts the main screen as 1. Its corner is at 0, but for a taskbar or a Dock.

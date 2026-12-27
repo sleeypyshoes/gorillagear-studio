@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -84,17 +85,26 @@ func TestMulticamHearsWhenItsRunningOrderChanges(t *testing.T) {
 	asked := pretendApp(t, h, "multicam", map[string]string{"/api/scenes": `{"scenes":[],"order":{"project":"` + id + `","name":"Old","parts":[],"part":""}}`, "/api/scenes/order": `{}`})
 	hears := func(why, path, body string, want ...string) {
 		t.Helper()
+		h.ordering.Lock()
 		*asked = nil
+		h.ordering.Unlock()
 		does(t, h, path, body, 200)
+		// What an earlier change set off can come in late, before this one, so it's the newest that counts.
+		newest := ""
 		for i := 0; i < 100; i++ {
 			h.ordering.Lock()
-			n := len(*asked)
+			if n := len(*asked); n > 0 {
+				newest = (*asked)[n-1]
+			}
 			h.ordering.Unlock()
-			if n > 0 {
-				contains(t, why, (*asked)[0], want...)
+			if newest != "" && !slices.ContainsFunc(want, func(w string) bool { return !strings.Contains(newest, w) }) {
 				return
 			}
 			time.Sleep(20 * time.Millisecond)
+		}
+		if newest != "" {
+			contains(t, why, newest, want...)
+			return
 		}
 		t.Error(why, "wasn't heard")
 	}
