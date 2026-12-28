@@ -49,7 +49,7 @@ func (p *parts) serve(t *testing.T, h *Hub, id, name string) {
 			if p.recording {
 				rec = `{"take":1}`
 			}
-			io.WriteString(w, `{"on":true,"people":[{"name":"Sam","level":-20,"talking":true}],"recording":`+rec+`,"mix":`+p.mix+`}`)
+			io.WriteString(w, `{"on":true,"people":[{"name":"Sam","channel":1,"level":-20,"talking":true}],"recording":`+rec+`,"mix":`+p.mix+`}`)
 		case r.URL.Path == "/api/record_all":
 			io.WriteString(w, `{"errors":{"a":null}}`)
 		default:

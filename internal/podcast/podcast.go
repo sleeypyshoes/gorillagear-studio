@@ -38,7 +38,7 @@ func (p Problem) Error() string { return string(p) }
 
 type Person struct {
 	Name    string `json:"name"`
-	Channel int    `json:"channel"` // which input of the device
+	Channel int    `json:"channel"` // which input of the device. People can share one
 	Camera  string `json:"camera"`  // Multicam's id for it, "" for none
 }
 
@@ -91,6 +91,27 @@ type Show struct {
 	Made    string `json:"made,omitempty"`     // the sound-only version's file
 	MadeOf  string `json:"made_of,omitempty"`  // what it was made of (Mix.Of)
 	Seconds int    `json:"made_len,omitempty"` // how long it is
+}
+
+// Mics is each microphone once, as PiPrompter knows them: those who share one are one there, by all their names. Who of them
+// talks can't be heard, so the camera is the room's, or else the first that one of them has.
+func (s Setup) Mics() []Person {
+	mics, names := []Person{}, [][]string{}
+	for _, p := range s.People {
+		i := slices.IndexFunc(mics, func(m Person) bool { return m.Channel == p.Channel })
+		if i < 0 {
+			mics, names = append(mics, p), append(names, []string{p.Name})
+			continue
+		}
+		names[i] = append(names[i], p.Name)
+		mics[i].Camera = cmp.Or(s.Wide, mics[i].Camera, p.Camera)
+	}
+	for i, all := range names {
+		if last := len(all) - 1; last > 0 {
+			mics[i].Name = strings.Join(all[:last], ", ") + " and " + all[last]
+		}
+	}
+	return mics
 }
 
 func Tidy(s string, most int) string {

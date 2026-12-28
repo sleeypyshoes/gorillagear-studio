@@ -123,16 +123,32 @@ func (h *Hub) askPart(ctx context.Context, id, method, path string, send, get an
 	return podcast.Problem(text)
 }
 
+// heard is one microphone, as PiPrompter hears it.
+type heard struct {
+	Name    string   `json:"name"`
+	Channel int      `json:"channel"`
+	Level   *float64 `json:"level"`
+	TooLoud bool     `json:"too_loud"`
+	Talking bool     `json:"talking"`
+}
+
+// each gives everyone what their microphone hears, in the order they were set up: the page doesn't need to know who shares one.
+func each(people []podcast.Person, mics []heard) []heard {
+	out := make([]heard, len(people))
+	for i, p := range people {
+		if m := slices.IndexFunc(mics, func(h heard) bool { return h.Channel == p.Channel }); m >= 0 {
+			out[i] = mics[m]
+		}
+		out[i].Name, out[i].Channel = p.Name, p.Channel
+	}
+	return out
+}
+
 // roomState is what the prompter says of the room's microphones.
 type roomState struct {
-	On     bool   `json:"on"`
-	Device string `json:"device"`
-	People []struct {
-		Name    string   `json:"name"`
-		Level   *float64 `json:"level"`
-		TooLoud bool     `json:"too_loud"`
-		Talking bool     `json:"talking"`
-	} `json:"people"`
+	On        bool            `json:"on"`
+	Device    string          `json:"device"`
+	People    []heard         `json:"people"`
 	Together  bool            `json:"together"`
 	Problem   string          `json:"problem"`
 	Recording json.RawMessage `json:"recording"`
@@ -169,6 +185,7 @@ func (h *Hub) podcastNow(ctx context.Context) podNow {
 		out.Problem = p.opening
 		p.mu.Unlock()
 		if room.On {
+			room.People = each(s.Setup.People, room.People)
 			out.Room = &room
 			if room.Problem != "" {
 				out.Problem = room.Problem
@@ -211,7 +228,7 @@ func (p *podcasts) chose() {
 }
 
 func openRoom(s podcast.Setup) object {
-	return object{"device": s.Device, "people": s.People, "wide": s.Wide}
+	return object{"device": s.Device, "people": s.Mics(), "wide": s.Wide}
 }
 
 // wakeRoom puts the microphones on, and goes on recording if the prompter was started again meanwhile.
