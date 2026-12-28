@@ -50,7 +50,7 @@ them itself: after `fetch.py --newest`, run `build_pi.py --lock`. `packaging/try
 
 The hub, and each app it opens, has one window of its own, in Chrome, Edge or Chromium. F11 or the button switches between a window and full screen. On a Mac, F11 belongs to the Mac: use the button, or Ctrl+Cmd+F. On Windows the taskbar is told that these windows are Studio's (`internal/desktop/look_windows.go`), or it shows the browser's icon.
 
-To change Studio's icon: `python packaging/icon.py icon.png`. The phone and TV apps have drawings of their own.
+To change Studio's icon: `python packaging/icon.py icon.png`, with a drawing for each size if there are any (see the file). The phone and TV apps have drawings of their own.
 
 ## Podcasts
 
