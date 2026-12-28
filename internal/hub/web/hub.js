@@ -18,7 +18,7 @@ import { CLIPS, clipsPage, entryOf, settingsPage, settingsTop, toSettings } from
 import { clipsTile, emptyPanel, shootPanel } from './shoot.js';
 import { showMe } from './show-me.js';
 import { statusBar } from './status.js';
-import { updateActions, updateTile, updatingPage } from './update.js';
+import { opened, updateActions, updateReady, updateTile, updatingPage } from './update.js';
 
 const el = document.getElementById('hub');
 const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
@@ -93,6 +93,7 @@ async function refresh() {
   }
   ui.way ||= here.here ? 'prompter' : 'remote'; // the prompter's own screen on the machine itself, and what runs it from anywhere else
   hello(call, here);
+  if (!practising) opened(here, call);
   lookAround();
   showMe.offer(here);
   show();
@@ -199,13 +200,13 @@ function show() {
   const section = updating ? null : sectionOf(ui.page);
   const own = list.find((m) => m.own);
   const busy = (app, what) => own.apps.some((x) => x.id === app && x.busy.includes(what));
-  const item = (id, name, drawing, live = '') => `<button class="ri${live ? ' live' : ''}" data-do="page" data-to="${id}"${ui.page === id ? ' aria-current="page"' : ''}>${drawing}<span>${name}</span>${live ? `<i role="img" aria-label="${live}"></i>` : ''}</button>`;
+  const item = (id, name, drawing, live = '', fresh = '') => `<button class="ri${live ? ' live' : ''}" data-do="page" data-to="${id}"${ui.page === id ? ' aria-current="page"' : ''}>${drawing}<span>${name}</span>${live || fresh ? `<i${live ? '' : ' class="fresh"'} role="img" aria-label="${esc(live || fresh)}"></i>` : ''}</button>`;
   const parts = Object.fromEntries(SECTIONS.map((s) => [s.id, item(s.id, s.name, icon[s.icon], busy(s.app, 'recording') && s.id !== 'lights' ? 'Recording' : '')]));
-  const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), podcast: item('podcast', 'Podcast', icon.interview), editor: item('editor', 'Editor', icon.editor), settings: item('settings', 'Settings', icon.settings) };
+  const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), podcast: item('podcast', 'Podcast', icon.interview), editor: item('editor', 'Editor', icon.editor), settings: item('settings', 'Settings', icon.settings, '', updateReady(here)) };
   const hire = mayHire(here, list) ? hireItem(here, ui.page) : '';
   const more = ['lights', 'podcast', 'sync', 'editor', 'settings', 'hire'];
   const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.podcast}${parts.sync}${pages.editor}<hr class="gap">${hire}${addButton('ri')}${pages.settings}</nav>`;
-  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span></button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.podcast}${parts.sync}${pages.editor}${pages.settings}${addButton('ri')}${hire}</div>` : ''}`;
+  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span>${updateReady(here) ? `<i class="fresh" role="img" aria-label="${esc(updateReady(here))}"></i>` : ''}</button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.podcast}${parts.sync}${pages.editor}${pages.settings}${addButton('ri')}${hire}</div>` : ''}`;
   const link = lost ? ['var(--error-text)', 'Hub not answering'] : other?.machine ? ['var(--ok)', `${other.machine.kind === 'pi' ? 'Pi' : other.machine.name} connected`] : other ? ['var(--warn)', 'Other machine not answering'] : null;
   el.dataset.ggTheme = here.theme;
   showMe.check();

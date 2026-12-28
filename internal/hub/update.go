@@ -26,9 +26,11 @@ import (
 // installer of the release before.
 
 const (
-	firstWhole = "0.9.0" // the installers before this one can't be run over a newer Studio
-	lookEvery  = 12 * time.Hour
-	lookAgain  = time.Hour // after one that failed
+	firstWhole = "0.9.0"          // the installers before this one can't be run over a newer Studio
+	lookEvery  = 30 * time.Minute // while a page is open. GitHub answers 60 questions an hour from one address, for every app there
+	lookAgain  = 10 * time.Minute // after one that failed
+	lookOpened = 5 * time.Minute  // Studio was opened, and hasn't looked for this long. On Windows it runs on without its window
+	lookAsked  = 10 * time.Second // the person pressed the button
 	mostToGet  = 3 << 30
 )
 
@@ -42,7 +44,9 @@ type Update struct {
 	Doing   string `json:"doing,omitempty"`   // "getting", then "installing"
 	Percent int    `json:"percent,omitempty"`
 	Problem string `json:"problem,omitempty"`
-	Done    string `json:"done,omitempty"` // it has just gone in
+	Done    string `json:"done,omitempty"`   // it has just gone in
+	Looked  bool   `json:"looked"`           // it knows which is the newest
+	Unsure  bool   `json:"unsure,omitempty"` // the last look failed
 }
 
 type release struct {
@@ -55,6 +59,8 @@ type updating struct {
 	now      Update
 	releases []release
 	next     time.Time // when to look again
+	looking  sync.Mutex
+	tried    time.Time // when it last looked, whatever came of it. Only with looking held
 	until    time.Time // when to stop saying it is done
 	settling bool      // the last one hasn't proved itself yet
 }
@@ -164,7 +170,7 @@ func (h *Hub) updateNow() *Update {
 	defer u.mu.Unlock()
 	if time.Now().After(u.next) {
 		u.next = time.Now().Add(lookAgain)
-		go h.look()
+		go h.lookUnless(lookAsked)
 	}
 	if u.now.Done != "" && time.Now().After(u.until) {
 		u.now.Done = ""
@@ -173,15 +179,48 @@ func (h *Hub) updateNow() *Update {
 	return &now
 }
 
-func (h *Hub) look() {
-	found, err := listReleases(h.installer)
-	if err != nil {
-		log.Printf("looking for a new version: %v", err)
+// lookNow is for a page that was just opened, and for the button in Settings. It answers once it knows.
+func (h *Hub) lookNow(r *http.Request) (*Update, error) {
+	var ask struct {
+		Opened bool `json:"opened"`
+	}
+	if err := body(r, &ask); err != nil {
+		return nil, err
+	}
+	if !h.mayUpdate(r) || h.installer.ending == "" {
+		return nil, problem(http.StatusForbidden, "Update Studio on the machine itself.")
+	}
+	if ask.Opened {
+		h.lookUnless(lookOpened)
+	} else {
+		h.lookUnless(lookAsked)
+	}
+	return h.updateNow(), nil
+}
+
+// lookUnless looks, unless it did so this recently. One that is looking already is waited for.
+func (h *Hub) lookUnless(recent time.Duration) {
+	u := &h.updating
+	u.looking.Lock()
+	defer u.looking.Unlock()
+	if time.Since(u.tried) < recent {
 		return
 	}
+	h.look()
+	u.tried = time.Now()
+}
+
+func (h *Hub) look() {
+	found, err := listReleases(h.installer)
 	u := &h.updating
 	u.mu.Lock()
 	defer u.mu.Unlock()
+	if err != nil {
+		log.Printf("looking for a new version: %v", err)
+		u.now.Unsure, u.next = true, time.Now().Add(lookAgain)
+		return
+	}
+	u.now.Looked, u.now.Unsure = true, false
 	u.releases, u.next = found, time.Now().Add(lookEvery)
 	u.now.Version, u.now.Notes, u.now.Back = "", "", ""
 	for _, r := range found { // newest first

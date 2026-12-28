@@ -30,7 +30,7 @@ The first line pretends to be the three apps and a shoot being synced. Other sce
 
 The person sees one app. Each part is still a program of its own, started without a window and shown in a frame of Studio's page (`internal/hub/web/sections.js`). It gets no icon, and no line in the list of apps. What each says about itself is copied to a `Parts` folder: beside the hub on Windows, and in `/Library/Application Support/GORILLAGEAR Studio` on a Mac, where the parts are too. A part named there leaves updating to Studio.
 
-The Update button (`internal/hub/update.go`) gets the newest release's installer, checks it, asks every part to close, and runs it. A part refuses while it is in the middle of something, and then nothing is changed. The installers ask the same way, with `gorillagear-studio --close-parts`. Going back runs the installer of the release before.
+The Update button (`internal/hub/update.go`) gets the newest release's installer, checks it, asks every part to close, and runs it. A part refuses while it is in the middle of something, and then nothing is changed. The installers ask the same way, with `gorillagear-studio --close-parts`. Going back runs the installer of the release before. It looks for a new version every half hour while a page is open, and when Studio is opened again: on Windows it runs on after its window is closed.
 
 `packaging/build_pi.py` packs the hub and every part for a Pi, with an `install.sh` that starts them with the Pi. Each version has
 a folder of its own and `current` says which one runs, so Studio's Update button needs no password there, and goes back by itself if
@@ -166,7 +166,7 @@ The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub
 
     go build -o /tmp/standins ./cmd/standins && node internal/hub/projects.test.mjs /tmp/hub /tmp/standins
 
-The parts as sections of the page, and the Update button: `node internal/hub/sections.test.mjs /tmp/hub`.
+The parts as sections of the page, and the Update button: `node internal/hub/sections.test.mjs /tmp/hub`. How a new version shows: `node internal/hub/update.test.mjs /tmp/hub`.
 
 Studio as the app on an iPhone or iPad shows it, all in one window: `node internal/hub/phone.test.mjs /tmp/hub`.
 
