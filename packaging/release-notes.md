@@ -20,13 +20,13 @@
 - Correcting a take keeps its accurate words.
 - A freestyle is no longer marked wrong for having no script, its sentences stay whole, and you can leave out its end or any line.
 - Save names and product words so they are spelt your way.
-- Subtitles leave out um and uh.
+- Subtitles leave out um and uh, and in an interview or podcast AnySync's cover everybody and say who is speaking.
 - Not tried on a real recording yet.
 
 **Also**
 - **Open the edit** on Home puts a shoot's subtitles on its timelines in Premiere, unless you've already saved that project. It needs **Editing in Premiere** switched on, and hasn't been tried in the real Premiere.
 
-It has PiPrompter 0.39.0, Multicam 0.40.0 and AnySync 0.23.2 inside.
+It has PiPrompter 0.39.0, Multicam 0.40.0 and AnySync 0.24.0 inside.
 
 **New since 0.24.0:** new projects get a folder of their own that is easy to find. The prompter offers to turn a quiet microphone up. A script can change the lights at a word. The Editor page has a **Sounds** tab and opens an edit in Premiere with one press, and AnySync exports a whole project on one timeline. Studio looks for a new version each time you open it. Tried with automatic tests and pretend kit only.
 

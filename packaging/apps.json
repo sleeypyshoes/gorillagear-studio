@@ -117,20 +117,20 @@
     }
   },
   "anysync": {
-    "version": "0.23.2",
-    "commit": "dd62b685f9031055bc5ac11e85cc1ed8b9d24d1e",
+    "version": "0.24.0",
+    "commit": "9524807b0ce47897ff65f3330623bb817011aca5",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.23.2/AnySync-Setup-0.23.2.exe",
-        "sha256": "e2a768bdd1e1120147632e357d207288d4ed620f817a3f487c9a9ecc09abc7b8"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.24.0/AnySync-Setup-0.24.0.exe",
+        "sha256": "4dc653a397f8571dcf35583decde69ebd35b9841e642948ac8c46a452fc94f90"
       },
       "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.23.2/AnySync-0.23.2-mac.dmg",
-        "sha256": "e9fe9645d8fcfa8983ec1c8e5ee8722cd2f193d3a7654192d841df39eb2c834a"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.24.0/AnySync-0.24.0-mac.dmg",
+        "sha256": "cc28eb216f744b194b4d8785dfccdcba6353048b5f59e3f49f09a2c524908585"
       },
       "pi": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.23.2/AnySync-0.23.2-pi.tar.gz",
-        "sha256": "6b6da6944afcf2e9dddccad3e6490b02f23fe1e38b0e57c46c0a1c35e2ccddb2"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.24.0/AnySync-0.24.0-pi.tar.gz",
+        "sha256": "cc3a56bdc39191926b0ff5214eaa1651cb53f201064e055a4495ae565a548b81"
       }
     },
     "says": {
@@ -139,7 +139,7 @@
       "name": "AnySync",
       "kind": "app",
       "by": "GORILLAGEAR",
-      "version": "0.23.2",
+      "version": "0.24.0",
       "api": 1,
       "repo": "https://github.com/sleeypyshoes/anysync",
       "runs_on": [
