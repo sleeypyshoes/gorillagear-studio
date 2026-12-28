@@ -25,6 +25,7 @@ import (
 	"github.com/sleeypyshoes/gorillagear-studio/internal/library"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/plugins"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/rescue"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
@@ -156,6 +157,7 @@ type Hub struct {
 	whereIs   func(editor string) string // an editing program
 	editors   editorsHere
 	sounds    *library.Library // stock sounds and music, and the person's own
+	rescue    rescues          // lost clips and broken videos
 	hasScreen func() bool
 	hasKiosk  func() bool // a prompter's screen, on a machine with no desktop
 	installer installer
@@ -172,6 +174,7 @@ func New(dir, kind, machine string) *Hub {
 	h.premiere = &premiere.Program{Dir: dir}
 	h.hearing = &shoots.Hearing{Dir: dir}
 	h.sounds = &library.Library{Dir: dir}
+	h.rescue.drives = rescue.Drives
 	h.edits, h.eachLook, h.eachOpen = edits.Open(dir), eachLook, time.Second
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }

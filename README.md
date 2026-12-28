@@ -137,6 +137,19 @@ It is kept in `edits.json` in the shared folder. A Pi without Premiere shows the
 
 Each video has the same menu as everything else, by a right-click or its three dots. One you put on the list yourself can be renamed and duplicated there. A timeline has its name from Premiere. Taking a video off the list leaves its timeline and files alone, and can be undone.
 
+## Rescue footage
+
+Gets clips back from a card that was formatted, had clips deleted or won't open, and repairs videos that won't play because the recording or the copy stopped. It is in Settings, Storage, on Clips coming in ("Something missing?") and in a recording's own menu ("Repair a video in it").
+
+- **A card** is only ever read. Studio looks for videos that the card's own list doesn't have, works out the order of their pieces, and shows them by day before anything is saved: a card that was hired out can hold more than one person's. They go in a `Rescued` folder on another drive, never on the card, named by the day and time they were filmed. A clip whose start was written over is saved from there on, in `Partly saved`. A second copy on another drive is read back and compared.
+- **A video** is repaired into a new file beside the broken one, which stays as it is. Studio learns how it is written from a good video of the same camera at the same settings, one the person chooses or one it finds.
+
+What an A7 IV writes was measured on a real card: 64 MB of the clip in turns with 16 MB of its small copy, and the index and the start of each after them (`internal/rescue/card.go`). It is all Studio's own code, with nothing from PhotoRec or untrunc, whose licences are not this one's.
+
+What it can't do: footage that was written over, or that a camera wiped in full. A repaired video with AAC sound, as DJI writes, comes back without its sound. Uncompressed sound, as Sony writes, comes back. Reading a card needs Windows or Linux. On a Mac or a phone only repairing works. On Linux, and so on a Pi, the user that Studio runs as has to be allowed to read the drive itself, which usually means the `disk` group. That group can read and write every drive on the machine, so the installer doesn't do it.
+
+Not tried yet: a real card with this code (the same method, as scripts, brought back a real A7 IV card), a card that won't open, an A7 III, an Osmo Nano, a video that a camera really left broken, and a Pi. `node internal/hub/rescue.test.mjs /tmp/hub /tmp/rescue /tmp/standins` goes through it at four sizes with a made-up card.
+
 ## One set-up on two machines
 
 Cameras, lights, sliders, gimbals and scenes that were set up on one linked machine come along to the other. **Use them here**, in Settings, Cameras and lights, or on Multicam's own page, brings the newest set-up over and has the other machine let go. One machine uses them at a time, because most cameras, lights and gimbals only listen to one. It is never done in the middle of a recording.
@@ -221,6 +234,7 @@ The links to GORILLAGEAR's hire, where they show and that they can be turned off
 | `internal/suite` | The suite contract: manifests, the shared folder, the ping, the PIN switch |
 | `internal/shoots` | Reads `shoot.json`, `jobs.json` and take logs. Never writes to a shoot |
 | `internal/projects` | The running orders and their folders, which recording goes where, and the guesses |
+| `internal/rescue` | Finds lost clips on a card and repairs videos that stopped. Only ever reads what it is given |
 | `internal/edits` | The edits on the Editor page: steps, videos, words and approvals |
 | `internal/library` | The sounds and music: the stock, the person's own, finding one and copying it into a project |
 | `internal/postiz` | Puts finished videos in a person's Postiz as drafts |

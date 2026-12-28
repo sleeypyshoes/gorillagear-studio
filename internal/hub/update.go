@@ -304,6 +304,9 @@ func (h *Hub) update(r *http.Request) error {
 	if h.midRecording() {
 		return problem(http.StatusConflict, midInterview)
 	}
+	if h.rescue.busy() {
+		return problem(http.StatusConflict, busyRescuing)
+	}
 	if u.now.Doing != "" || u.settling {
 		return problem(http.StatusConflict, "An update is going in already.")
 	}
@@ -360,6 +363,9 @@ func (h *Hub) getAndRun(to release) error {
 	defer h.starting.Unlock()
 	if h.midRecording() { // it began while the update was fetched
 		return errors.New(midInterview)
+	}
+	if h.rescue.busy() {
+		return errors.New(busyRescuing)
 	}
 	if c := suite.CloseParts(context.Background(), h.Dir, h.Kind); len(c.Busy) > 0 {
 		return errors.New(StillBusy(c))
