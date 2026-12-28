@@ -1,4 +1,4 @@
-// The Podcast page. It starts with who's taking part: everyone in the room, each with a microphone of their own, or a guest by a
+// The Podcast page. It starts with who's taking part: everyone in the room, each with a microphone of their own or sharing one, or a guest by a
 // link (interview.js). For a room, PiPrompter records the sound and says who is talking, and Multicam films (internal/hub/podcast.go).
 import { px } from './art.js';
 import { button, dot, interviewPage, minutes, switchRow, title } from './interview.js';
@@ -11,6 +11,9 @@ let tick = 0; // goes up with each look, so that a camera's still is fetched afr
 
 const length = (s) => minutes(0, s * 1000);
 const names = (people) => people.map((p) => p.name).join(', ').replace(/, ([^,]*)$/, ' and $1');
+const sharing = (people, p) => people.filter((other) => other !== p && other.channel === p.channel);
+/** What a person's fields are called by: their input, with a number after it for everyone but the first who shares it. */
+const key = (people, i) => { const n = people.slice(0, i).filter((p) => p.channel === people[i].channel).length; return people[i].channel + (n ? `-${n + 1}` : ''); };
 const cameraName = (data, id) => data.cameras.find((c) => c.id === id)?.name;
 
 export function podcastPage({ data, interview, ui, here }) {
@@ -22,7 +25,7 @@ export function podcastPage({ data, interview, ui, here }) {
   if (s.phase === 'recording') return during(data, ui);
   if (ui.who) return who(data, interview);
   if (talk && (talk.phase !== 'over' || !s.phase)) return interviewPage({ data: interview, ui, here });
-  if (s.phase === 'ready') return ui.podGo ? during(data, ui) : setUp(data, ui);
+  if (s.phase === 'ready') return ui.podGo ? during(data, ui) : setUp(data, ui, here);
   return s.phase === 'over' ? after(data, here) : who(data, interview);
 }
 
@@ -34,15 +37,17 @@ function who(data, interview) {
   const back = data.show.phase || talk ? button('podback', `Back to ${esc(data.show.phase ? last.name || 'the last one' : talk.name)}`, 'q') : '';
   const again = last.device && last.people?.length ? `<section class="panel again"><div><p style="font-weight:600">Same as last time</p><p class="m">${esc(names(last.people))} in the room${last.chapters ? ', with chapters' : ''}${last.music && data.music ? ' and your music' : ''}.</p></div>${button('podagain', 'Set it up again')}</section>` : '';
   return `<div class="titled">${px('interview', 4)}${title('Podcast', 'For podcasts, interviews and any other talk. Who’s taking part?')}</div>
-<div class="whos">${card('podroom', px('interview', 4) + px('interview', 4), 'All in the room', 'Everyone has a mic of their own. Studio films whoever’s talking.')}
+<div class="whos">${card('podroom', px('interview', 4) + px('interview', 4), 'All in the room', 'A mic each, so Studio can film whoever’s talking. You can share one too.')}
 ${card('podlink', px('interview', 4) + px('laptop', 4), 'Someone by link', 'You here and one guest on another device, each recorded on their own.')}</div>${again}${back ? `<div>${back}</div>` : ''}`;
 }
 
 // ---- Setting a room up
 
 const picker = (id, label, list, on) => `<label class="pk" for="${id}"><span class="m">${label}</span><select class="field" id="${id}" data-pod>${list.map(([value, name]) => `<option value="${esc(value)}"${String(value) === String(on) ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select></label>`;
-const still = (id) => (id ? `<img class="shot" src="/api/podcast/still/${encodeURIComponent(id)}?n=${tick}" alt="">` : '<span class="shot"></span>');
+const still = (id) => (id ? `<img class="shot" src="/api/podcast/still/${encodeURIComponent(id)}?n=${tick}" alt="">` : `<span class="shot none">${px('cameras')}</span>`);
 const cameras = (data, on) => [['', 'No camera'], ...data.cameras.map((c) => [c.id, c.name]), ...(on && !cameraName(data, on) ? [[on, 'Not connected']] : [])];
+
+const freeInput = (people, inputs) => Array.from({ length: inputs }, (_, i) => i + 1).find((c) => !people.some((p) => p.channel === c));
 
 const heard = (i) => now?.room?.people?.[i];
 function level(p, name) {
@@ -50,21 +55,32 @@ function level(p, name) {
   return `<div class="lv${p?.too_loud ? ' hot' : ''}" role="img" aria-label="${esc(name)}’s sound level"><i style="width:${part}%"></i></div>`;
 }
 
-function setUp(data, ui) {
+/** For one more person when every input has somebody: what each way of doing it gives. */
+function ways(people, inputs, here) {
+  const way = (does, label, name, under) => `<div class="iv-row"><div><p style="font-weight:600">${name}</p><p class="m">${under}</p></div>${does ? button(does, label) : ''}</div>`;
+  const app = ['iphone', 'android'].includes(here.machine.kind);
+  return `<section class="addone" id="pod-ways"><div class="iv-row"><h3>Add a person</h3>${button('podways', 'Cancel', 'q')}</div>
+${way('podshare', 'Share', inputs === 1 ? 'Share this mic' : 'Share a mic', `You’re recorded together, in one file. Studio can’t tell who’s talking${inputs === 1 ? '' : ' at that mic'}, so choose a camera that shows ${inputs === 1 && people.length === 1 ? 'you both' : 'everyone who shares it'}.`)}
+${way('podbylink', 'Use a link', 'Send a link instead', 'For you and one guest, who joins on their own phone or computer. Each of you is recorded separately.')}
+${way('', '', 'A mic each', app ? 'This needs Studio on a computer or a Raspberry Pi, with an audio interface or a wireless receiver that has an input for each mic.' : 'Plug in an audio interface, or a wireless receiver, that has an input for each mic. Then choose it above.')}</section>`;
+}
+
+function setUp(data, ui, here) {
   const s = data.show, on = s.setup, box = devices?.find((d) => d.name === on.device);
   const head = title('Everyone in the room', 'Give each person a mic and a camera. Say something to see your bar move.');
   if (data.prompter === 'missing') return `${head}<section class="panel iv-new"><h2>PiPrompter isn’t on this machine</h2><p>It’s what records everyone’s sound. Run the Studio installer again and tick it.</p><div>${button('podleave', 'Back', 'q')}</div></section>`;
   if (!data.ready) return `${head}<section class="panel iv-new"><h2>Where do your shoots go?</h2><p>The podcast is saved beside them. Choose the folder in Settings first.</p><div class="iv-acts">${button('page', 'Go to Settings', 'p', ' data-to="settings" data-at="storage"')}${button('podleave', 'Back', 'q')}</div></section>`;
   const inputs = Math.max(box?.inputs || 0, ...on.people.map((p) => p.channel));
+  const full = !freeInput(on.people, inputs);
   const mics = Array.from({ length: Math.min(inputs, 64) }, (_, i) => [i + 1, `Input ${i + 1}`]);
-  const row = (p, i) => `<div class="who-row" id="row-${p.channel}">${still(p.camera)}<div class="who-f"><div class="iv-row"><input class="field nm" id="pn-${p.channel}" data-pod maxlength="40" autocomplete="off" aria-label="Name" value="${esc(p.name)}">${on.people.length > 1 ? button('podless', 'Remove', 'q', ` data-at="${i}" aria-label="Remove ${esc(p.name)}"`) : ''}</div>
-<div class="pks">${picker(`pm-${p.channel}`, 'Mic', mics, p.channel)}${picker(`pc-${p.channel}`, 'Camera', cameras(data, p.camera), p.camera)}</div>${level(heard(i), p.name)}${heard(i)?.too_loud ? '<p class="m">Too loud. Turn it down on the box.</p>' : ''}</div></div>`;
+  const row = (p, i) => { const at = key(on.people, i), others = sharing(on.people, p); return `<div class="who-row" id="row-${at}">${still(p.camera)}<div class="who-f"><div class="iv-row"><input class="field nm" id="pn-${at}" data-pod maxlength="40" autocomplete="off" aria-label="Name" value="${esc(p.name)}">${on.people.length > 1 ? button('podless', 'Remove', 'q', ` data-at="${i}" aria-label="Remove ${esc(p.name)}"`) : ''}</div>
+<div class="pks">${picker(`pm-${at}`, 'Mic', mics, p.channel)}${picker(`pc-${at}`, 'Camera', cameras(data, p.camera), p.camera)}</div>${level(heard(i), p.name)}${heard(i)?.too_loud ? '<p class="m">Too loud. Turn it down on the box.</p>' : ''}${others.length ? `<p class="m">Shares a mic with ${esc(names(others))}, so they’re in one file.</p>` : ''}</div></div>`; };
   const listed = [...(devices || []).map((d) => [d.name, `${d.label}, ${d.inputs} input${d.inputs === 1 ? '' : 's'}`]), ...(on.device && devices && !box ? [[on.device, 'The one from last time, not connected']] : [])];
   const people = !devices ? `<p class="m">${data.prompter === 'closed' ? 'Opening the prompter, which records the sound.' : 'Looking for your microphones.'}</p>` : !listed.length ? `<p>No microphone was found. Plug one in, then look again.</p><div>${button('poddevices', 'Look again', 'p')}</div>`
     : `${picker('pod-dev', 'Where the mics are plugged in', listed, on.device)}${now?.problem ? `<div role="alert">${dot('warn', esc(now.problem))}</div>` : ''}${on.people.map(row).join('')}
+${on.people.length >= MOST ? '' : ui.podWays && full ? ways(on.people, inputs, here) : `<div>${button('podmore', 'Add a person')}</div>`}
 <div class="who-row">${still(on.wide)}<div class="who-f"><p style="font-weight:600">The whole room</p><p class="m">Used now and then, and when two people talk at once.</p><div class="pks">${picker('pod-wide', 'Camera', cameras(data, on.wide), on.wide)}</div></div></div>
-<div class="iv-acts">${on.people.length < Math.min(MOST, inputs) ? button('podmore', 'Add someone') : ''}</div>
-<p class="m" style="font-size:14px">Everyone’s mic goes into the same box: an audio interface, or a wireless receiver that shows up with an input for each mic.${inputs === 1 ? ' This one has a single input, so it can record one person.' : ''}</p>`;
+${inputs > 1 ? '<p class="m" style="font-size:14px">Everyone’s mic goes into the same box: an audio interface, or a wireless receiver that shows up with an input for each mic.</p>' : ''}`;
   return `${head}<div class="iv-acts">${button('podgo', 'Go to recording', 'p', on.device && now?.room ? '' : ' disabled')}${button('podleave', 'Back', 'q')}</div>
 <div class="iv"><div><section class="panel" id="pod-people"><h2>People</h2>${people}</section>
 <section class="panel" id="pod-about"><h2>What it’s about</h2><div class="iv-f"><label for="pod-name">Name</label><input class="field" id="pod-name" data-pod maxlength="80" autocomplete="off" placeholder="Winter rides" value="${esc(on.name)}"></div>
@@ -104,10 +120,10 @@ function pictures(data) {
 
 function during(data, ui) {
   const s = data.show, on = s.setup, rec = s.phase === 'recording', take = s.takes.at(-1), last = data.chapters.at(-1);
-  const mics = on.people.map((p, i) => { const h = heard(i); return `<div class="microw"><div class="iv-row"><span style="font-weight:600">${esc(p.name)}</span><span class="m">${h?.too_loud ? 'Too loud' : h?.talking ? 'Talking' : h ? '' : 'No sound'}</span></div>${level(h, p.name)}</div>`; }).join('');
+  const mics = on.people.map((p, i) => { if (key(on.people, i) !== String(p.channel)) return ''; const h = heard(i), who = names([p, ...sharing(on.people, p)]); return `<div class="microw"><div class="iv-row"><span style="font-weight:600">${esc(who)}</span><span class="m">${h?.too_loud ? 'Too loud' : h?.talking ? 'Talking' : h ? '' : 'No sound'}</span></div>${level(h, who)}</div>`; }).join('');
   const state = rec ? `<p class="iv-state clock"><i class="rec"></i><span class="iv-time">${minutes(take.start, (now?.now || data.now) + data.length * 1000)}</span></p>` : now?.room ? dot('ok', 'Everyone’s ready') : dot('warn', 'The mics aren’t on yet');
   return title(esc(on.name || 'Podcast'), `With ${esc(names(on.people))}.`) + `<div class="iv phrec"><div>${pictures(data)}
-<section class="panel" id="pod-mics"><h2>Mics</h2>${mics}<p class="m" style="font-size:14px">Each is kept as a file of its own.</p></section></div>
+<section class="panel" id="pod-mics"><h2>Mics</h2>${mics}<p class="m" style="font-size:14px">Each mic is kept as a file of its own.</p></section></div>
 <div><section class="panel first" id="pod-rec">${state}${now?.problem ? `<p role="alert">${esc(now.problem)}</p>` : ''}
 <div class="iv-acts">${rec ? button('poddo', 'Stop recording', 'p', ' data-what="stop"') + (on.chapters ? button('poddo', 'Mark a chapter', '', ' data-what="mark"') : '') : button('poddo', s.takes.length ? 'Record more' : 'Record', 'r', ` data-what="record"${now?.room ? '' : ' disabled'}`) + button('podset', 'Back to setting up', 'q')}</div>
 ${rec && on.chapters && last ? `<p class="m">Chapter ${data.chapters.length}: ${esc(last.name)}</p>` : ''}${rec && data.cameras.length && !s.rolling ? '<p class="m">The cameras aren’t recording. The sound is.</p>' : ''}</section>${questions(data, ui)}</div></div>`;
@@ -136,7 +152,7 @@ function after(data, here) {
 function chosen(data) {
   const s = data.show.setup, value = (id, or) => document.getElementById(id)?.value ?? or;
   return { ...s, name: value('pod-name', s.name), device: value('pod-dev', s.device), wide: value('pod-wide', s.wide), questions: value('pod-q', s.questions.join('\n')).split('\n'),
-    people: s.people.map((p) => ({ name: value(`pn-${p.channel}`, p.name), channel: Number(value(`pm-${p.channel}`, p.channel)), camera: value(`pc-${p.channel}`, p.camera) })) };
+    people: s.people.map((p, i) => { const at = key(s.people, i); return { name: value(`pn-${at}`, p.name), channel: Number(value(`pm-${at}`, p.channel)), camera: value(`pc-${at}`, p.camera) }; }) };
 }
 
 let timer, looking = false, big = null, opened = false;
@@ -185,9 +201,10 @@ export function podcastActions({ ui, call, refresh, show, say, data }) {
   };
   const act = (what, more = {}) => post('/do', { do: what, ...more });
   const choose = (change) => { const s = chosen(data()); change?.(s); return post('/setup', s); };
+  const ways = (on) => { ui.podWays = on; show(); };
   const begin = async (fresh) => {
     now = devices = null;
-    opened = ui.podGo = ui.podEdit = false;
+    opened = ui.podGo = ui.podEdit = ui.podWays = false;
     if (!await act('new')) return;
     ui.who = '';
     const s = data().show.setup;
@@ -206,7 +223,14 @@ export function podcastActions({ ui, call, refresh, show, say, data }) {
       podset: () => { ui.podGo = ui.podEdit = false; show(); },
       podon: async () => { ui.podGo = true; await act('more'); },
       poddevices: () => { devices = null; show(); },
-      podmore: () => choose((s) => { const free = Array.from({ length: 64 }, (_, i) => i + 1).find((c) => !s.people.some((p) => p.channel === c)); s.people.push({ name: '', channel: free, camera: '' }); }),
+      podmore: () => {
+        const s = data().show.setup, free = freeInput(s.people, devices?.find((d) => d.name === s.device)?.inputs || 0);
+        if (free) return choose((n) => { n.people.push({ name: '', channel: free, camera: '' }); });
+        return ways(true);
+      },
+      podways: () => ways(false),
+      podshare: () => { ui.podWays = false; return choose((s) => { s.people.push({ name: '', channel: s.people.at(-1).channel, camera: '' }); }); },
+      podbylink: async () => { if (await choose() && await act('leave')) { ui.podWays = false; ui.who = 'link'; show(); scrollTo(0, 0); } },
       podless: (d) => choose((s) => { s.people.splice(Number(d.at), 1); }),
       podextra: (d) => choose((s) => { s[d.what] = !s[d.what]; }),
       poddo: (d) => act(d.what),
@@ -220,16 +244,10 @@ export function podcastActions({ ui, call, refresh, show, say, data }) {
       if (field.id === 'pod-music' && field.files[0]) { sendMusic(field.files[0]); field.value = ''; }
       if (field.dataset.chapter) act('rename', { at: Number(field.dataset.chapter), name: field.value });
       if (!('pod' in field.dataset)) return;
-      const was = data().show.setup;
       choose((s) => {
-        const mic = /^pm-(\d+)$/.exec(field.id);
-        if (mic) { // two people can't have the same one, so they change places
-          const i = was.people.findIndex((p) => p.channel === Number(mic[1])), other = s.people.findIndex((p, n) => n !== i && p.channel === s.people[i].channel);
-          if (other >= 0) s.people[other].channel = was.people[i].channel;
-        }
         if (field.id === 'pod-dev') { // the inputs of another box are other microphones
           const most = devices?.find((d) => d.name === s.device)?.inputs || 1;
-          s.people = s.people.slice(0, Math.min(most, MOST)).map((p, i) => ({ ...p, channel: i + 1 }));
+          s.people = s.people.map((p, i) => ({ ...p, channel: Math.min(i + 1, most) })); // where there are too few, the last ones share
         }
       });
     },

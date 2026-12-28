@@ -1,6 +1,7 @@
 package podcast
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -93,5 +94,16 @@ func TestChoosing(t *testing.T) {
 func TestLongOnesHaveHours(t *testing.T) {
 	if got := clock(3725.9); got != "1:02:05" {
 		t.Error(got)
+	}
+}
+
+func TestPeopleWhoShareAMicrophoneAreOneRecording(t *testing.T) {
+	s := Setup{People: []Person{{"Sam", 1, ""}, {"Alex", 2, "b"}, {"Jo", 1, "c"}, {"Kit", 1, "d"}}}
+	if got := s.Mics(); !slices.Equal(got, []Person{{"Sam, Jo and Kit", 1, "c"}, {"Alex", 2, "b"}}) {
+		t.Error(got)
+	}
+	s.Wide = "room" // who of the three talks isn't known, so it shows all of them
+	if got := s.Mics(); got[0].Camera != "room" || got[1].Camera != "b" || s.People[0].Name != "Sam" {
+		t.Error(got, s.People)
 	}
 }

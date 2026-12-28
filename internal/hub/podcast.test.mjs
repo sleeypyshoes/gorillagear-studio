@@ -74,10 +74,11 @@ try {
   await page.fill('#pod-q', 'How did it start?\nWhere next?');
   await page.click('[data-do=podmore]');
   await page.waitForSelector('#pn-3');
-  await page.selectOption('#pm-3', '1'); // Sam's: they change places
-  await page.waitForFunction(() => document.getElementById('pn-3')?.value === 'Sam' && document.getElementById('pn-1')?.value === 'Person 3');
-  await page.selectOption('#pm-3', '1');
-  await page.waitForFunction(() => document.getElementById('pn-1')?.value === 'Sam');
+  await page.selectOption('#pm-3', '1'); // they share Sam's
+  await page.getByText('Shares a mic with Sam, so they’re in one file.').waitFor();
+  assert.deepEqual(room.people.map((p) => [p.name, p.channel]), [['Sam and Person 3', 1], ['Alex', 2]]);
+  await page.selectOption('#pm-1-2', '3');
+  await page.waitForSelector('#pn-3');
   await page.click('[aria-label="Remove Person 3"]');
   await page.waitForSelector('#pn-3', { state: 'detached' });
   await page.click('[data-what=music]');
@@ -143,6 +144,53 @@ try {
   await page.click('[data-do=podleave]');
   await page.click('[data-do=podlink]');
   await page.waitForSelector('#iv-name');
+
+  // an iPad mini, whose own microphone has one input: more people can still be added
+  const ipad = await (await browser.newContext({ viewport: { width: 1133, height: 744 }, deviceScaleFactor: 2 })).newPage();
+  ipad.setDefaultTimeout(8000);
+  ipad.on('pageerror', (e) => errors.push(`ipad: ${e.message}`));
+  await ipad.goto(home);
+  await ipad.waitForSelector('#showme .sm-card');
+  await ipad.keyboard.press('Escape');
+  await ipad.click('.rail [data-to=podcast]');
+  await ipad.click('[data-do=podroom]');
+  await ipad.waitForSelector('#pn-2');
+  await ipad.fill('#pn-1', 'Sam');
+  await ipad.fill('#pn-2', 'Alex');
+  await ipad.selectOption('#pod-dev', 'Webcam');
+  await ipad.waitForSelector('#pn-1-2');
+  assert.deepEqual([await ipad.inputValue('#pn-1'), await ipad.inputValue('#pn-1-2')], ['Sam', 'Alex'], 'nobody is dropped');
+  await ipad.click('[aria-label="Remove Alex"]');
+  await ipad.waitForSelector('#pn-1-2', { state: 'detached' });
+  await ipad.click('[data-do=podmore]');
+  await ipad.waitForSelector('#pod-ways');
+  await ipad.screenshot({ path: join(pictures, '5-ipad-ways.png'), fullPage: true });
+  await ipad.setViewportSize({ width: 744, height: 1133 });
+  await ipad.screenshot({ path: join(pictures, '6-ipad-upright.png'), fullPage: true });
+  assert.ok(await ipad.evaluate(() => document.documentElement.scrollWidth) <= 744, 'nothing runs off the side');
+  await ipad.setViewportSize({ width: 390, height: 844 });
+  await ipad.screenshot({ path: join(pictures, '7-phone-ways.png'), fullPage: true });
+  assert.ok(await ipad.evaluate(() => document.documentElement.scrollWidth) <= 390, 'nothing runs off the side');
+  await ipad.setViewportSize({ width: 1133, height: 744 });
+  await ipad.click('[data-do=podshare]');
+  await ipad.fill('#pn-1-2', 'Alex');
+  await ipad.keyboard.press('Tab');
+  await ipad.getByText('Shares a mic with Alex, so they’re in one file.').waitFor();
+  await ipad.screenshot({ path: join(pictures, '8-ipad-shared.png'), fullPage: true });
+  await ipad.click('[data-do=podgo]:not([disabled])');
+  await ipad.click('[data-what=record]:not([disabled])');
+  await ipad.waitForSelector('[data-what=stop]');
+  assert.deepEqual(room.people.map((p) => [p.name, p.channel]), [['Sam and Alex', 1]]);
+  assert.equal(await ipad.locator('#pod-mics .microw').count(), 1, 'one microphone, once');
+  await ipad.click('[data-what=stop]');
+  await ipad.getByText('Sam and Alex’s mic').waitFor();
+  await ipad.click('[data-do=podwho]');
+  await ipad.click('[data-do=podagain]');
+  await ipad.waitForSelector('#pn-1-2');
+  await ipad.click('[data-do=podmore]');
+  await ipad.click('[data-do=podbylink]');
+  await ipad.waitForSelector('#iv-name');
+  assert.equal(room.on, false, 'the microphone is free for the call');
   assert.deepEqual(errors, []);
   console.log(`A podcast in the room works. Pictures are in ${pictures}`);
 } finally {

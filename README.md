@@ -58,6 +58,8 @@ In the room, each person has a microphone and a camera. PiPrompter (0.35.0 or ne
 
 All the microphones go into one box: an audio interface, or a wireless receiver that shows up with an input for each. Separate USB microphones each keep their own time and drift apart, so they can't be used together.
 
+People can share a microphone, which is the way to have two people on an iPad or a laptop with its own one input. They are then one file, under both their names, and Studio can't tell which of them is talking: it shows the camera of the whole room, or the first camera one of them has. **Add a person** says what each way gives when every input has somebody.
+
 Pressing a question starts a chapter, and **Mark a chapter** adds one anywhere. Afterwards the chapters can be renamed and copied for a YouTube description. The sound-only version is one `.m4a` with everyone at the same loudness, the chapters inside, and your own music at each end if you like. The cameras' clips are still copied in by hand, a folder for each camera, before AnySync lines them up.
 
 `node internal/hub/podcast.test.mjs <the built hub>` goes through one with stand-ins for PiPrompter and Multicam. Not tried yet: a real interface, real microphones and cameras, a real Raspberry Pi, and long recordings. A room and a guest by link at once isn't built.
