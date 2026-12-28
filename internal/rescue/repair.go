@@ -179,8 +179,9 @@ type way struct {
 	group    int           // frames from one that can be shown by itself to the next
 	video    *track
 	film     *movie
-	widest   int64 // the most there is between two runs of the picture
-	gapEvery int64 // chunks begin at a multiple of this
+	widest   int64  // the most there is between two runs of the picture
+	settings []byte // how its picture is packed, if that is said among the frames too
+	gapEvery int64  // chunks begin at a multiple of this
 }
 
 const fewFrames = 24 // that must be found in a row before a good video is believed to be like the broken one
@@ -238,8 +239,24 @@ func learnWay(g io.ReaderAt, m *movie) *way {
 			w.keys[k] = true
 		}
 	}
+	w.settings = settingsIn(g, w.codec, v.samples[0])
 	w.order()
 	return w
+}
+
+// settingsIn reads how the picture is packed from a frame that says so. Cameras do in each that can be shown by itself.
+func settingsIn(r io.ReaderAt, codec string, s sample) (out []byte) {
+	pieces(r, s.at, s.at+s.size, func(at, n int64, head []byte) bool {
+		if kind := kindOf(codec, head[0]); n > 4096 || kind != 7 && !hevc(codec) || kind != 33 && hevc(codec) {
+			return true
+		}
+		out = make([]byte, n)
+		if _, err := r.ReadAt(out, at+4); err != nil {
+			out = nil
+		}
+		return false
+	})
+	return out
 }
 
 // beginning is what tells a frame's start from the middle of one: its kind, and its length if it is only a mark.
@@ -458,6 +475,10 @@ func (w *way) find(ctx context.Context, f io.ReaderAt, first, size int64, tell f
 		at = next
 	}
 	if len(frames) < fewFrames || ctx.Err() != nil {
+		return nil
+	}
+	// at other settings the frames can be told apart too, but the picture would be nonsense
+	if of := settingsIn(f, w.codec, frames[0]); w.settings != nil && of != nil && !bytes.Equal(of, w.settings) {
 		return nil
 	}
 	return w.film.with(w.video, w.timed(f, frames), others)

@@ -234,3 +234,25 @@ func TestNothingIsLeftOfASaveThatWasStopped(t *testing.T) {
 		t.Error("left", left)
 	}
 }
+
+func TestCopyToAnotherDrive(t *testing.T) {
+	from, to := t.TempDir(), t.TempDir()
+	if err := os.MkdirAll(filepath.Join(from, "Small copies"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	a, b := put(t, from, "a.MP4", []byte("one")), put(t, filepath.Join(from, "Small copies"), "a_Proxy.MP4", []byte("two"))
+	put(t, to, "a.MP4", []byte("somebody else's"))
+	told := int64(0)
+	n, err := CopyTo(context.Background(), []string{a, b}, from, to, func(n int64) { told += n })
+	if n != 2 || err != nil || told != 12 {
+		t.Fatal(n, err, told)
+	}
+	for name, want := range map[string]string{"a.MP4": "somebody else's", "a 2.MP4": "one", "Small copies/a_Proxy.MP4": "two"} {
+		if got, _ := os.ReadFile(filepath.Join(to, filepath.FromSlash(name))); string(got) != want {
+			t.Errorf("%s is %q", name, got)
+		}
+	}
+	if _, err := CopyTo(context.Background(), []string{filepath.Join(to, "a.MP4")}, from, to, func(int64) {}); err == nil {
+		t.Error("a file from another folder was copied")
+	}
+}
