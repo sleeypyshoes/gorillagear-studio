@@ -128,3 +128,47 @@ export function stayAwake() {
   document.addEventListener('visibilitychange', hold);
   hold();
 }
+
+const TALK = -50, LOUD = -18, HUSH = -35; // dB: somebody speaking, as loud as it should get at times, and the other end quiet
+/** How loud a stream is, and over the last half minute whether whoever speaks into it is too quiet to use. */
+export class Ear {
+  constructor(sound, stream) {
+    this.look = sound.createAnalyser();
+    this.look.fftSize = 8192; // more than is heard between two looks
+    this.data = new Float32Array(this.look.fftSize);
+    this.from = sound.createMediaStreamSource(stream);
+    this.from.connect(this.look);
+    this.past = [];
+    this.sounded = Date.now();
+  }
+  /** Looks again, about ten times a second. other: how loud the other end is, whose voice may come out of a loudspeaker here. */
+  hear(other = -100) {
+    this.look.getFloatTimeDomainData(this.data);
+    let top = 0;
+    for (const x of this.data) top = Math.max(top, Math.abs(x));
+    this.now = 20 * Math.log10(top + 1e-5);
+    if (this.now > -65) this.sounded = Date.now();
+    this.past.push(other > HUSH ? -100 : this.now);
+    if (this.past.length > 300) this.past.shift();
+    return this.now;
+  }
+  get peak() { return this.past.length ? Math.max(...this.past.slice(-50)) : -100; }
+  get quiet() { return this.past.filter((x) => x > TALK).length > 40 && Math.max(...this.past) < LOUD; }
+  /** Nothing at all for ten seconds, which even a silent room isn't. */
+  get silent() { return Date.now() - this.sounded > 10000; }
+  /** For a bar, 0 to 100. */
+  get part() { return Math.max(0, Math.min(100, (this.now + 60) / 60 * 100)) || 0; }
+  close() { this.from.disconnect(); }
+}
+
+/** Frames a second that a video really shows, counted for that long. 0 when this browser can't say. */
+export function frames(video, ms = 2000) {
+  if (!video.requestVideoFrameCallback) return Promise.resolve(0);
+  return new Promise((ok) => {
+    let first = null, last = null, over = false;
+    const end = () => { over = true; ok(first && last.at - first.at > 400 ? 1000 * (last.n - first.n) / (last.at - first.at) : 0); };
+    const next = (at, f) => { last = { at, n: f.presentedFrames }; first ||= last; if (!over) video.requestVideoFrameCallback(next); };
+    video.requestVideoFrameCallback(next);
+    setTimeout(end, ms);
+  });
+}

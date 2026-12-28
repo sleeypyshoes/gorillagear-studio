@@ -1,7 +1,7 @@
 // "Add a device": bringing in another phone, tablet or computer, large enough to read across a room. It lies over the whole page, only
 // ever after a press, and the PIN goes again by itself. Another Studio on the same network is found, and needs neither PIN nor address.
 import { icon, px } from './art.js';
-import { KINDS, lettingIn, picture } from './letin.js';
+import { KINDS, isPhone, kindOfMachine, lettingIn, nameOf, picture, pictureOf } from './letin.js';
 import { esc } from './page.js';
 
 const SHOWN = 60; // seconds
@@ -26,10 +26,13 @@ export function addDevice({ call, theme, here, linked, settings, waiting, answer
     }
     const now = lettingIn(waiting());
     if (now !== askers) { askers = now; draw(); }
-    if (runs() && !looking && Date.now() - foundAt > LOOK * 1000) search();
+    if (could() && !looking && Date.now() - foundAt > LOOK * 1000) search();
   }, 1000);
   const leaving = () => `Hides in ${left} second${left === 1 ? '' : 's'}`;
   const runs = () => what === 'computer' || what === 'pi';
+  const app = () => what === 'phone' || what === 'tablet'; // it only joins in, or runs a Studio of its own with the app
+  const joined = () => app() && join.name !== join.address ? `the ${join.name}` : join.machine; // a phone's own name is only its model
+  const could = () => here.here && (runs() || app());
 
   const b = (does, words, look = 'b', more = '') => `<button class="${look}" data-add="${does}"${more}>${words}</button>`;
   const step = (n, title, inside) => `<section class="add-step"><h2>${n ? `<span class="add-n">${n}</span>` : ''}${title}</h2>${inside}</section>`;
@@ -67,11 +70,11 @@ export function addDevice({ call, theme, here, linked, settings, waiting, answer
   // Something with a Studio of its own. The two find each other.
   function studios() {
     if (!here.here) return `<p class="m">Two Studios are connected on the machine itself, not from here.</p>`;
-    if (join?.state === 'waiting') return `<div class="add-say"><h2>Press Allow on ${esc(join.machine)}</h2><p>On its screen, or on a device that’s already in there. It shows this number:</p><output class="add-pin add-num" style="--len:2">${esc(join.number)}</output>${b('stopjoin', 'Stop')}</div>`;
-    if (join?.state === 'in') return `<div class="add-say">${px('tick', 5)}<h2>Connected to ${esc(join.machine)}</h2><p class="m">Your projects and settings are the same on both.</p></div>`;
-    const list = (found || []).map((f) => `<li class="dev">${picture(f.kind, 3)}<div><b>${esc(f.name)}</b><span class="m">${f.linked ? 'Connected' : KINDS[f.kind]?.[1] || 'Computer'}</span></div>${f.linked ? '' : b('join', 'Connect', 'b p', ` data-address="${esc(f.address)}" data-name="${esc(f.name)}"`)}</li>`).join('');
-    const none = !found ? '<p class="m" role="status">Looking on your Wi-Fi…</p>' : list ? '' : `<p class="m" role="status">None found yet. Studio has to be open on it, on the same Wi-Fi${what === 'computer' ? ', with “Use from other devices” turned on in its Settings' : ''}. Still looking.</p>`;
-    const old = here.linked ? '<p class="m">This machine is connected to one already. Connecting to another takes its place.</p>' : '';
+    if (join?.state === 'waiting') return `<div class="add-say"><h2>Press Allow on ${esc(joined())}</h2><p>On its screen, or on a device that’s already in there. It shows this number:</p><output class="add-pin add-num" style="--len:2">${esc(join.number)}</output>${b('stopjoin', 'Stop')}</div>`;
+    if (join?.state === 'in') return `<div class="add-say">${px('tick', 5)}<h2>Connected to ${esc(joined())}</h2><p class="m">${join.beside ? 'It’s on Home, under Where Studio runs. Its projects and settings are its own: bring a shoot over with “Fetch from another device”, in Projects.' : 'Your projects and settings are the same on both.'}</p></div>`;
+    const list = (found || []).filter((f) => isPhone(f) === app()).map((f) => `<li class="dev">${pictureOf(f, 3)}<div><b>${esc(nameOf(f))}</b><span class="m">${f.linked ? 'Connected' : isPhone(f) ? 'On your Wi-Fi' : KINDS[kindOfMachine(f)][1]}</span></div>${f.linked ? '' : b('join', 'Connect', 'b p', ` data-address="${esc(f.address)}" data-name="${esc(nameOf(f))}"`)}</li>`).join('');
+    const none = !found ? '<p class="m" role="status">Looking on your Wi-Fi…</p>' : list ? '' : app() ? `<p class="m">Open the Studio app on the ${what} and choose Run Studio on it. There, press Add a device, then Let them in. It then shows here.</p>` : `<p class="m" role="status">None found yet. Studio has to be open on it, on the same Wi-Fi${what === 'computer' ? ', with “Use from other devices” turned on in its Settings' : ''}. Still looking.</p>`;
+    const old = here.linked && !app() ? '<p class="m">This machine shares its projects and settings with one already. Another one keeps its own.</p>' : '';
     const pin = join?.pin ? `<label for="joinpin">The PIN of ${esc(join.name)}</label><div class="door-name"><input class="field" id="joinpin" inputmode="numeric" autocomplete="off">${b('joinpin', 'Connect', 'b p')}</div>` : '';
     return `${join?.error ? `<p role="alert">${esc(join.error)}</p>` : ''}${pin}${list ? `<ul class="add-found">${list}</ul>` : ''}${none}${old}<details${box.querySelector('details[open]') ? ' open' : ''}><summary>Type its address instead</summary><div class="door-name"><input class="field" id="joinat" placeholder="${what === 'pi' ? 'autocue.local' : '192.168.1.20'}" autocomplete="off" aria-label="Its address">${b('jointyped', 'Connect')}</div></details>`;
   }
@@ -82,7 +85,7 @@ export function addDevice({ call, theme, here, linked, settings, waiting, answer
     const two = runs() && (what === 'pi' ? `<section class="add-step add-one"><h2>Studio on your Wi-Fi</h2>${studios()}</section>` : `<section class="add-step add-one"><h2>With Studio on it</h2>${studios()}</section><h2 class="add-or">Or with only a browser</h2>`);
     box.innerHTML = `<header class="add-top"><h1 class="j">Add a device</h1>${b('close', 'Done')}</header>${lettingIn(waiting())}
 <div class="add-kinds" role="group" aria-label="What you’re adding">${Object.entries(KINDS).map(([k, [, words]]) => `<button class="b" data-add="what" data-to="${k}" aria-pressed="${what === k}">${picture(k)}<span>${words}</span></button>`).join('')}</div>
-${linked && !runs() ? `<div class="seg two-up add-which" role="group" aria-label="To which machine"><span class="thumb" style="transform:translateX(${which ? 100 : 0}%)" aria-hidden="true"></span>${name('', linked.here)}${name('other', linked.other)}</div>` : ''}${two || ''}${what === 'pi' ? '' : joins()}`;
+${linked && !runs() && !(app() && join) ? `<div class="seg two-up add-which" role="group" aria-label="To which machine"><span class="thumb" style="transform:translateX(${which ? 100 : 0}%)" aria-hidden="true"></span>${name('', linked.here)}${name('other', linked.other)}</div>` : ''}${two || ''}${what === 'pi' || app() && join ? '' : joins()}${app() && here.here ? `<section class="add-step add-one"><h2>${join ? 'With Studio running on it' : 'Or with Studio running on it'}</h2>${studios()}</section>` : ''}`;
     for (const [id, v] of Object.entries(typing)) { const i = box.querySelector(`#${id}`); if (i) i.value = v; }
     const again = held && (box.querySelector(`#${CSS.escape(held)}`) || box.querySelector(`[data-add="${held}"]${held === 'what' ? '[aria-pressed=true]' : ''}`));
     (again || box.querySelector('[data-add=close]')).focus();
@@ -105,7 +108,7 @@ ${linked && !runs() ? `<div class="seg two-up add-which" role="group" aria-label
     looking = true;
     try { found = (await call('/api/found')).studios; } catch { found ||= []; }
     looking = false; foundAt = Date.now();
-    if (box.isConnected && runs() && join?.state !== 'waiting') draw();
+    if (box.isConnected && could() && join?.state !== 'waiting') draw();
   }
 
   async function ask(address, name) {
@@ -127,7 +130,7 @@ ${linked && !runs() ? `<div class="seg two-up add-which" role="group" aria-label
   const does = {
     close: () => box.close(),
     again: look,
-    what: (b) => { what = b.dataset.to; if (which && runs()) { which = ''; look(); } else draw(); if (runs() && !found && !looking) search(); },
+    what: (b) => { what = b.dataset.to; if (which && runs()) { which = ''; look(); } else draw(); if (could() && !found && !looking) search(); },
     which: (b) => { which = b.dataset.to; look(); },
     settings: () => { box.close(); settings('devices', 'PIN'); },
     open: async () => { try { await call('/api/settings', { open_to_network: true }); await look(); } catch (e) { problem = e.message; draw(); } },
@@ -136,7 +139,7 @@ ${linked && !runs() ? `<div class="seg two-up add-which" role="group" aria-label
     stopjoin: () => { join = null; draw(); },
     joinpin: async () => {
       const mine = join;
-      try { await call('/api/settings', { link: mine.address, link_pin: box.querySelector('#joinpin').value.trim() }); Object.assign(mine, { state: 'in', machine: mine.name }); done(); } catch (e) { mine.error = e.message; }
+      try { Object.assign(mine, await call('/api/join', { address: mine.address, pin: box.querySelector('#joinpin').value.trim() })); done(); } catch (e) { mine.error = e.message; }
       draw();
     },
   };
@@ -152,5 +155,5 @@ ${linked && !runs() ? `<div class="seg two-up add-which" role="group" aria-label
   document.body.append(box);
   box.showModal();
   look();
-  if (connect) { what = connect.kind || 'pi'; ask(connect.address, connect.name); } else if (runs()) search();
+  if (connect) { what = connect.kind || 'pi'; ask(connect.address, connect.name); } else if (could()) search();
 }

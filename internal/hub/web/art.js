@@ -46,9 +46,9 @@ export const icon = {
 
 // A machine, with what it is doing beside it.
 const DOING = { busy: ['sync', true], rec: ['cameras', true], done: ['tick'], stop: ['warn'], cards: ['card'] };
-export function machine(kind, doing) {
+export function machine(drawn, doing) {
   const [name, moves] = DOING[doing] || [];
-  return `<span class="mach">${px(kind === 'pi' ? 'box' : 'laptop', 4)}${name ? px(name, 2, moves) : ''}</span>`;
+  return `<span class="mach">${px(drawn, 4)}${name ? px(name, 2, moves) : ''}</span>`;
 }
 
 // A camera card going into the box.

@@ -37,7 +37,7 @@ func TestSubtitlesThatComeWithAnEdit(t *testing.T) {
 	}
 	said := func(media string) []shoots.Line {
 		return map[string][]shoots.Line{
-			"voice": {word("One.", 22), word("Gone.", 40), word("Two.", 55)}, "camera": {word("Wrong.", 22)}, "outro": {word("Bye.", 3)},
+			"voice": {word("One.", 22), word("Um,", 25), word("Gone.", 40), word("Two.", 55)}, "camera": {word("Wrong.", 22)}, "outro": {word("Bye.", 3)},
 		}[media]
 	}
 	read := func(id string) ([]premiere.Clip, error) { return on[id], nil }

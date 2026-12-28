@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
@@ -65,7 +66,7 @@ func (a asker) premiereEdits() []mcp.Tool {
 				"db": object{"type": "number", "minimum": -60, "maximum": 12, "description": "Decibels. 0 is as recorded"}, "heard": object{"type": "boolean", "description": "false switches the track off, true on"}},
 			Do: withArgs(a.premiereSound)},
 		{Name: "premiere_subtitles", Title: "Add subtitles", Required: []string{"timeline"},
-			Description: "Put subtitles on your copy, on a track of their own. Do this last, and once: each call adds another track, and only the person can delete one. Left to itself it uses premiere_words. Where those are marked heard, pass lines instead, with the words put right and with capitals and full stops.",
+			Description: "Put subtitles on your copy, on a track of their own. Do this last, and once: each call adds another track, and only the person can delete one. Left to itself it uses premiere_words, without the ums and uhs. Where those are marked heard, pass lines instead, with the words put right and with capitals and full stops.",
 			Input: object{"timeline": text(ownCopy), "lines": object{"type": "array", "minItems": 1, "maxItems": 5000, "items": line, "description": "What is said, in order"},
 				"look":  text("The name of a graphics template from premiere_templates, for subtitles in that design: each is then a graphic of its own, which takes a few seconds, so a long video takes minutes. Choose one made for a line or two of words, and look at a few with premiere_look afterwards. Leave it out for Premiere's own subtitles, which can be switched off by whoever is watching"),
 				"again": object{"type": "boolean", "description": "true once the person has deleted the last ones"}},
@@ -500,6 +501,18 @@ func cues(lines []shoots.Line, most int) []cue {
 	return slices.DeleteFunc(out, func(c cue) bool { return c.end-c.start < shortest })
 }
 
+var ums = []string{"um", "uh", "er", "erm", "ah", "mm", "hmm", "uhm"} // PiPrompter's subtitles.py has the same
+
+// withoutUms is a line as it is read: nobody wants a subtitle that says um. Its other words keep their times.
+func withoutUms(l shoots.Line) shoots.Line {
+	um := func(w string) bool {
+		return slices.Contains(ums, strings.ToLower(strings.TrimFunc(w, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })))
+	}
+	l.Words = slices.DeleteFunc(slices.Clone(l.Words), func(w shoots.Word) bool { return um(w.Text) })
+	l.Text = strings.Join(slices.DeleteFunc(strings.Fields(l.Text), um), " ")
+	return l
+}
+
 // designed puts subtitles on as graphics, in one of the templates, on one track above everything. Each comes in at the
 // template's own length and is then cut to its own, so they go on in order.
 func (a asker) designed(ctx context.Context, at premiere.Place, t premiere.Timeline, design premiere.Template, list []cue) (any, error) {
@@ -591,7 +604,9 @@ func (a asker) premiereSubtitles(ctx context.Context, args struct {
 				if l.unsure {
 					unsure++
 				}
-				lines = append(lines, l.Line)
+				if said := withoutUms(l.Line); said.Text != "" {
+					lines = append(lines, said)
+				}
 			}
 			switch {
 			case len(lines) == 0:

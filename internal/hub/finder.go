@@ -27,6 +27,7 @@ const (
 type Found struct {
 	Name    string `json:"name"`
 	Kind    string `json:"kind"`
+	Form    string `json:"form,omitempty"`
 	Address string `json:"address"`
 	Linked  bool   `json:"linked"`
 }
@@ -95,9 +96,9 @@ func (h *Hub) lookAround(ctx context.Context) []Found {
 			name, _ := called(p.Machine, "", "")
 			mu.Lock()
 			defer mu.Unlock()
-			// one with a cable and Wi-Fi answers at both
-			if !slices.ContainsFunc(list, func(o Found) bool { return o.Name == name }) {
-				list = append(list, Found{Name: name, Kind: p.Kind, Address: "http://" + at})
+			// one with a cable and Wi-Fi answers at both, but two iPads have one name
+			if isPhone(p.Kind) || !slices.ContainsFunc(list, func(o Found) bool { return o.Name == name }) {
+				list = append(list, Found{Name: name, Kind: p.Kind, Form: p.Form, Address: "http://" + at})
 			}
 		}()
 	}
@@ -124,6 +125,9 @@ func (h *Hub) found(r *http.Request) ([]Found, error) {
 			}
 		}
 	}
+	for i, f := range list {
+		list[i].Linked = f.Linked || slices.ContainsFunc(h.snapshot().Beside, func(b Beside) bool { return b.Address == f.Address })
+	}
 	return list, nil
 }
 
@@ -131,20 +135,31 @@ func (h *Hub) found(r *http.Request) ([]Found, error) {
 type joining struct {
 	mu          sync.Mutex
 	base, token string
+	is          suite.Pong
 }
 
-// joinOther asks, and says how it is getting on. Once somebody there presses Allow the two are linked.
-func (h *Hub) joinOther(r *http.Request, address string) (Asked, error) {
+// joinOther asks, and says how it is getting on. Once somebody there presses Allow the two are connected. With its PIN nobody has to.
+func (h *Hub) joinOther(r *http.Request, address, pin string) (Asked, error) {
 	var st Asked
 	j := &h.joining
 	j.mu.Lock()
 	defer j.mu.Unlock()
 	method, send := "GET", []byte(nil)
 	if address != "" {
-		base, err := h.checkLink(r.Context(), address)
+		base, is, err := h.checkLink(r.Context(), address)
 		if err != nil {
 			return st, err
 		}
+		if pin != "" {
+			token, err := h.signInTo(r, base, pin)
+			if err != nil {
+				return st, err
+			}
+			st.State, st.Machine = "in", is.Machine
+			st.Beside, err = h.connected(r.Context(), base, token, is)
+			return st, err
+		}
+		j.is = is
 		if base != j.base {
 			j.base, j.token = base, ""
 		}
@@ -184,16 +199,9 @@ func (h *Hub) joinOther(r *http.Request, address string) (Asked, error) {
 		return st, problem(http.StatusBadGateway, "The other machine's answer wasn't understood.")
 	}
 	if st.State == "in" {
-		h.mu.Lock()
-		next := h.settings
-		next.Link, next.LinkToken = j.base, j.token
-		h.mu.Unlock()
-		if err := suite.WriteJSON(h.settingsPath(), next); err != nil {
-			return st, problem(http.StatusInternalServerError, "The setting couldn't be saved. Is the disk full?")
+		if st.Beside, err = h.connected(r.Context(), j.base, j.token, j.is); err != nil {
+			return st, err
 		}
-		h.mu.Lock()
-		h.settings = next
-		h.mu.Unlock()
 		j.base, j.token = "", ""
 	}
 	return st, nil
@@ -207,6 +215,7 @@ func (h *Hub) finderRoutes(mux *http.ServeMux) {
 	join := func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
 			Address string `json:"address"`
+			PIN     string `json:"pin"`
 		}
 		var v Asked
 		err := error(nil)
@@ -218,7 +227,7 @@ func (h *Hub) finderRoutes(mux *http.ServeMux) {
 			}
 		}
 		if err == nil {
-			v, err = h.joinOther(r, ask.Address)
+			v, err = h.joinOther(r, ask.Address, ask.PIN)
 		}
 		answer(w, v, err)
 	}

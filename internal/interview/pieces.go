@@ -42,6 +42,8 @@ type Piece struct {
 	Done bool   `json:"done"`
 	Cut  bool   `json:"cut"` // it ends early
 	File string `json:"file,omitempty"`
+	Hand bool   `json:"by_hand,omitempty"`  // a file that was sent some other way (AddFile)
+	Old  bool   `json:"replaced,omitempty"` // by one of those
 }
 
 func copies(from []*Piece) []*Piece {

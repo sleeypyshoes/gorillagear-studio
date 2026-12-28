@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/interview"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
@@ -166,7 +167,14 @@ func (h *Hub) withReads(ctx context.Context, v projects.View) (list, loose []obj
 		json.Unmarshal(b, &o)
 		return o
 	}
+	talks := map[string]*interview.About{}
+	for _, s := range h.recordings() {
+		talks[projects.ID(s)] = s.Interview
+	}
 	recording := func(o object, id string) object {
+		if a := talks[id]; a != nil {
+			o["interview"] = a
+		}
 		o["camera_takes"] = o["takes"]
 		delete(o, "takes")
 		if s := session[id]; s != "" {

@@ -47,7 +47,6 @@ type guests struct {
 type callSettings struct {
 	Host    string `json:"host"`
 	Mirror  bool   `json:"mirror"`  // the call screen is behind a prompter's glass
-	Home    bool   `json:"home"`    // the last guest was on the home network, though one from anywhere could be asked
 	Cameras *bool  `json:"cameras"` // Record starts Multicam's cameras too; nil is yes
 }
 
@@ -109,13 +108,14 @@ type interviewState struct {
 	Sync      string          `json:"sync_problem,omitempty"`
 	Folder    string          `json:"folder,omitempty"`
 	Meeting   meetingState    `json:"meeting"`
-	Home      bool            `json:"home"` // what was picked last time
+	Checked   string          `json:"checked,omitempty"` // "ok" once the link opened from the internet, or why it didn't
+	Own       []interview.Own `json:"own"`               // each recording there should be, and whether it has come
 }
 
 func (h *Hub) interviewState(r *http.Request) interviewState {
 	h.settleInterview()
 	s, v := h.callSettings(), h.guests.room.Look()
-	st := interviewState{Interview: v, Host: s.Host, Mirror: s.Mirror, Cameras: s.cameras(), Prompter: h.hasKiosk(), Meeting: h.meetingState(), Home: s.Home}
+	st := interviewState{Interview: v, Host: s.Host, Mirror: s.Mirror, Cameras: s.cameras(), Prompter: h.hasKiosk(), Meeting: h.meetingState(), Own: []interview.Own{}}
 	st.Screen = h.hasScreen() || st.Prompter || h.onPhone() && isLocal(r)
 	for _, f := range suite.ShootFolders(h.Dir) {
 		st.Ready = st.Ready || suite.Exists(f)
@@ -128,13 +128,11 @@ func (h *Hub) interviewState(r *http.Request) interviewState {
 	}
 	h.guests.mu.Lock()
 	addr, open := h.guests.addr, h.guests.server != nil
-	st.Problem, st.Sync = h.guests.problem, h.guests.syncSaid
+	st.Sync = h.guests.syncSaid
 	h.guests.mu.Unlock()
-	if open {
-		st.Link = "https://" + net.JoinHostPort(addr, strconv.Itoa(v.Port)) + "/i/" + v.Key
-	}
-	if v.Away {
-		st.Link, st.Problem = h.awayLink(v.Key)
+	st.Link, st.Problem, st.Checked = h.guestLink(v)
+	if a := h.guests.room.About(); a != nil {
+		st.Own = a.Recordings
 	}
 	if st.Link != "" {
 		st.QR, st.QRSize, _ = interview.QR(st.Link)
@@ -153,6 +151,20 @@ func (h *Hub) interviewState(r *http.Request) interviewState {
 	return st
 }
 
+// guestLink is what the guest is sent, why it won't work, and for one that opens anywhere what came of trying it.
+func (h *Hub) guestLink(v *interview.View) (link, why, checked string) {
+	if v.Away {
+		link, why = h.awayLink(v.Key)
+		return link, why, h.linkChecked()
+	}
+	h.guests.mu.Lock()
+	defer h.guests.mu.Unlock()
+	if h.guests.server != nil {
+		link = "https://" + net.JoinHostPort(h.guests.addr, strconv.Itoa(v.Port)) + "/i/" + v.Key
+	}
+	return link, h.guests.problem, ""
+}
+
 func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 	const at = "/api/interview"
 	room := h.guests.room
@@ -166,17 +178,8 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 			Away      bool     `json:"away"` // the guest can be anywhere
 		}
 		err := body(r, &ask)
-		if _, ok := h.point(); err == nil && ask.Away && !ok {
-			err = problem(http.StatusConflict, "Set up the meeting point first.")
-		}
 		if err == nil {
-			if err = inWords(room.Invite(ask.Name, ask.Host, ask.Questions, 0, ask.LetGo, ask.Away)); err == nil {
-				h.setCall(func(s *callSettings) { s.Host, s.Home = room.Look().Host, !ask.Away })
-				h.guests.mu.Lock()
-				h.guests.asked, h.guests.syncSaid = false, ""
-				h.guests.mu.Unlock()
-				h.settleInterview()
-			}
+			err = h.invite(ask.Name, ask.Host, ask.Questions, ask.LetGo, ask.Away)
 		}
 		answer(w, struct{}{}, err)
 	})
@@ -219,6 +222,10 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 		}
 		answer(w, at, err)
 	})
+	mux.HandleFunc("POST "+addedPath, func(w http.ResponseWriter, r *http.Request) {
+		take, _ := strconv.Atoi(r.URL.Query().Get("take"))
+		answer(w, struct{}{}, h.addGuestFile(r.Context(), take, r.URL.Query().Get("name"), r.Body))
+	})
 	mux.HandleFunc("POST "+at+"/sync", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.syncInterview(r.Context())) })
 	mux.HandleFunc("GET "+at+"/cameras", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, h.pictures(r.Context()), nil)
@@ -247,6 +254,22 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 			answer(w, v, inWords(err))
 		})
 	}
+}
+
+func (h *Hub) invite(name, host string, questions []string, letGo, away bool) error {
+	if _, ok := h.point(); away && !ok {
+		return problem(http.StatusConflict, "Set up the meeting point first.")
+	}
+	room := h.guests.room
+	if err := room.Invite(name, host, questions, 0, letGo, away); err != nil {
+		return inWords(err)
+	}
+	h.setCall(func(s *callSettings) { s.Host = room.Look().Host })
+	h.guests.mu.Lock()
+	h.guests.asked, h.guests.syncSaid = false, ""
+	h.guests.mu.Unlock()
+	h.settleInterview()
+	return nil
 }
 
 func (h *Hub) changeCall(r *http.Request) error {
@@ -295,7 +318,7 @@ func (h *Hub) hostRoutes() map[string]func(*http.Request) (any, error) {
 
 // isPiece is what pages send that isn't JSON: recordings, the podcast's music and the person's sounds. As a kind of its own, another website can't send it unasked either.
 func isPiece(r *http.Request, kind string) bool {
-	return kind == "application/octet-stream" && (strings.HasPrefix(r.URL.Path, "/api/interview/pieces/") || strings.HasPrefix(r.URL.Path, "/api/interview/passed/") || r.URL.Path == musicPath || r.URL.Path == soundsAt+"/add")
+	return kind == "application/octet-stream" && (strings.HasPrefix(r.URL.Path, "/api/interview/pieces/") || strings.HasPrefix(r.URL.Path, "/api/interview/passed/") || r.URL.Path == addedPath || r.URL.Path == musicPath || r.URL.Path == soundsAt+"/add")
 }
 
 func (h *Hub) interviewDo(ask interview.Do) error {
@@ -308,7 +331,24 @@ func (h *Hub) interviewDo(ask interview.Do) error {
 		go h.camerasToo(was.Phase != interview.Recording)
 	}
 	h.settleInterview()
+	if now == nil || now.Phase == interview.Over {
+		go h.callForPrompter(nil)
+	}
 	return nil
+}
+
+// callForPrompter tells PiPrompter which folder and name the cameras' recording belongs to, as it follows Multicam and would
+// otherwise begin a shoot of its own each time Record is pressed. With nothing the call is over. An older one can't be told.
+func (h *Hub) callForPrompter(v *interview.View) {
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Second)
+	defer stop()
+	say := object{"folder": "", "name": ""}
+	if v != nil {
+		say = object{"folder": v.Folder, "name": v.Name}
+	}
+	if err := h.app(ctx, thePrompter, "POST", "/api/interview", say, nil); err != nil && v != nil {
+		log.Printf("PiPrompter and the interview: %v", err)
+	}
 }
 
 // camerasToo starts and stops Multicam's cameras with the interview. The interview doesn't depend on them.
@@ -319,6 +359,9 @@ func (h *Hub) camerasToo(on bool) {
 	if v := h.guests.room.Look(); !on && (v == nil || !v.Cameras) {
 		return
 	}
+	if on {
+		h.callForPrompter(h.guests.room.Look()) // before the cameras, which it follows
+	}
 	var got struct {
 		Errors map[string]*string `json:"errors"`
 	}
@@ -328,9 +371,15 @@ func (h *Hub) camerasToo(on bool) {
 		}
 		return
 	}
+	filmed := []string{}
+	for _, c := range h.pictures(context.Background()) {
+		if e, told := got.Errors[c.ID]; told && e == nil {
+			filmed = append(filmed, c.Name)
+		}
+	}
 	for _, e := range got.Errors {
 		if on && e == nil {
-			h.guests.room.Note(func(t *interview.Talk) { t.Cameras = true })
+			h.guests.room.Note(func(t *interview.Talk) { t.Cameras, t.Filmed = true, filmed })
 			return
 		}
 	}
@@ -566,4 +615,26 @@ func (h *Hub) syncInterview(ctx context.Context) error {
 	h.guests.syncSaid = ""
 	h.guests.mu.Unlock()
 	return inWords(h.guests.room.Note(func(t *interview.Talk) { t.Synced = true }))
+}
+
+const addedPath = "/api/interview/added"
+
+// addGuestFile takes a recording the guest kept on their device and sent some other way, and lines it all up again with it.
+func (h *Hub) addGuestFile(ctx context.Context, take int, name string, from io.Reader) error {
+	if err := h.guests.room.AddFile(take, name, from); err != nil {
+		return inWords(err)
+	}
+	v := h.guests.room.Look()
+	h.syncMu.Lock()
+	delete(h.synced, v.Folder) // what it was asked before didn't have this
+	h.syncMu.Unlock()
+	if v.Waiting > 0 || v.Cameras {
+		return nil
+	}
+	if err := h.syncInterview(ctx); err != nil {
+		h.guests.mu.Lock()
+		h.guests.syncSaid = err.Error()
+		h.guests.mu.Unlock()
+	}
+	return nil
 }
