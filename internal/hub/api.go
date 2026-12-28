@@ -56,6 +56,7 @@ func (h *Hub) routes() http.Handler {
 		v, err := h.section(r)
 		answer(w, v, err)
 	})
+	mux.HandleFunc("POST /api/window", h.windowIs)
 	// The hub was started a second time: its window comes back, as asked.
 	mux.HandleFunc("POST /api/window/show", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {

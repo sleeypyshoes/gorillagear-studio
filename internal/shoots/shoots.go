@@ -378,6 +378,7 @@ var edits = []struct{ folder, ext string }{
 func findEdit(root *os.Root, dir string) string {
 	var newest string
 	var when time.Time
+	empty := false // the newest so far has nothing in it
 	for _, e := range edits {
 		f, err := root.Open(e.folder)
 		if err != nil {
@@ -390,8 +391,11 @@ func findEdit(root *os.Root, dir string) string {
 			if err != nil || info.Mode()&fs.ModeSymlink != 0 || !strings.EqualFold(filepath.Ext(file.Name()), e.ext) || strings.HasPrefix(file.Name(), ".") {
 				continue
 			}
-			if newest == "" || info.ModTime().After(when) {
-				newest, when = filepath.Join(dir, e.folder, file.Name()), info.ModTime()
+			// AnySync can leave an empty project beside the finished one: any with something in it comes first
+			path := filepath.Join(dir, e.folder, file.Name())
+			bare := e.ext == ".prproj" && blank(path)
+			if newest == "" || empty && !bare || empty == bare && info.ModTime().After(when) {
+				newest, when, empty = path, info.ModTime(), bare
 			}
 		}
 		if newest != "" {

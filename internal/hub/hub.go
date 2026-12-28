@@ -34,7 +34,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.24.1"
+	Version = "0.25.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -197,7 +197,7 @@ func (h *Hub) snapshot() Settings {
 
 // Show opens the hub's own window, or brings it back as asked if it is open.
 func (h *Hub) Show(full *bool) error {
-	return h.openPage(suite.LocalURL(h.Port())+"/", "", full)
+	return h.openPage(suite.LocalURL(h.Port())+"/?own=1", "", full)
 }
 
 // openToNetwork says whether other devices may use this hub.
