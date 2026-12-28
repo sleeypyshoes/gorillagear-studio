@@ -87,6 +87,7 @@ func (h *Hub) routes() http.Handler {
 	h.interviewRoutes(mux)
 	h.podcastRoutes(mux)
 	h.editorRoutes(mux)
+	h.soundRoutes(mux)
 	h.pluginRoutes(mux)
 	h.pinRoutes(mux)
 	h.addDeviceRoutes(mux)

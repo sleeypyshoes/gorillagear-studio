@@ -36,6 +36,26 @@ function pass(m) {
   });
 }
 
+// Claude's app has its list of tools from when it was opened, and an update of Studio brings new ones. Studio's version is
+// looked at now and then, and the app is told when it is another. Whether it then asks again is up to the app.
+const LOOKS = Number(process.env.STUDIO_LOOKS) || 60000;
+let version = '', looking = null;
+function look() {
+  const req = http.get(new URL('/api/ping', address), { timeout: 5000 }, (res) => {
+    const parts = [];
+    res.on('data', (d) => parts.push(d));
+    res.on('error', () => {});
+    res.on('end', () => {
+      let now = '';
+      try { now = String(JSON.parse(Buffer.concat(parts).toString()).version || ''); } catch { return; }
+      if (version && now && now !== version) send({ jsonrpc: '2.0', method: 'notifications/tools/list_changed' });
+      version = now || version;
+    });
+  });
+  req.on('timeout', () => req.destroy());
+  req.on('error', () => {}); // closed, perhaps for the update
+}
+
 async function handle(line) {
   let m;
   try { m = JSON.parse(line); } catch { return; }
@@ -46,7 +66,15 @@ async function handle(line) {
     const text = await pass(m);
     if (!wants) return;
     const said = JSON.parse(text);
-    if (said.jsonrpc) { send(said); return; }
+    if (said.jsonrpc) {
+      const can = m.method === 'initialize' && said.result?.capabilities;
+      if (can?.tools) {
+        can.tools.listChanged = true;
+        if (!looking) { look(); looking = setInterval(look, LOOKS); }
+      }
+      send(said);
+      return;
+    }
     why = said.error || why; // the hub's own words, such as a key that was removed
   } catch (e) { console.error(e.message); }
   if (wants) send({ jsonrpc: '2.0', id: m.id, error: { code: -32000, message: why } });
