@@ -178,3 +178,26 @@ func TestAnAIThatHasToAskWaitsBeforeTheBinIsEmptied(t *testing.T) {
 		t.Error("one that only looks:", said)
 	}
 }
+
+func TestACameraClipInTheBin(t *testing.T) {
+	h, _, _, _ := binHub(t)
+	asked := pretendApp(t, h, "piprompter", map[string]string{
+		"/bin": `{"items":[{"kind":"clip","id":"b1","name":"C0004.MP4","state":"deleted","at":5,"bytes":3000000000,"in":"Pizza"}],"freed":3000000000}`})
+	_, page := ask(h, here, "GET", "/api/bin", "")
+	contains(t, "it may be the only copy", page, `"kind":"clip"`, `"here":1`, `"only":1`, `"in":"Pizza"`)
+	key := connectAI(t, h, connect.All)
+	said, _ := use(t, h, key, "list_bin", `{}`)
+	contains(t, "the list", said, `"item":"bin|piprompter|clip|b1"`, `"may_be_the_only_copy":true`, "3.0 GB")
+	said, _ = use(t, h, key, "empty_bin", `{}`)
+	contains(t, "before it goes for good", said, "“C0004.MP4”", "1 camera clip in it may be the only copy")
+	if strings.Contains(said, "recordings aren't known") || len(binAsked(*asked)) != 0 {
+		t.Error(said, *asked)
+	}
+	if said, ok := use(t, h, key, "restore", `{"items":["bin|piprompter|clip|b1"]}`); !ok {
+		t.Error(said)
+	}
+	if said, ok := use(t, h, key, "empty_bin", `{"code":"`+codeIn(t, said)+`"}`); !ok {
+		t.Error(said)
+	}
+	contains(t, "what the prompter was asked", strings.Join(binAsked(*asked), " "), `"restore"`, `"forever"`, `"clip"`, `"b1"`)
+}

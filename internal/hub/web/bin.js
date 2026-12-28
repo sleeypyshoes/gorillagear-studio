@@ -2,7 +2,7 @@
 import { icon } from './art.js';
 import { esc } from './page.js';
 
-const KINDS = { project: 'Project', part: 'Part', recording: 'Recording', script: 'Script', look: 'Look', scene: 'Scene' };
+const KINDS = { project: 'Project', part: 'Part', recording: 'Recording', script: 'Script', look: 'Look', scene: 'Scene', clip: 'Camera clip' };
 const count = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 const and = (parts) => (parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`);
 export const size = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.max(1, Math.round(n / 1e3))} KB`);
@@ -21,6 +21,7 @@ export function inside(g) {
 
 /** Whether there's another copy, as far as is known. */
 export function copies(k) {
+  if (k.kind === 'clip') return 'May be the only copy, if the camera’s card has been wiped';
   if (!k.recordings) return '';
   if (!k.here) return 'No recording files on this machine';
   if (!k.only) return 'On Google Drive too';
@@ -123,13 +124,13 @@ export function binActions({ ui, call, refresh, show, say }) {
       bndelete: (d) => { const k = found(d); return k && away('delete', thing(d), k.name); },
       bngone: (d) => {
         const k = found(d), its = k && k.kind !== 'recording' && inside(k);
-        if (!k || !confirm(`Delete ${k.name} permanently?${its ? ` Its ${its} go too.` : ''}${only(k.only, k.recordings)} This can’t be undone.`)) return;
+        if (!k || !confirm(`Delete ${k.name} permanently?${its ? ` Its ${its} go too.` : ''}${k.kind === 'clip' ? ' This may be the only copy, if the camera’s card has been wiped.' : only(k.only, k.recordings)} This can’t be undone.`)) return;
         return gone('forever', thing(d), k.name);
       },
       bnempty: () => {
         const list = ui.bin.items.filter((k) => k.state === 'deleted'), sum = (f) => list.reduce((n, k) => n + (k[f] || 0), 0);
-        const recs = sum('recordings'), bytes = sum('bytes');
-        if (!confirm(`Empty the recycle bin? ${list.length === 1 ? 'What is in it goes' : `All ${list.length} things in it go`} permanently from this machine${recs ? `, with ${count(recs, 'recording')}${bytes ? ` (${size(bytes)})` : ''}` : ''}.${sum('only') ? ` ${count(sum('only'), 'recording')} may have no other copy.` : ''} This can’t be undone.`)) return;
+        const recs = sum('recordings'), clips = list.filter((k) => k.kind === 'clip').length, bytes = sum('bytes');
+        if (!confirm(`Empty the recycle bin? ${list.length === 1 ? 'What is in it goes' : `All ${list.length} things in it go`} permanently from this machine${recs || clips ? `, with ${and([recs && count(recs, 'recording'), clips && count(clips, 'camera clip')].filter(Boolean))}${bytes ? ` (${size(bytes)})` : ''}` : ''}.${sum('only') ? ` ${sum('only')} of ${recs + clips} may have no other copy.` : ''} This can’t be undone.`)) return;
         return gone('empty', {}, 'Everything');
       },
     },
