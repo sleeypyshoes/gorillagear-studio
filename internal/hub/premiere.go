@@ -35,7 +35,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "from": object{"type": "integer", "minimum": 0, "description": "The first clip to show. Leave it out to begin at the start"}},
 			Do:          withArgs(h.premiereTimeline)},
 		{Name: "premiere_words", Title: "Read what is said", Reads: true, Required: []string{"timeline"},
-			Description: "What is said on a timeline, line by line, in seconds on that timeline, with every take of a line and how the presenter marked it. From PiPrompter's notes of the shoot. For other footage, use premiere_listen first: those lines are marked heard, and a computer made out the words, so some are wrong. Read this to choose what to cut. A long timeline comes in parts: pass next as from.",
+			Description: "What is said on a timeline, line by line, in seconds on that timeline, with every take of a line and how the presenter marked it. From PiPrompter's notes of the shoot, spelt as in the script. Timelines inside the timeline are read too. For other footage, use premiere_listen first: those lines are marked heard, and a computer made out the words, so some are wrong. Read this to choose what to cut. A long timeline comes in parts: pass next as from.",
 			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "from": seconds("Where to begin. Leave it out for the start")},
 			Do:          withArgs(h.premiereWords)},
 		{Name: "premiere_templates", Title: "See the graphics templates", Reads: true,
@@ -49,9 +49,16 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 	list = append(list, mcp.Tool{Name: "premiere_copy_timeline", Title: "Work on a copy", Required: []string{"timeline"}, Risky: true,
 		Description: "Work on a copy of a timeline. The project's file is backed up and the timeline is copied. The person's own timeline is never edited.",
 		Input:       object{"timeline": text("The timeline's id, from premiere_project")}, Do: withArgs((asker{h, who}).premiereCopy)})
-	list = append(list, mcp.Tool{Name: "premiere_open_edit", Title: "Bring a project's edit into Premiere", Required: []string{"project"}, Risky: true,
-		Description: "Bring the finished edit of one of Studio's projects into the project open in Premiere Pro, so there is no file to look for. Its timelines come in as new ones, which you may then work on. The project's file is backed up first, and what is in it already isn't changed. The edit has to be made first, with make_edit. premiere_project lists the edits there are.",
-		Input:       object{"project": text("The Studio project's id, from premiere_project or list_projects")}, Do: withArgs((asker{h, who}).premiereOpenEdit)})
+	list = append(list, mcp.Tool{Name: "premiere_open_edit", Title: "Open a project's edit in Premiere", Required: []string{"project"}, Risky: true,
+		Description: "Open the finished edit of one of Studio's projects in Premiere Pro, ready to work on. Premiere needn't be open. The edit gets a Premiere project of its own, named after Studio's project and kept with it: made if there isn't one, opened if there is. The edit is brought in unless it's there already, and the timeline with the whole video is put on screen. The edit has to be made first, with make_edit. premiere_project lists the edits there are.",
+		Input: object{"project": text("The Studio project's id, from premiere_project or list_projects"),
+			"into":          pick("own is the project's own Premiere project, and what is used if this is left out. open is the one open in Premiere now, only when the person asked for that", "own", "open"),
+			"they_said_yes": object{"type": "boolean", "description": "With open, when that project isn't part of this one: true once you have asked the person and they said yes to it by name"},
+			"again":         object{"type": "boolean", "description": "true to bring the edit in once more, as new timelines, when it's there already"}},
+		Do: withArgs((asker{h, who}).premiereOpenEdit)},
+		mcp.Tool{Name: "premiere_show_timeline", Title: "Open a timeline", Required: []string{"timeline"},
+			Description: "Open a timeline on the screen in Premiere, any one in the project, so the person can see it. Nothing on it is changed.",
+			Input:       object{"timeline": text("The timeline's id, from premiere_project")}, Do: withArgs((asker{h, who}).premiereShow)})
 	list = append(list, (asker{h, who}).premiereEdits()...)
 	return append(list, (asker{h, who}).premiereVideos()...)
 }
@@ -73,64 +80,6 @@ func (h *Hub) editsForPremiere() []object {
 	return out
 }
 
-func (a asker) premiereOpenEdit(ctx context.Context, args struct {
-	Project string `json:"project"`
-}) (any, error) {
-	id := a.studioID(ctx, args.Project)
-	p, _, err := a.projectNow(id)
-	if err != nil {
-		return nil, asRefusal(projectProblem(err))
-	}
-	if p.Edit == nil {
-		return nil, mcp.Refusal("That project has no edit yet. Make one with make_edit first.")
-	}
-	file := filepath.Join(p.Edit.Folder, p.Edit.File)
-	if !isThere(file) {
-		return nil, mcp.Refusal("That edit isn't on this machine any more. Make it again with make_edit, fresh.")
-	}
-	was, err := a.premiere.Project(ctx)
-	if err != nil {
-		return nil, premiereSays(err)
-	}
-	if was.Path == "" {
-		return nil, mcp.Refusal("No saved project is open in Premiere. Ask the person to open the one the edit should go in, or to make and save a new one. The edit is " + file)
-	}
-	what := "bring the edit “" + short(p.Edit.File, 60) + "” into Premiere"
-	note := "Into the project “" + short(was.Name, 60) + "”. Its file is backed up first, as you last saved it. The edit comes in as new timelines, and nothing that is there is changed."
-	return a.wait("premiere edit "+was.Path+" "+file, what, note, func(ctx context.Context) (any, error) {
-		if !a.premiere.On() {
-			return nil, mcp.Refusal("Premiere has been switched off in Studio.")
-		}
-		if err := a.mayWork(was.Path, ""); err != nil {
-			return nil, err
-		}
-		backup, err := a.premiere.Backup(ctx, was.Path)
-		if err != nil {
-			return nil, premiereSays(err)
-		}
-		made, err := a.premiere.Import(ctx, was.Path, file)
-		if err != nil {
-			return nil, premiereSays(err)
-		}
-		list, longest := []object{}, made[0]
-		a.copiesMu.Lock()
-		for _, t := range made {
-			a.copies = append(a.copies, workCopy{ai: a.who.ID, project: was.Path, timeline: t.ID})
-			list = append(list, object{"timeline": t.ID, "name": t.Name, "seconds": t.Length})
-			if t.Length > longest.Length {
-				longest = t
-			}
-		}
-		a.copiesMu.Unlock()
-		a.worked(worked{project: was.Path, studio: p.ID, what: "Brought “" + short(p.Edit.File, 60) + "” into Premiere"}, func(e *edits.Edit) error {
-			_, err := e.Add(edits.Long, longest.Name, longest.ID, longest.Length)
-			return err
-		})
-		return object{"project": was.Name, "timelines": list, "backup": backup,
-			"next": "These are yours to edit. The longest holds the whole video, with each part's own timeline inside it: to change what is in a part, work on that part's timeline."}, nil
-	})
-}
-
 // workCopy is a timeline one AI was let loose on, in one project.
 type workCopy struct {
 	ai, project, timeline string
@@ -146,9 +95,9 @@ func premiereSays(err error) error {
 		return mcp.Refusal(sentence(err) + ".")
 	case errors.Is(err, premiere.ErrLocked):
 		return mcp.Refusal("Nothing was done. An earlier change in Premiere failed, and it may have been half done, so editing is locked. Look at the timeline and tell the person what you see. Then ask with premiere_carry_on.")
-	case errors.As(err, &said):
+	case errors.As(err, &said) && !said.Quiet():
 		return mcp.Refusal("Premiere couldn't do that. It said: " + clean(said.Error()))
-	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, premiere.ErrStopped):
+	case said.Quiet(), errors.Is(err, context.DeadlineExceeded), errors.Is(err, premiere.ErrStopped):
 		return mcp.Refusal("Premiere didn't answer. Check that it's open, with no message waiting on its screen. Look at the project before trying again: the last thing may have been done.")
 	}
 	log.Print(err)

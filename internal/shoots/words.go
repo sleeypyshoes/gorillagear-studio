@@ -89,42 +89,96 @@ func inRun(session, name string) []Line {
 	files, _ := filepath.Glob(filepath.Join(globbed(session), "lines_*.jsonl"))
 	out := []Line{}
 	for _, file := range files {
-		rows := bufio.NewScanner(bytes.NewReader(contents(file)))
-		rows.Buffer(nil, mostWords)
-		for rows.Scan() {
-			var t struct {
-				Master     string   `json:"master"`
-				At         *float64 `json:"masterAt"`
-				Lead       float64  `json:"audioLead"`
-				Rating     string   `json:"rating"`
-				FalseStart bool     `json:"falseStart"`
-				Words      [][]any  `json:"words"`
-			}
-			if json.Unmarshal(rows.Bytes(), &t) != nil || t.At == nil || t.Master == "" || !strings.EqualFold(filepath.Base(filepath.FromSlash(t.Master)), run) {
-				continue
-			}
-			line := Line{Note: t.Rating}
-			if t.FalseStart {
-				line.Note = "false start"
-			}
-			for _, w := range t.Words {
-				if len(w) != 3 {
-					continue
-				}
-				text, ok := w[0].(string)
-				from, ok2 := w[1].(float64)
-				to, ok3 := w[2].(float64)
-				if ok && ok2 && ok3 && strings.TrimSpace(text) != "" {
-					began := *t.At + t.Lead
-					line.Words = append(line.Words, Word{strings.TrimSpace(text), began + from/1000, began + max(from, to)/1000})
-				}
-			}
-			if len(line.Words) > 0 {
-				out = append(out, line.of(line.Words))
-			}
-		}
+		out = append(out, inLog(contents(file), run)...)
 	}
 	slices.SortStableFunc(out, byStart)
+	return out
+}
+
+// take is a line of PiPrompter's log: one go at a sentence.
+type take struct {
+	ID         int      `json:"id"`
+	Done       float64  `json:"at"` // when it was over, by the clock
+	Long       float64  `json:"duration"`
+	Sentence   *int     `json:"sentence"`
+	Text       string   `json:"text"` // as the script has it
+	Master     string   `json:"master"`
+	At         *float64 `json:"masterAt"`
+	Lead       float64  `json:"audioLead"`
+	Rating     string   `json:"rating"`
+	FalseStart bool     `json:"falseStart"`
+	ByHand     bool     `json:"byHand"`
+	Words      [][]any  `json:"words"`
+
+	began float64
+	line  Line
+}
+
+func inLog(log []byte, run string) []Line {
+	takes := []take{}
+	rows := bufio.NewScanner(bytes.NewReader(log))
+	rows.Buffer(nil, mostWords)
+	for rows.Scan() {
+		var t take
+		if json.Unmarshal(rows.Bytes(), &t) == nil {
+			takes = append(takes, t)
+		}
+	}
+	// A very short line can have been left without its place in the recording. The lines around it say what the clock was
+	// when the recording began.
+	for i := range takes {
+		t := &takes[i]
+		if t.began = -1; t.At != nil {
+			t.began = *t.At + t.Lead
+			continue
+		}
+		best := -1
+		for j, o := range takes {
+			if o.At != nil && o.Master != "" && !o.ByHand && o.Done > 0 && o.Long > 0 && (best < 0 || math.Abs(o.Done-t.Done) < math.Abs(takes[best].Done-t.Done)) {
+				best = j
+			}
+		}
+		if best >= 0 && t.Master == "" && t.Done > 0 && t.Long > 0 && math.Abs(takes[best].Done-t.Done) < 60 {
+			o := takes[best]
+			t.Master, t.began = o.Master, t.Done-t.Long-(o.Done-o.Long-*o.At-o.Lead)
+		}
+	}
+	kept := []take{}
+	for _, t := range takes {
+		if t.Master == "" || t.At == nil && t.began < 0 || !strings.EqualFold(filepath.Base(filepath.FromSlash(t.Master)), run) {
+			continue
+		}
+		t.line.Note = t.Rating
+		if t.FalseStart {
+			t.line.Note = "false start"
+		}
+		words := []Word{}
+		for _, w := range t.Words {
+			if len(w) != 3 {
+				continue
+			}
+			text, ok := w[0].(string)
+			from, ok2 := w[1].(float64)
+			to, ok3 := w[2].(float64)
+			if ok && ok2 && ok3 && strings.TrimSpace(text) != "" {
+				words = append(words, Word{strings.TrimSpace(text), t.began + from/1000, t.began + max(from, to)/1000})
+			}
+		}
+		if len(words) == 0 {
+			continue
+		}
+		t.line = t.line.of(spelt(t.Text, words, t.FalseStart))
+		// One that was cut again by hand is the same words in the same place: the newest is right
+		kept = slices.DeleteFunc(kept, func(o take) bool {
+			return o.Sentence != nil && t.Sentence != nil && *o.Sentence == *t.Sentence &&
+				min(o.line.End, t.line.End)-max(o.line.Start, t.line.Start) > 0.5*min(o.line.End-o.line.Start, t.line.End-t.line.Start)
+		})
+		kept = append(kept, t)
+	}
+	out := []Line{}
+	for _, t := range kept {
+		out = append(out, t.line)
+	}
 	return out
 }
 

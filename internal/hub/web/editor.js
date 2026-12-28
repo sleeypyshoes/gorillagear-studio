@@ -10,6 +10,7 @@ const UPLOAD = { YouTube: 'https://www.youtube.com/upload', TikTok: 'https://www
 const QUIET = 10 * 60e3; // this long with nothing done, and it isn't said to be at it
 
 const ok = (text) => `<p class="iv-state n"><span class="oktick">${icon.tick}</span><span>${text}</span></p>`;
+const doing = (text) => `<p class="iv-state n" role="status"><i class="now"></i><span>${esc(text)}</span></p>`;
 const plain = (text) => `<p class="iv-state n"><i></i><span>${text}</span></p>`;
 const warn = (text, more = '') => `<div class="pj-warn">${icon.warn}<div><p>${text}</p>${more}</div></div>`;
 const length = (s) => (s ? minutes(0, Math.round(s) * 1000) : '');
@@ -41,12 +42,12 @@ function chosen(data, ui) {
 }
 
 function connect(data, ui, here) {
-  const { e, app, helper, project } = chosen(data, ui), p = data.premiere, open = p.open;
+  const { e, app, helper, project } = chosen(data, ui), p = data.premiere, open = p.open, now = data.projects.find((x) => x.id === project);
   const settings = button('page', 'Open Settings', '', ' data-to="settings" data-at="accounts"');
   const about = {
     premiere: !p.installed ? warn('The Premiere part isn’t on this computer, so Studio can’t see into it. On Windows, run the Studio installer again and tick “Editing in Premiere Pro”. You can still use this page by hand.')
       : !p.on ? warn('Editing in Premiere is switched off, so Studio can’t see into it.', data.other ? '' : `<div class="iv-acts" style="margin-top:10px">${settings}</div>`)
-        : !open ? '' : !open.looked ? '<p class="m">Looking at Premiere.</p>' : open.problem ? warn(esc(open.problem)) : ok(`Premiere Pro is open, with ${esc(open.name)} in it.`),
+        : !open ? '' : !open.looked ? '<p class="m">Looking at Premiere.</p>' : open.problem ? now?.synced ? plain('Studio opens Premiere for you, once you’ve started.') : warn(esc(open.problem)) : ok(`Premiere Pro is open, with ${esc(open.name)} in it.`),
     resolve: warn('Studio can’t work in Resolve yet. You edit there, and keep track of the videos and their posts here.'),
     finalcut: warn('Studio can’t work in Final Cut. You bring the edit in and out as files, and keep track of the videos and their posts here.'),
   }[app];
@@ -54,7 +55,6 @@ function connect(data, ui, here) {
   const people = data.helpers.map((h) => ['edhelper', esc(h.name), h.can === 'look' ? 'Set to only look, so it can’t edit. Settings has that.' : 'Connected. You talk to it in its own app.', helper === h.id, ` data-to="${esc(h.id)}"`]);
   const none = data.helpers.length ? '' : `<div class="iv-row iv-on"><p style="font-weight:400">Claude, ChatGPT and others can do the edit with you. Connect one first.</p>${settings}</div>`;
   const options = [...data.projects.map((x) => [x.id, x.name]), ...(open?.path ? [['open', `${open.name}, open in Premiere`]] : [])];
-  const now = data.projects.find((x) => x.id === project);
   const what = e ? `<h2>${esc(e.name)}</h2><p class="m">What’s been done so far stays as it is.</p><div class="iv-acts">${button('edstart', 'Use these', 'p wide')}${button('edsetup', 'Back', 'q wide')}</div>`
     : options.length ? `<h2>What are you editing?</h2><select class="field" id="ed-project" aria-label="Project">${options.map(([id, name]) => `<option value="${esc(id)}"${id === project ? ' selected' : ''}>${esc(name)}</option>`).join('')}</select>
 ${now ? (now.synced ? ok(`Synced, ${now.parts} part${now.parts === 1 ? '' : 's'}`) : plain('Not synced yet. You can start all the same.')) : ''}${app === 'premiere' && helper ? '<p class="m">The AI works on a copy of your timeline. The one you have stays as it is.</p>' : ''}<div class="iv-acts">${button('edstart', 'Start this edit', 'p wide')}</div>`
@@ -79,6 +79,15 @@ function lanes(e) {
 <div class="iv-row m sm ed-under"><span class="iv-time">0:00</span><span>${esc(v?.name || '')}</span><span class="iv-time">${length(long)}</span></div>`;
 }
 
+// Premiere, with this edit in it. Studio makes the project there if it has to (internal/hub/premiere_open.go).
+function opening(data, e) {
+  const p = data.premiere, o = p.edit;
+  if (e.app !== 'premiere' || !p.on || !o) return '';
+  if (o.say && !o.video) return `<div class="ed-open">${doing(`${o.say}. Premiere can take a few minutes to start.`)}</div>`;
+  if (!o.can) return `<div class="ed-open"><p class="m">There’s no edit of this one to open yet. Make it on its project’s page first.</p>${button('page', 'Go to Projects', '', ' data-to="projects"')}</div>`;
+  return `<div class="ed-open">${o.done && !o.video ? ok('It’s on the screen in Premiere') : ''}${o.problem && !o.video ? warn(esc(o.problem)) : ''}<div class="iv-acts">${button('edpremiere', 'Open in Premiere', e.ready || e.videos.some((v) => v.timeline) ? '' : 'p')}</div>${o.newer ? `<p class="m">There’s a newer edit than the one in Premiere. Bringing it in adds new timelines, and what you’ve done stays.</p>${button('edpremiere', 'Bring in the newer one', '', ' data-on="true"')}` : ''}</div>`;
+}
+
 function edit(data, e) {
   const name = esc(e.named || ''), app = APPS[e.app], now = STEPS.find(([id]) => e.steps[id]?.state === 'now'), quiet = data.at - (e.last || 0) > QUIET && !data.busy;
   let say, under, act = '';
@@ -97,8 +106,8 @@ function edit(data, e) {
     return `<div class="ed-step">${s.state === 'done' ? `<span class="oktick">${icon.tick}</span>` : `<i${s.state === 'now' ? ' class="now"' : ''}></i>`}<span><b>${label}</b>${note}${s.state === 'now' ? '<span class="unseen">, now</span>' : ''}</span></div>`;
   };
   const ready = !helped(e) && !e.ready ? button('edready', 'It’s finished', '', ' data-on="true"') : '';
-  return `<div class="iv"><div><section class="panel" id="ed-now"><div class="iv-row ed-nowline"><h2 role="status">${say}</h2>${act}</div><p class="m">${under}</p>${lanes(e)}
-${e.ready || e.videos.length ? `<div class="iv-acts">${button('edtab', 'See the videos', e.ready ? 'p' : '', ' data-to="videos"')}${ready}</div>` : `<div class="iv-acts">${helped(e) ? '' : button('edtab', 'Add your videos', 'p', ' data-to="videos"')}${ready}</div>`}</section>
+  return `<div class="iv"><div><section class="panel" id="ed-now"><div class="iv-row ed-nowline"><h2 role="status">${say}</h2>${act}</div><p class="m">${under}</p>${opening(data, e)}${lanes(e)}
+${e.ready || e.videos.length ? `<div class="iv-acts">${button('edtab', 'See the videos', e.ready ? 'p' : '', ' data-to="videos"')}${ready}</div>` : `<div class="iv-acts">${helped(e) ? '' : button('edtab', 'Add your videos', data.premiere.edit?.can && e.app === 'premiere' ? '' : 'p', ' data-to="videos"')}${ready}</div>`}</section>
 <section class="panel" id="ed-log"><h2>What’s been done</h2><div>${e.log.slice(0, 40).map((l) => `<div class="did"><span class="iv-time m">${clock(l.at)}</span><span>${esc(l.what)}</span><span class="m">${esc(l.by || 'You')}</span></div>`).join('')}</div></section></div>
 <div><section class="panel" id="ed-steps"><h2>Steps</h2>${STEPS.map(step).join('')}</section>${ask}</div></div>`;
 }
@@ -117,14 +126,20 @@ function state(v) {
 
 function videos(data, e, ui) {
   const mine = e.app === 'premiere' && data.premiere.on, long = e.videos.find((v) => v.kind === 'long'), shorts = e.videos.filter((v) => v.kind === 'short');
+  // What a button here is waiting for, or why it couldn't, stays beside it: Premiere can take a while to answer
+  const how = (v) => {
+    const o = data.premiere.edit, its = o?.video === v.id ? o : {}, asked = ui.edAsked?.video === v.id ? ui.edAsked : {};
+    return asked.now ? doing(asked.now) : its.say ? doing(its.say) : asked.wrong || its.problem ? warn(esc(asked.wrong || its.problem)) : its.done ? ok('It’s on the screen in Premiere') : '';
+  };
   const acts = (v) => {
     const by = ` data-video="${v.id}"`, made = v.timeline && mine && !v.gone;
     return `${button('edpost', v.approved ? 'See the post' : v.post.title ? 'Check the post' : 'Write the post', 'p', by)}${made ? button('edopen', 'Open it', '', by) + button('edxml', 'Get the XML', '', by) : ''}${v.timeline && !v.gone && helped(e) ? '' : button('eddrop', 'Take it off', 'q', by)}`;
   };
-  const top = long ? `<section class="panel pj-bar" id="v-${long.id}">${picture(data, long, 'mini')}<div class="pj-words"><h2>${esc(long.name)}</h2><p class="m">The long one. ${length(long.seconds)}</p>${state(long)}</div><div class="pj-buttons">${acts(long)}</div></section>` : '';
+  const top = long ? `<section class="panel pj-bar" id="v-${long.id}">${picture(data, long, 'mini')}<div class="pj-words"><h2>${esc(long.name)}</h2><p class="m">The long one. ${length(long.seconds)}</p>${state(long)}${how(long)}</div><div class="pj-buttons">${acts(long)}</div></section>` : '';
   const wait = helped(e) && !e.videos.length ? `<section class="panel pj-bar"><div class="pj-words"><h2>Not made yet</h2><p class="m">The long video, the shorts and their words show up here as ${esc(e.named)} makes them.</p></div>${button('edtab', 'See how it’s going', '', ' data-to="edit"')}</section>` : '';
   const list = shorts.length || long ? `<div class="pj-head"><div><h2 class="h2">${shorts.length ? `${shorts.length} short${shorts.length === 1 ? '' : 's'}` : 'No shorts yet'}</h2>${shorts.some((v) => v.timeline) ? '<p class="m">Each is its own timeline, so you can still move, trim or change anything in it.</p>' : ''}</div>${mine && e.videos.some((v) => v.timeline) ? button('edlook', 'Look again for my changes') : ''}</div>
-<div class="shorts">${shorts.map((v) => `<section class="panel sh" id="v-${v.id}">${picture(data, v, 'tall')}<div class="shw"><h3>${esc(v.name)}</h3><p class="m iv-time">${length(v.seconds)}</p>${state(v)}</div><div class="shb">${acts(v)}</div></section>`).join('')}</div>` : '';
+${ui.edAsked && !ui.edAsked.video ? (ui.edAsked.now ? doing(ui.edAsked.now) : warn(esc(ui.edAsked.wrong))) : ''}
+<div class="shorts">${shorts.map((v) => `<section class="panel sh" id="v-${v.id}">${picture(data, v, 'tall')}<div class="shw"><h3>${esc(v.name)}</h3><p class="m iv-time">${length(v.seconds)}</p>${state(v)}${how(v)}</div><div class="shb">${acts(v)}</div></section>`).join('')}</div>` : '';
   return top + wait + list + add(data, e, ui, mine, !!long);
 }
 
@@ -239,10 +254,21 @@ export function editorActions({ ui, call, refresh, show, say, data }) {
       return said;
     } catch (e) { say(e.message); await refresh(); }
   };
+  /** For what Premiere has to answer: nothing else on the page waits for it. */
+  const asks = (what, now, more = {}) => {
+    if (ui.edAsked?.now) { say('Still waiting for Premiere. One moment'); return; }
+    const mine = ui.edAsked = { now, video: more.video || '' };
+    show();
+    const body = { do: what, edit: data().now?.id || '', ...(data().other ? { machine: 'other' } : {}), ...more };
+    call('/api/editor', body).then((said) => {
+      ui.edAsked = null;
+      say(said.report ? 'Saved. Premiere may be showing a report about effects: close it there to go on' : said.say || '');
+    }, (e) => { mine.now = ''; mine.wrong = e.message; show(); }).then(refresh);
+  };
   const find = (id) => data().now?.videos.find((v) => v.id === id);
   /** The post as the page has it now, saved or not. */
   const typed = (v) => { const f = (id, or) => document.getElementById(`ed-${id}-${v.id}`)?.value ?? or; return { ...v.post, title: f('title', v.post.title), words: f('words', v.post.words), tags: f('tags', v.post.tags) }; };
-  const go = (tab) => { ui.edTab = tab; ui.edAdd = false; show(); scrollTo(0, 0); };
+  const go = (tab) => { ui.edTab = tab; if (!ui.edAsked?.now) ui.edAsked = null; ui.edAdd = false; show(); scrollTo(0, 0); };
   return {
     does: {
       edapp: (d) => { ui.edApp = d.to; show(); },
@@ -260,9 +286,10 @@ export function editorActions({ ui, call, refresh, show, say, data }) {
       edresume: () => post('resume'),
       edstep: (d) => post('step', { step: d.step, on: d.on === 'true' }),
       edready: (d) => post('ready', { on: d.on === 'true' }),
-      edlook: () => { say('Looking at the timelines'); return post('look'); },
-      edopen: async (d) => { if (await post('open', { video: d.video })) say('It’s on the screen in Premiere'); },
-      edxml: (d) => { say('Saving the XML'); return post('xml', { video: d.video }); },
+      edlook: () => asks('look', 'Looking at the timelines in Premiere'),
+      edopen: (d) => { ui.edAsked = ui.edAsked?.now ? ui.edAsked : null; return post('open', { video: d.video }); },
+      edpremiere: (d) => post('premiere', { on: d.on === 'true' }),
+      edxml: (d) => asks('xml', 'Saving the XML', { video: d.video }),
       eddrop: (d) => { if (confirm('Take it off this list? Its timeline and files stay where they are.')) return post('drop', { video: d.video }); },
       edadd: () => { ui.edAdd = true; show(); },
       edkind: (d) => { ui.edKind = d.to; show(); },

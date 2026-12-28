@@ -83,6 +83,7 @@ type Hub struct {
 	edit     editing
 	drafts   sending
 	eachLook time.Duration // at a video that is being made
+	eachOpen time.Duration // between looks at a Premiere that is starting
 
 	subtitlesMu sync.Mutex // one correction at a time
 
@@ -159,7 +160,7 @@ func New(dir, kind, machine string) *Hub {
 	h.installer = thisInstaller(kind)
 	h.premiere = &premiere.Program{Dir: dir}
 	h.hearing = &shoots.Hearing{Dir: dir}
-	h.edits, h.eachLook = edits.Open(dir), eachLook
+	h.edits, h.eachLook, h.eachOpen = edits.Open(dir), eachLook, time.Second
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
 	h.turnsIn = turnsIn

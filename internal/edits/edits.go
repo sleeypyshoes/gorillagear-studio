@@ -151,6 +151,15 @@ type Edit struct {
 	Log     []Line          `json:"log"`    // newest first
 	Lanes   []Lane          `json:"lanes"`  // of the long video, when it was last looked at
 	Videos  []Video         `json:"videos"` // the long one first
+	Brought *Brought        `json:"brought,omitempty"`
+}
+
+// Brought is which of Studio's timeline files was last brought into the editing app, and as what there.
+type Brought struct {
+	File      string   `json:"file"` // its name, without the folder
+	Made      int64    `json:"made"`
+	Timelines []string `json:"timelines"`
+	By        string   `json:"by,omitempty"` // the AI that asked for it
 }
 
 type file struct {
@@ -234,6 +243,41 @@ func (s *Store) In(path string) (Edit, bool) {
 		return e, true
 	}
 	return s.find(func(e Edit) bool { return e.File == path })
+}
+
+// Of is the edit of one of Studio's projects.
+func (s *Store) Of(project string) (Edit, bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.find(func(e Edit) bool { return project != "" && e.Project == project })
+}
+
+// Moved is for when a folder has another place or name now: what was in it is still found.
+func (s *Store) Moved(from, to string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	from, to = filepath.Clean(from), filepath.Clean(to)
+	some := false
+	swap := func(path *string) {
+		if in, err := filepath.Rel(from, *path); *path != "" && err == nil && in != "." && filepath.IsLocal(in) {
+			*path, some = filepath.Join(to, in), true
+		}
+	}
+	f := s.kept
+	f.Edits = slices.Clone(f.Edits)
+	for i := range f.Edits {
+		e := f.Edits[i].copy()
+		swap(&e.File)
+		for j := range e.Videos {
+			swap(&e.Videos[j].File)
+			swap(&e.Videos[j].XML)
+		}
+		f.Edits[i] = e
+	}
+	if !some {
+		return nil
+	}
+	return s.save(f)
 }
 
 func (s *Store) find(is func(Edit) bool) (Edit, bool) {
