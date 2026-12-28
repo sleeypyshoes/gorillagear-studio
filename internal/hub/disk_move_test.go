@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -122,5 +123,59 @@ func TestAFolderThatIsntMoved(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(place, "Folder")); err == nil {
 		t.Error("a refused move made a folder")
+	}
+}
+
+// On Windows a folder with a file open in it can't be renamed. The answer is then Held, and nothing has changed: the
+// folder is where it was, its timeline says what it said, and no folder was made for it to go into.
+func TestAFolderWithAFileOpenWaits(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("only Windows refuses to rename what is open")
+	}
+	h, _ := newHub(t, suite.Windows)
+	was := premiereOpen
+	premiereOpen = func() bool { return false }
+	t.Cleanup(func() { premiereOpen = was })
+	place := filepath.Join(t.TempDir(), "Projects")
+	if err := suite.ChangeShootFolders(h.Dir, place, ""); err != nil {
+		t.Fatal(err)
+	}
+	one := filepath.Join(place, "One")
+	clip := filepath.Join(one, "1 Intro", "Take", "C1.MP4")
+	write(t, clip, "footage")
+	edit := filepath.Join(one, "Edit", "One.xml")
+	write(t, edit, "<p>"+clip+"</p>")
+	other := filepath.Join(place, "Two", "Edit", "Two.xml")
+	write(t, other, "<p>"+clip+"</p>")
+	playing, err := os.Open(clip)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	to := filepath.Join(place, "The show", "One")
+	_, err = h.moveOnDisk(ctx, one, to)
+	var held Held
+	if !errors.As(err, &held) {
+		playing.Close()
+		t.Fatalf("with a clip open: %v", err)
+	}
+	if reads(t, edit) != "<p>"+clip+"</p>" || reads(t, other) != "<p>"+clip+"</p>" {
+		t.Error("a move that had to wait changed a file")
+	}
+	if _, err := os.Stat(to); err == nil {
+		t.Error("a move that had to wait left something at the new place")
+	}
+	left, _ := os.ReadDir(filepath.Join(h.Dir, "moved"))
+	if len(left) > 0 {
+		t.Error("a move that had to wait left old files kept")
+	}
+	// Once it is let go, the same move goes through
+	playing.Close()
+	if _, err := h.moveOnDisk(ctx, one, to); err != nil {
+		t.Fatal(err)
+	}
+	moved := filepath.Join(to, "1 Intro", "Take", "C1.MP4")
+	if reads(t, filepath.Join(to, "Edit", "One.xml")) != "<p>"+moved+"</p>" || reads(t, other) != "<p>"+moved+"</p>" {
+		t.Error("after the clip was let go the timelines don't follow")
 	}
 }
