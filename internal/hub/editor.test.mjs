@@ -62,6 +62,29 @@ async function walk(name, width, height, port) {
       await page.waitForFunction((x) => document.querySelectorAll('main [id^="v-"]').length === x, n + 1);
     }
     await shot('videos');
+
+    // the menu on a video, by the right button and by its dots, and the same by the keyboard
+    const names = () => page.locator('.shorts h3').allTextContents(), card = (name) => page.locator('.sh', { hasText: name }).first();
+    const now = (want) => page.waitForFunction((w) => [...document.querySelectorAll('.shorts h3')].map((x) => x.textContent).join() === w, want.join());
+    await card('The brakes').click({ button: 'right' });
+    assert.deepEqual(await page.locator('.menu button span').allTextContents(), ['Write its post', 'Rename', 'Duplicate', 'Take it off'], 'only what can be done');
+    await shot('menu');
+    await page.locator('.menu button', { hasText: 'Duplicate' }).click();
+    await now(['The brakes', 'The brakes copy', 'Up the hill']);
+    await card('The brakes copy').locator('[data-org=dots]').click();
+    await page.locator('.menu button', { hasText: 'Rename' }).click();
+    await page.keyboard.type('More brakes');
+    await page.keyboard.press('Enter');
+    await now(['The brakes', 'More brakes', 'Up the hill']);
+    await card('More brakes').locator('[data-org=dots]').focus();
+    await page.keyboard.press('Delete');
+    await says('More brakes is off the list');
+    await now(['The brakes', 'Up the hill']);
+    await page.keyboard.press('Control+z');
+    await now(['The brakes', 'More brakes', 'Up the hill']);
+    await card('More brakes').locator('[data-do=eddrop]').click();
+    await now(['The brakes', 'Up the hill']);
+    assert.deepEqual(await names(), ['The brakes', 'Up the hill']);
     await page.locator('.shorts [data-do=edpost]').first().click();
     await page.waitForSelector('#ed-post');
     await page.click('[data-do=edapprove]');

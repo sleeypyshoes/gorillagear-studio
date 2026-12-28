@@ -272,7 +272,7 @@ function show() {
   org.begin();
   const folders = updating ? '' : org.tree(); // drawn first: the page then says which lines it has
   draw(el, `${rail}${folders}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(list.find((m) => m.status)?.status)}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
+<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here, org }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">${ui.undoes}</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${updating ? '' : org.over()}${card}`);
   org.drawn();
   if (!updating) sectionsDrawn(ui, here, { call, show, settings });
@@ -362,7 +362,7 @@ const projectPages = projectActions({ ui, call, refresh, show, say, el, data: ()
   openSync: (id) => { does.page({ to: 'sync' }); ui.go = `project:${id}`; show(); },
   openPrompter: () => openPrompter(),
   openList: (list, id) => { does.page({ to: list }); LISTS[list].at(id); show(); },
-  others: () => (LISTS[ui.page] && !(ui.script && !ui.kept) && projects && !projects.error ? LISTS[ui.page].page : null) });
+  others: () => (ui.page === 'editor' ? editorPages.page() : LISTS[ui.page] && !(ui.script && !ui.kept) && projects && !projects.error ? LISTS[ui.page].page : null) });
 const openPrompter = () => { ui.way = here.here ? 'prompter' : 'remote'; return does.page({ to: 'prompter' }); };
 const openProject = (id) => { does.page({ to: 'projects' }); return does.pjopen({ id }); };
 const scriptPages = scriptActions({ ui, call, refresh, show, say, openPrompter, openProject, projects: () => projects, here: () => here, org: () => projectPages.org, bin: projectPages.bin });
@@ -371,7 +371,7 @@ const LISTS = { scripts: scriptPages, looks: lookPages };
 
 const interviewPages = interviewActions({ ui, call, refresh, show, say, copy, data: () => interview });
 const podcastPages = podcastActions({ ui, call, refresh, show, say, data: () => podcast });
-const editorPages = editorActions({ ui, call, refresh, show, say, data: () => editing });
+const editorPages = editorActions({ ui, call, refresh, show, say, data: () => editing, org: () => projectPages.org });
 
 const does = {
   ...interviewPages.does,

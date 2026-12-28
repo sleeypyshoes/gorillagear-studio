@@ -49,6 +49,10 @@ func (h *Hub) editorTools(who connect.AI) []mcp.Tool {
 			Description: "Put a video on the list on the Editor page: the long one, or a short. Only for one made without premiere_copy_timeline, premiere_open_edit or premiere_short, which do it themselves.",
 			Input:       object{"kind": pick("The long video, or a short", edits.Long, edits.Short), "name": text("What to call it"), "seconds": seconds("How long it is")},
 			Do:          withArgs(a.editorAdd)},
+		mcp.Tool{Name: "editor_change_video", Title: "Rename or take off a video", Required: []string{"video", "do"},
+			Description: "Change the list on the Editor page: rename a video, make another with the same words, take one off, or put one back that was taken off. Timelines and files stay as they are. A video that is a timeline in Premiere has its name from there.",
+			Input:       object{"video": text("The video's id, from editor_status"), "do": pick("What to do", "rename", "duplicate", "take_off", "put_back"), "name": text("With rename: its new name")},
+			Do:          withArgs(a.editorChange)},
 		mcp.Tool{Name: "editor_post", Title: "Write a video's post", Required: []string{"video", "title", "description", "hashtags"},
 			Description: "Write the words a video goes out with. Do it once the video is as it will be, from what is really said in it (premiere_words), and claim nothing that isn't. The person reads it on the Editor page, changes what they like and approves it there: only they can, so never say that it is approved or posted. Nothing is uploaded.",
 			Input: object{"video": text("The video's id, from editor_status"), "title": text("Up to 100 letters"), "description": text("For the long video, a paragraph or two. For a short, a sentence"),
@@ -221,6 +225,35 @@ func (a asker) editorAdd(ctx context.Context, args struct {
 		return nil, err
 	}
 	return object{"video": id, "next": "Write its words with editor_post."}, nil
+}
+
+func (a asker) editorChange(_ context.Context, args struct {
+	Video string `json:"video"`
+	Do    string `json:"do"`
+	Name  string `json:"name"`
+}) (any, error) {
+	out := object{"video": args.Video, "changed": true}
+	err := a.onPage(func(e *edits.Edit) error {
+		switch args.Do {
+		case "rename":
+			return e.Rename(args.Video, args.Name)
+		case "duplicate":
+			n, err := e.Another(args.Video)
+			if err == nil {
+				out["video"] = n.ID
+			}
+			return err
+		case "take_off":
+			return e.Drop(args.Video)
+		case "put_back":
+			return e.Back(args.Video, "")
+		}
+		return edits.Problem("Say what to do with it.")
+	})
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 func (a asker) editorPost(ctx context.Context, args struct {

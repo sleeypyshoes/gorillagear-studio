@@ -8,6 +8,8 @@
 //   page.move(nodes, to, before), copy(nodes, to, before), rename(node, name), make(kind, parent, name), away(nodes, 'archive' or 'delete')
 //                 each does it, says what went wrong if it did, and gives back a function that undoes it, or nothing if it didn't happen
 //   page.own(nodes), page.first(node)   its own entries in the menu: [label, does, key]
+//   page.entries(nodes)   the whole menu, for a list that is no folder: nothing in it can be moved, copied or chosen. Then away() takes
+//                 things off it, page.gone(name) says so, and page.copies(node) is whether there can be another
 //   page.finds(words), page.found(node, words)   if it can look further than in names: called as somebody types, and for each node
 import { icon, px } from './art.js';
 import { esc } from './page.js';
@@ -159,7 +161,7 @@ export function organiser({ el, show, say, page: pageNow }) {
       if (!back) return;
       clear();
       if (goes) page.go(goes.parent);
-      done(`${name} ${keys.length > 1 ? 'are' : 'is'} in the ${how === 'delete' ? 'recycle bin' : 'Archive'}`, back);
+      done(page.gone?.(name) || `${name} ${keys.length > 1 ? 'are' : 'is'} in the ${how === 'delete' ? 'recycle bin' : 'Archive'}`, back);
     });
   }
 
@@ -197,6 +199,7 @@ export function organiser({ el, show, say, page: pageNow }) {
       return [[kind && [name, () => page.add?.(kind, here) || make(kind, here)], folders && ['New folder', () => make('folder', here), 'Ctrl Shift N'], canPaste(here) && ['Paste', () => paste(here), 'Ctrl V']],
         [listed().length && ['Select everything', all, 'Ctrl A']]];
     }
+    if (page.entries) return page.entries(keys.map(get));
     const list = keys.map(get), x = list[0], one = keys.length === 1, first = one && page.first(x);
     const into = one && x.kind !== 'recording' && canPaste(x.key);
     return [[first && [...first, 'Enter', 'first']], page.own(list),
@@ -312,6 +315,7 @@ export function organiser({ el, show, say, page: pageNow }) {
       hold = setTimeout(() => { swallow = true; finger = null; openMenu(e.clientX, e.clientY, chosen(key)); }, 500);
       return;
     }
+    if (page.entries) return;
     if (grip) e.target.releasePointerCapture?.(e.pointerId);
     start = { key, x: e.clientX, y: e.clientY };
   });
@@ -366,6 +370,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     if (e.target.closest?.('input,select,textarea,dialog,[role=dialog]') || !(e.target === document.body || el.contains(e.target))) return;
     const on = keyOf(e.target), keys = o.sel.length ? o.sel : get(on) ? [on] : [];
     if (c && k === 'c' && String(getSelection())) return; // some words on the page
+    if (page.entries && (!keys.length || !['f2', 'delete', 'd'].includes(k) || k !== 'f2' && !page[k === 'd' ? 'copies' : 'drops'](get(keys[0]))) && !(c && k === 'z')) return;
     if (k === 'f2' && keys.length === 1 && page.renames(get(keys[0]))) run(() => rename(keys[0]));
     else if (k === 'delete' && keys.length) run(() => away(keys, 'delete'));
     else if (!c) return;
@@ -429,14 +434,17 @@ export function organiser({ el, show, say, page: pageNow }) {
   function choose(of) { Object.assign(o, { pick: { keys: [], to: undefined, of }, menu: null }); show(); el.querySelector('.pickr .in2 button')?.focus(); }
 
   return {
-    o, get, inside, path, go, make, rename, move, away, undo, many, choose,
+    o, get, inside, path, go, make, rename, duplicate, move, away, undo, many, choose,
     /** Call before a page is drawn. */
     read,
     leave() { if (o.drag) drop(false); Object.assign(o, { sel: [], choosing: false, menu: null, pick: null, ren: null, q: '' }); },
+    /** The name of something that isn't in a row of ours, or the box while it is being given another. */
+    naming: (key, name, tag) => (o.ren === key ? `<input class="field" id="rename" aria-label="New name" value="${esc(name)}" maxlength="80" autocomplete="off">` : `<${tag}>${esc(name)}</${tag}>`),
+    dots: (key, name) => dots(`data-org="dots" data-key="${esc(key)}"`, name),
     openMenuFor: (key) => { const b = document.querySelector(`[data-org=dots][data-key="${CSS.escape(key)}"]`); if (b) presses.dots({ key }, null, b); },
 
     /** The folders, down the side. */
-    tree: () => (!page ? '' : `<aside class="tree" id="tree" aria-label="Folders"><h2><span>Folders</span><button class="ic" data-org="folder" aria-label="New folder">${icon.plus}</button></h2>
+    tree: () => (!page || page.entries ? '' : `<aside class="tree" id="tree" aria-label="Folders"><h2><span>Folders</span><button class="ic" data-org="folder" aria-label="New folder">${icon.plus}</button></h2>
 ${fixed(page.all, picture(page.item, 1), 'data-org="go"', page.at() === null, TOP)}${branch(null, 0)}<hr>${page.side(fixed)}</aside>`),
 
     /** The way back up, and each step of it takes things that are dropped on it. */
