@@ -33,18 +33,19 @@ const (
 func (h *Hub) assistReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "recording_status", Title: "See what is being recorded", Reads: true,
-			Description: "What is happening at the prompter right now: whether the sound is being recorded, for how long and into which file; the script that is really on the screen and the line it is at; the cameras; and anything wrong; and what is being played back. Look here before you say that something is recording. Stay silent from the moment it says the sound is on until it is off: with no headphones, your voice goes into the recording.",
+			Description: "What is happening at the prompter right now: whether the sound is being recorded, for how long and into which file; the script that is really on the screen and the line it is at; the cameras; and anything wrong; and what is being played back. screens has each screen that can show the script, by name and type, such as an iPad, and whether it is awake; remotes has the phones, tablets and computers that have the prompter's remote open. A device that has gone to sleep usually drops out of both. Look here before you say that something is recording. Stay silent from the moment it says the sound is on until it is off: with no headphones, your voice goes into the recording.",
 			Do:          plainTool(h.toolRecording)},
 		{Name: "audio_status", Title: "Check the microphone", Reads: true,
-			Description: "The microphone in use, the others there are, and its level right now, with advice if it is too quiet, too loud or silent. It listens for about 3 seconds, so have the person say something first. If they hear you through speakers in the same room, suggest headphones before they read.",
+			Description: "The microphone in use, the others there are, and its level right now, with advice if it is too quiet, too loud or silent, and whether the last recording was too quiet: if it was, say so before the next one, and offer the gain it gives. It listens for about 3 seconds, so have the person say something first. If they hear you through speakers in the same room, suggest headphones before they read.",
 			Do:          plainTool(h.toolSound)},
 		{Name: "check_recording", Title: "Check a recording", Reads: true,
 			Description: "How a recording went, line by line: the prompter's own flags for what to read again and why, the sound (level, clipping, room noise, long pauses), the words that were said beside the script's, and the full path of each sound file. Lines with nothing wrong are left out unless you ask for all of them. The words are made out on this computer and it makes mistakes: a word that differs is a reason to listen, not proof. If they are still being made out, ask again in a minute.",
 			Input: object{"session": text("The recording's id, from list_sessions. Leave it out for the latest one"),
 				"all_lines": yesNo("true: every line, not only those with something to look at")}, Do: withArgs(h.toolCheck)},
 		{Name: "look_at_cameras", Title: "Look through the cameras", Reads: true,
-			Description: "A still picture of what each camera sees right now, to help with the framing, the light or what is in the shot. It isn't video: look again to see what has changed. It works once the person has switched on “See through the cameras” in Studio's Settings, Accounts and AI.",
-			Input:       object{"camera": text("One camera's id, from camera_status. Leave it out for all of them")}, Do: withArgs(h.toolSee)},
+			Description: "A still picture of what each camera sees right now, to help with the framing, the light or what is in the shot. It isn't video: look again to see what has changed. A camera filming in log is flat and grey as recorded, so its picture comes with a viewing LUT on, which makes it look normal; it says so. It works once the person has switched on “See through the cameras” in Studio's Settings, Accounts and AI.",
+			Input: object{"camera": text("One camera's id, from camera_status. Leave it out for all of them"),
+				"as_recorded": yesNo("true: without the viewing LUT, as the camera records it")}, Do: withArgs(h.toolSee)},
 	}
 }
 
@@ -253,19 +254,25 @@ const (
 
 func (h *Hub) toolSee(ctx context.Context, args struct {
 	Camera string `json:"camera"`
+	Plain  bool   `json:"as_recorded"`
 }) (any, error) {
 	if now, err := h.connections().Settings(); err != nil || !now.Sees {
 		return nil, mcp.Refusal("The person hasn't let AIs see through the cameras. It is a switch in Studio: Settings, Accounts and AI, See through the cameras.")
 	}
 	var got struct {
 		Cameras []struct {
-			ID      string `json:"id"`
-			Name    string `json:"name"`
-			Enabled bool   `json:"enabled"`
+			ID      string        `json:"id"`
+			Name    string        `json:"name"`
+			Enabled bool          `json:"enabled"`
+			State   camerasColour `json:"state"`
 		} `json:"cameras"`
 	}
 	if err := h.app(ctx, cameras, "GET", "/api/state", nil, &got); err != nil {
 		return nil, err
+	}
+	view := "?view=1" // with the viewing LUT, for one in log
+	if args.Plain {
+		view = ""
 	}
 	out, told, size, known := mcp.Pictures{}, []object{}, 0, false
 	for _, c := range got.Cameras {
@@ -274,7 +281,7 @@ func (h *Hub) toolSee(ctx context.Context, args struct {
 		}
 		known = true
 		var picture string
-		err := h.app(ctx, cameras, "GET", "/snapshot/"+url.PathEscape(c.ID)+".jpg", nil, &picture)
+		err := h.app(ctx, cameras, "GET", "/snapshot/"+url.PathEscape(c.ID)+".jpg"+view, nil, &picture)
 		switch {
 		case err != nil:
 			told = append(told, object{"camera": c.ID, "name": c.Name, "problem": "It has no picture now."})
@@ -282,7 +289,16 @@ func (h *Hub) toolSee(ctx context.Context, args struct {
 			told = append(told, object{"camera": c.ID, "name": c.Name, "problem": "Its picture couldn't be sent. Ask for this camera alone."})
 		default:
 			size += len(picture)
-			told = append(told, object{"camera": c.ID, "name": c.Name})
+			this := object{"camera": c.ID, "name": c.Name}
+			if log, says, lut, _ := c.State.logged(); log {
+				this["colour"] = says
+				if lut != "" && !args.Plain {
+					this["shown_with"] = "The viewing LUT " + lut + ". The recording itself stays in log."
+				} else {
+					this["shown_with"] = "No viewing LUT: this is flat because it is in log. Don't judge the light by it."
+				}
+			}
+			told = append(told, this)
 			out.Images = append(out.Images, mcp.Image{Name: c.Name, Type: "image/jpeg", Data: []byte(picture)})
 		}
 	}
