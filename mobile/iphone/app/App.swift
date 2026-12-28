@@ -263,7 +263,10 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         // Another machine's pages have no business with the Studio on this one
         if let host = action.request.url?.host, Studios.isSelf(host), !Studios.isSelf(showing?.host ?? "") { return decide(.cancel) }
         guard let url = action.request.url, url.scheme == Self.files || action.targetFrame?.isMainFrame ?? true, !ours(url) else {
-            if action.targetFrame?.isMainFrame ?? false { going = action.request.url }
+            if action.targetFrame?.isMainFrame ?? false {
+                going = action.request.url
+                log("ASKED \(Date().formatted(.iso8601)) for \(going?.absoluteString ?? "") at \(v.url?.absoluteString ?? "nowhere"), sent by \(action.request.value(forHTTPHeaderField: "Referer") ?? "nobody"), kind \(action.navigationType.rawValue)")
+            }
             return decide(.allow)
         }
         follow(url)
@@ -283,11 +286,14 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
     /// How a page asks for a folder to be shown: the Files app opens at this address.
     private static let files = "shareddocuments"
 
+    private var handed = 0          // how many addresses went to another app: the tour waits for its own
+
     /// What isn't one of Studio's pages goes to the app that opens it.
     private func hand(_ url: URL) {
         guard ["https", "http", Self.files].contains(url.scheme) else { return }
         UIApplication.shared.open(url) { [weak self] done in
             print("HANDED \(url.scheme ?? "") \(done ? "ok" : "refused")")
+            self?.handed += 1
             if !done { self?.tell(url.scheme == Self.files ? "The Files app couldn't show that folder." : "That address couldn't be opened.") }
         }
     }
@@ -418,16 +424,22 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         let made = try? await v.callAsyncJavaScript("""
             const s = await navigator.mediaDevices.getUserMedia({ audio: true }), r = new MediaRecorder(s, { mimeType: 'audio/mp4;codecs=mp4a.40.2' }), all = [];
             r.ondataavailable = (e) => all.push(e.data.size);
-            r.start(500); await new Promise((ok) => setTimeout(ok, 3000)); r.stop(); await new Promise((ok) => { r.onstop = ok; });
+            const size = () => all.reduce((a, b) => a + b, 0), began = Date.now();
+            r.start(500);
+            do await new Promise((ok) => setTimeout(ok, 3000)); while (size() <= 2000 && Date.now() - began < 30000);     // a busy Mac gave no sound at all in the first three seconds (28 December)
+            r.stop(); await new Promise((ok) => { r.onstop = ok; });
             s.getTracks().forEach((t) => t.stop());
-            return all.reduce((a, b) => a + b, 0);
+            return [size(), Date.now() - began];
             """, contentWorld: .page)
-        print("TOUR Recording \((made as? Int ?? 0) > 2000 ? "ok" : "didn't open") \(String(describing: made))")
+        let sound = made as? [Int] ?? [0, 0]
+        print("TOUR Recording \(sound[0] > 2000 ? "ok" : "didn't open") \(sound[0]) bytes in \(sound[1]) ms")
         _ = await press("#go")
         await pause(5)
         _ = await press("#bar [data-do=leave]")
         _ = await wait("Back", "document.querySelector('.nav') && location.pathname === '/'")
+        let before = handed
         _ = await press("[data-do=shoot][data-what=folder]")       // HANDED says how that went
+        for _ in 0..<30 where handed == before { await pause(1) }   // a busy Mac took longer than the three seconds it had (28 December)
         await pause(3)
         _ = try? await v.evaluateJavaScript("location.href = 'gorillagear://studios'")      // as the pages' own list of machines does
         await pause(2)

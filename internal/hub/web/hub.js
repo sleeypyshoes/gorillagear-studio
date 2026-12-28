@@ -57,8 +57,9 @@ async function call(path, send, signal) {
   } catch {
     throw Object.assign(new Error('The hub isn’t answering.'), { lost: true });
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Try again.'), { needsPin: data.needs_pin });
+  const data = await res.json().catch(() => undefined);
+  if (!res.ok) throw Object.assign(new Error(data?.error || 'Something went wrong. Try again.'), { needsPin: data?.needs_pin });
+  if (data === undefined) throw Object.assign(new Error('The hub isn’t answering.'), { lost: true }); // cut off half way, as on the way to another page
   return data;
 }
 
