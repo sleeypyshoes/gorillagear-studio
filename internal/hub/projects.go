@@ -63,7 +63,8 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 			Found  []shoots.Found      `json:"found"`
 			Cloud  *Cloud              `json:"cloud"` // null when the projects aren't kept in the cloud
 			Edits  map[string]editWork `json:"edits"` // the ones that wait for their parts' own edits, by project
-		}{v, h.meet(), found, h.cloud(), h.editsNow()}, projectProblem(err))
+			Kept   map[string]string   `json:"kept"`  // each project's own folder on this machine, for the machine itself
+		}{v, h.meet(), found, h.cloud(), h.editsNow(), h.projectFoldersFor(r)}, projectProblem(err))
 	})
 	mux.HandleFunc("POST /api/projects/found", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
@@ -204,6 +205,7 @@ type Filmed struct {
 	Why    string `json:"why,omitempty"`
 	Scene  string `json:"scene,omitempty"` // "ready", "not", or "asks": the live camera would have to move, so Multicam asks first
 	Unset  string `json:"unset,omitempty"` // why the scene isn't
+	Set    string `json:"set,omitempty"`   // what that was, such as the look “Dawn”
 }
 
 // film starts filming a part, or finishes if there isn't one. Its script goes on the prompter and its scene
@@ -242,6 +244,11 @@ func (h *Hub) film(r *http.Request) (Filmed, error) {
 	case part.Scene == nil && part.Look == nil:
 		h.orderChanged(nil)
 	default:
+		if part.Look != nil {
+			v.Set = "the look “" + part.Look.Name + "”"
+		} else {
+			v.Set = "the scene “" + part.Scene.Name + "”"
+		}
 		if v.Scene, err = h.setScene(r.Context(), ask.Project, part); err != nil {
 			v.Scene, v.Unset = "not", plainRefusal(err).Error()
 		}

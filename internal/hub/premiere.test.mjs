@@ -515,6 +515,8 @@ try {
   await post('api/projects', { action: 'start', name: 'The Last Shot' });
   const kept = JSON.parse(readFileSync(book, 'utf8')), mine = kept.projects.find((p) => p.name === 'The Last Shot');
   mine.edit = { at: Date.now() - 1000, folder: shot_folder, file: 'The Last Shot.xml', recordings: [] };
+  writeFileSync(join(dir, 'shoots.json'), JSON.stringify({ folders: [dirname(shot_folder)] }));
+  writeFileSync(join(shot_folder, 'project.json'), JSON.stringify({ format: 'project', version: 1, id: mine.id, name: mine.name }));
   writeFileSync(book, JSON.stringify(kept));
   const lucy = app.project;
   closed = true;

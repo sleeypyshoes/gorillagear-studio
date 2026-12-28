@@ -3,7 +3,7 @@
 .pj-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:8px 16px} .pj-back{align-self:flex-start;padding-left:10px;margin-bottom:-8px}
 .pj-list{display:flex;flex-direction:column;gap:8px} .pj-list h2,.pj-bar h2,.pj-card h2{font-size:18px;overflow-wrap:anywhere} .pj-buttons{display:flex;flex-wrap:wrap;gap:8px} .pj-add{flex:none;width:100%}
 .pj-words{flex:1 1 240px;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere} .pj-words .m,.pj-bar p{font-size:15px;text-wrap:pretty}
-.pj-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:16px 20px}
+.pj-bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:16px 20px} .pj-kept{font-size:14px;overflow-wrap:anywhere;margin-top:-8px}
 /* A project in the list */
 .pj-project{border:0;color:var(--text);cursor:pointer;text-align:left;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 24px;padding:18px 22px;font-size:16px} .pj-project:hover{background:var(--raised)} .pj-project>span:first-child{display:flex;flex-direction:column;gap:3px;min-width:0;overflow-wrap:anywhere} .pj-project strong{font-size:18px;font-weight:600}
 .pj-dots{display:flex;gap:3px;flex:0 1 260px} .pj-dots i{flex:1;height:10px;min-width:3px;border-radius:3px;background:var(--raised-2)} .pj-dots .on{background:var(--accent)}

@@ -136,9 +136,6 @@ func (h *Hub) premiereFile(p projects.Shown) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if folder == "" {
-		return "", edits.Problem("This project has no folder on this machine yet.")
-	}
 	return filepath.Join(folder, fileName(p.Name, 100)+".prproj"), nil
 }
 
@@ -156,7 +153,7 @@ func (h *Hub) belongs(p projects.Shown, file string) bool {
 		rel, err := filepath.Rel(folder, strings.TrimPrefix(file, `\\?\`))
 		return folder != "" && err == nil && filepath.IsLocal(rel)
 	}
-	if folder, err := h.projectFolder(p.ID); err == nil && in(folder) {
+	if in(h.projectFolderNow(p.ID)) {
 		return true
 	}
 	_, dirs, err := h.projectNow(p.ID)

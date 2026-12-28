@@ -108,6 +108,7 @@ type Hub struct {
 	calling   meetingLine // to where a guest from anywhere is met
 	podcast   *podcasts
 	linkedMu  sync.Mutex
+	folderMu  sync.Mutex    // one project's folder is made once
 	linked    linkedMachine // what the linked machine said it is called
 	asked     requests      // what the connected AIs want a yes for
 	toClear   sync.Map      // footage an AI has been told to check about in the chat: AI and recording -> toClear
