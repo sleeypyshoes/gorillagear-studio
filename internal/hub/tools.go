@@ -107,8 +107,9 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Make a project, in Studio and in PiPrompter, and switch the prompter to it. It answers with the project's id, which every other tool takes. Then add_part gives it parts.",
 			Input:       object{"name": text("What to call it")}, Do: withArgs(ask.addProject)},
 		mcp.Tool{Name: "control_prompter", Title: "Run the prompter", Required: []string{"do"}, Risky: true,
-			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. From then on stay silent until the person has stopped: your voice would go into the recording. " + recording,
-			Input:       object{"do": pick("What to do", "start", "stop", "top", "again", "pause", "resume", "freestyle")}, Do: withArgs(ask.prompter)},
+			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script, with sound_only for one with no cameras. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. From then on stay silent until the person has stopped: your voice would go into the recording. " + recording,
+			Input: object{"do": pick("What to do", "start", "stop", "top", "again", "pause", "resume", "freestyle"),
+				"sound_only": yesNo("For freestyle alone. true: this one recording is sound only, and Record stays as it is set. Leave it out to go by Record")}, Do: withArgs(ask.prompter)},
 		mcp.Tool{Name: "sync_shoot", Title: "Sync a shoot", Required: []string{"shoot"},
 			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot. To move a camera or a clip by a set amount afterwards, use adjust_sync.",
 			Input:       object{"shoot": text("The shoot's key, from studio_status"), "again": yesNo("true: from the start, even if its sync is up to date. For one that came out wrong")}, Do: withArgs(ask.sync)},
@@ -683,16 +684,24 @@ func (a asker) addProject(ctx context.Context, args struct {
 }
 
 func (a asker) prompter(ctx context.Context, args struct {
-	Do string `json:"do"`
+	Do        string `json:"do"`
+	SoundOnly bool   `json:"sound_only"`
 }) (any, error) {
 	what, ok := map[string]string{"start": "start the read and record", "stop": "stop the read and the recording", "top": "record a fresh take from the top",
 		"freestyle": "record without a script", "again": "go back to the start of the line", "pause": "pause the script", "resume": "carry on with the script"}[args.Do]
 	if !ok {
 		return nil, mcp.Refusal("Pick start, stop, top, again, pause, resume or freestyle.")
 	}
+	body := object{"do": args.Do}
+	if args.SoundOnly {
+		if args.Do != "freestyle" {
+			return nil, mcp.Refusal("sound_only is for a freestyle. For a read, film a voiceover part, or change Record in the settings.")
+		}
+		what, body["sound_only"] = "record sound only, without a script", true
+	}
 	do := func(ctx context.Context) (any, error) {
 		var got object
-		err := a.app(ctx, "piprompter", "POST", "/control", object{"do": args.Do}, &got)
+		err := a.app(ctx, "piprompter", "POST", "/control", body, &got)
 		switch {
 		case err != nil:
 		case args.Do == "stop":
@@ -700,6 +709,9 @@ func (a asker) prompter(ctx context.Context, args struct {
 		case args.Do == "start" || args.Do == "top" || args.Do == "freestyle":
 			a.show("prompter")
 			quietNow(got)
+			if args.SoundOnly && got["sound_only"] != true {
+				got["cameras"] = "This PiPrompter is too old to leave the cameras out of one recording, so it went by Record. It needs 0.38.0 or newer."
+			}
 		}
 		return got, err
 	}
