@@ -204,6 +204,7 @@ type Filmed struct {
 	Why    string `json:"why,omitempty"`
 	Scene  string `json:"scene,omitempty"` // "ready", "not", or "asks": the live camera would have to move, so Multicam asks first
 	Unset  string `json:"unset,omitempty"` // why the scene isn't
+	Set    string `json:"set,omitempty"`   // what that was, such as the look “Dawn”
 }
 
 // film starts filming a part, or finishes if there isn't one. Its script goes on the prompter and its scene
@@ -242,6 +243,11 @@ func (h *Hub) film(r *http.Request) (Filmed, error) {
 	case part.Scene == nil && part.Look == nil:
 		h.orderChanged(nil)
 	default:
+		if part.Look != nil {
+			v.Set = "the look “" + part.Look.Name + "”"
+		} else {
+			v.Set = "the scene “" + part.Scene.Name + "”"
+		}
 		if v.Scene, err = h.setScene(r.Context(), ask.Project, part); err != nil {
 			v.Scene, v.Unset = "not", plainRefusal(err).Error()
 		}

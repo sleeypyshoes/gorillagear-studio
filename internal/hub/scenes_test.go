@@ -148,6 +148,10 @@ func TestAPartWithALook(t *testing.T) {
 	}
 	contains(t, "what Multicam heard", strings.Join(*asked, "\n"), `"look":"warm","look_name":"Warm evening"`, "/api/scenes/part ")
 
+	if said, _ := use(t, h, key, "film_part", film); !strings.Contains(said, `“Warm evening”`) || !strings.Contains(said, "set now") {
+		t.Error("the AI is told what was set:", said)
+	}
+
 	// One takes the place of the other
 	change := func(args string) projects.Part {
 		t.Helper()
@@ -174,10 +178,16 @@ func TestAPartWithALook(t *testing.T) {
 			t.Error(args, said)
 		}
 	}
+	if said, _ := use(t, h, key, "film_part", film); !strings.Contains(said, "no look or scene") {
+		t.Error("the AI is told that there was nothing to set:", said)
+	}
 	// A Multicam from before looks in a running order says so, and doesn't pretend
 	change(`"look":"warm"`)
 	delete(answers, "/api/removed")
 	if said := does(t, h, "/api/filming", film, 200); !strings.Contains(said, `"scene":"not"`) {
 		t.Error(said)
+	}
+	if said, _ := use(t, h, key, "film_part", film); !strings.Contains(said, `"result":"not set"`) {
+		t.Error("the AI is told that it isn't set:", said)
 	}
 }
