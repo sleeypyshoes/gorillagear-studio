@@ -40,6 +40,7 @@ type guests struct {
 	problem  string // why the door isn't open
 	asked    bool   // AnySync was asked, and how that went is in syncSaid
 	syncSaid string
+	readying time.Time // when a call screen that isn't ready yet last said it's open
 	first    int
 }
 
@@ -109,6 +110,7 @@ type interviewState struct {
 	Folder    string          `json:"folder,omitempty"`
 	Meeting   meetingState    `json:"meeting"`
 	Checked   string          `json:"checked,omitempty"` // "ok" once the link opened from the internet, or why it didn't
+	Readying  bool            `json:"getting_ready"`     // the call screen is open, and Ready hasn't been pressed on it
 	Own       []interview.Own `json:"own"`               // each recording there should be, and whether it has come
 }
 
@@ -131,6 +133,7 @@ func (h *Hub) interviewState(r *http.Request) interviewState {
 	st.Sync = h.guests.syncSaid
 	h.guests.mu.Unlock()
 	st.Link, st.Problem, st.Checked = h.guestLink(v)
+	st.Readying = h.readying()
 	if a := h.guests.room.About(); a != nil {
 		st.Own = a.Recordings
 	}
@@ -209,6 +212,7 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 		}
 		answer(w, v, err)
 	})
+	mux.HandleFunc("POST "+at+"/getting-ready", func(w http.ResponseWriter, r *http.Request) { h.getReady(); answer(w, struct{}{}, nil) })
 	mux.HandleFunc("POST "+at+"/folder", func(w http.ResponseWriter, r *http.Request) {
 		v := room.Look()
 		var at Opened
@@ -254,6 +258,19 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 			answer(w, v, inWords(err))
 		})
 	}
+}
+
+// getReady is said every two seconds by a call screen that is open but on which Ready hasn't been pressed.
+func (h *Hub) getReady() {
+	h.guests.mu.Lock()
+	defer h.guests.mu.Unlock()
+	h.guests.readying = time.Now()
+}
+
+func (h *Hub) readying() bool {
+	h.guests.mu.Lock()
+	defer h.guests.mu.Unlock()
+	return time.Since(h.guests.readying) < 6*time.Second && !h.guests.room.ScreenOpen()
 }
 
 func (h *Hub) invite(name, host string, questions []string, letGo, away bool) error {
@@ -303,9 +320,10 @@ func (h *Hub) hostRoutes() map[string]func(*http.Request) (any, error) {
 		"GET /state": func(*http.Request) (any, error) {
 			return object{"mirror": h.callSettings().Mirror, "interview": h.guests.room.Look()}, nil
 		},
-		"GET /find":      h.findEachOther,
-		"GET /cameras":   func(r *http.Request) (any, error) { return h.pictures(r.Context()), nil },
-		"POST /settings": func(r *http.Request) (any, error) { return struct{}{}, said(h.changeCall(r)) },
+		"POST /getting-ready": func(*http.Request) (any, error) { h.getReady(); return struct{}{}, nil },
+		"GET /find":           h.findEachOther,
+		"GET /cameras":        func(r *http.Request) (any, error) { return h.pictures(r.Context()), nil },
+		"POST /settings":      func(r *http.Request) (any, error) { return struct{}{}, said(h.changeCall(r)) },
 		"POST /do": func(r *http.Request) (any, error) {
 			var ask interview.Do
 			if err := interview.Body(r, &ask); err != nil {
@@ -397,6 +415,9 @@ func (h *Hub) callScreen(full, local bool) (Opened, error) {
 	}
 	if h.guests.room.ScreenOpen() {
 		return Opened{}, problem(http.StatusConflict, "The call screen is open already.")
+	}
+	if h.readying() {
+		return Opened{}, problem(http.StatusConflict, "The call screen is open already. Press Ready on it.")
 	}
 	if h.onPhone() {
 		return Opened{URL: "/interview.html?in=app"}, nil

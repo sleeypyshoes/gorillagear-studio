@@ -83,6 +83,9 @@ func (h *Hub) toolBin(ctx context.Context) (any, error) {
 		if k.Recordings > 0 {
 			o["recordings"], o["here"], o["size"], o["length"], o["not_on_google_drive"] = k.Recordings, k.Here, gigabytes(k.Bytes), long(k.Seconds), k.Only
 		}
+		if k.Kind == "clip" {
+			o["size"], o["may_be_the_only_copy"] = gigabytes(k.Bytes), true
+		}
 		list[k.State] = append(list[k.State], o)
 	}
 	out := object{"recycle_bin": list[projects.Deleted], "archive": list[projects.Archived], "only_on_the_prompter": list["prompter"]}
@@ -274,8 +277,12 @@ func (a asker) empty(ctx context.Context, args struct {
 		return nil, mcp.Refusal("Not all of that is in the recycle bin. list_bin shows what is.")
 	}
 	var all Goes
-	names, keys := []string{}, []string{}
+	clips, names, keys := 0, []string{}, []string{}
 	for _, k := range going {
+		if k.Kind == "clip" {
+			clips++
+			k.Here, k.Only = 0, 0 // said by itself: the rest is counted in recordings
+		}
 		all.Recordings += k.Recordings
 		all.Here += k.Here
 		all.Only += k.Only
@@ -291,6 +298,9 @@ func (a asker) empty(ctx context.Context, args struct {
 	note := "This can't be undone."
 	if in := all.inside(); in != "" {
 		note = in + ", " + gigabytes(all.Bytes) + "." + all.copies() + " " + note
+	}
+	if clips > 0 {
+		note = plural(clips, "camera clip") + " in it may be the only copy. " + note
 	}
 	if a.who.Can == connect.All {
 		if ask, ok := a.yes("forever "+strings.Join(keys, " "), args.Code, all.Bytes+int64(all.Recordings), "Delete "+what+" permanently from this machine. "+note); !ok {

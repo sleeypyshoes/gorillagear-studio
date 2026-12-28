@@ -21,6 +21,9 @@ export function podcastPage({ data, interview, ui, here }) {
   const wrong = data.error || interview.error;
   if (wrong) return title('Podcast') + `<p>${esc(wrong)}</p>`;
   const talk = interview.interview, s = data.show;
+  // One was made elsewhere, by Claude or on a phone: its link is what this page is for now.
+  if ('talk' in ui && talk && talk.id !== ui.talk && talk.phase === 'invited') { ui.who = ''; ui.meet = false; }
+  ui.talk = talk?.id;
   if (ui.who === 'link') return interviewPage({ data: interview, ui, here });
   if (s.phase === 'recording') return during(data, ui);
   if (ui.who) return who(data, interview);

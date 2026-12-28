@@ -1,7 +1,10 @@
 name: Installers
 # Tests the hub, then builds the one installer for Windows and for Apple and Intel Macs, and the hub's own for the Pi, and tries each on a clean machine.
-# Run by hand on main with "publish" ticked, it also releases the version in internal/hub/hub.go, once everything has passed,
-# and makes its tag. A version that is out already is refused. What's new comes from packaging/release-notes.md.
+# Run by hand on main with "publish" ticked, it also releases the version in internal/hub/hub.go, and makes its tag. Windows and
+# the Pi go out once they have passed. GitHub is short of Macs, so their files are added when they have passed: until then the
+# release isn't marked as the latest, which is what the website's downloads go by, and a Mac isn't offered it. If a Mac wasn't to
+# be had, run the failed jobs of the same run again. A version that is out already is refused. What's new comes from
+# packaging/release-notes.md.
 on:
   workflow_dispatch:
     inputs:
@@ -57,6 +60,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: actions/setup-go@v5
+        with:
+          go-version: stable
+          cache: false
+      - name: Bring a window that is open to the front
+        shell: pwsh
+        env:
+          STUDIO_WINDOWS: "1"
+        run: go test ./internal/desktop -v
       - run: python packaging/fetch.py windows
       - run: python packaging/premiere.py
       - name: Inno Setup
@@ -152,6 +164,8 @@ jobs:
           path: dist
       - run: python -m pip install Pillow
       - run: python packaging/fetch.py mac-${{ matrix.chip }}
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Build it
         env:                            # only for main, run by hand: a pull request never gets the certificates
           MAC_SIGNING: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && secrets.MAC_SIGNING || '' }}
@@ -168,7 +182,7 @@ jobs:
           if-no-files-found: error
 
   release:
-    needs: [windows, pi, mac]
+    needs: [windows, pi]
     if: inputs.publish
     runs-on: ubuntu-latest
     permissions:
@@ -177,7 +191,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: installer-*
+          pattern: installer-[wp]*
           merge-multiple: true
           path: files
       - name: Publish, with the source of the FFmpeg inside the apps
@@ -187,6 +201,33 @@ jobs:
           set -euo pipefail
           v=$(sed -n 's/^\tVersion *= "\([^"]*\)".*/\1/p' internal/hub/hub.go)
           (cd files && for f in *.sha256; do tr -d '\r' < "$f" | sha256sum -c; done)
-          test "$(ls files/*.exe files/*.pkg files/*-pi.tar.gz | wc -l)" = 4
+          test "$(ls files/*.exe files/*-pi.tar.gz | wc -l)" = 2
           python3 packaging/fetch.py source --into files
-          gh release create "v$v" files/* --target "$GITHUB_SHA" --title "GORILLAGEAR Studio $v" --notes-file packaging/release-notes.md
+          { printf '**On a Mac?** The Mac files for %s are added here once they have passed their tests. Until then, stay on the version you have.\n\n' "$v"; cat packaging/release-notes.md; } > notes.md
+          gh release create "v$v" files/* --latest=false --target "$GITHUB_SHA" --title "GORILLAGEAR Studio $v" --notes-file notes.md
+
+  mac-release:
+    needs: [release, mac]
+    if: inputs.publish
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: installer-mac-*
+          merge-multiple: true
+          path: files
+      - name: Add the Mac files, and mark it as the latest unless a newer one is
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v=$(sed -n 's/^\tVersion *= "\([^"]*\)".*/\1/p' internal/hub/hub.go)
+          (cd files && for f in *.sha256; do tr -d '\r' < "$f" | sha256sum -c; done)
+          test "$(ls files/*.pkg | wc -l)" = 2
+          gh release upload "v$v" files/* --clobber
+          gh release edit "v$v" --notes-file packaging/release-notes.md
+          now=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
+          if [ "$(printf '%s\n' "$now" "v$v" | sort -V | tail -1)" = "v$v" ]; then gh release edit "v$v" --latest; fi

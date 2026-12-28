@@ -6,8 +6,11 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
@@ -15,6 +18,7 @@ import (
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
 // Editing in Premiere Pro, on the computer it is on. Off until the person
@@ -28,7 +32,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 	}
 	list := []mcp.Tool{
 		{Name: "premiere_project", Title: "See the Premiere project", Reads: true,
-			Description: "The project open in Premiere Pro on this computer: its file and its timelines, with how long each is in seconds, which is on screen, and which are copies you may work on. studio_edits are the edits Studio has made that premiere_open_edit can bring in. Start here for anything in Premiere.",
+			Description: "The project open in Premiere Pro on this computer: its file and its timelines, with how long each is in seconds, which is on screen, and which are copies you may work on. studio_edits are the edits Studio has made that premiere_open_edit can bring in. Start here for anything in Premiere. If Premiere is closed, premiere_open_edit starts it.",
 			Do:          plainTool((asker{h, who}).premiereProject)},
 		{Name: "premiere_timeline", Title: "Look at a timeline", Reads: true, Required: []string{"timeline"},
 			Description: "What is on one timeline in Premiere: tracks, clips with their times and effects, transitions and markers. Long ones come in pages: pass pagination.nextOffset as from.",
@@ -99,10 +103,40 @@ func premiereSays(err error) error {
 	case errors.As(err, &said) && !said.Quiet():
 		return mcp.Refusal("Premiere couldn't do that. It said: " + clean(said.Error()))
 	case said.Quiet(), errors.Is(err, context.DeadlineExceeded), errors.Is(err, premiere.ErrStopped):
-		return mcp.Refusal("Premiere didn't answer. Check that it's open, with no message waiting on its screen. Look at the project before trying again: the last thing may have been done.")
+		why, _ := silence()
+		return mcp.Refusal(why)
 	}
 	log.Print(err)
 	return mcp.Refusal("The part that talks to Premiere couldn't be started.")
+}
+
+// premiereRuns is whether Premiere is running on this machine, whether Studio's panel is in it or not.
+var premiereRuns = func() bool {
+	switch runtime.GOOS {
+	case "windows":
+		cmd := exec.Command("tasklist", "/FO", "CSV", "/NH")
+		suite.Quiet(cmd)
+		out, _ := cmd.Output()
+		list := strings.ToLower(string(out))
+		return strings.Contains(list, `"adobe premiere pro.exe"`) || strings.Contains(list, `"adobe premiere.exe"`)
+	case "darwin":
+		return exec.Command("pgrep", "-f", `Adobe Premiere( Pro)?( [0-9]+)?\.app/Contents/MacOS/`).Run() == nil
+	}
+	return false
+}
+
+// silence is why Premiere doesn't answer, as far as can be told from outside it: for an AI, and for the person.
+func silence() (ai, person string) {
+	switch {
+	case premiere.Heard():
+		return "Premiere is open, but it didn't answer. A message box is probably waiting on its screen: ask the person to look, and to close it. Or it's busy with something long. Look at the project before trying again: the last thing may have been done.",
+			"Premiere is open but isn’t answering. Look for a message waiting on its screen, then try again."
+	case premiereRuns():
+		return "Premiere is open, but Studio can't see into it. It may still be starting: try again in a minute. If it goes on, ask the person to look for a message on its screen, or to close Premiere and open it again.",
+			"Premiere is open, but Studio can’t see into it. It may still be starting. If it has started, look for a message on its screen, or close Premiere and open it again."
+	}
+	return "Premiere is closed. premiere_open_edit starts it, with a project's own Premiere project open in it. If you were in the middle of something, look at the project before going on: the last thing may not have been saved.",
+		"Premiere is closed. Open it, wait until it has started, then try again."
 }
 
 func (a asker) premiereProject(ctx context.Context) (any, error) {

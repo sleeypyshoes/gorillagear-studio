@@ -96,6 +96,17 @@ func (c Cloud) json(ctx context.Context, method, path string, send, into any) er
 	return c.ask(ctx, method, path, "application/json", body, into)
 }
 
+// lacks is for a key that Cloudflare knows, but that may not do what is asked. Its permissions can be changed without making another.
+func lacks(may, doing string, err error) error {
+	var r *refused
+	if errors.As(err, &r) && (r.status == 401 || r.status == 403) {
+		return Problem("That key works, but it’s missing a permission for " + doing + ": " + may + ". " + sameKey)
+	}
+	return inWords(doing, err)
+}
+
+const sameKey = "You don’t need a new key. In Cloudflare, under My Profile, API Tokens, edit the one you made, add that and save it. Then press Set it up again here, with the same key."
+
 func inWords(doing string, err error) error {
 	var p Problem
 	var r *refused
@@ -110,6 +121,8 @@ func inWords(doing string, err error) error {
 	return Problem("Cloudflare gave an answer Studio doesn’t know, for " + doing + ".")
 }
 
+const scripts = "Account, Workers Scripts, Edit"
+
 // SetUp makes a meeting point in the account the key is for. One this Studio had there before is taken away once the new one works.
 func (c Cloud) SetUp(ctx context.Context, before Point) (Point, error) {
 	if c.Key = strings.TrimSpace(c.Key); c.Key == "" || strings.ContainsAny(c.Key, " \t\r\n") || len(c.Key) > 400 {
@@ -123,10 +136,10 @@ func (c Cloud) SetUp(ctx context.Context, before Point) (Point, error) {
 		return Point{}, inWords("finding your account", err)
 	}
 	if len(accounts) == 0 {
-		return Point{}, Problem("That key isn’t for any account. Make a new one with the button above.")
+		return Point{}, Problem("That key can’t see your account. It’s missing a permission: Account, Account Settings, Read. " + sameKey)
 	}
 	if len(accounts) > 1 {
-		return Point{}, Problem("That key is for more than one account. Make a new one, and pick a single account under Account Resources.")
+		return Point{}, Problem("That key is for more than one account. In Cloudflare, edit it and pick a single account under Account Resources, then try the same key again.")
 	}
 	in := "/accounts/" + url.PathEscape(accounts[0].ID)
 	p := Point{Account: accounts[0].Name, AccountID: accounts[0].ID, Secret: rand.Text() + rand.Text(), Name: "studio-meeting-point-" + strings.ToLower(rand.Text()[:6]), MadeAt: time.Now().UnixMilli()}
@@ -138,7 +151,7 @@ func (c Cloud) SetUp(ctx context.Context, before Point) (Point, error) {
 	body, kind := c.upload(p.Secret)
 	script := in + "/workers/scripts/" + p.Name
 	if err := c.ask(ctx, "PUT", script, kind, body, nil); err != nil {
-		return Point{}, inWords("putting the meeting point there", err)
+		return Point{}, lacks(scripts, "putting the meeting point there", err)
 	}
 	undo := func() { // nothing half made is left in their account
 		later, stop := context.WithTimeout(context.WithoutCancel(ctx), 20*time.Second)
@@ -147,7 +160,7 @@ func (c Cloud) SetUp(ctx context.Context, before Point) (Point, error) {
 	}
 	if err := c.json(ctx, "POST", script+"/subdomain", map[string]any{"enabled": true, "previews_enabled": false}, nil); err != nil {
 		undo()
-		return Point{}, inWords("giving it an address", err)
+		return Point{}, lacks(scripts, "giving it an address", err)
 	}
 	p.URL = "https://" + p.Name + "." + home + ".workers.dev"
 	if !c.answers(ctx, p.URL) {
@@ -161,7 +174,7 @@ func (c Cloud) SetUp(ctx context.Context, before Point) (Point, error) {
 		Secret string `json:"secret"`
 	}
 	if err := c.json(ctx, "POST", in+"/calls/turn_keys", map[string]string{"name": p.Name}, &relay); err != nil {
-		p.RelayWhy = inWords("the relay", err).Error()
+		p.RelayWhy = lacks("Account, Realtime, Edit", "the relay", err).Error()
 	} else {
 		p.RelayID, p.RelayKey = relay.ID, relay.Secret
 	}
@@ -185,10 +198,10 @@ func (c Cloud) home(ctx context.Context, in string) (string, error) {
 	}
 	var r *refused
 	if err != nil && (!errors.As(err, &r) || r.status != http.StatusNotFound) {
-		return "", inWords("looking for your address", err)
+		return "", lacks(scripts, "looking for your address", err)
 	}
 	if err := c.json(ctx, "PUT", in+"/workers/subdomain", map[string]string{"subdomain": "studio-" + strings.ToLower(rand.Text()[:10])}, &has); err != nil {
-		return "", inWords("making your address", err)
+		return "", lacks(scripts, "making your address", err)
 	}
 	return has.Subdomain, nil
 }

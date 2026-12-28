@@ -719,6 +719,7 @@ func (r *Room) Post(s Side, page, to string, data json.RawMessage) error {
 
 // View is for Studio's own page.
 type View struct {
+	ID         string   `json:"id"`
 	Phase      string   `json:"phase"`
 	Name       string   `json:"name"`
 	Host       string   `json:"host"`
@@ -756,7 +757,7 @@ func (r *Room) Look() *View {
 	if t == nil {
 		return nil
 	}
-	return &View{Phase: t.Phase, Name: t.Name, Host: t.Host, Guest: t.Guest, Headphones: t.Headphones, Here: r.guest.here(now), Screen: r.host.here(now),
+	return &View{ID: t.id(), Phase: t.Phase, Name: t.Name, Host: t.Host, Guest: t.Guest, Headphones: t.Headphones, Here: r.guest.here(now), Screen: r.host.here(now),
 		Takes: slices.Clone(t.Takes), Stopped: t.Stopped, Questions: slices.Clone(t.Questions), At: t.At, Message: t.Message, Sending: copies(t.Pieces), Waiting: r.waiting(),
 		Cameras: t.Cameras, Filmed: t.Filmed, Synced: t.Synced, Now: now.UnixMilli(), Key: t.Key, HostKey: t.HostKey, Port: t.Port, Folder: t.Folder, Away: t.Away,
 		Seconds: t.seconds(), GuestIs: r.guest.faring(now), HostIs: r.host.faring(now)}
