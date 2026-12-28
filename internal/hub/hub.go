@@ -23,6 +23,7 @@ import (
 	"github.com/sleeypyshoes/gorillagear-studio/internal/desktop"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/kit"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/library"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/plugins"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
@@ -62,6 +63,7 @@ type Hub struct {
 
 	lister   shoots.Lister
 	appsMu   sync.Mutex
+	toolsMu  sync.Mutex
 	apps     []suite.App
 	appsAt   time.Time
 	starting sync.Mutex // held while an app is started for a section
@@ -144,6 +146,7 @@ type Hub struct {
 	openFile  func(path string) error
 	whereIs   func(editor string) string // an editing program
 	editors   editorsHere
+	sounds    *library.Library // stock sounds and music, and the person's own
 	hasScreen func() bool
 	hasKiosk  func() bool // a prompter's screen, on a machine with no desktop
 	installer installer
@@ -159,6 +162,7 @@ func New(dir, kind, machine string) *Hub {
 	h.installer = thisInstaller(kind)
 	h.premiere = &premiere.Program{Dir: dir}
 	h.hearing = &shoots.Hearing{Dir: dir}
+	h.sounds = &library.Library{Dir: dir}
 	h.edits, h.eachLook = edits.Open(dir), eachLook
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
