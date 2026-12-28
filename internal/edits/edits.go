@@ -159,7 +159,9 @@ type Brought struct {
 	File      string   `json:"file"` // its name, without the folder
 	Made      int64    `json:"made"`
 	Timelines []string `json:"timelines"`
-	By        string   `json:"by,omitempty"` // the AI that asked for it
+	By        string   `json:"by,omitempty"`        // the AI that asked for it
+	Subtitled []string `json:"subtitled,omitempty"` // the ones that came with a subtitle track
+	Inside    []string `json:"inside,omitempty"`    // the ones where subtitles show from a timeline inside
 }
 
 type file struct {

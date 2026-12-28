@@ -3,6 +3,7 @@ package hub
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log"
 	"path/filepath"
@@ -48,6 +49,9 @@ type brought struct {
 	main      premiere.Timeline
 	backup    string
 	by        string // the AI that first had those timelines brought in
+	lines     int    // of subtitles that came with it
+	unsure    int    // lines that were left out of them
+	wrong     error  // why there are none, or not all
 }
 
 // bringing is one that is on its way, or that nobody has heard the end of.
@@ -132,9 +136,6 @@ func (h *Hub) premiereFile(p projects.Shown) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if folder == "" {
-		return "", edits.Problem("This project has no folder on this machine yet.")
-	}
 	return filepath.Join(folder, fileName(p.Name, 100)+".prproj"), nil
 }
 
@@ -152,7 +153,7 @@ func (h *Hub) belongs(p projects.Shown, file string) bool {
 		rel, err := filepath.Rel(folder, strings.TrimPrefix(file, `\\?\`))
 		return folder != "" && err == nil && filepath.IsLocal(rel)
 	}
-	if folder, err := h.projectFolder(p.ID); err == nil && in(folder) {
+	if in(h.projectFolderNow(p.ID)) {
 		return true
 	}
 	_, dirs, err := h.projectNow(p.ID)
@@ -341,6 +342,8 @@ func (h *Hub) bringIn(ctx context.Context, b *bringing, who *asker) (brought, er
 	} else {
 		h.redraw(b.edit)
 	}
+	b.saying("Adding the subtitles")
+	h.captionBrought(ctx, open.Path, &out, who)
 	b.saying("Opening the timeline")
 	if err := h.premiere.Show(ctx, premiere.Place{Project: open.Path, Timeline: out.main.ID}); err != nil {
 		return out, err
@@ -351,6 +354,72 @@ func (h *Hub) bringIn(ctx context.Context, b *bringing, who *asker) (brought, er
 		}
 	}
 	return out, nil
+}
+
+// captionBrought gives an edit that was just brought in its subtitles, and notes which timelines have them. An edit without
+// them is still an edit, so nothing stops here.
+func (h *Hub) captionBrought(ctx context.Context, project string, out *brought, who *asker) {
+	list, lines, err := h.caption(ctx, project, out.timelines)
+	out.lines, out.wrong = lines, err
+	own, inside := []string{}, []string{}
+	for _, c := range list {
+		out.unsure += c.unsure
+		if len(c.lines) > 0 {
+			own = append(own, c.timeline.ID)
+		}
+		if c.inside {
+			inside = append(inside, c.timeline.ID)
+		}
+	}
+	if len(own) == 0 {
+		return
+	}
+	if who != nil {
+		who.copiesMu.Lock()
+		for i, c := range who.copies {
+			if c.project == project && (slices.Contains(own, c.timeline) || slices.Contains(inside, c.timeline)) {
+				who.copies[i].subtitled, who.copies[i].within = true, slices.Contains(inside, c.timeline)
+			}
+		}
+		who.copiesMu.Unlock()
+	}
+	e, ok := h.edits.In(project)
+	if !ok {
+		return
+	}
+	if err := h.edits.Change(e.ID, func(e *edits.Edit) error {
+		if e.Brought != nil {
+			b := *e.Brought
+			b.Subtitled, b.Inside = own, inside
+			e.Brought = &b
+		}
+		if lines == 0 {
+			return nil
+		}
+		by := ""
+		if who != nil {
+			by = who.who.Name
+		}
+		e.Did(by, fmt.Sprintf("Subtitles, %d lines", lines), time.Now())
+		return nil
+	}); err != nil {
+		log.Print(err)
+	}
+}
+
+// subtitles tells an AI about those that came in with an edit.
+func (b brought) subtitles() string {
+	say := "None: nothing is known of what is said here. premiere_listen can listen to it, and premiere_subtitles adds them."
+	if b.lines > 0 {
+		say = fmt.Sprintf("%d are on already, each timeline with its own. The whole video shows the ones on the parts inside it, so don't add any there. Check the words with premiere_words, and tell the person about any that look misheard. After a cut they may be out of step.", b.lines)
+	}
+	if b.unsure > 0 {
+		say += fmt.Sprintf(" %d lines were left out, as they are cut into and it isn't known which of their words are left.", b.unsure)
+	}
+	if b.wrong != nil {
+		say = fmt.Sprintf("%d were added, then it went wrong: %s Ask the person to look.", b.lines, sentence(premiereSays(b.wrong)))
+	}
+	return say
 }
 
 // bringBack opens the Premiere project that an edit is in, when Studio has no project of its own for it.
@@ -437,6 +506,9 @@ func (h *Hub) openState(e edits.Edit) *openState {
 		st.Say = b.say
 	} else if b.err == nil {
 		st.Done = b.by == "" && time.Since(b.ended) < 8*time.Second
+		if b.by == "" && b.out.wrong != nil {
+			st.Problem = "The edit is in Premiere, but its subtitles aren’t all there. Look at it in Premiere."
+		}
 	} else if b.err != nil && b.by == "" {
 		st.Problem = editorProblem(b.err).Error()
 	}
@@ -525,6 +597,7 @@ func (a asker) broughtIn(ctx context.Context, b *bringing) (any, error) {
 		a.copiesMu.Lock()
 		for _, t := range out.timelines {
 			c := workCopy{ai: a.who.ID, project: out.project, timeline: t.ID}
+			c.subtitled, c.within = a.subtitledIn(c.project, c.timeline)
 			if !slices.ContainsFunc(a.copies, func(o workCopy) bool { return o.ai == c.ai && o.project == c.project && o.timeline == c.timeline }) {
 				a.copies = append(a.copies, c)
 			}
@@ -546,6 +619,9 @@ func (a asker) broughtIn(ctx context.Context, b *bringing) (any, error) {
 		said["next"] = "This edit was in the project already, so nothing was brought in again. The timelines are yours to edit, but the person may have worked on them: read each one first. To bring in a fresh one as well, pass again."
 	default:
 		said["next"] = "These are yours to edit. The one with whole_video holds all of it, with each part's own timeline inside it: to change what is in a part, work on that part's timeline."
+	}
+	if !out.was {
+		said["subtitles"] = out.subtitles()
 	}
 	return said, nil
 }
