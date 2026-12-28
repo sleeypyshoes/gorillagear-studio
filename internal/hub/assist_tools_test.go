@@ -172,14 +172,16 @@ func TestAskingIsTheYes(t *testing.T) {
 func TestSeeingThroughTheCameras(t *testing.T) {
 	h, _ := newHub(t, suite.Windows)
 	key := connectAI(t, h, connect.Look)
-	pretendApp(t, h, "multicam", map[string]string{"/api/state": `{"cameras":[{"id":"wide","name":"Wide","enabled":true},{"id":"top","name":"Top","enabled":true},{"id":"off","name":"Off","enabled":false}]}`,
+	pretendApp(t, h, "multicam", map[string]string{"/api/state": `{"cameras":[{"id":"wide","name":"Wide","enabled":true,"state":{"colour":{"log":true,"lut":"S-Log3 (built in)","text":"In log: S-Log3"}}},{"id":"top","name":"Top","enabled":true},{"id":"off","name":"Off","enabled":false}]}`,
 		"/snapshot/wide.jpg": "\xff\xd8a picture"})
 	if said, ok := use(t, h, key, "look_at_cameras", `{}`); ok || !strings.Contains(said, "See through the cameras") {
 		t.Fatal("it is off until the person switches it on:", said)
 	}
 	does(t, h, "/api/connector/switch", `{"sees":true}`, 200)
 	_, body := ask(h, here, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"look_at_cameras","arguments":{}}}`, "Authorization", "Bearer "+key)
-	contains(t, "a picture and what it is of", body, `"type":"image"`, `"mimeType":"image/jpeg"`, `"data":"/9hhIHBpY3R1cmU="`, `Wide`, "It has no picture now")
+	contains(t, "a picture and what it is of", body, `"type":"image"`, `"mimeType":"image/jpeg"`, `"data":"/9hhIHBpY3R1cmU="`, `Wide`, "It has no picture now", "In log: S-Log3", "The viewing LUT S-Log3 (built in)")
+	_, plain := ask(h, here, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"look_at_cameras","arguments":{"camera":"wide","as_recorded":true}}}`, "Authorization", "Bearer "+key)
+	contains(t, "as it is recorded", plain, `"type":"image"`, "No viewing LUT")
 	if strings.Contains(body, `"Off"`) {
 		t.Error("one that is switched off isn't asked:", body)
 	}
