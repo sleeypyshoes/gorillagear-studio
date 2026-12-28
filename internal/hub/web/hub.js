@@ -153,10 +153,11 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) gone(
 addEventListener('pagehide', () => gone('closed'));
 
 let noteTimer;
-function say(text, undo = null) {
+function say(text, undo = null, undoes = 'Undo') {
   clearTimeout(noteTimer);
   ui.note = text;
   ui.undo = undo; // what puts it back, if anything does
+  ui.undoes = undoes; // and what its button says
   noteTimer = setTimeout(() => { ui.note = ''; ui.undo = null; show(); }, undo ? 9000 : 5000);
   show();
 }
@@ -264,9 +265,13 @@ function show() {
   el.classList.toggle('in-section', !!section);
   el.classList.toggle('in-settings', ui.page === 'settings');
   const top = ui.page === 'settings' ? settingsTop(ui) : ui.page === 'clips' ? `<h1 class="j">${CLIPS.name}</h1><button class="b" data-do="page" data-to="home">Back to Home</button>` : `<div class="brand">${logo}<span class="j">Studio</span></div>`;
-  draw(el, `${rail}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(list.find((m) => m.status)?.status)}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine }) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
-<div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">Undo</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${card}`);
+  const org = projectPages.org;
+  org.begin();
+  const folders = updating ? '' : org.tree(); // drawn first: the page then says which lines it has
+  draw(el, `${rail}${folders}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(list.find((m) => m.status)?.status)}<div class="tools">${tools}</div></header>
+<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org }) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
+<div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">${ui.undoes}</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${updating ? '' : org.over()}${card}`);
+  org.drawn();
   if (!updating) sectionsDrawn(ui, here, { call, show, settings });
   partsDrawn(updating ? null : ui.page === 'clips' ? CLIPS : ui.page === 'settings' && !ui.find.trim() ? entryOf(ui.set) : null, here, { call, show, settings, find: ui.look });
   lookFor();
@@ -349,7 +354,7 @@ async function make() {
   show();
 }
 
-const projectPages = projectActions({ ui, call, refresh, show, say, data: () => projects, apps: () => here?.apps || [],
+const projectPages = projectActions({ ui, call, refresh, show, say, el, data: () => projects, here: () => here, apps: () => here?.apps || [],
   openCameras: (go) => { does.page({ to: 'cameras' }); ui.go = go; show(); },
   openSync: (id) => { does.page({ to: 'sync' }); ui.go = `project:${id}`; show(); },
   openPrompter: () => { ui.way = here.here ? 'prompter' : 'remote'; return does.page({ to: 'prompter' }); } });

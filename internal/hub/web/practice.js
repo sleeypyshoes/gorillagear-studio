@@ -17,7 +17,8 @@ const dayOf = (ts) => { const d = new Date(ts); return `${d.getFullYear()}-${Str
 const recorded = (id, name, ago, takes) => ({ id, key: id, name, started: Date.now() - ago * DAY, day: dayOf(Date.now() - ago * DAY), takes, cameras: 3, status: 'ready', has_edit: true, here: true });
 const part = (id, name, kind, recordings = [], day = '') => ({ id, name, kind, day, recordings });
 const practiceProjects = () => ({
-  projects: [{ id: 'practice', name: 'Bike review', parts: [part('a', 'Intro', 'camera', [recorded('r1', 'Intro', 3, 2)]), part('b', 'First ride', 'freestyle', [], dayOf(Date.now() - DAY)), part('c', 'Verdict', 'camera')] }],
+  folders: [],
+  projects: [{ id: 'practice', name: 'Bike review', at: 0, parts: [part('a', 'Intro', 'camera', [recorded('r1', 'Intro', 3, 2)]), part('b', 'First ride', 'freestyle', [], dayOf(Date.now() - DAY)), part('c', 'Verdict', 'camera')] }],
   loose: [{ ...recorded('r2', 'Untitled', 1, 4), older: false, guess: { project: 'practice', part: 'b', why: 'day' } }],
 });
 
@@ -69,7 +70,7 @@ function runningOrder(path, send) {
   const out = (recs) => loose.unshift(...recs.map((r) => ({ ...r, older: false, guess: null })));
   if (path === '/api/projects') {
     if (!send) return structuredClone({ ...made.projects, filming: made.filming, today: dayOf(Date.now()) });
-    projects.unshift({ id: `p${made.ids}`, name: send.name, parts: [] });
+    projects.unshift({ id: `p${made.ids}`, name: send.name, in: send.in || '', at: first(send.in || ''), parts: [] });
     return { id: `p${made.ids++}` };
   }
   if (path.endsWith('/ready')) return {};
@@ -89,6 +90,59 @@ function runningOrder(path, send) {
     p.parts.splice(to, 0, Object.assign(x, change));
   }
   return {};
+}
+
+// Folders, and moving and copying between them.
+const beside = (to) => [...made.projects.folders, ...made.projects.projects].filter((x) => (x.in || '') === to).sort((a, b) => a.at - b.at);
+const first = (to) => Math.min(0, ...beside(to).map((x) => x.at)) - 1;
+const listsOf = (key) => { // the recordings of a part, or with '' those in none
+  if (!key) return made.projects.loose;
+  return made.projects.projects.flatMap((p) => p.parts).find((x) => x.id === key)?.recordings || refuse();
+};
+function organise(path, send) {
+  const { folders, projects } = made.projects, [, , what, id, act] = path.split('/'), f = folders.find((x) => x.id === id);
+  const its = (x) => [...projects.filter((p) => p.in === x), ...folders.filter((y) => y.in === x).flatMap((y) => its(y.id))];
+  if (path === '/api/folders') { folders.push({ id: `f${made.ids}`, name: send.name, in: send.in || '', at: first(send.in || '') }); return { id: `f${made.ids++}` }; }
+  if (what === 'folders' && act === 'about') return { name: f.name, projects: its(id).length, recordings: its(id).flatMap((p) => p.parts).flatMap((x) => x.recordings).length, scripts: [] };
+  if (what === 'folders' && act === 'bin') {
+    if (send.do === 'restore') { made.gone.get(id)(); return {}; }
+    const gone = its(id), was = [...folders];
+    gone.forEach((p) => bin({ do: send.do, kind: 'project', id: p.id }));
+    for (let more = [id]; more.length;) { const next = folders.filter((x) => more.includes(x.in)).map((x) => x.id); made.projects.folders = folders.filter((x) => !more.includes(x.id)); folders.splice(0, folders.length, ...made.projects.folders); more = next; }
+    made.projects.folders = folders;
+    (made.gone ||= new Map()).set(id, () => { made.projects.folders = was; gone.forEach((p) => bin({ do: 'restore', kind: 'project', id: p.id })); });
+    return { projects: gone.map((p) => p.id) };
+  }
+  if (what === 'folders') { f.name = send.name; return {}; }
+  const { items, to, before } = send, put = [];
+  for (const x of items) {
+    if (x.kind === 'recording') {
+      const from = x.from === undefined ? listsOf('') : listsOf(x.from), all = [made.projects.loose, ...projects.flatMap((p) => p.parts.map((y) => y.recordings))], r = (from.some((y) => y.id === x.id) ? from : all.find((l) => l.some((y) => y.id === x.id))).find((y) => y.id === x.id);
+      if (what === 'move') from.splice(from.indexOf(r), 1);
+      if (to.kind === 'project' && to.id) refuse();
+      if (!all.some((l) => l !== listsOf(to.id) && l.includes(r)) || to.id) listsOf(to.id).push(r);
+      put.push({ kind: x.kind, id: x.id, from: to.id });
+    } else if (x.kind === 'part') {
+      const p = projects.find((y) => y.parts.some((z) => z.id === x.id)), i = p.parts.findIndex((z) => z.id === x.id), home = projects.find((y) => y.id === to.id);
+      const it = what === 'move' ? p.parts.splice(i, 1)[0] : { ...p.parts[i], id: `n${made.ids++}`, name: `${p.parts[i].name} copy`, recordings: [] }, j = home.parts.findIndex((z) => z.id === before);
+      home.parts.splice(j < 0 ? home.parts.length : j, 0, it);
+      put.push({ kind: x.kind, id: it.id });
+    } else {
+      let it = [...folders, ...projects].find((y) => y.id === x.id);
+      if (what === 'copy') {
+        if (x.kind === 'folder') refuse();
+        it = { ...structuredClone(it), id: `p${made.ids++}`, name: `${it.name} copy` };
+        it.parts.forEach((y) => { y.id = `n${made.ids++}`; });
+        projects.push(it);
+      }
+      const all = beside(to.id).filter((y) => y !== it), j = all.findIndex((y) => y.id === before);
+      all.splice(j < 0 ? all.length : j, 0, it);
+      it.in = to.id;
+      all.forEach((y, k) => { y.at = k; });
+      put.push({ kind: x.kind, id: it.id });
+    }
+  }
+  return { made: put };
 }
 function place(id, { project, part: to }) {
   const { projects, loose } = made.projects, homes = [loose, ...projects.flatMap((p) => p.parts.map((x) => x.recordings))];
@@ -128,7 +182,9 @@ export async function answer(path, send) {
   if (path === '/api/filming') { made.filming = send.part ? send : null; return {}; }
   if (path === '/api/scripts') return { scripts: ['Intro', 'Verdict'].map((title) => ({ title, filename: `${title}.md`, source: 'saved' })) };
   if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })), looks: [{ id: 'Warm evening', name: 'Warm evening', project: '' }] };
-  if (what === 'recordings') return place(id, send);
+  if (['folders', 'move', 'copy'].includes(what)) return organise(path, send);
+  if (what === 'recordings') return act === 'play' ? {} : place(id, send);
+  if (what === 'play') return {};
   if (path === '/api/plugins') return { features: made.features.map((f) => ({ ...f })), plugins: made.plugins.map((p) => ({ ...p })), examples: [] };
   if (path === '/api/ai') return { error: 'This is where you’d add your own AI. Leave the practice first.' };
   if (path === '/api/connector') return { error: 'This is where you’d connect the AI you already use. Leave the practice first.' };

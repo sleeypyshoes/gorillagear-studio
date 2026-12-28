@@ -87,6 +87,25 @@ func (h *Hub) organiseRoutes(mux *http.ServeMux) {
 		}
 		answer(w, object{"made": made}, folderProblem(err))
 	})
+	// The prompter reads a recording out, on this machine's speakers
+	mux.HandleFunc("POST /api/recordings/{id}/play", func(w http.ResponseWriter, r *http.Request) {
+		answer(w, struct{}{}, plainRefusal(h.playRecording(r.Context(), r.PathValue("id"))))
+	})
+	mux.HandleFunc("POST /api/play/stop", func(w http.ResponseWriter, r *http.Request) {
+		err := h.app(r.Context(), thePrompter, "POST", "/assist/do", object{"do": "play", "what": "stop"}, nil)
+		answer(w, struct{}{}, plainRefusal(err))
+	})
+}
+
+func (h *Hub) playRecording(ctx context.Context, id string) error {
+	got, err := h.clips(ctx, object{"recordings": []string{id}})
+	if err != nil {
+		return err
+	}
+	for _, c := range got.Recordings {
+		return h.app(ctx, thePrompter, "POST", "/assist/do", object{"do": "play", "what": "read", "recording": c.Stamp}, nil)
+	}
+	return problem(http.StatusNotFound, "The prompter on this machine doesn’t have that recording’s sound.")
 }
 
 func folderProblem(err error) error {

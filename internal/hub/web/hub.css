@@ -119,7 +119,7 @@ a.ri{text-decoration:none} .hub a.ri:hover{color:var(--text)} .hub a:focus-visib
 .acts+.hint{margin-top:-14px}
 .qr{width:min(190px,34vh);border-radius:12px}
 /* The pixel art (art.js). It is only ever shown at whole steps, or its pixels come out uneven. */
-.px{--k:2;--on:0;--cell:calc(16px*var(--k));display:block;flex:none;width:var(--cell);height:var(--cell);background:url(pixels.png) calc(var(--x)*-1*var(--cell)) calc((var(--y) + var(--on))*-1*var(--cell))/calc(21*var(--cell)) auto no-repeat;image-rendering:pixelated}
+.px{--k:2;--on:0;--cell:calc(16px*var(--k));display:block;flex:none;width:var(--cell);height:var(--cell);background:url(pixels.png) calc(var(--x)*-1*var(--cell)) calc((var(--y) + var(--on))*-1*var(--cell))/calc(26*var(--cell)) auto no-repeat;image-rendering:pixelated}
 @keyframes px{to{background-position-x:calc(var(--n)*-1*var(--cell))}} .px.moves{animation:px var(--s) steps(var(--n)) infinite}
 :is(.ri[aria-current="page"],.b.p,.two-up [aria-pressed="true"]) .px:not(.moves){--on:1}
 .b .px{margin:-2px 0} .ri .px{margin:-2px 0 -1px} .titled{display:flex;align-items:center;gap:20px;min-width:0} .mach{position:relative;display:block} .mach .px+.px{position:absolute;right:-34px;bottom:0}

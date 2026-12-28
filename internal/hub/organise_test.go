@@ -78,3 +78,18 @@ func TestAnAIUsesFolders(t *testing.T) {
 		t.Error("in the recycle bin")
 	}
 }
+
+func TestARecordingIsPlayed(t *testing.T) {
+	h, _, _, _ := binHub(t)
+	asked := pretendApp(t, h, "piprompter", map[string]string{"/bin/about": `{"recordings":{"one":{"stamp":"s1","name":"Take one"}},"scripts":[]}`, "/assist/do": `{"playing":true}`})
+	does(t, h, "/api/recordings/one/play", `{}`, 200)
+	if got := last(asked); got != `/assist/do {"do":"play","recording":"s1","what":"read"}` {
+		t.Error(got)
+	}
+	does(t, h, "/api/play/stop", `{}`, 200)
+	if got := last(asked); got != `/assist/do {"do":"play","what":"stop"}` {
+		t.Error(got)
+	}
+	pretendApp(t, h, "piprompter", map[string]string{"/bin/about": `{"recordings":{},"scripts":[]}`})
+	does(t, h, "/api/recordings/two/play", `{}`, 404)
+}
