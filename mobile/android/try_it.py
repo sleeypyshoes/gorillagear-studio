@@ -186,11 +186,22 @@ def tap(words: str, among: bool = False, below: int = 0, was: int = -1) -> bool:
     if below:                       # further down the page, or behind the bar at the bottom: scrolled to, as a person would
         wide, high = map(int, re.findall(r"(\d+)x(\d+)", shell("wm size"))[-1])
         if bottom <= top or (top + bottom) // 2 > high * 0.85 and top != was:      # one that stays where it was is at the page's end
-            shell(f"input swipe {wide // 2} {high * 7 // 10} {wide // 2} {high * 4 // 10} 600")
+            # From where there is nothing to press: a swipe that began on a list opened it
+            nodes = re.findall(r'<node [^>]*clickable="true"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/screen.xml", check=False))
+            taken = [(t, b) for l, t, r, b in (map(int, n) for n in nodes) if l <= wide // 2 <= r and b - t < high // 4]
+            start = next((y for y in range(high * 7 // 10, high * 45 // 100, -20) if not any(t - 20 <= y <= b + 20 for t, b in taken)), high * 7 // 10)
+            shell(f"input swipe {wide // 2} {start} {wide // 2} {start - high * 3 // 10} 600")
             time.sleep(1.5)
             return below > 1 and tap(words, among, below - 1, top)
     shell(f"input tap {(left + right) // 2} {(top + bottom) // 2}")
     return True
+
+
+def gone(words: str) -> bool:
+    """Whether nothing on the screen says this any more."""
+    shell("rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml 2>&1", check=False)
+    screen = shell("cat /sdcard/screen.xml", check=False)
+    return "<node" in screen and f'text="{words}"' not in screen
 
 
 HEAR = """
@@ -329,9 +340,10 @@ def main() -> None:
     say("the call screen can be opened", tap("Open the call screen", below=8))
     time.sleep(12)
     picture(a.out, "5b-call")
-    say("it can use the camera and the microphone", tap("Ready", below=8))
+    ready = tap("Ready", below=8)
     time.sleep(5)
     picture(a.out, "5c-call")
+    say("it can use the camera and the microphone", ready and bool(wait(lambda: gone("Ready"), 20)))
     say("and leads back", tap("Back to Studio", below=8))
 
     own_camera(key)
