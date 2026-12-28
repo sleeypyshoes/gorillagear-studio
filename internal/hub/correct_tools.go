@@ -13,14 +13,15 @@ import (
 // Putting a recording right after it was made, for an AI: where its takes were cut, its sound, and playing it back.
 // PiPrompter's side is its assist.py and correct.py, from 0.33.0. Cutting something out, and a line made good that has no
 // take, are from 0.37.0.
+// Leaving a line out of the edit is from the version after 0.38.0.
 
 func (a asker) correctTools() []mcp.Tool {
 	session := text("The recording's id, from list_sessions. Leave it out for the latest one")
 	lines := object{"type": "array", "items": object{"type": "integer"}, "description": "The lines' numbers, from check_recording. For fit and repeats, leave it out for every line that needs it"}
 	return []mcp.Tool{
 		{Name: "correct_recording", Title: "Correct where takes were cut", Required: []string{"how"},
-			Description: "Put right a take that begins or ends in the wrong place, so that nothing has to be read again when the words are there. Start with fit: it moves takes to the words that were heard, for the lines given or all that check_recording says were cut wrong. times sets a line's start or end yourself. split gives the rest of a take to another line. join makes one of two reads of a line. cut takes a stumble out of the middle of a take, from one time to another; repeats cuts out the words that were said twice, for the lines given or all in lines_said_twice. read_again and good_as_it_is change whether a line is to be read again: when the person says that a line is good, good_as_it_is keeps it, clears its warning and has it in the edit, also one with no take. The sound itself is never changed, the takes there were are kept, and the undo it answers with goes to undo_delete. Play the line back afterwards with play_recording.",
-			Input: object{"session": session, "how": pick("What to do", "fit", "times", "split", "join", "cut", "repeats", "read_again", "good_as_it_is"), "lines": lines, "line": whole("The line, for times, split, join and cut"),
+			Description: "Put right a take that begins or ends in the wrong place, so that nothing has to be read again when the words are there. Start with fit: it moves takes to the words that were heard, for the lines given or all that check_recording says were cut wrong. times sets a line's start or end yourself. split gives the rest of a take to another line. join makes one of two reads of a line. cut takes a stumble out of the middle of a take, from one time to another; repeats cuts out the words that were said twice, for the lines given or all in lines_said_twice. read_again and good_as_it_is change whether a line is to be read again: when the person says that a line is good, good_as_it_is keeps it, clears its warning and has it in the edit, also one with no take. leave_out keeps lines out of the edit without deleting anything, such as the end of a freestyle once the person has finished, and put_back has them in again. The sound itself is never changed, the takes there were are kept, and the undo it answers with goes to undo_delete. Play the line back afterwards with play_recording.",
+			Input: object{"session": session, "how": pick("What to do", "fit", "times", "split", "join", "cut", "repeats", "read_again", "good_as_it_is", "leave_out", "put_back"), "lines": lines, "line": whole("The line, for times, split, join and cut"),
 				"start": number("times: where the take starts, in seconds into its sound file. Leave it out to keep it"), "end": number("times: where it ends. Leave it out to keep it"),
 				"from": number("cut: where what goes begins, in seconds into the sound file"), "until": number("cut: and where it ends"),
 				"run": text("times: the sound file, from check_recording. Only for a line with no take, when there are several files"),
@@ -127,8 +128,11 @@ func (a asker) correct(ctx context.Context, args struct {
 	case "read_again", "good_as_it_is":
 		what = "Change which lines are to be read again"
 		send["how"], send["lines"], send["again"] = "flag", lines, args.How == "read_again"
+	case "leave_out", "put_back":
+		what = map[string]string{"leave_out": "Leave lines out of the edit", "put_back": "Put lines back in the edit"}[args.How]
+		send["lines"] = lines
 	default:
-		return nil, mcp.Refusal("Pick fit, times, split, join, cut, repeats, read_again or good_as_it_is.")
+		return nil, mcp.Refusal("Pick fit, times, split, join, cut, repeats, read_again, good_as_it_is, leave_out or put_back.")
 	}
 	var got object
 	if err := a.assistDo(ctx, "correct", send, &got); err != nil {
