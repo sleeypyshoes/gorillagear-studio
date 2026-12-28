@@ -1,6 +1,8 @@
 package hub
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -135,7 +137,7 @@ func TestAnAIUsesTheWindowThatIsOpen(t *testing.T) {
 	}
 	// Studio's own, minimised: brought back
 	is("hidden", "true")
-	if said := page(""); len(d.pages) != 2 || !strings.Contains(said, "brought back") {
+	if said := page(""); len(d.pages) != 2 || !strings.Contains(said, "opened again") {
 		t.Error(said, d.pages)
 	}
 	// Closed: a new one
@@ -159,5 +161,60 @@ func TestAnAIUsesTheWindowThatIsOpen(t *testing.T) {
 	time.Sleep(50 * time.Millisecond)
 	if said := page(""); len(d.pages) != 4 || !strings.Contains(said, `"showing":true`) || !strings.Contains(said, "open already") {
 		t.Error(said, d.pages)
+	}
+}
+
+// A window that is behind another, or is from before the hub was started again, comes to the front as it is.
+func TestTheWindowComesToTheFront(t *testing.T) {
+	h, d := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.All)
+	h.turnsIn = time.Second
+	fronted, answers := 0, true
+	h.bringPage = func(_, title string, browsers bool) bool {
+		fronted++
+		if answers {
+			go ask(h, here, "GET", "/api/state?on=podcast&window=a&own=1", "")
+		}
+		return title == pageTitle && !browsers
+	}
+	page := func() string {
+		said, _ := use(t, h, key, "open_page", `{"page":"podcast"}`)
+		return said
+	}
+	if said := page(); fronted != 1 || len(d.pages) != 0 || !strings.Contains(said, "brought to the front") || !strings.Contains(said, `"showing":true`) {
+		t.Error("one this hub hasn't heard from:", said, d.pages)
+	}
+	ask(h, here, "POST", "/api/window", `{"window":"a","is":"hidden","own":true}`)
+	if said := page(); fronted != 2 || len(d.pages) != 0 || !strings.Contains(said, "brought to the front") {
+		t.Error("one behind another:", said, d.pages)
+	}
+	if err := h.Show(nil); err != nil || fronted != 3 || len(d.pages) != 0 {
+		t.Error("Studio started a second time:", err, fronted, d.pages)
+	}
+	ask(h, here, "POST", "/api/window", `{"window":"a","is":"hidden","own":true}`)
+	answers = false // it isn't Studio after all, or it is stuck
+	if said := page(); len(d.pages) != 1 || !strings.Contains(said, "closed and opened again") {
+		t.Error("one that doesn't answer:", said, d.pages)
+	}
+}
+
+// open_app has one window too: the app's page in Studio's.
+func TestAnAppOpensInStudiosWindow(t *testing.T) {
+	h, d := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.All)
+	pretendApp(t, h, "multicam", nil)
+	entry := filepath.Join(h.Dir, "apps", "multicam.json")
+	old, _ := os.ReadFile(entry)
+	write(t, entry, strings.Replace(string(old), `"kind":"app"`, `"kind":"app","window":{"desktop":true,"none":true}`, 1))
+	h.forgetApps()
+	windowSays(t, h, "cameras")
+	h.turnsIn = 2 * time.Second
+	ask(h, here, "GET", "/api/state?on=home&window=a&own=1", "")
+	said, ok := use(t, h, key, "open_app", `{"app":"multicam"}`)
+	if !ok || !strings.Contains(said, `"showing":true`) || !strings.Contains(said, "open already") || len(d.pages)+len(d.started) != 0 {
+		t.Error(said, d.pages, d.started)
+	}
+	if said, ok := use(t, h, key, "open_app", `{"app":"multicam","own_window":true}`); !ok || len(d.pages)+len(d.started) != 1 {
+		t.Error("in one of its own, if asked:", said, d.pages, d.started)
 	}
 }

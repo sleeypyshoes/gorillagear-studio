@@ -100,8 +100,8 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, ask.afterTools()...)
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
-			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
-			Input:       object{"app": text("The app's id, from studio_status, such as piprompter")}, Do: withArgs(ask.openApp)},
+			Description: "Start one of the apps and show it to the person, on its page in the Studio window that is open. The answer is open_page's: window says which window it was, and only say that it is showing when the answer does. Not while anything is recording or prompting.",
+			Input:       object{"app": text("The app's id, from studio_status, such as piprompter"), "own_window": yesNo("Open it in a window of its own instead, beside Studio's. Only when the person asks for that")}, Do: withArgs(ask.openApp)},
 		mcp.Tool{Name: "add_script", Title: "Add a script", Required: []string{"name", "text"},
 			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud, but for camera marks. " + scriptMarks,
 			Input:       object{"name": text("What to call it"), "text": text("The whole script"), "project": text("A project's id. Leave it out for none")}, Do: withArgs(ask.addScript)},
@@ -603,6 +603,7 @@ func (a asker) check(ctx context.Context, args struct {
 
 func (a asker) openApp(ctx context.Context, args struct {
 	App string `json:"app"`
+	Own bool   `json:"own_window"`
 }) (any, error) {
 	if !a.hasScreen() {
 		return nil, mcp.Refusal("This machine has no screen to open it on.")
@@ -613,6 +614,15 @@ func (a asker) openApp(ctx context.Context, args struct {
 	app, ok := find(a.Apps(ctx), args.App)
 	if !ok || !app.Installed {
 		return nil, mcp.Refusal("That app isn't on this machine.")
+	}
+	if page := appScreens[app.ID]; page != "" && app.Framed && !args.Own {
+		a.starting.Lock()
+		_, err := a.startQuietly(ctx, app)
+		a.starting.Unlock()
+		if err != nil {
+			return nil, mcp.Refusal(err.Error())
+		}
+		return a.turnToPage(ctx, screens[page], page, false)
 	}
 	var err error
 	window := false

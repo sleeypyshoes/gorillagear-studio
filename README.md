@@ -136,7 +136,7 @@ Cameras, lights, sliders, gimbals and scenes that were set up on one linked mach
 
 The windows of a linked machine, with two Studios and the real PiPrompter and Multicam in a browser: `node internal/hub/enter.test.mjs <the built hub> <the autocue command> <the multicam command>`.
 
-The window that an AI turns to a page (Linux, with Xvfb): `node internal/hub/windows.test.mjs <the built hub>`.
+The window that an AI turns to a page (Linux, with Xvfb): `node internal/hub/windows.test.mjs <the built hub> <a part's in-studio.js>`. It also checks that web links open in the person's own browser (`web/links.js`), from the parts too. Bringing a real window forward on Windows: `STUDIO_WINDOWS=1 go test ./internal/desktop`.
 
 The settings, with two Studios and the real PiPrompter and AnySync in a browser: `node internal/hub/carried.test.mjs <the built hub> <the autocue command> <AnySync's src/main/main.js>`.
 
@@ -154,6 +154,8 @@ The frame is named `studio`, and its address is the part's own page with `settin
 | Studio, to the settings | `{type: 'studio', shown: false}` | None of them are looked at now |
 | Studio, to the settings | `{type: 'studio-view', top, height}` | Which of the tall page can be seen, so that a question or a message goes there |
 | Studio, to a part's ordinary page | `{type: 'studio', shown, go, settings: true}` | This Studio has the one Settings, so the page can leave its own out |
+| Studio, to any page of a part | `{type: 'studio', links: true}`, with the rest | This is Studio's own window, so the page hands its web links over |
+| Any page of a part | `{type: 'studio-link', url}` | Open this in the person's own browser |
 | The settings | `{type: 'studio-settings', height}` | How tall they are. 0 is none in this entry |
 | The settings | `{type: 'studio-settings', has: [{entry, name, words}]}` | Every setting there is, for the search |
 | The settings | `{type: 'studio-settings', at}` | How far down the one looked for is, or something that was just opened there: Studio goes to it |

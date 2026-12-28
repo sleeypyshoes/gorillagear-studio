@@ -26,8 +26,8 @@ func write(t *testing.T, path, text string) {
 }
 
 type did struct {
-	started, pages, files []string
-	first                 string // where the last page was sent first
+	started, pages, files, links []string
+	first                        string // where the last page was sent first
 }
 
 func newHub(t *testing.T, kind string) (*Hub, *did) {
@@ -45,6 +45,8 @@ func newHub(t *testing.T, kind string) (*Hub, *did) {
 		d.pages = append(d.pages, url+" "+how)
 		return nil
 	}
+	h.bringPage = func(string, string, bool) bool { return false }
+	h.openLink = func(url string) error { d.links = append(d.links, url); return nil }
 	h.openFile = func(path string) error { d.files = append(d.files, path); return nil }
 	h.turnsIn = 50 * time.Millisecond
 	h.hasScreen = func() bool { return true }
@@ -70,6 +72,23 @@ func ask(h *Hub, from, method, path, body string, head ...string) (int, string) 
 	w := httptest.NewRecorder()
 	h.server.Handler.ServeHTTP(w, r)
 	return w.Code, w.Body.String()
+}
+
+// Studio's own window is a browser's too, so its links go to the one the person uses.
+func TestLinksOpenInThePersonsOwnBrowser(t *testing.T) {
+	h, d := newHub(t, suite.Windows)
+	const page = "https://dash.cloudflare.com/profile/api-tokens?to=/a&b=%20c"
+	if code, text := ask(h, here, "POST", "/api/link", `{"url":"`+page+`"}`); code != 200 || !slices.Equal(d.links, []string{page}) {
+		t.Fatal(code, text, d.links)
+	}
+	for _, bad := range []string{"", "file:///C:/Windows/notepad.exe", "notepad.exe", "javascript:alert(1)", "https://", "ms-settings:display"} {
+		if code, _ := ask(h, here, "POST", "/api/link", `{"url":"`+bad+`"}`); code != 400 {
+			t.Error(bad, code)
+		}
+	}
+	if code, _ := ask(h, phone, "POST", "/api/link", `{"url":"`+page+`"}`); code == 200 || len(d.links) != 1 {
+		t.Error("another device opened something on this machine", code, d.links)
+	}
 }
 
 func TestWhoMayUseIt(t *testing.T) {

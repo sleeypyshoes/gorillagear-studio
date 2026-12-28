@@ -57,6 +57,7 @@ func (h *Hub) routes() http.Handler {
 		answer(w, v, err)
 	})
 	mux.HandleFunc("POST /api/window", h.windowIs)
+	mux.HandleFunc("POST /api/link", h.link)
 	// The hub was started a second time: its window comes back, as asked.
 	mux.HandleFunc("POST /api/window/show", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
@@ -415,6 +416,25 @@ func (h *Hub) ShootsOnPhone() {
 	if err := suite.ChangeShootFolders(h.Dir, folder, ""); err != nil {
 		log.Printf("the phone's folder for shoots: %v", err)
 	}
+}
+
+// link opens a web page for Studio's own window. That is a browser's window too, and by itself it would open the page there,
+// whichever browser the person uses.
+func (h *Hub) link(w http.ResponseWriter, r *http.Request) {
+	var ask struct {
+		URL string `json:"url"`
+	}
+	err := body(r, &ask)
+	if err == nil {
+		u, bad := url.Parse(ask.URL)
+		switch {
+		case bad != nil || u.Scheme != "https" && u.Scheme != "http" || u.Host == "" || len(ask.URL) > 4000:
+			err = problem(http.StatusBadRequest, "That isn't the address of a web page.")
+		case !isLocal(r) || !h.hasScreen() || h.openLink(u.String()) != nil:
+			err = problem(http.StatusConflict, "The page can't be opened from here.")
+		}
+	}
+	answer(w, object{}, err)
 }
 
 // showsFolders says whether a folder of this machine can be shown to whoever asks. An iPhone or iPad does it in its Files app.

@@ -149,6 +149,8 @@ type Hub struct {
 	last      func(name string, args ...string) (string, error)
 	networks  func() []net.Addr                               // the networks this machine is on
 	openPage  func(url, first string, fullscreen *bool) error // first: where it goes before that, if anywhere. nil: as last time
+	bringPage func(url, title string, browsers bool) bool     // brings its window that is open to the front
+	openLink  func(url string) error                          // in the person's own browser
 	openFile  func(path string) error
 	whereIs   func(editor string) string // an editing program
 	editors   editorsHere
@@ -161,7 +163,7 @@ type Hub struct {
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
 		guesses: guesses{now: time.Now}, askers: askers{now: time.Now},
-		start: desktop.Start, last: desktop.Last, openFile: desktop.File, whereIs: whereIs, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
+		start: desktop.Start, last: desktop.Last, openFile: desktop.File, openLink: desktop.Link, whereIs: whereIs, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
@@ -173,7 +175,8 @@ func New(dir, kind, machine string) *Hub {
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
 	h.turnsIn = turnsIn
-	h.openPage = (&desktop.Pages{Dir: filepath.Join(dir, "windows")}).Open
+	pages := &desktop.Pages{Dir: filepath.Join(dir, "windows")}
+	h.openPage, h.bringPage = pages.Open, pages.Front
 	if f, err := os.Open(h.settingsPath()); err == nil {
 		var s Settings
 		if err := suite.ReadJSON(f, &s); err != nil {
@@ -199,10 +202,18 @@ func (h *Hub) snapshot() Settings {
 	return h.settings
 }
 
-// Show opens the hub's own window, or brings it back as asked if it is open.
+// Show brings the hub's own window to the front, or opens it. Asked for full screen or not, it opens afresh as asked.
 func (h *Hub) Show(full *bool) error {
-	return h.openPage(suite.LocalURL(h.Port())+"/?own=1", "", full)
+	if full == nil && h.windowBack(false) {
+		return nil
+	}
+	return h.openOwn(full)
 }
+
+func (h *Hub) ownPage() string { return suite.LocalURL(h.Port()) + "/?own=1" }
+
+// openOwn opens the hub's own window afresh, in place of the one there is.
+func (h *Hub) openOwn(full *bool) error { return h.openPage(h.ownPage(), "", full) }
 
 // openToNetwork says whether other devices may use this hub.
 func (h *Hub) openToNetwork(s Settings) bool {
