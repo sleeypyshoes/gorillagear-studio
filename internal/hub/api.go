@@ -84,7 +84,6 @@ func (h *Hub) routes() http.Handler {
 	h.syncRoutes(mux)
 	h.fetchRoutes(mux)
 	h.projectFolderRoutes(mux)
-	h.moveRoutes(mux)
 	h.interviewRoutes(mux)
 	h.podcastRoutes(mux)
 	h.editorRoutes(mux)
