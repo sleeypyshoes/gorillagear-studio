@@ -106,3 +106,58 @@ func TestTheScriptComesIntoViewWhenAReadBegins(t *testing.T) {
 		}
 	}
 }
+
+// One window is enough: an AI uses the one that is open, and says which it was.
+func TestAnAIUsesTheWindowThatIsOpen(t *testing.T) {
+	h, d := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.All)
+	h.turnsIn = 400 * time.Millisecond
+	page := func(more string) string {
+		said, ok := use(t, h, key, "open_page", `{"page":"podcast"`+more+`}`)
+		if !ok {
+			t.Fatal(said)
+		}
+		return said
+	}
+	is := func(how string, own string) {
+		if code, text := ask(h, here, "POST", "/api/window", `{"window":"a","is":"`+how+`","own":`+own+`}`); code != 200 {
+			t.Fatal(code, text)
+		}
+	}
+
+	// In a browser, in another tab: only the person can go to it, and it waits for them
+	is("hidden", "false")
+	if said := page(""); len(d.pages) != 0 || !strings.Contains(said, "in a browser") || !strings.Contains(said, `"showing":false`) || h.goTo.waits != browserWaits {
+		t.Error(said, d.pages)
+	}
+	if said := page(`,"new_window":true`); len(d.pages) != 1 || !strings.Contains(said, `"window":"new"`) {
+		t.Error(said, d.pages)
+	}
+	// Studio's own, minimised: brought back
+	is("hidden", "true")
+	if said := page(""); len(d.pages) != 2 || !strings.Contains(said, "brought back") {
+		t.Error(said, d.pages)
+	}
+	// Closed: a new one
+	is("closed", "true")
+	if said := page(""); len(d.pages) != 3 || !strings.Contains(said, `"window":"new"`) {
+		t.Error(said, d.pages)
+	}
+	// Closed without a word, just before
+	ask(h, here, "GET", "/api/state?on=home&window=b", "")
+	if said := page(""); len(d.pages) != 4 || !strings.Contains(said, `"window":"new"`) {
+		t.Error(said, d.pages)
+	}
+	// Another device's window isn't on this machine
+	ask(h, phone, "GET", "/api/state?on=podcast&window=c", "")
+	h.windows.is("b", "closed", false)
+	if seen, own, browser := h.windows.there(); seen || own || browser {
+		t.Error("a phone counted as a window here")
+	}
+	// In view: it turns, and nothing opens
+	windowSays(t, h, "podcast&window=d")
+	time.Sleep(50 * time.Millisecond)
+	if said := page(""); len(d.pages) != 4 || !strings.Contains(said, `"showing":true`) || !strings.Contains(said, "open already") {
+		t.Error(said, d.pages)
+	}
+}

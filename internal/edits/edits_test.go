@@ -148,3 +148,26 @@ func TestAFileHalfMadeWhenStudioClosedSaysSo(t *testing.T) {
 		t.Fatalf("%+v", got.Videos[0])
 	}
 }
+
+func TestAFolderThatMoved(t *testing.T) {
+	s, e := begun(t)
+	from, to := filepath.Join("/shoots", "Bike"), filepath.Join("/projects", "Bike review")
+	s.Change(e.ID, func(e *Edit) error {
+		e.File = filepath.Join(from, "Bike.prproj")
+		e.Videos = []Video{{ID: "v", XML: filepath.Join(from, "Finished", "a.xml"), File: filepath.Join("/shoots", "Bike 2", "a.mp4")}}
+		return nil
+	})
+	if err := s.Moved(from, to); err != nil {
+		t.Fatal(err)
+	}
+	got, ok := Open(filepath.Dir(s.path)).Of("p1")
+	if !ok || got.File != filepath.Join(to, "Bike.prproj") || got.Videos[0].XML != filepath.Join(to, "Finished", "a.xml") {
+		t.Errorf("%+v", got)
+	}
+	if got.Videos[0].File != filepath.Join("/shoots", "Bike 2", "a.mp4") {
+		t.Error("another folder whose name begins the same")
+	}
+	if _, ok := s.Of(""); ok {
+		t.Error("no project is not a project")
+	}
+}

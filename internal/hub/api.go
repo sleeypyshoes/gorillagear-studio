@@ -56,6 +56,7 @@ func (h *Hub) routes() http.Handler {
 		v, err := h.section(r)
 		answer(w, v, err)
 	})
+	mux.HandleFunc("POST /api/window", h.windowIs)
 	// The hub was started a second time: its window comes back, as asked.
 	mux.HandleFunc("POST /api/window/show", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
@@ -446,13 +447,20 @@ func (h *Hub) openShoot(r *http.Request) (Opened, error) {
 		if s.Key != r.PathValue("key") {
 			continue
 		}
-		target := s.Dir
-		if ask.What == "edit" {
-			if target = s.Edit; target == "" {
-				return Opened{}, problem(http.StatusNotFound, "There's no edit in this shoot yet.")
+		if ask.What != "edit" {
+			return h.showFolder(s.Dir)
+		}
+		if s.Edit == "" {
+			return Opened{}, problem(http.StatusNotFound, "There's no edit in this shoot yet.")
+		}
+		bare := h.premiere.On() && justMade(s.Edit, s.Dir) // looked at first: Premiere may save it
+		v, err := h.showFolder(s.Edit)
+		if err == nil && bare {
+			if _, err := h.bring(bringAsk{shoot: s.Edit}, nil); err != nil {
+				log.Print("No subtitles were added to a shoot's edit: ", err)
 			}
 		}
-		return h.showFolder(target)
+		return v, err
 	}
 	return Opened{}, problem(http.StatusNotFound, "That shoot has moved or gone.")
 }
