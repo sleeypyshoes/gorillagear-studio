@@ -161,6 +161,31 @@ func TestWhichTimeline(t *testing.T) {
 	}
 }
 
+func TestAnInterviewHasTheGuestInIt(t *testing.T) {
+	dir := t.TempDir()
+	guest := write(t, filepath.Join(dir, "Guest", "Guest 1.mp4"), "x")
+	host := write(t, filepath.Join(dir, "Footage", "A7", "C1.MP4"), "x")
+	uses := func() string {
+		data, _, err := Join("x", []Part{{1, "A", []string{dir}}}, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	write(t, filepath.Join(dir, "XML", "Call - Premiere.xml"), made(Address(host), 100, 25, "FALSE"))
+	if !strings.Contains(uses(), Address(host)) {
+		t.Error("with nothing better, PiPrompter's edit is used")
+	}
+	write(t, filepath.Join(dir, "XML", "Call synced.xml"), made(Address(guest), 100, 25, "FALSE"))
+	if !strings.Contains(uses(), Address(guest)) {
+		t.Error("the guest was left out")
+	}
+	write(t, filepath.Join(dir, "XML", "Later - Premiere.xml"), made(Address(guest), 77, 25, "FALSE"))
+	if !strings.Contains(uses(), "<duration>77</duration>") {
+		t.Error("an edit with the guest in it is better than everything in sync")
+	}
+}
+
 func TestFootageThatHasMoved(t *testing.T) {
 	dir := t.TempDir()
 	write(t, filepath.Join(dir, "Footage", "Wide", "C1.MP4"), "x")
