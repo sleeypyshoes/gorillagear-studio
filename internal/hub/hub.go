@@ -149,6 +149,7 @@ type Hub struct {
 	networks  func() []net.Addr                               // the networks this machine is on
 	openPage  func(url, first string, fullscreen *bool) error // first: where it goes before that, if anywhere. nil: as last time
 	bringPage func(url, title string, browsers bool) bool     // brings its window that is open to the front
+	dressPage func(url string)                                // gives its window that is open Studio's icon
 	openLink  func(url string) error                          // in the person's own browser
 	openFile  func(path string) error
 	whereIs   func(editor string) string // an editing program
@@ -175,7 +176,10 @@ func New(dir, kind, machine string) *Hub {
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
 	h.turnsIn = turnsIn
 	pages := &desktop.Pages{Dir: filepath.Join(dir, "windows")}
-	h.openPage, h.bringPage = pages.Open, pages.Front
+	if exe, err := os.Executable(); err == nil {
+		pages.Look = desktop.Look{ID: "GORILLAGEAR.Studio", Name: "GORILLAGEAR Studio", Program: exe, Args: "--installed"} // the ID is in packaging/studio.iss too
+	}
+	h.openPage, h.bringPage, h.dressPage = pages.Open, pages.Front, pages.Dress
 	if f, err := os.Open(h.settingsPath()); err == nil {
 		var s Settings
 		if err := suite.ReadJSON(f, &s); err != nil {
@@ -257,6 +261,7 @@ func (h *Hub) Listen(port int) error {
 				log.Print(err)
 			}
 			h.settleInterview()
+			h.dressPage(h.ownPage())
 			go h.tellPrompter(context.Background()) // what changed while Studio was closed
 			return nil
 		}
