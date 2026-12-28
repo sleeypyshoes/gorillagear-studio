@@ -91,7 +91,9 @@ type mover struct {
 var premiereOpen = func() bool {
 	switch runtime.GOOS {
 	case "windows":
-		out, _ := exec.Command("tasklist", "/FI", "IMAGENAME eq Adobe Premiere Pro.exe", "/NH").Output()
+		ask := exec.Command("tasklist", "/FI", "IMAGENAME eq Adobe Premiere Pro.exe", "/NH")
+		suite.Quiet(ask) // no black window
+		out, _ := ask.Output()
 		return strings.Contains(strings.ToLower(string(out)), "adobe premiere pro.exe")
 	case "darwin":
 		return exec.Command("pgrep", "-f", "Adobe Premiere Pro").Run() == nil

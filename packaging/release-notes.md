@@ -1,32 +1,15 @@
-## What's new in 0.26.0
+## What's new in 0.27.0
 
-**Webcams and USB cameras, on Windows and Mac**
-- Use the camera built into your laptop, a USB webcam or an HDMI capture stick beside your other cameras. In Cameras, press Add a camera, choose **Webcam or USB camera**, then pick yours.
-- Watch it, switch to it and record it with the others. It records on this computer, with its own microphone, and the recording goes to the right session by itself.
-- Most computers let only one program use a webcam at a time. In an interview, choose the one marked "from Multicam".
-- Tried with a virtual webcam on Windows. Not with a real one yet, and with none on a Mac.
+**Move older projects to where projects are kept.** Projects made before 0.25.0 still sit in the prompter's own folder. On Projects, press **Move them**.
+- Each project is copied to the new place. Every timeline and Premiere project in the copy is pointed at the copy and checked, and only then does it take over.
+- The old folder is kept as it was, in a folder called **.old copies** beside where it used to be. Nothing is deleted, so you need room for a second copy.
+- **Put it back** on the project's page undoes it. Anything filmed or edited since the move stays in the copy.
+- Close Premiere first. Prompter closes while it works, and opens again.
+- Tried with made-up projects only, and none has been opened in the real Premiere yet. After the move, open one there and check it before you carry on.
 
-**Interviews by link**
-- The link that opens with no browser warning comes first, and Studio checks it before you send it.
-- Both sides show the recordings arriving, and you can add one saved on the guest's phone.
-- The controls no longer cover the questions, there's a Close button, and you see sound levels for both of you.
-- One call stays one recording, in your project and under your name for it.
-- Claude can run the interview, but lets a guest in only when you say so.
-- Tried with made-up cameras, not on a real phone or in Safari.
+It has PiPrompter 0.39.0, Multicam 0.40.0 and AnySync 0.24.0 inside, as before.
 
-**Every machine with Studio on it, on Home.** **Where Studio runs** shows the Pi, your computer, and any iPhone, iPad, Android phone or Android tablet with the Studio app. Pick one to open its prompter, script and cameras. Remotes and prompter screens have their own place below. Connecting a second computer no longer replaces the first machine. Not tried on a real phone or tablet yet.
-
-**Accurate words**
-- Correcting a take keeps its accurate words.
-- A freestyle is no longer marked wrong for having no script, its sentences stay whole, and you can leave out its end or any line.
-- Save names and product words so they are spelt your way.
-- Subtitles leave out um and uh, and in an interview or podcast AnySync's cover everybody and say who is speaking.
-- Not tried on a real recording yet.
-
-**Also**
-- **Open the edit** on Home puts a shoot's subtitles on its timelines in Premiere, unless you've already saved that project. It needs **Editing in Premiere** switched on, and hasn't been tried in the real Premiere.
-
-It has PiPrompter 0.39.0, Multicam 0.40.0 and AnySync 0.24.0 inside.
+**New since 0.25.0:** webcams, USB cameras and HDMI capture sticks work in Cameras on Windows and Mac. **Interviews by link** check the link before you send it and show both recordings arriving. Home shows every machine with Studio on it. A freestyle isn't marked wrong for having no script, you can save names so they are spelt your way, and subtitles leave out um and uh. Tried with a virtual webcam and made-up recordings only.
 
 **New since 0.24.0:** new projects get a folder of their own that is easy to find. The prompter offers to turn a quiet microphone up. A script can change the lights at a word. The Editor page has a **Sounds** tab and opens an edit in Premiere with one press, and AnySync exports a whole project on one timeline. Studio looks for a new version each time you open it. Tried with automatic tests and pretend kit only.
 
@@ -71,11 +54,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.26.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.27.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.26.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.26.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.27.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.27.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.26.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.26.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.26.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.27.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.27.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.27.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
