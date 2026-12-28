@@ -112,7 +112,6 @@ type Hub struct {
 	podcast    *podcasts
 	linkedMu   sync.Mutex
 	folderMu   sync.Mutex    // one project's folder is made once
-	mover      mover         // taking projects to the place where they are kept
 	linked     linkedMachine // what the linked machine said it is called
 	asked      requests      // what the connected AIs want a yes for
 	toClear    sync.Map      // footage an AI has been told to check about in the chat: AI and recording -> toClear

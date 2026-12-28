@@ -125,7 +125,7 @@ function allPage(data, linked, ui = {}, here = null) {
   const others = !first && data.loose.length && !toSort(data).length ? '<button class="b q" data-do="pjsort">Recordings with no part</button>' : '';
   const kept = `<div class="pj-buttons">${others}<button class="b q" data-do="bnopen" data-what="archive">Archive</button><button class="b q" data-do="bnopen" data-what="bin">Recycle bin</button></div>`;
   return title('Projects', first ? 'One project is one video. List its parts, film them on any day and in any order, and each recording goes to its place.' : '')
-    + fetchBar({ id: DEVICE }, ui) + foundBar(data) + moveBar(ui.moves || data.moves) + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
+    + fetchBar({ id: DEVICE }, ui) + foundBar(data) + (first ? '' : sortBar(data)) + (rows && `<div class="pj-list">${rows}</div>`)
     + add('pjnew', 'Name of the new project', 'Name of the video', first ? 'Start a project' : 'New project', first) + kept
     + (ui.device ? deviceBar(ui) : fetchDoor(ui))
     + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '')
@@ -157,22 +157,6 @@ function fetchBar(project, ui) {
 }
 
 // The way in to fetching, shut: a bar of its own like the others on this page, so it is seen
-// Projects made before there was a place for them: take them there, see how that is going, or how it went
-function moveBar(m) {
-  if (!m || !m.place) return '';
-  const now = m.now || {};
-  const mb = (n) => (n >= 2 ** 30 ? `${(n / 2 ** 30).toFixed(1)} GB` : `${Math.max(1, Math.round(n / 2 ** 20))} MB`);
-  if (now.running) {
-    const pct = now.bytes ? Math.min(100, Math.round((100 * now.done) / now.bytes)) : 0;
-    return `<section class="panel pj-bar" aria-live="polite"><div class="pj-words"><h2>Moving ${esc(now.name || 'your projects')}</h2><p class="m">${now.bytes ? `${mb(now.done)} of ${mb(now.bytes)} copied` : 'Getting ready'}${now.left ? `, then ${count(now.left, 'more project')}` : ''}. Leave Studio open. ${(now.closed || []).length ? `${esc(now.closed.join(' and '))} ${now.closed.length > 1 ? 'are' : 'is'} closed until it’s done.` : ''}</p><div class="iv-bar" role="progressbar" aria-label="How much is copied" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div></div></section>`;
-  }
-  const failed = (now.failed || []).map((f) => `<p class="pj-warn">${icon.warn}<span><strong>${esc(f.name)}</strong> stayed where it was. ${esc(f.why)}</span></p>`).join('');
-  const done = (now.moved || []).length ? `<p class="m">${esc(now.moved.join(', '))} ${now.moved.length > 1 ? 'are' : 'is'} now in ${esc(m.place)}. Every link was checked. The old ${now.moved.length > 1 ? 'folders are' : 'folder is'} kept, untouched, until you say otherwise: open the project and press Put it back if anything looks wrong.</p>` : '';
-  if (!m.waiting.length) return done || failed ? `<section class="panel pj-bar"><div class="pj-words"><h2>Your projects have moved</h2>${done}${failed}</div></section>` : '';
-  const which = m.waiting.length === 1 ? `<strong>${esc(m.waiting[0].name)}</strong> is` : `${count(m.waiting.length, 'project')} are`;
-  return `<section class="panel pj-bar" aria-label="Move your projects"><div class="pj-words"><h2>Put your projects somewhere easy to find</h2><p class="m">${which} still in the prompter’s own folder. Move ${m.waiting.length === 1 ? 'it' : 'them'} to ${esc(m.place)}: ${m.waiting.length === 1 ? 'it' : 'each one'} is copied, every timeline and Premiere project is pointed at the copy and checked, and the old folder is kept untouched. Close Premiere first.</p>${done}${failed}</div><button class="b" data-do="pjfolders">Move ${m.waiting.length === 1 ? 'it' : 'them'}</button></section>`;
-}
-
 function fetchDoor(ui) {
   return `<section class="panel pj-bar pj-door" aria-label="Fetch from another device">${px('tablet', 3)}<div class="pj-words"><h2>Filmed on another device?</h2><p class="m">Bring a shoot, its scripts and its edit here from a tablet, the Pi or another computer.</p></div><button class="b" data-do="pjdevice"${ui.fetch?.going ? ' disabled' : ''}>Fetch from another device</button></section>`;
 }
@@ -204,8 +188,7 @@ function orderPage(project, data, ui, here) {
     : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjaway">${project.archived ? 'Restore from the Archive' : 'Archive'}</button><button class="b q" data-do="pjremove">Delete</button>${data.shared ? `<button class="b q" data-do="pjfetch"${ui.fetch?.going ? ' disabled' : ''}>Fetch from the other machine</button>` : ''}${here.folders ? '<button class="b" data-do="pjfolder">Open folder</button>' : ''}${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}</div></div>`;
   // Where its files are, for whoever is at the machine they are on
   const at = data.kept?.[project.id];
-  const was = (data.moves?.moved || []).find((x) => x.id === project.id);
-  const kept = at ? `<p class="m pj-kept">Its files are in ${esc(at)}${was ? `. It was moved here, and its old folder is kept. <button class="b q" data-do="pjfolderback">Put it back</button>` : ''}</p>` : '';
+  const kept = at ? `<p class="m pj-kept">Its files are in ${esc(at)}</p>` : '';
   if (!project.parts.length) {
     return back + name + kept + fetchBar(project, ui) + `<div class="pj-list"><h2>Running order</h2><p class="m">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p></div>` + add('pjadd', 'Name of the part', 'Name of the first part', 'Add it', true);
   }
@@ -415,18 +398,6 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       await refresh();
     },
     pjfetched: () => { ui.fetch = null; show(); },
-    // Take the projects to where projects are kept, and say how it is going until it is over
-    pjfolders: async () => {
-      try { ui.moves = await call('/api/projects/move', {}); } catch (e) { say(e.message); return; }
-      show();
-      while (ui.moves?.now?.running) {
-        await new Promise((r) => setTimeout(r, 1000));
-        try { ui.moves = await call('/api/projects/moves'); } catch { break; }
-        show();
-      }
-      await refresh();
-    },
-    pjfolderback: () => call(`${post(ui.project)}/back`, {}).then(() => { ui.moves = null; say('It’s back where it was. The copy is kept too.'); return refresh(); }).catch((e) => say(e.message)),
     // The projects in the person's cloud too: on or off, for this machine
     pjcloud: async (d) => {
       ui.cloudError = '';
