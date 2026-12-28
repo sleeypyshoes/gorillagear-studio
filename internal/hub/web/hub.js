@@ -560,6 +560,7 @@ el.addEventListener('submit', (e) => {
   if (id === 'devname') { ui.naming = null; if (value) change('/api/devices/name', { ids: e.target.dataset.ids.split(' '), name: value }); else show(); }
   if (id === 'newpin') change('/api/pin', { pin: value, on: true });
   if (id === 'linkpin') save({ link: here.settings.link, link_pin: value }, 'Linked');
+  if (id === 'projectsplace') { if (value) save({ projects: value }, 'New projects will be kept there').then((ok) => { if (ok) e.target.reset(); }); };
   if (id === 'shoots') { if (value) save({ add_shoots: value }, 'Added').then((ok) => { if (ok) e.target.reset(); }); };
   if (id === 'link') save({ link: value }, value ? 'Linked' : 'Unlinked');
 });

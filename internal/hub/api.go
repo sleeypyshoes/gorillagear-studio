@@ -83,6 +83,7 @@ func (h *Hub) routes() http.Handler {
 	h.projectRoutes(mux)
 	h.syncRoutes(mux)
 	h.fetchRoutes(mux)
+	h.projectFolderRoutes(mux)
 	h.interviewRoutes(mux)
 	h.podcastRoutes(mux)
 	h.editorRoutes(mux)
@@ -141,9 +142,10 @@ type State struct {
 }
 
 type ownSettings struct {
-	Link    string   `json:"link"`
-	Folders []folder `json:"folders"`
-	PIN     PINState `json:"pin"`
+	Link     string   `json:"link"`
+	Folders  []folder `json:"folders"`
+	PIN      PINState `json:"pin"`
+	Projects string   `json:"projects"` // where new projects' folders are made, or "" for the prompter's own
 }
 
 type folder struct {
@@ -178,7 +180,7 @@ func (h *Hub) state(r *http.Request) State {
 		st.Update = h.updateNow()
 	}
 	if st.Here {
-		st.Settings = &ownSettings{s.Link, []folder{}, h.pinState()}
+		st.Settings = &ownSettings{s.Link, []folder{}, h.pinState(), h.projectsPlace()}
 		for _, f := range folders {
 			st.Settings.Folders = append(st.Settings.Folders, folder{f, suite.Exists(f)})
 		}
@@ -503,6 +505,7 @@ func (h *Hub) change(r *http.Request) error {
 		Hire     *bool   `json:"hire"`
 		Sound    *string `json:"sound_editor"`
 		Add      string  `json:"add_shoots"`
+		Projects *string `json:"projects"` // where new projects' folders are made
 		Remove   string  `json:"remove_shoots"`
 		Link     *string `json:"link"`
 		Cloud    *bool   `json:"cloud"`
@@ -511,7 +514,7 @@ func (h *Hub) change(r *http.Request) error {
 	if err := body(r, &ask); err != nil {
 		return err
 	}
-	if !isLocal(r) && (ask.Open != nil || ask.Add != "" || ask.Remove != "" || ask.Link != nil || ask.Cloud != nil) {
+	if !isLocal(r) && (ask.Open != nil || ask.Add != "" || ask.Remove != "" || ask.Link != nil || ask.Cloud != nil || ask.Projects != nil) {
 		return problem(http.StatusForbidden, "Change that on the machine itself.")
 	}
 	if ask.Cloud != nil {
@@ -533,6 +536,18 @@ func (h *Hub) change(r *http.Request) error {
 			return problem(http.StatusBadRequest, "That isn't a Premiere year.")
 		}
 		if err := suite.SetPremiere(h.Dir, *ask.Premiere); err != nil {
+			return saved(err)
+		}
+	}
+	if ask.Projects != nil {
+		if !suite.KnowsProjectsPlace(h.Dir) {
+			return problem(http.StatusConflict, "Prompter needs updating first, then open it once. Until then it would still put new projects where it always has.")
+		}
+		place, err := newFolder(*ask.Projects)
+		if err != nil {
+			return err
+		}
+		if err := suite.SetProjectsPlace(h.Dir, place); err != nil {
 			return saved(err)
 		}
 	}
@@ -588,6 +603,23 @@ func (h *Hub) change(r *http.Request) error {
 		return h.relisten(next)
 	}
 	return nil
+}
+
+// newFolder is a folder the person typed that Studio may make, when the folder it is in is there.
+func newFolder(f string) (string, error) {
+	if at, err := cleanFolder(f); err == nil {
+		return at, nil
+	}
+	f = strings.Trim(strings.TrimSpace(f), `"`)
+	in, err := cleanFolder(filepath.Dir(f))
+	if err != nil || filepath.Base(f) == "." || filepath.Base(f) == string(filepath.Separator) {
+		return "", problem(http.StatusBadRequest, "There's no folder at %s", f)
+	}
+	at := filepath.Join(in, filepath.Base(f))
+	if err := os.Mkdir(at, 0o755); err != nil {
+		return "", problem(http.StatusBadRequest, "That folder couldn't be made: %s", at)
+	}
+	return at, nil
 }
 
 func cleanFolder(f string) (string, error) {
