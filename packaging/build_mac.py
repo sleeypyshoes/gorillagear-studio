@@ -79,6 +79,9 @@ def hub_app(version: str, chip: str, into: Path) -> Path:
                        "CFBundleExecutable": HUB_APP, "CFBundleIconFile": "studio.icns", "CFBundlePackageType": "APPL",
                        "CFBundleShortVersionString": version, "CFBundleVersion": version, "LSMinimumSystemVersion": "11.0",
                        "LSUIElement": True, "NSHighResolutionCapable": True,
+                       # Its parts are started by it, so macOS asks in its name
+                       "NSCameraUsageDescription": "GORILLAGEAR Studio shows and records the webcams and USB cameras you add.",
+                       "NSMicrophoneUsageDescription": "GORILLAGEAR Studio records sound with your webcams, and listens to you read.",
                        "NSLocalNetworkUsageDescription": "GORILLAGEAR Studio finds your other machines on your network."}, f)
     return app
 
