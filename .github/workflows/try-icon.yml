@@ -1,0 +1,14 @@
+name: Try the icon
+on:
+  push:
+    branches: [claude/project-thread-kzp6bm]
+jobs:
+  icon:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: {go-version: stable, cache: false}
+      - run: go test ./internal/desktop -run TestTryIcon -v
+        env:
+          STUDIO_WINDOWS: "1"
