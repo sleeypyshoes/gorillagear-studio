@@ -200,6 +200,43 @@ func TestOpeningShoots(t *testing.T) {
 	}
 }
 
+func TestTryingAStoppedShootAgain(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	root := t.TempDir()
+	steps := func(name, edit string) string {
+		write(t, filepath.Join(root, name, "shoot.json"), `{"format":"shoot","version":1,"name":"`+name+`"}`)
+		write(t, filepath.Join(root, name, "jobs.json"), `{"format":"jobs","version":1,"steps":[{"step":"ingest","app":"piprompter","state":"done"},{"step":"conform","app":"piprompter","state":"`+edit+`"},{"step":"sync","app":"anysync","state":"skipped"}],"notes":["No"]}`)
+		return filepath.Join(root, name)
+	}
+	dir, _ := json.Marshal(steps("Stopped", "failed"))
+	steps("Fine", "done")
+	steps("Stray", "failed")
+	set, _ := json.Marshal(map[string]any{"add_shoots": root})
+	if code, text := ask(h, here, "POST", "/api/settings", string(set)); code != 200 {
+		t.Fatal(text)
+	}
+	again := func(name string) (int, string) {
+		for _, s := range h.lister.List([]string{root}) {
+			if s.Name == name {
+				return ask(h, here, "POST", "/api/shoots/"+s.Key+"/again", `{}`)
+			}
+		}
+		return ask(h, here, "POST", "/api/shoots/nope/again", `{}`)
+	}
+	if code, text := again("Stopped"); code != 409 {
+		t.Error("PiPrompter isn't there", code, text)
+	}
+	asked := pretendApp(t, h, "piprompter", map[string]string{"/jobs": `{"jobs":[{"stamp":"other","facts":{}},{"stamp":"s1","facts":{"session":` + string(dir) + `}}]}`})
+	if code, text := again("Stopped"); code != 200 || len(*asked) != 1 || !strings.Contains((*asked)[0], `"stage":"conform"`) || !strings.Contains((*asked)[0], `"stamp":"s1"`) {
+		t.Error("the edit wasn't asked for", code, text, *asked)
+	}
+	for name, want := range map[string]int{"Fine": 409, "Stray": 404, "gone": 404} {
+		if code, text := again(name); code != want || len(*asked) != 1 {
+			t.Error(name, code, text, *asked)
+		}
+	}
+}
+
 func TestTwoMachinesAndTheNetworkSwitch(t *testing.T) {
 	pi, _ := newHub(t, suite.Pi)
 	pc, d := newHub(t, suite.Windows)

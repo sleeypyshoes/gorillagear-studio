@@ -180,7 +180,7 @@ function home(list) {
   const shoots = allShoots(list);
   const shoot = shoots.find((s) => s.key === ui.shoot) || shoots.find((s) => s.status === 'working') || shoots[0];
   const panel = shoot
-    ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here && here.folders, hint: mayHire(here, list) ? hireHint(here, shoot, statusOf(shoot, list)) : '' })
+    ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here && here.folders, canTry: shoot.on.here && !practising, hint: mayHire(here, list) ? hireHint(here, shoot, statusOf(shoot, list)) : '' })
     : emptyPanel(list.some((m) => m.own ? here.looking : other.looking), here.here);
   const m = list[ui.picked];
   return (practising ? '' : whichStudio(here, found)) + clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: list, picked: ui.picked, doing, here })}</div>${practising ? '' : devices(here, other, found, ui)}`;
@@ -394,6 +394,7 @@ const does = {
   machine: (d) => { ui.picked = Number(d.to); show(); },
   open: (d) => openApp(d.app, d.mode, d.view),
   shoot: (d) => call(`/api/shoots/${d.key}/open`, { what: d.what }).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
+  tryagain: (d) => call(`/api/shoots/${d.key}/again`, {}).then(() => { say('Trying again'); refresh(); }).catch((e) => say(e.message)),
   tab: (d) => { ui.tab = d.to; show(); },
   plug: (d) => { ui.plug = d.to; show(); },
   switch: (d) => change(`/api/plugins/${d.id}/switch`, { on: d.on === 'true' }),

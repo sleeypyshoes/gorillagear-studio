@@ -139,18 +139,42 @@ async def filmed() -> str:
         left = [p.name for p in clips.rglob("*.mov")]
         if left:
             return f"is kept twice: {left}"
-        said = await edited(found[0])
-        return f"ok {found[0].relative_to(sessions.resolve())}, and {said}" if "Errno" not in said else said
+        did, said = await edited(ask, found[0])
+        return f"{'ok ' if did else ''}{found[0].relative_to(sessions.resolve())}, and {said}"
 
 
-async def edited(clip: Path) -> str:
-    """The edit of it, asked for as PiPrompter does. It was a program of its own, which an iPad refuses (27 December)."""
+async def edited(ask, clip: Path) -> tuple[bool, str]:
+    """
+    The edit of it, by PiPrompter's own queue, as its Make button and Studio's Try again ask for it. It was a program of its own, which an
+    iPad refuses (27 December). A clip with no prompter sound is passed over there, so then the edit is also made straight away. Nobody
+    speaks here: what works ends with no read being heard.
+    """
     from autocue.conform import apart
-    root = next((p.parent for p in clip.parents if p.name == "Footage"), clip.parent)
+    silent = "none of the reads was heard"
+    at = "http://127.0.0.1:8000/jobs"
+
+    async def job() -> dict:
+        async with ask.get(at) as r:
+            jobs = (await r.json())["jobs"]
+        return next((j for j in jobs if (root := j["facts"].get("session") or j["facts"].get("shoot")) and Path(root).resolve() in clip.resolve().parents), {})
+    if not (found := await job()):
+        return False, "PiPrompter has no job for it"
+    async with ask.post(at, json={"stamp": found["stamp"], "stage": "conform"}) as r:
+        if r.status != 200:
+            return False, f"the edit wasn't taken on: {await r.text()}"
+    for _ in range(240):
+        edit = (await job())["stages"]["conform"]
+        if edit["state"] in ("done", "failed", "skipped"):
+            break
+        await asyncio.sleep(0.5)
+    said = f"its edit in the queue is {edit['state']}: {edit['message']}"
+    if edit["state"] != "skipped":
+        return edit["state"] == "done" or silent in edit["message"], said
+    session = next((p.parent for p in clip.parents if p.name == "Footage"), clip.parent)
     try:
-        return f"its edit is in {(await apart.make(root, edits=root.parent, without=[], alone='all')).name}"
-    except RuntimeError as why:
-        return f"no edit was made: {why}"
+        return True, f"{said}. Straight away: {(await apart.make(session, edits=session.parent, without=[], alone='all')).name}"
+    except Exception as why:        # noqa: BLE001 - said, whatever it was
+        return silent in str(why), f"{said}. Straight away: {why!r}"
 
 
 async def reached() -> str:

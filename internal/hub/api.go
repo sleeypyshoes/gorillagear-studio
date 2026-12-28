@@ -71,6 +71,7 @@ func (h *Hub) routes() http.Handler {
 		v, err := h.openShoot(r)
 		answer(w, v, err)
 	})
+	mux.HandleFunc("POST /api/shoots/{key}/again", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.tryAgain(r)) })
 	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, struct{}{}, h.change(r))
 	})
@@ -447,6 +448,46 @@ func (h *Hub) openShoot(r *http.Request) (Opened, error) {
 		return h.showFolder(target)
 	}
 	return Opened{}, problem(http.StatusNotFound, "That shoot has moved or gone.")
+}
+
+// tryAgain has PiPrompter do the step that stopped once more, for a shoot in its queue. It does what follows as it was set to.
+func (h *Hub) tryAgain(r *http.Request) error {
+	list := h.listed()
+	i := slices.IndexFunc(list, func(s shoots.Shoot) bool { return s.Key == r.PathValue("key") })
+	if i < 0 {
+		return problem(http.StatusNotFound, "That shoot has moved or gone.")
+	}
+	n := slices.IndexFunc(list[i].Steps, func(s shoots.Step) bool { return s.State == "failed" })
+	if n < 0 {
+		return problem(http.StatusConflict, "Nothing has stopped in this shoot.")
+	}
+	var got struct {
+		Jobs []struct {
+			Stamp string `json:"stamp"`
+			Facts struct {
+				Shoot   string `json:"shoot"`
+				Session string `json:"session"`
+			} `json:"facts"`
+		} `json:"jobs"`
+	}
+	if err := h.app(r.Context(), thePrompter, "GET", "/jobs", nil, &got); err != nil {
+		return problem(http.StatusConflict, "%s", err.Error())
+	}
+	dir, err := os.Stat(list[i].Dir)
+	if err != nil {
+		return problem(http.StatusNotFound, "That shoot has moved or gone.")
+	}
+	for _, j := range got.Jobs {
+		// The same folder can be written in two ways: an iPad's own has a link in its path.
+		if at, err := os.Stat(cmp.Or(j.Facts.Shoot, j.Facts.Session)); err != nil || !os.SameFile(at, dir) {
+			continue
+		}
+		if err := h.app(r.Context(), thePrompter, "POST", "/jobs", object{"stamp": j.Stamp, "stage": list[i].Steps[n].Step}, nil); err != nil {
+			return problem(http.StatusConflict, "%s", err.Error())
+		}
+		return nil
+	}
+	return problem(http.StatusNotFound, "PiPrompter doesn’t have this shoot in its list.")
 }
 
 func (h *Hub) change(r *http.Request) error {
