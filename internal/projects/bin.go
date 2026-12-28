@@ -46,10 +46,16 @@ func (p Place) out() bool { return p.Archived || p.Deleted > 0 }
 
 // away is everything that is out of the lists by itself, the last one first.
 func (b *book) away() []Away {
-	in := map[string][]string{} // a part's recordings that have no mark of their own
+	// A part's recordings that have no mark of their own, or a project's with no part. One that can be seen in another place too isn't out
+	in := map[string][]string{}
 	for id, p := range b.placed {
-		if p.Part != "" && !p.out() {
-			in[p.Part] = append(in[p.Part], id)
+		if p.out() {
+			continue
+		}
+		for _, a := range b.spots(id) {
+			if home := cmp.Or(a.Part, a.Project); !b.elsewhere(a) {
+				in[home] = append(in[home], id)
+			}
 		}
 	}
 	out, names := []Away{}, map[string]string{}
@@ -57,7 +63,7 @@ func (b *book) away() []Away {
 		if p.Deleted == 0 {
 			names[p.ID] = p.Name
 		}
-		its := []string{}
+		its := append([]string{}, in[p.ID]...)
 		for _, x := range p.Parts {
 			if x.out() {
 				if p.Deleted == 0 {
@@ -72,6 +78,7 @@ func (b *book) away() []Away {
 		}
 		if s := state(p.Archived, p.Deleted); s != "" {
 			slices.Sort(its)
+			its = slices.Compact(its)
 			out = append(out, Away{Kind: "project", ID: p.ID, Name: p.Name, State: s, At: cmp.Or(p.Deleted, b.changed["project/"+p.ID]), Recordings: its, Parts: len(p.shown())})
 		}
 	}
@@ -126,7 +133,7 @@ func (s Store) Hidden() (map[string]string, error) {
 	// One that was put away by itself before its project or its part was deleted is as they are
 	for id, p := range b.placed {
 		of := b.kept(p.Project)
-		if p.Part == "" || of == nil {
+		if of == nil || slices.ContainsFunc(b.spots(id), b.there) {
 			continue
 		}
 		if of.Deleted > 0 || slices.ContainsFunc(of.Parts, func(x Part) bool { return x.ID == p.Part && x.Deleted > 0 }) {
@@ -143,15 +150,19 @@ func (s Store) Mark(kind, id, to string, shoot *shoots.Shoot) error {
 		if err := b.mark(kind, id, to, s.now().UnixMilli(), shoot); err != nil {
 			return err
 		}
-		// Nothing that is out of the lists is being filmed
-		for i, w := range b.windows {
-			p := b.kept(w.Project)
-			if w.To == 0 && p != nil && (p.Archived || p.Deleted > 0 || slices.ContainsFunc(p.Parts, func(x Part) bool { return x.ID == w.Part && x.out() })) {
-				b.windows[i].To = max(w.From+1, min(s.now().UnixMilli(), w.ends()))
-			}
-		}
+		b.stopHidden(s.now().UnixMilli())
 		return nil
 	})
+}
+
+// stopHidden ends the filming of what is out of the lists.
+func (b *book) stopHidden(at int64) {
+	for i, w := range b.windows {
+		p := b.kept(w.Project)
+		if w.To == 0 && p != nil && (p.Archived || p.Deleted > 0 || slices.ContainsFunc(p.Parts, func(x Part) bool { return x.ID == w.Part && x.out() })) {
+			b.windows[i].To = max(w.From+1, min(at, w.ends()))
+		}
+	}
 }
 
 func (b *book) mark(kind, id, to string, at int64, shoot *shoots.Shoot) error {
@@ -206,13 +217,10 @@ func (b *book) mark(kind, id, to string, at int64, shoot *shoots.Shoot) error {
 			return nil
 		}
 		p.Archived, p.Deleted = archived, deleted
-		if to == "" && p.Part != "" {
-			// Its part went in the meantime: it is one to sort then
-			if _, _, err := b.part(p.Project, p.Part); err != nil {
-				p.Project, p.Part = "", ""
-			}
-		}
 		b.placed[id] = p
+		if to == "" && p.Project != "" && b.fits(Also{id, p.Project, p.Part}) != nil {
+			b.takeOut(id, "") // its part went in the meantime: it is one to sort then, unless it is in another too
+		}
 		return nil
 	}
 	return ErrGone

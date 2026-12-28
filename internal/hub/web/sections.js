@@ -1,6 +1,7 @@
 // The parts of the suite as sections of this page. Each is still a program of its own, with its own page on its own port, shown
 // here in a frame: one that stops takes nothing else with it. The frames stay where they are when another section is looked at.
 import { icon, px } from './art.js';
+import { lightsBar } from './looks.js';
 import { linksOut } from './links.js';
 import { esc, visit } from './page.js';
 import { practising } from './practice.js';
@@ -42,6 +43,7 @@ export function sectionPage(s, ui, here) {
   else if (!a.framed) body = say(`${s.name} needs an update.`, 'This version only opens in its own window.', own);
   else if (f?.state === 'stopped') body = say(`${s.name} stopped.`, esc(f.why || 'The rest of Studio carries on.'), again + own);
   else if (f?.state !== 'open') body = say(`Opening ${s.name}`, 'The first time takes a few seconds.', '', s.id === 'lights' ? undefined : px(PICTURE[s.id], 6, true));
+  if (s.id === 'lights') return lightsBar('lights') + body;
   if (s.app !== 'piprompter' || !a?.installed) return body;
   const way = (id, name) => `<button data-do="way" data-to="${id}" aria-pressed="${ui.way === id}">${name}</button>`;
   // The prompter counts the main screen as 1. Its corner is at 0, but for a taskbar or a Dock.

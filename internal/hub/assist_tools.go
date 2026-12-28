@@ -622,7 +622,11 @@ func (a asker) assistDo(ctx context.Context, do string, with object, get any) er
 	}
 	err := a.app(ctx, thePrompter, "POST", "/assist/do", send, get)
 	if err != nil && strings.HasSuffix(err.Error(), "No such command") {
-		return mcp.Refusal("PiPrompter on " + a.Machine + " is too old for that: it needs 0.33.0 or newer. Tell the person to update it there.")
+		needs := cmp.Or(map[string]string{"put_script": "0.41.0", "copy_script": "0.41.0"}[do], "0.33.0")
+		if a.who.Name == "" { // the person themselves
+			return mcp.Refusal("The prompter on this machine is too old for that: it needs " + needs + " or newer. Update it in Settings.")
+		}
+		return mcp.Refusal("PiPrompter on " + a.Machine + " is too old for that: it needs " + needs + " or newer. Tell the person to update it there.")
 	}
 	return err
 }
@@ -651,6 +655,7 @@ func (a asker) scriptMoved(was string, now projects.Script) {
 	if now.Filename == "" || was == now.Filename {
 		return
 	}
+	a.running().Relist(scriptKind, "saved/"+was, now.Source+"/"+now.Filename) // and in its folder
 	v, err := a.running().Look(nil)
 	if err != nil {
 		return

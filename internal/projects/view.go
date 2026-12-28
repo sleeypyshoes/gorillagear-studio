@@ -14,11 +14,22 @@ const maxLoose = 100
 
 // View is everything the page shows.
 type View struct {
-	Projects []Shown `json:"projects"`
-	Filming  *Window `json:"filming"` // the part being filmed now, or null
-	Loose    []Loose `json:"loose"`   // recordings with no part
-	Archive  []Away  `json:"archive"` // parts and recordings put away by themselves. Projects say so themselves
-	Today    string  `json:"today"`
+	Projects []Shown       `json:"projects"`
+	Folders  []ShownFolder `json:"folders"`
+	Filming  *Window       `json:"filming"` // the part being filmed now, or null
+	Loose    []Loose       `json:"loose"`   // recordings with no part
+	Archive  []Away        `json:"archive"` // parts and recordings put away by themselves. Projects say so themselves
+	Today    string        `json:"today"`
+}
+
+// ShownFolder is a folder, the one it is in, and where in there the person put it.
+type ShownFolder struct {
+	ID      string `json:"id"`
+	Name    string `json:"name"`
+	Created int64  `json:"created"`
+	In      string `json:"in,omitempty"`
+	At      int    `json:"at"`
+	For     string `json:"for,omitempty"` // the one page it shows on, if it isn't for all
 }
 
 type Shown struct {
@@ -27,6 +38,10 @@ type Shown struct {
 	Parts    []ShownPart `json:"parts"`
 	Edit     *Made       `json:"edit"`               // the last one started, or null
 	Archived bool        `json:"archived,omitempty"` // put away: shown only in the Archive
+	Created  int64       `json:"created"`
+	In       string      `json:"in,omitempty"`    // the folder it is in
+	At       int         `json:"at"`              // and its place there, as the person put it
+	Loose    []Recording `json:"loose,omitempty"` // what is in it and in no part yet
 }
 
 type ShownPart struct {
@@ -45,8 +60,9 @@ type Recording struct {
 	Clips   int    `json:"clips,omitempty"`
 	Status  string `json:"status,omitempty"` // as a shoot's, or nothing if it isn't here
 	HasEdit bool   `json:"has_edit"`
-	Here    bool   `json:"here"` // its folder can be read right now
-	New     bool   `json:"new"`  // it came after the edit was started
+	Here    bool   `json:"here"`             // its folder can be read right now
+	New     bool   `json:"new"`              // it came after the edit was started
+	Places  int    `json:"places,omitempty"` // how many parts it is in, if more than one
 }
 
 type Loose struct {
@@ -97,22 +113,49 @@ func recording(s shoots.Shoot) Recording {
 }
 
 func (b *book) view(list []shoots.Shoot, now time.Time) View {
-	v := View{Projects: []Shown{}, Loose: []Loose{}, Archive: []Away{}, Today: Day(now.UnixMilli())}
+	v := View{Projects: []Shown{}, Folders: []ShownFolder{}, Loose: []Loose{}, Archive: []Away{}, Today: Day(now.UnixMilli())}
 	in, here, there := map[string][]Recording{}, map[string]bool{}, map[string]bool{}
 	for _, p := range b.projects {
+		there[p.ID] = true
 		for _, part := range p.Parts {
 			there[part.ID] = true
 		}
 	}
-	for _, s := range list {
-		here[ID(s)] = true
-		if p := b.placed[ID(s)]; p.Part != "" && !p.out() {
-			in[p.Part] = append(in[p.Part], recording(s))
+	put := func(id string, r Recording) {
+		spots := b.spots(id)
+		if b.placed[id].out() {
+			return
+		}
+		for _, a := range spots {
+			if b.there(a) {
+				r.Places++
+			}
+		}
+		if r.Places == 1 {
+			r.Places = 0
+		}
+		for _, a := range spots {
+			in[cmp.Or(a.Part, a.Project)] = append(in[cmp.Or(a.Part, a.Project)], r)
 		}
 	}
+	places := map[string]int{}
+	for _, f := range append([]Folder{{}}, b.folders...) {
+		for i, id := range b.order(f.ID) {
+			places[id] = i
+		}
+	}
+	for _, f := range b.folders {
+		if b.listed(f) {
+			v.Folders = append(v.Folders, ShownFolder{f.ID, f.Name, f.Created, b.parent(f.ID), places[f.ID], f.For})
+		}
+	}
+	for _, s := range list {
+		here[ID(s)] = true
+		put(ID(s), recording(s))
+	}
 	for id, p := range b.placed {
-		if p.Part != "" && !here[id] && !p.out() {
-			in[p.Part] = append(in[p.Part], Recording{ID: id, Name: p.Name, Started: p.Started, Day: Day(p.Started)})
+		if !here[id] {
+			put(id, Recording{ID: id, Name: p.Name, Started: p.Started, Day: Day(p.Started)})
 		}
 	}
 	for _, a := range b.away() {
@@ -124,16 +167,21 @@ func (b *book) view(list []shoots.Shoot, now time.Time) View {
 		if p.Deleted > 0 {
 			continue
 		}
-		shown := Shown{ID: p.ID, Name: p.Name, Parts: []ShownPart{}, Edit: p.Edit, Archived: p.Archived}
-		for _, part := range p.shown() {
-			recs := append([]Recording{}, in[part.ID]...)
+		shown := Shown{ID: p.ID, Name: p.Name, Parts: []ShownPart{}, Edit: p.Edit, Archived: p.Archived,
+			Created: p.Created, In: b.parent(p.ID), At: places[p.ID]}
+		its := func(home string) []Recording {
+			recs := append([]Recording{}, in[home]...)
 			slices.SortFunc(recs, func(x, y Recording) int {
 				return cmp.Or(cmp.Compare(x.Started, y.Started), cmp.Compare(x.ID, y.ID))
 			})
 			for i := range recs {
 				recs[i].New = p.Edit != nil && !slices.Contains(p.Edit.Recordings, recs[i].ID)
 			}
-			shown.Parts = append(shown.Parts, ShownPart{part, recs})
+			return recs
+		}
+		shown.Loose = its(p.ID)
+		for _, part := range p.shown() {
+			shown.Parts = append(shown.Parts, ShownPart{part, its(part.ID)})
 		}
 		v.Projects = append(v.Projects, shown)
 	}
@@ -151,7 +199,7 @@ func (b *book) view(list []shoots.Shoot, now time.Time) View {
 	}
 	for _, s := range list {
 		p := b.placed[ID(s)]
-		if there[p.Part] || p.out() || len(v.Loose) == maxLoose { // one whose part is gone has none
+		if p.out() || slices.ContainsFunc(b.spots(ID(s)), func(a Also) bool { return there[cmp.Or(a.Part, a.Project)] }) || len(v.Loose) == maxLoose { // one whose part is gone has none
 			continue
 		}
 		l := Loose{Recording: recording(s), Guess: v.guess(s)}
