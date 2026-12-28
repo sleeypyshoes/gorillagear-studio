@@ -7,6 +7,7 @@ import { esc } from './page.js';
 import { partSettings, partsSay } from './part-settings.js';
 import { pluginsPage } from './plugins.js';
 import { practising } from './practice.js';
+import { missingClips } from './rescue.js';
 import { updateRow } from './update.js';
 
 // rows are Studio's own settings, for the search. A part says which it has (part-settings.js), and words stand in until it has.
@@ -17,7 +18,7 @@ export const ENTRIES = [
   { id: 'devices', name: 'Wi-Fi and devices', all: true, say: 'What this machine is connected to, and who may use it.', parts: [{ app: 'piprompter' }, { app: 'multicam', running: true }],
     rows: [['Use from other devices', 'phone tablet ipad laptop address network'], ['PIN', 'sign in lock security password'], ['Your Raspberry Pi', 'link other machine computer address']], words: 'wi-fi network hotspot bluetooth controller clicker pedal keyboard' },
   { id: 'storage', name: 'Storage', all: true, say: 'Where your shoots are kept, and how much room is left.', parts: [{ app: 'piprompter' }],
-    rows: [['Shoots folder', 'folders drive ssd where kept'], ['Where projects are kept', 'projects folder place videos documents find files move']], words: 'space clear drive usb card room' },
+    rows: [['Shoots folder', 'folders drive ssd where kept'], ['Where projects are kept', 'projects folder place videos documents find files move'], ['Rescue footage', 'recover lost deleted formatted corrupted card clips repair broken video']], words: 'space clear drive usb card room' },
   { id: 'after', name: 'After filming', all: true, say: 'What happens to the footage once you stop.', parts: [{ app: 'piprompter' }],
     rows: [], words: 'automatic manual copy card reader camera ftp delivery upload google drive send computer sync edit' },
   { id: 'accounts', name: 'Accounts and AI', all: true, say: 'Each account is entered once, for everything. All of it is optional.', parts: [{ app: 'piprompter' }],
@@ -126,11 +127,13 @@ const own = {
   },
   storage({ here }) {
     const s = here.settings;
-    if (!s) return '<p>Your folders are chosen on the machine itself.</p>';
+    const rescue = practising ? '' : card('Footage', row('Rescue footage', 'Lost clips, and videos that won’t play.', '<button class="b" data-do="rsgo">Open</button>'));
+    if (!s) return `<p>Your folders are chosen on the machine itself.</p>${rescue}`;
     return card('Shoots', s.folders.map((f) => row(esc(f.path), f.there ? 'Your shoots are kept here.' : 'Not there right now. Is the drive plugged in?', `<button class="b q" data-do="forget" data-path="${esc(f.path)}">Take off the list</button>`)).join('')
       + row(s.folders.length ? 'Another folder' : 'Shoots folder', 'A folder your shoots are kept in.', ask('shoots', 'Shoots folder', '', here.machine.kind === 'windows' ? 'D:\\Shoots' : '~/Videos/Shoots', 'Add')))
       + card('Projects', row('Where projects are kept', s.projects ? `New projects get a folder each in ${esc(s.projects)}. The ones you have stay where they are.` : 'New projects get a folder each beside the prompter’s recordings. Choose a place that is easier to find.',
-        ask('projectsplace', 'Where projects are kept', '', here.machine.kind === 'windows' ? 'D:\\GORILLAGEAR Studio' : '~/Movies/GORILLAGEAR Studio', 'Keep them here')));
+        ask('projectsplace', 'Where projects are kept', '', here.machine.kind === 'windows' ? 'D:\\GORILLAGEAR Studio' : '~/Movies/GORILLAGEAR Studio', 'Keep them here')))
+      + rescue;
   },
   accounts({ connector, ai, ui }) {
     return `${connectPage(connector, ui)}<div class="jobs"><h2>Jobs that run on their own</h2><p class="m">Some features work with no chat open, such as tidying your takes while the machine finishes a shoot. They need a key for an AI, or a local one. Most people can leave this.</p><button class="b" data-do="keys" aria-expanded="${ui.keys}">${ui.keys ? 'Hide it' : 'Set up keys and local AI'}</button></div>`
@@ -166,7 +169,7 @@ export function settingsPage(c) {
 <div class="set-body${e.wide && !q ? ' wide' : ''}"><div id="setfound"${q ? '' : ' hidden'}>${q ? results(q) : ''}</div><div id="setown"${q ? ' hidden' : ''}><button class="b set-up" data-do="allsettings">All settings</button>${e.say ? `<div class="set-hd"><h2 class="j">${e.name}</h2><p class="m">${e.say}</p></div>` : ''}${own[e.id]?.(c) || ''}</div><div id="setparts"${q ? ' hidden' : ''}>${parts(e, here)}</div></div></div>`;
 }
 
-export const clipsPage = (here) => `<div class="set-body"><div id="setparts">${parts(CLIPS, here)}</div></div>`;
+export const clipsPage = (here) => `<div class="set-body"><div id="setparts">${parts(CLIPS, here)}</div>${practising ? '' : missingClips()}</div>`;
 
 /** The top of the page: its name, the way back to where someone was, and the search. */
 export const settingsTop = (ui) => `<h1 class="j">Settings</h1>${PAGES[ui.from] ? `<button class="b set-back" data-do="setback">${ui.from === 'clips' ? 'Back to the clips' : `Back to ${PAGES[ui.from]}`}</button>` : ''}<input class="field set-find" id="find" type="search" aria-label="Search every setting" placeholder="Search every setting" autocomplete="off" spellcheck="false">`;

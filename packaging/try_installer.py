@@ -86,6 +86,12 @@ def icons() -> list[str]:
     return found
 
 
+def taskbar_id() -> str:
+    """What Windows knows Studio's line in the Start menu by. Its windows say the same, so they aren't shown as the browser's."""
+    look = """(New-Object -ComObject Shell.Application).Namespace("$env:APPDATA\\Microsoft\\Windows\\Start Menu\\Programs").ParseName("GORILLAGEAR Studio.lnk").ExtendedProperty("System.AppUserModel.ID")"""
+    return subprocess.run(["powershell", "-NoProfile", "-Command", look], timeout=60, capture_output=True, text=True).stdout.strip()
+
+
 def adobe(name: str, value: str = "") -> str:
     """A setting of Adobe's for extensions, which none of this may change."""
     import winreg
@@ -148,6 +154,8 @@ def main() -> None:
             time.sleep(3)
     install(installer, *(["/RELAUNCH=1"] if whole else []))
     need(hub.exists() and not icons(), "Studio is the only icon", str(icons()))
+    if WINDOWS:
+        need(taskbar_id() == "GORILLAGEAR.Studio", "the taskbar knows Studio's windows by its Start menu line", taskbar_id())
     start()
     there = apps()
     need(all(there[name]["installed"] and there[name]["framed"] and there[name]["version"] == v for name, v in versions.items()),

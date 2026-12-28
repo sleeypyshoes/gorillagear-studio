@@ -57,23 +57,51 @@ func ProjectFolder(recording string) (string, string) {
 	return "", ""
 }
 
+// Deepest is how many folders inside each other are looked into for a project's folder: people keep projects in folders of
+// their own, such as a show with a folder for each series.
+const Deepest = 8
+
+// projectDirs returns every project's folder in the listed folders, however deep in plain folders it is kept. A plain
+// folder is any folder that isn't a project's or a recording's: nothing marks it. Nothing inside a project's folder or a
+// recording is looked for, and a name that begins with a dot is passed over.
+func projectDirs(roots []string) []string {
+	all, seen := []string{}, map[string]bool{}
+	var look func(dir string, deep int)
+	look = func(dir string, deep int) {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			in := filepath.Join(dir, e.Name())
+			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || seen[in] {
+				continue
+			}
+			seen[in] = true
+			if ProjectOf(in) != "" {
+				all = append(all, in)
+			} else if deep < Deepest && !has(in, projectFile) && !has(in, "shoot.json") { // one we can't read is left alone
+				look(in, deep+1)
+			}
+		}
+	}
+	for _, root := range roots {
+		look(root, 1)
+	}
+	return all
+}
+
+func has(dir, file string) bool {
+	_, err := os.Stat(filepath.Join(dir, file))
+	return err == nil
+}
+
 // homes returns every folder that recordings are kept in: the given ones, and
 // the parts' folders of each project's folder in them.
 func homes(roots []string) []string {
-	all := []string{}
-	for _, root := range roots {
-		all = append(all, root)
-		entries, _ := os.ReadDir(root)
-		for _, e := range entries {
-			project := filepath.Join(root, e.Name())
-			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || ProjectOf(project) == "" {
-				continue
-			}
-			parts, _ := os.ReadDir(project)
-			for _, p := range parts {
-				if p.IsDir() && !strings.HasPrefix(p.Name(), ".") && p.Name() != EditFolder && p.Name() != scriptFolder {
-					all = append(all, filepath.Join(project, p.Name()))
-				}
+	all := slices.Clone(roots)
+	for _, project := range projectDirs(roots) {
+		parts, _ := os.ReadDir(project)
+		for _, p := range parts {
+			if p.IsDir() && !strings.HasPrefix(p.Name(), ".") && p.Name() != EditFolder && p.Name() != scriptFolder {
+				all = append(all, filepath.Join(project, p.Name()))
 			}
 		}
 	}
@@ -114,35 +142,28 @@ func said(file, kind string) (id, name, project string) {
 	return v.ID, v.Name, v.Project
 }
 
-// ProjectFolders lists every project's own folder in the listed folders, with its parts in the order they were made in.
+// ProjectFolders lists every project's own folder in the listed folders, however deep in folders of the person's own, with its parts in the order they were made in.
 // The same project in two listed folders is given once, with the parts of both.
 func ProjectFolders(roots []string) []Found {
 	all, at := []Found{}, map[string]int{}
-	for _, root := range roots {
-		entries, _ := os.ReadDir(root)
-		for _, e := range entries {
-			folder := filepath.Join(root, e.Name())
-			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") {
+	for _, folder := range projectDirs(roots) {
+		id, name, _ := said(filepath.Join(folder, projectFile), "project")
+		if id == "" {
+			continue
+		}
+		i, seen := at[id]
+		if !seen {
+			i, at[id] = len(all), len(all)
+			all = append(all, Found{ID: id, Name: cmp.Or(name, filepath.Base(folder)), Folder: folder, Parts: []FoundPart{}})
+		}
+		parts, _ := os.ReadDir(folder)
+		for _, p := range parts {
+			pid, pname, of := said(filepath.Join(folder, p.Name(), partFile), "part")
+			if !p.IsDir() || pid == "" || (of != "" && of != id) || slices.ContainsFunc(all[i].Parts, func(x FoundPart) bool { return x.ID == pid }) {
 				continue
 			}
-			id, name, _ := said(filepath.Join(folder, projectFile), "project")
-			if id == "" {
-				continue
-			}
-			i, seen := at[id]
-			if !seen {
-				i, at[id] = len(all), len(all)
-				all = append(all, Found{ID: id, Name: cmp.Or(name, e.Name()), Folder: folder, Parts: []FoundPart{}})
-			}
-			parts, _ := os.ReadDir(folder)
-			for _, p := range parts {
-				pid, pname, of := said(filepath.Join(folder, p.Name(), partFile), "part")
-				if !p.IsDir() || pid == "" || (of != "" && of != id) || slices.ContainsFunc(all[i].Parts, func(x FoundPart) bool { return x.ID == pid }) {
-					continue
-				}
-				number, _ := strconv.Atoi(strings.SplitN(p.Name(), " ", 2)[0])
-				all[i].Parts = append(all[i].Parts, FoundPart{ID: pid, Name: cmp.Or(pname, p.Name()), Number: max(number, 0)})
-			}
+			number, _ := strconv.Atoi(strings.SplitN(p.Name(), " ", 2)[0])
+			all[i].Parts = append(all[i].Parts, FoundPart{ID: pid, Name: cmp.Or(pname, p.Name()), Number: max(number, 0)})
 		}
 	}
 	for i := range all {

@@ -195,6 +195,7 @@ type editorAsk struct {
 	Do      string      `json:"do"`
 	Edit    string      `json:"edit"`
 	Video   string      `json:"video"`
+	Before  string      `json:"before"` // put it back before this one
 	Machine string      `json:"machine"`
 	Project string      `json:"project"` // one of Studio's
 	Open    bool        `json:"open"`    // or the one open in Premiere
@@ -215,6 +216,7 @@ type editorSaid struct {
 	Say    string `json:"say,omitempty"`
 	URL    string `json:"url,omitempty"`
 	Report bool   `json:"report,omitempty"`
+	Video  string `json:"video,omitempty"` // the one that was made
 }
 
 func (h *Hub) editorRoutes(mux *http.ServeMux) {
@@ -399,6 +401,28 @@ func (h *Hub) editorDo(r *http.Request, ask editorAsk) (said editorSaid, err err
 		return said, err
 	case "drop":
 		return said, change(func(e *edits.Edit) error { return e.Drop(ask.Video) })
+	case "back":
+		return said, change(func(e *edits.Edit) error { return e.Back(ask.Video, ask.Before) })
+	case "rename":
+		return said, change(func(e *edits.Edit) error { return e.Rename(ask.Video, ask.Name) })
+	case "another":
+		return said, change(func(e *edits.Edit) error {
+			n, err := e.Another(ask.Video)
+			if err == nil {
+				said.Video = n.ID
+			}
+			return err
+		})
+	case "play": // its finished file, in whatever plays videos on this machine
+		if v == nil || v.File == "" || !isThere(v.File) {
+			return said, edits.Problem("Its finished file isn’t here any more. Make it again.")
+		}
+		if !h.showsFolders(r) {
+			return said, problem(http.StatusConflict, "It only plays on the machine it's on.")
+		}
+		at, err := h.showFolder(v.File)
+		said.URL = at.URL
+		return said, err
 	case "write":
 		if ask.Post == nil {
 			return said, problem(http.StatusBadRequest, "That wasn't understood.")

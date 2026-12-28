@@ -56,6 +56,7 @@ try {
   await page.fill('#iv-questions', 'How did it start?\n\nWhat made you ride across Wales in January?\nWhat would you pack differently?');
   await page.waitForTimeout(2500); // typing outlives a refresh
   await picture(page, '1-new');
+  await page.click('[data-do=ivmeet]');
   await page.click('text=Make a Wi-Fi link');
   const shown = await page.textContent('#iv-link'), link = shown.replace(/[\d.]+(?=:)/, '127.0.0.1'); // this machine, by a way no proxy is in
   assert.match(shown, /^https:\/\/[\d.]+:\d+\/i\/[A-Z2-7]{20}$/);
@@ -245,12 +246,13 @@ try {
   await page.click('text=New recording');
   await page.click('[data-do=podlink]');
   await page.fill('#iv-name', 'Second: one');
+  await page.click('[data-do=ivmeet]');
   await page.click('text=Make a Wi-Fi link');
   const second = (await page.textContent('#iv-link')).replace(/[\d.]+(?=:)/, '127.0.0.1');
-  await until('the camera is known', () => fetch(`${home}/api/interview/cameras`).then((r) => r.json()).then((l) => l.length === 1));
+  await until('the camera is known', () => fetch(`${home}/api/interview/cameras`).then((r) => r.json()).then((l) => l.cameras.length === 1));
   await glass.reload();
   await glass.waitForSelector('#go:not([disabled])');
-  await glass.selectOption('#cam', 'live:a');
+  await glass.selectOption('#cam', 'live');
   await glass.getByText('That camera records itself').waitFor();
   await glass.waitForSelector('#go:not([disabled])');
   await glass.click('#go');

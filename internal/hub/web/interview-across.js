@@ -15,13 +15,16 @@ export class Across {
 
   get open() { return this.line?.readyState === 'open'; }
 
-  /** The other end's page, as Studio has it now. post(to, letter) gets a letter to it. */
-  async news(peer, post, servers) {
-    Object.assign(this, { post, servers });
+  /** By what letters get to the other end: post(to, letter). */
+  by(post, servers) { Object.assign(this, { post, servers }); }
+
+  /** The other end's page, as Studio has it now. */
+  async news(peer) {
     if (!this.host) return;
     if (!peer) { if (!this.open) this.close(); return; } // a page that is quiet for a moment may still be sending
-    if (peer === this.to && this.pc && !['failed', 'closed'].includes(this.pc.connectionState)) return;
+    if (peer === this.to && this.pc && !['failed', 'closed'].includes(this.pc.connectionState) && (this.open || Date.now() - this.since < 20000)) return; // or what was sent was lost, and it's done again
     this.to = peer;
+    this.since = Date.now();
     const id = [...crypto.getRandomValues(new Uint8Array(8))].map((x) => x.toString(16).padStart(2, '0')).join('');
     const pc = await this.#begin(id);
     this.#use(pc.createDataChannel('pieces'));

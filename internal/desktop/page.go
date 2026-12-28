@@ -21,7 +21,8 @@ import (
 type Pages struct {
 	// Folder for the browser's window sizes and settings, one for each page:
 	// what is asked for one must not depend on what else is open.
-	Dir string
+	Dir  string
+	Look Look // of the windows, where there is a taskbar that can be told
 
 	mu   sync.Mutex
 	open map[string]*page
@@ -77,6 +78,7 @@ func (p *Pages) Open(address, first string, full *bool) error {
 		p.open = map[string]*page{}
 	}
 	p.open[profile] = next
+	p.Dress(address)
 	return nil
 }
 

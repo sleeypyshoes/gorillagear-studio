@@ -108,7 +108,7 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 				"go_to": whole("Only move the script to this line")}, Do: withArgs(a.redoLine)},
 		{Name: "open_page", Title: "Show a screen of Studio", Required: []string{"page"},
 			Description: "Turn Studio's window on this machine to any of its screens, for the person to see. It uses the window that is open, also one in a browser, and opens one only if there is none: window in the answer says which it was. prompter is the script as it is read; remote is what runs the prompter, with the takes. It works while recording too. Only say that it is showing when the answer does: showing is true once the screen itself has said so.",
-			Input: object{"page": pick("Which screen. clips is the clips coming in from a card or camera", screenNames...), "settings": pick("With settings: which entry of it", settingsEntries...),
+			Input: object{"page": pick("Which screen. clips is the clips coming in from a card or camera, rescue is getting lost clips back and repairing videos", screenNames...), "settings": pick("With settings: which entry of it", settingsEntries...),
 				"setting": text("With settings: a setting there to go to, by its name, such as Voice control"), "new_window": yesNo("Open Studio's own window afresh. Only when the person can't find the one that is open")}, Do: withArgs(a.openPageFor)},
 	}
 }
@@ -622,7 +622,11 @@ func (a asker) assistDo(ctx context.Context, do string, with object, get any) er
 	}
 	err := a.app(ctx, thePrompter, "POST", "/assist/do", send, get)
 	if err != nil && strings.HasSuffix(err.Error(), "No such command") {
-		return mcp.Refusal("PiPrompter on " + a.Machine + " is too old for that: it needs 0.33.0 or newer. Tell the person to update it there.")
+		needs := cmp.Or(map[string]string{"put_script": "0.41.0", "copy_script": "0.41.0"}[do], "0.33.0")
+		if a.who.Name == "" { // the person themselves
+			return mcp.Refusal("The prompter on this machine is too old for that: it needs " + needs + " or newer. Update it in Settings.")
+		}
+		return mcp.Refusal("PiPrompter on " + a.Machine + " is too old for that: it needs " + needs + " or newer. Tell the person to update it there.")
 	}
 	return err
 }
@@ -651,6 +655,7 @@ func (a asker) scriptMoved(was string, now projects.Script) {
 	if now.Filename == "" || was == now.Filename {
 		return
 	}
+	a.running().Relist(scriptKind, "saved/"+was, now.Source+"/"+now.Filename) // and in its folder
 	v, err := a.running().Look(nil)
 	if err != nil {
 		return

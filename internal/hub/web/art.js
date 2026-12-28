@@ -1,8 +1,8 @@
 // Every drawing in the hub: small controls are lines, and the things themselves are pixel art, all on one sheet (pixels.png).
-// The sheet is squares of 16, 21 to a row. Row 0 is PICTURES, row 1 is the same in pale for a purple ground (hub.css picks),
+// The sheet is squares of 16, 26 to a row. Row 0 is PICTURES, row 1 is the same in pale for a purple ground (hub.css picks),
 // and each row after that is one that moves.
 const PICTURES = ['home', 'projects', 'interview', 'prompter', 'cameras', 'lights', 'sync', 'plugins', 'settings', 'laptop', 'box', 'card', 'edit', 'bag', 'parcel',
-  'tick', 'warn', 'cloud', 'phone', 'tablet', 'handheld'];
+  'tick', 'warn', 'cloud', 'phone', 'tablet', 'handheld', 'folder', 'script', 'sound', 'recording', 'lock'];
 const MOVING = { sync: [2, 6, 1.1], reel: [3, 4, 0.6], cameras: [4, 2, 1.2], connect: [5, 6, 1.5], prompter: [6, 9, 2.7] }; // row, frames, seconds
 
 /** A picture, drawn size times over, so its pixels stay square. */
@@ -20,6 +20,7 @@ export const icon = {
   home: px('home'),
   apps: line(20, '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>'),
   projects: px('projects'),
+  script: px('script'),
   interview: px('interview'),
   editor: px('edit'),
   up: line(20, '<path d="M6 14l6-6 6 6"/>'),
@@ -41,6 +42,11 @@ export const icon = {
   more: line(20, '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', 3.500),
   bolt: '<svg width="9" height="14" viewBox="0 0 9 14" fill="currentColor" role="img" aria-label="Power coming in"><path d="M5.6 0L0 8h3.6L2.8 14 9 5.4H5z"/></svg>',
   drive: line(18, '<rect x="3" y="12" width="18" height="7" rx="2"/><path d="M4 12l3-7h10l3 7M16.5 15.5h.1"/>'),
+  small: line(16, '<path d="M5 12.5l4.5 4.5L19 7.5"/>', 3),
+  open: line(14, '<path d="M9 5l7 7-7 7"/>', 2.4),
+  plus: line(20, '<path d="M12 5v14M5 12h14"/>', 2.4),
+  grip: line(20, '<path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01"/>', 3),
+  shut: line(18, '<path d="M6 6l12 12M18 6L6 18"/>', 2.4),
   other: line(22, '<rect x="4" y="4" width="16" height="16" rx="4"/>'),
 };
 

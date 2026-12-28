@@ -17,6 +17,7 @@ export class Call {
   /** host: this end makes the call. news(n) hears everything Studio says; theirs(stream) gets the other end's picture. across: how recordings go straight over. */
   constructor({ ask, host, news, theirs, state = () => {}, across = null }) {
     Object.assign(this, { ask, host, news, theirs, state, across, page: newID(), stream: null, to: '', id: '', pc: null, early: [], stopped: false });
+    across?.by((to, data) => this.ask('/post', { json: { page: this.page, to, data } }), () => this.servers()); // before the first letter is read
   }
 
   /** Begins to listen, and carries on through lost connections. */
@@ -33,7 +34,7 @@ export class Call {
         this.skew = n.now - Date.now();
         for (const l of n.letters) { read = Math.max(read, l.n); await this.#read(l).catch((e) => console.warn('call', e)); }
         this.news(n);
-        this.across?.news(n.across || '', (to, data) => this.ask('/post', { json: { page: this.page, to, data } }), () => this.servers()).catch((e) => console.warn('across', e));
+        this.across?.news(n.across || '').catch((e) => console.warn('across', e));
         if (this.host) await this.#ring(n.peer);
         else if (!n.peer) this.#hangUp();
       } catch (e) {
@@ -48,7 +49,7 @@ export class Call {
   #found = null;
   /** What the browser finds the other end by. At home it's nothing. */
   async servers() {
-    if (!this.#found || Date.now() - this.#found.at > 36e5) this.#found = { at: Date.now(), list: (await this.ask('/find')).servers };
+    if (!this.#found?.list?.length || Date.now() - this.#found.at > 36e5) this.#found = { at: Date.now(), list: (await this.ask('/find')).servers };
     return this.#found.list;
   }
 

@@ -100,6 +100,9 @@ func (h *Hub) swap(to string) error {
 	if h.midRecording() {
 		return errors.New(midInterview)
 	}
+	if h.rescue.busy() {
+		return errors.New(busyRescuing)
+	}
 	h.starting.Lock()
 	defer h.starting.Unlock()
 	ctx := context.Background()

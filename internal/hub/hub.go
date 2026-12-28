@@ -25,6 +25,7 @@ import (
 	"github.com/sleeypyshoes/gorillagear-studio/internal/library"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/plugins"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/rescue"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
@@ -33,7 +34,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.27.0"
+	Version = "0.28.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -73,6 +74,7 @@ type Hub struct {
 	asking  sync.Mutex // the same, for PiPrompter and what an AI wants a yes for
 	goTo    *Go        // the screen Studio's windows were turned to last (screens.go)
 	windows onScreen
+	far     farLine // to a guest who comes by an ordinary link (far.go)
 	heard   heardNote
 	turnsIn time.Duration
 
@@ -149,11 +151,13 @@ type Hub struct {
 	networks  func() []net.Addr                               // the networks this machine is on
 	openPage  func(url, first string, fullscreen *bool) error // first: where it goes before that, if anywhere. nil: as last time
 	bringPage func(url, title string, browsers bool) bool     // brings its window that is open to the front
+	dressPage func(url string)                                // gives its window that is open Studio's icon
 	openLink  func(url string) error                          // in the person's own browser
 	openFile  func(path string) error
 	whereIs   func(editor string) string // an editing program
 	editors   editorsHere
 	sounds    *library.Library // stock sounds and music, and the person's own
+	rescue    rescues          // lost clips and broken videos
 	hasScreen func() bool
 	hasKiosk  func() bool // a prompter's screen, on a machine with no desktop
 	installer installer
@@ -170,12 +174,16 @@ func New(dir, kind, machine string) *Hub {
 	h.premiere = &premiere.Program{Dir: dir}
 	h.hearing = &shoots.Hearing{Dir: dir}
 	h.sounds = &library.Library{Dir: dir}
+	h.rescue.drives = rescue.Drives
 	h.edits, h.eachLook, h.eachOpen = edits.Open(dir), eachLook, time.Second
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
 	h.turnsIn = turnsIn
 	pages := &desktop.Pages{Dir: filepath.Join(dir, "windows")}
-	h.openPage, h.bringPage = pages.Open, pages.Front
+	if exe, err := os.Executable(); err == nil {
+		pages.Look = desktop.Look{ID: "GORILLAGEAR.Studio", Name: "GORILLAGEAR Studio", Program: exe, Args: "--installed"} // the ID is in packaging/studio.iss too
+	}
+	h.openPage, h.bringPage, h.dressPage = pages.Open, pages.Front, pages.Dress
 	if f, err := os.Open(h.settingsPath()); err == nil {
 		var s Settings
 		if err := suite.ReadJSON(f, &s); err != nil {
@@ -257,6 +265,7 @@ func (h *Hub) Listen(port int) error {
 				log.Print(err)
 			}
 			h.settleInterview()
+			h.dressPage(h.ownPage())
 			go h.tellPrompter(context.Background()) // what changed while Studio was closed
 			return nil
 		}

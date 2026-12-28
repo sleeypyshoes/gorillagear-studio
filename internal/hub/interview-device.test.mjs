@@ -39,6 +39,7 @@ try {
   await page.fill('#iv-name', 'From the remote');
   await page.fill('#iv-host', 'Sam');
   await page.fill('#iv-questions', 'How did it start?\nWhat next?');
+  await page.click('[data-do=ivmeet]');
   await page.click('text=Make a Wi-Fi link');
   const link = await page.textContent('#iv-link');
   await page.screenshot({ path: join(pictures, '1-your-side.png') });
@@ -87,6 +88,7 @@ try {
   await page.click('text=New recording');
   await page.click('[data-do=podlink]');
   await page.fill('#iv-name', 'Another');
+  await page.click('[data-do=ivmeet]');
   await page.click('text=Make a Wi-Fi link');
   await page.getByText('Open it on this device').waitFor();
   const late = watch(await laptop.newPage(), 'an old call screen');

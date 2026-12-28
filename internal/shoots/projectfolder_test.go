@@ -96,3 +96,49 @@ func TestProjectFoldersSayWhatTheyAre(t *testing.T) {
 		t.Errorf("one with no name is called as its folder: %+v", found[1])
 	}
 }
+
+func TestProjectsInFoldersOfThePersonsOwn(t *testing.T) {
+	root := t.TempDir()
+	project := func(dir, id string) {
+		t.Helper()
+		write(t, filepath.Join(dir, "project.json"), `{"format":"project","version":1,"id":"`+id+`","name":"`+filepath.Base(dir)+`"}`)
+		write(t, filepath.Join(dir, "1 Intro", "part.json"), `{"format":"part","version":1,"project":"`+id+`","id":"a-`+id+`","name":"Intro"}`)
+		write(t, filepath.Join(dir, "1 Intro", "Take", "shoot.json"), `{"format":"shoot","version":1,"id":"take-`+id+`","started":{"ts":1}}`)
+	}
+	project(filepath.Join(root, "Loose"), "top")
+	project(filepath.Join(root, "The show", "Series one", "Episode one"), "e1")
+	project(filepath.Join(root, "The show", "Series one", "Episode two"), "e2")
+	deep := filepath.Join(root, "a", "b", "c", "d", "e", "f", "g")
+	project(filepath.Join(deep, "Eight down"), "eight")
+	project(filepath.Join(deep, "h", "Nine down"), "nine")
+	// Not looked into: a project's own folder, a recording, a hidden folder, and a project from a newer Studio
+	project(filepath.Join(root, "Loose", "Scripts", "Inside a project"), "inside")
+	write(t, filepath.Join(root, "2026-12-25 1000 Recording", "shoot.json"), `{"format":"shoot","version":1,"id":"loose","started":{"ts":1}}`)
+	project(filepath.Join(root, "2026-12-25 1000 Recording", "Inside a recording"), "inrec")
+	project(filepath.Join(root, ".old copies", "Kept"), "kept")
+	write(t, filepath.Join(root, "Newer", "project.json"), `{"format":"project","version":2,"id":"p2"}`)
+	project(filepath.Join(root, "Newer", "Inside a newer one"), "innew")
+
+	ids := []string{}
+	for _, f := range ProjectFolders([]string{root}) {
+		ids = append(ids, f.ID)
+		if len(f.Parts) != 1 || f.Folder == "" {
+			t.Errorf("each with its part and its place: %+v", f)
+		}
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, []string{"e1", "e2", "eight", "top"}) {
+		t.Errorf("found in folders up to eight deep, and nowhere it shouldn't look: %v", ids)
+	}
+	takes := []string{}
+	for _, s := range (&Lister{}).All([]string{root}) {
+		takes = append(takes, s.ID)
+	}
+	slices.Sort(takes)
+	if !slices.Equal(takes, []string{"loose", "take-e1", "take-e2", "take-eight", "take-top"}) {
+		t.Errorf("their recordings too: %v", takes)
+	}
+	if folder, id := ProjectFolder(filepath.Join(root, "The show", "Series one", "Episode two", "1 Intro", "Take")); id != "e2" || filepath.Base(folder) != "Episode two" {
+		t.Errorf("%q %q", folder, id)
+	}
+}
