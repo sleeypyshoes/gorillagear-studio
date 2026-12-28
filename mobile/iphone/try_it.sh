@@ -53,7 +53,7 @@ done
 for want in "speech ok" "video ok" "video in asyncio ok" "microphone ok" "speaker ok" "sync ok" "camera ok" "network ok"; do grep -q "TRIED $want" said.txt && got=0 || got=1; say $got "$want"; done
 ps -axo rss,command | grep '[S]tudio.app/Studio' || say 1 "the app is still open"
 # Joining: another Studio, on this Mac, in place of the phone's own
-xcrun simctl terminate "$phone" $APP
+xcrun simctl terminate "$phone" $APP || true         # it may have closed by itself: what it said comes last
 (cd "$here/../.." && go build -o "$OLDPWD/other-studio" .)
 ./other-studio -service -kind computer -machine other-studio -dir "$PWD/other" > /dev/null 2>&1 &
 other=$!
