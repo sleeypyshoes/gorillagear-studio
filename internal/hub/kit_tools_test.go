@@ -66,7 +66,7 @@ func TestAnAIAndTheEffectsOfTheLights(t *testing.T) {
 	h, _ := newHub(t, suite.Windows)
 	key := connectAI(t, h, connect.Do)
 	asked := pretendApp(t, h, "multicam", map[string]string{
-		"/api/lights":            `{"lights":[{"id":"k","name":"Shelf","strip":{"first":1,"last":81,"url":"http://10.0.0.9"}}],"looks":[],"animation":{"motion":"glow"},"animations":[{"id":"a1","name":"Shelf glow","motion":"glow","frames":[]}],"places":{"k":[0,0,1,0]},"back":2}`,
+		"/api/lights":            `{"lights":[{"id":"k","name":"Shelf","strip":{"first":1,"last":81,"url":"http://10.0.0.9"}}],"looks":[],"animation":{"motion":"glow"},"animations":[{"id":"a1","name":"Shelf glow","motion":"glow","frames":[]}],"pictures":29.5,"places":{"k":[0,0,1,0]},"back":2}`,
 		"/api/scenes":            `{"scenes":[]}`,
 		"/api/kit":               `{}`,
 		"/api/lights/k/effects":  `{"effects":[{"name":"Candle"}]}`,
@@ -78,15 +78,21 @@ func TestAnAIAndTheEffectsOfTheLights(t *testing.T) {
 		"/api/lights/places":     `{}`,
 		"/api/animations":        `{"id":"a2"}`,
 		"/api/animations/a1/use": `{}`,
+		"/api/looks/l1/use":      `{}`,
+		"/api/lights/cue":        `{}`,
 	})
 	said, ok := use(t, h, key, "studio_kit", `{}`)
-	if !ok || !strings.Contains(said, "Shelf glow") || !strings.Contains(said, "81") || !strings.Contains(said, "can_put_back") {
+	if !ok || !strings.Contains(said, "Shelf glow") || !strings.Contains(said, "81") || !strings.Contains(said, "can_put_back") || !strings.Contains(said, "29.5") {
 		t.Fatal(said)
 	}
 	for _, x := range []struct{ tool, args, want string }{ // what only looks isn't in asked
 		{"light_effects", `{"light":"k"}`, ``},
 		{"set_lights", `{"light":"k","effect":"Candle","speed":20,"colours":["#ff8800"],"reverse":false,"more":{"c1":40}}`, `/api/lights/k/state {"effect":{"c1":40,"colours":["#ff8800"],"name":"Candle","reverse":false,"speed":20}}`},
 		{"animate_lights", `{"motion":"glow","seconds":30}`, `/api/lights/animate {"motion":"glow","seconds":30}`},
+		{"animate_lights", `{"motion":"glow","both":true,"colours":["#8800ff","#ff3399"]}`, `/api/lights/animate {"both":true,"colours":["#8800ff","#ff3399"],"motion":"glow"}`},
+		{"set_lights", `{"look":"l1"}`, `/api/looks/l1/use `},
+		{"set_lights", `{"look":"l1","seconds":4}`, `/api/looks/l1/use {"seconds":4}`},
+		{"set_lights", `{"flash":true}`, `/api/lights/cue {"flash":true}`},
 		{"animate_lights", `{"change":true,"colours":[]}`, `/api/lights/animate {"change":true,"colours":[]}`},
 		{"animate_lights", `{"motion":"frames","frames":[{"seconds":4,"lights":{"*":["#ff8800"]}}]}`, `"frames":[{"lights":{"*":["#ff8800"]},"seconds":4}]`},
 		{"animate_lights", `{"saved":"a1"}`, `/api/animations/a1/use `},
@@ -102,7 +108,7 @@ func TestAnAIAndTheEffectsOfTheLights(t *testing.T) {
 		}
 	}
 	for tool, all := range map[string][]string{
-		"set_lights":     {`{"effect":"Candle"}`, `{"light":"k","more":{"on":true}}`},
+		"set_lights":     {`{"effect":"Candle"}`, `{"light":"k","more":{"on":true}}`, `{"flash":true,"light":"k"}`, `{"seconds":3}`, `{"light":"k","on":true,"seconds":3}`},
 		"animate_lights": {`{}`, `{"seconds":3}`, `{"stop":true,"motion":"glow"}`, `{"saved":"a1","seconds":3}`},
 		"arrange_lights": {`{"light":"k"}`, `{"light":"k","first_led":4}`},
 	} {

@@ -242,6 +242,75 @@ func TestWhatIsNotTakenIn(t *testing.T) {
 	}
 }
 
+// older is what a Studio from before looks gives back.
+func older(t *testing.T, s Store) Shared {
+	t.Helper()
+	x, err := s.Share()
+	if err != nil {
+		t.Fatal(err)
+	}
+	x.Knows = nil
+	for _, p := range x.Projects {
+		for i := range p.Parts {
+			p.Parts[i].Look = nil
+		}
+	}
+	return x
+}
+
+func TestALookOutlivesAnOlderStudio(t *testing.T) {
+	laptop, pi := two(t)
+	film, _ := laptop.Add("The Last Shot")
+	script := &Script{Title: "Storm", Filename: "storm.md", Source: "local"}
+	storm, err := laptop.AddPart(film, "The storm", "", Edit{Script: script, Look: &Scene{ID: "l3", Name: "Thunderstorm"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	look := func(s Store) *Scene {
+		t.Helper()
+		p, _, err := s.Order(film)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Parts[0].Look
+	}
+	if err := laptop.Meet(older(t, laptop)); err != nil {
+		t.Fatal(err)
+	}
+	if look(laptop) == nil {
+		t.Fatal("given back unchanged, the look is gone")
+	}
+	// The older one changes the part later
+	if err := pi.Meet(older(t, laptop)); err != nil {
+		t.Fatal(err)
+	}
+	name := "The big storm"
+	if err := pi.EditPart(film, storm, Edit{Name: &name}); err != nil {
+		t.Fatal(err)
+	}
+	if err := laptop.Meet(older(t, pi)); err != nil {
+		t.Fatal(err)
+	}
+	if look(laptop) == nil || names(t, laptop) != "The Last Shot: The big storm;" {
+		t.Fatalf("its new name comes, and the look stays: %v %s", look(laptop), names(t, laptop))
+	}
+	meet(t, laptop, pi) // the other one is updated
+	if look(pi) == nil {
+		t.Error("the look comes to it too")
+	}
+	// Taken off on one that knows of looks, it stays off
+	if err := pi.EditPart(film, storm, Edit{Look: &Scene{}}); err != nil {
+		t.Fatal(err)
+	}
+	meet(t, laptop, pi)
+	if look(laptop) != nil {
+		t.Error("taken off, it came back")
+	}
+	if err := laptop.Meet(older(t, laptop)); err != nil || look(laptop) != nil {
+		t.Error("an older one brought it back", err)
+	}
+}
+
 func TestTheBinOnTwoMachines(t *testing.T) {
 	laptop, pi := two(t)
 	bike, _ := laptop.Add("Bike")

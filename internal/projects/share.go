@@ -31,7 +31,11 @@ type Shared struct {
 	Windows    []Window         `json:"windows"`
 	Recordings map[string]Place `json:"recordings"`
 	Changed    map[string]int64 `json:"changed"`
+	// What a part can have, for a Studio that came later: one from before 0.25.0 doesn't say, and gives a part back without its look.
+	Knows []string `json:"knows,omitempty"`
 }
+
+const knowsLooks = "look"
 
 type sharedPart struct {
 	Project string
@@ -125,7 +129,7 @@ func (s Store) Share() (Shared, error) {
 	for i := range b.projects {
 		b.projects[i].Edit = nil
 	}
-	return Shared{1, append([]Project{}, b.projects...), append([]Window{}, b.windows...), b.placed, b.changed}, nil
+	return Shared{1, append([]Project{}, b.projects...), append([]Window{}, b.windows...), b.placed, b.changed, []string{knowsLooks}}, nil
 }
 
 // Meet takes in what the other machine knows. The file is only written if that changes something.
@@ -138,6 +142,9 @@ func (s Store) Meet(theirs Shared) error {
 	if err != nil {
 		return err
 	}
+	if !slices.Contains(theirs.Knows, knowsLooks) {
+		other.lendLooks(mine)
+	}
 	if both, err := mine.join(other, s.now()); err != nil || same(both, mine) {
 		return err
 	}
@@ -148,6 +155,25 @@ func (s Store) Meet(theirs Shared) error {
 		}
 		return err
 	})
+}
+
+// lendLooks puts back the looks that an older Studio left out of a part it changed. It can't have taken one off, only
+// put a scene in its place.
+func (b *book) lendLooks(mine book) {
+	for i := range b.projects {
+		p := &b.projects[i]
+		old := mine.kept(p.ID)
+		if old == nil {
+			continue
+		}
+		for n := range p.Parts {
+			part := &p.Parts[n]
+			at := slices.IndexFunc(old.Parts, func(x Part) bool { return x.ID == part.ID })
+			if at >= 0 && part.Look == nil && part.Scene == nil && b.changed["part/"+part.ID] >= mine.changed["part/"+part.ID] {
+				part.Look = old.Parts[at].Look
+			}
+		}
+	}
 }
 
 func same(a, b book) bool {
@@ -274,8 +300,8 @@ func later(mine, theirs any, a, b int64) (any, bool) {
 		if mine == nil {
 			return theirs, true
 		}
-		// A Studio from before the recycle bin gives it back without the mark
-		if theirs != nil && (away(theirs) && !away(mine) || away(theirs) == away(mine) && plainly(theirs) > plainly(mine)) {
+		// An older Studio gives it back without what it doesn't know, such as the mark of the recycle bin, or a part's look
+		if theirs != nil && (away(theirs) && !away(mine) || away(theirs) == away(mine) && fuller(theirs, mine)) {
 			return theirs, true
 		}
 		return mine, true
@@ -297,6 +323,12 @@ func away(v any) bool {
 		return v.Archived || v.Deleted > 0
 	}
 	return false
+}
+
+// fuller says whether a has more in it than b. Of two that are as full it is always the same one, on either machine.
+func fuller(a, b any) bool {
+	x, y := plainly(a), plainly(b)
+	return cmp.Or(cmp.Compare(len(x), len(y)), cmp.Compare(x, y)) > 0
 }
 
 func plainly(v any) string {
