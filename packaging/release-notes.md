@@ -1,25 +1,18 @@
-## What's new in 0.27.0
+## What's new in 0.28.0
 
-**One window, and your own browser**
-- When Claude shows you a page, the Studio window you have open comes to the front as you left it. No new one opens. The same goes for starting Studio a second time.
-- Claude opens the prompter, the cameras and Sync inside that window too, not in windows of their own.
-- Links open in the browser your computer is set to use, not always in Edge or Chrome.
-- After you update, close Claude's app completely and open it again, so that it sees the changes.
+**Folders for your projects, scripts and looks**, with folders inside folders. Drag things where they belong, select several at once, and right-click anything for what you can do with it, on the videos of the Editor page too. There are new pages for Scripts and Looks. Projects you keep inside folders of your own on disk are found too, with their recordings.
 
-**Interviews by link**
-- The call screen has a **Close** button, and Esc closes it too. It asks first if you're recording or your guest is there.
-- Your guest's link always shows on the Podcast page, even when Claude made it.
-- If a Cloudflare key is refused, Studio names the permission that's missing, so you can add it to the same key.
+**Guests from anywhere, with nothing to set up.** Make a link, send it by email, WhatsApp or message, or show the QR code. Your guest sees whichever camera is live, and you can switch during the call. Both of you are still recorded on your own devices.
 
-**Light cues.** Ask Claude for a look or a flash at a line of your script before a take, and the prompter does it as you reach the words. It uses looks you have saved.
+**Stop or delete one camera clip.** In the prompter's Footage list you can stop a clip on its way, leave one on its card, or delete one that's copied. A deleted clip shows in the Recycle bin by name, where you can restore it. The card itself is never changed.
 
-**Premiere.** Claude can start Premiere with your project open in it. When Premiere doesn't answer, Studio says whether it's closed or has a message waiting.
+**Studio has an icon of its own**, a pixel clapperboard. It stays there in the Windows taskbar, and no longer turns into Edge's. If you had pinned it, unpin it and pin it again once.
 
-**The first line of a recording keeps its own take**, even when the prompter mishears a name in it.
+The icon was tried on GitHub's Windows machine, and the rest with automatic tests, made-up cameras and made-up footage. Calls haven't been tried on real phones or in Safari yet.
 
-Bringing a window forward was tried on GitHub's Windows machine, and the rest with automatic tests, made-up cameras and lights, and a stand-in for Premiere. Nothing here has been tried in a real shoot yet.
+It has PiPrompter 0.41.0, Multicam 0.41.0 and AnySync 0.24.1 inside.
 
-It has PiPrompter 0.40.0, Multicam 0.40.1 and AnySync 0.24.1 inside.
+**New since 0.26.0:** when Claude shows you a page, the Studio window you have open comes to the front, and links open in the browser your computer is set to use. The call screen has a **Close** button. Ask Claude for a look or a flash at a line of your script. Claude can start Premiere with your project open. The first line of a recording keeps its own take. Tried with automatic tests, made-up cameras and a stand-in for Premiere only.
 
 **New since 0.25.0:** webcams, USB cameras and HDMI capture sticks work in Cameras on Windows and Mac. **Interviews by link** check the link before you send it and show both recordings arriving. Home shows every machine with Studio on it. A freestyle isn't marked wrong for having no script, you can save names so they are spelt your way, and subtitles leave out um and uh. Tried with a virtual webcam and made-up recordings only.
 
@@ -66,11 +59,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.27.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.28.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.27.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.27.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.28.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.28.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.27.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.27.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.27.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.28.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.28.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.28.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
