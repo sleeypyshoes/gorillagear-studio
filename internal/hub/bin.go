@@ -29,7 +29,7 @@ const binFile = "bin.json"
 
 // thing is something that can be archived, deleted, restored or deleted permanently. App is who keeps it: "" for Studio.
 type thing struct {
-	Kind string `json:"kind"` // "project", "part", "recording", "script", "look" or "scene"
+	Kind string `json:"kind"` // "project", "part", "recording", "script", "look", "scene" or "clip" (one camera's clip out of a recording)
 	App  string `json:"app"`
 	ID   string `json:"id"`
 }
@@ -275,6 +275,9 @@ func (h *Hub) binned(ctx context.Context) (Bin, error) {
 			}
 			if k.Here = max(k.Here, k.Recordings); !k.Drive {
 				k.Only = k.Recordings
+			}
+			if k.Kind == "clip" {
+				k.Here, k.Only = 1, 1 // nobody knows whether the camera's card still has it
 			}
 			v.Items = append(v.Items, k.Kept)
 		}
