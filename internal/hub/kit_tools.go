@@ -25,7 +25,7 @@ func (h *Hub) kitReads() []mcp.Tool {
 func (a asker) kitTools() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "set_lights", Title: "Set the lights",
-			Description: "Switch one light or all of them on or off, set how bright or warm one is, what effect an LED strip plays and how, or use a saved look. An effect's name, palette and what its settings mean come from light_effects. For several lights moving together, use animate_lights. lights_back undoes it.",
+			Description: "Switch one light or all of them on or off, set how bright or warm one is, what effect an LED strip plays and how, or use a saved look. An effect's name, palette and what its settings mean come from light_effects. For several lights moving together, use animate_lights. lights_back undoes it. If they should change while somebody reads a script, set light_cues before the read: don't watch the lines and switch them by hand.",
 			Input: object{"light": text("A light's id, from studio_kit. Leave it out for all of them, which can only be switched on or off"), "on": yesNo("true is on"),
 				"brightness": number("Per cent"), "kelvin": number("Colour temperature, such as 5600. Lower is warmer"), "hue": number("0 to 360, for a coloured light"), "saturation": number("Per cent"),
 				"effect": text("LED strips only: an effect by its name. Solid is none"), "speed": number("The effect's, per cent"), "intensity": number("The effect's, per cent"), "palette": text("The effect's colours, by the palette's name"),
@@ -34,6 +34,15 @@ func (a asker) kitTools() []mcp.Tool {
 				"more":  object{"type": "object", "description": "The rest of the effect: c1, c2 and c3 in per cent and o1, o2 and o3 true or false, as light_effects names them; grouping and spacing in LEDs"},
 				"look":  text("Or a saved look's id, by itself"), "seconds": number("With look: how long it takes to come, up to 60. Leave it out for at once"),
 				"flash": yesNo("Or true, by itself: one burst of white on the lights that are on, then back to how they were. Multicam allows one a second, as quick flashing can harm people with epilepsy")}, Do: withArgs(a.setLights)},
+		{Name: "light_cues", Title: "Set light cues in a script", Required: []string{"filename"},
+			Description: "Before a read, set what the lights do at given words of a saved script: a saved look, at once or fading in, or one flash. The prompter does each by itself as the reader gets to the words, and again when a line is read again, so you needn't watch. Use it whenever the person wants the lights to change during a script. A cue can only name a saved look: for a plain colour or an animation, set the lights that way and save it with save_setup first. A look counts for all the words after it, so give the first look with no before. The cues are marks in the script that are never read aloud, and undo_delete takes them out again. Refused while somebody is reading. It needs PiPrompter 0.38.0 and Multicam 0.39.0 or newer.",
+			Input: object{"filename": text("From list_scripts. Only one whose source is saved"),
+				"cues": object{"type": "array", "description": "In any order", "items": object{"type": "object", "properties": object{
+					"before":  text("The words it comes at, as they are in the script: as many as it takes to be the only place. Leave it out for the start of the script"),
+					"look":    text("A saved look's name or id, from studio_kit"),
+					"seconds": number("With look: how long it takes to come, up to 60. Leave it out for at once"),
+					"flash":   yesNo("Or true: one burst of white, then back. No more than one a second")}}},
+				"clear": yesNo("true: take out the light cues that are in the script first")}, Do: withArgs(a.lightCues)},
 		{Name: "animate_lights", Title: "Move the lights together",
 			Description: "One animation for several lights at once, strips and ordinary lamps alike, along the plan of where they are (places in studio_kit). Give a motion, or your own frames. Keep it slow and gentle unless the person asks otherwise: it is behind somebody on camera. Lamps follow about once a second, so anything quicker only shows on strips; pictures in studio_kit is how many a second the strips really get. Two glows in opposite directions are motion glow with both, which is smoother than frames. It plays until it is stopped. Show it, ask how it looks, then change it, and save it by name once they like it. Looks and scenes that are saved meanwhile have it in them.",
 			Input: object{"motion": pick("flicker: like candles in one draught; glow: a glow passes from light to light; wave: colours drift along them; swap: they pass their colours on; seesaw: one dims as another brightens; breathe: all up and down; frames: your own", "flicker", "glow", "wave", "swap", "seesaw", "breathe", "frames"),

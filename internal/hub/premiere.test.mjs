@@ -540,6 +540,14 @@ try {
   assert.deepEqual([app.project.sequences.numSequences, app.project.activeSequence.name, app.project.saved], [2, 'The Last Shot', 1]);
   await page.screenshot({ path: join(pictures, '17-opened.png') });
 
+  // An AI is told which it is: closed, or open with a message in the way
+  closed = true;
+  await new Promise((ok) => setTimeout(ok, 5500));
+  assert.match((await call('premiere_project')).refused, /^Premiere is closed\. premiere_open_edit starts it/);
+  assert.match((await call('open_app', { app: 'premiere' })).refused, /open_edit with in set to premiere/);
+  closed = false;
+  await new Promise((ok) => setTimeout(ok, 1500));
+
   // Again, with another project in front: nothing is brought in twice
   const its_own = app.project;
   app.project = lucy; its_own.activeSequence = its_own.sequences[0];
@@ -619,6 +627,13 @@ try {
   assert.match((await call('premiere_transition', { timeline: all_of, at: 40, kind: 'white' })).refused, /already covers/);
   assert.match((await call('premiere_transition', { timeline: all_of, at: 60, kind: 'white' })).refused, /no cut there/);
 
+  // open_edit opens it in Premiere too, for a yes, with the project's own Premiere project in front
+  const { request: asks } = await call('open_edit', { project: mine.id, in: 'premiere' });
+  assert.ok(asks);
+  const opened = await press(asks, true);
+  assert.equal(opened.state, 'done', JSON.stringify(opened));
+  assert.equal(opened.result.file, its);
+  assert.equal(app.project, its_own);
   // One shoot's own Premiere project, opened from Home as AnySync made it: its timelines get their subtitles, and it isn't saved
   const single = join(shoot, 'Premiere', 'Shoot.prproj');
   mkdirSync(dirname(single), { recursive: true }); mkdirSync(join(shoot, 'XML'), { recursive: true });

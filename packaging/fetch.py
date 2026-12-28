@@ -3,6 +3,9 @@
 
     python packaging/fetch.py windows          into dist/apps (or mac-apple, mac-intel, pi, source)
     python packaging/fetch.py --newest         write each app's newest release into apps.json
+
+GitHub is short of Macs, so an app's Mac files can come out after the others. --newest leaves out those that aren't there yet, and
+fetching them later looks in the same release again.
 """
 
 from __future__ import annotations
@@ -28,7 +31,7 @@ APPS = {
 }
 
 
-def github(path: str) -> dict:
+def github(path: str) -> dict | list:
     ask = urllib.request.Request(f"https://api.github.com/repos/sleeypyshoes/{path}")
     if token := os.environ.get("GH_TOKEN"):
         ask.add_header("Authorization", f"Bearer {token}")
@@ -36,21 +39,45 @@ def github(path: str) -> dict:
         return json.load(r)
 
 
+def listed(release: dict, kinds: dict[str, str]) -> dict[str, dict]:
+    """Where a release's files are, with their checksums. Only the Mac's may be missing."""
+    files = {}
+    for kind, name in kinds.items():
+        there = [a for a in release["assets"] if re.fullmatch(name, a["name"])]
+        if not there and kind.startswith("mac-"):
+            continue
+        asset, = there
+        files[kind] = {"url": asset["browser_download_url"], "sha256": asset["digest"].removeprefix("sha256:")}
+    return files
+
+
 def newest() -> None:
     found = {}
     for app, (repo, kinds) in APPS.items():
-        release = github(f"{repo}/releases/latest")
-        files = {}
-        for kind, name in kinds.items():
-            asset, = [a for a in release["assets"] if re.fullmatch(name, a["name"])]
-            files[kind] = {"url": asset["browser_download_url"], "sha256": asset["digest"].removeprefix("sha256:")}
+        # Not GitHub's "latest": a release isn't marked as that until its Mac files are there
+        out = [r for r in github(f"{repo}/releases?per_page=20") if not r["draft"] and re.fullmatch(r"v\d+(\.\d+)+", r["tag_name"]) and not r["prerelease"]]
+        release = max(out, key=lambda r: [int(n) for n in r["tag_name"][1:].split(".")])
+        files = listed(release, kinds)
         version = release["tag_name"].removeprefix("v")
         with urllib.request.urlopen(f"https://raw.githubusercontent.com/sleeypyshoes/{repo}/{release['tag_name']}/suite-app.json", timeout=60) as r:
             says = json.load(r)
         commit = github(f"{repo}/commits/{release['tag_name']}")["sha"]
         found[app] = {"version": version, "commit": commit, "files": files, "says": {**says, "version": version}}
-        print(app, found[app]["version"])
+        print(app, found[app]["version"], *(f"(no {kind} yet)" for kind in kinds if kind not in files))
     LIST.write_text(json.dumps(found, indent=2) + "\n", encoding="utf-8")
+
+
+def came_later(kind: str) -> None:
+    """Adds the files of this kind that weren't out yet when apps.json was written, from the very releases it names."""
+    apps = json.loads(LIST.read_text(encoding="utf-8"))
+    for app, (repo, kinds) in APPS.items():
+        if kind not in kinds or kind in apps[app]["files"]:
+            continue
+        version = apps[app]["version"]
+        if kind not in (files := listed(github(f"{repo}/releases/tags/v{version}"), {kind: kinds[kind]})):
+            raise SystemExit(f"{app} {version} has no {kind} file yet")
+        apps[app]["files"].update(files)
+    LIST.write_text(json.dumps(apps, indent=2) + "\n", encoding="utf-8")
 
 
 def parts(into: Path) -> dict[str, Path]:
@@ -106,6 +133,8 @@ def main() -> None:
     if args.newest:
         newest()
     if args.kind:
+        if args.kind.startswith("mac-"):
+            came_later(args.kind)
         fetch(args.kind, args.into)
 
 

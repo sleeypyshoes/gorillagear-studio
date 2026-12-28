@@ -60,7 +60,7 @@ func (a asker) projectTools() []mcp.Tool {
 			Input: object{"project": text("The project's id, from list_projects"),
 				"fresh": object{"type": "boolean", "description": "true: make the whole edit again, not only what is new. For after a recording was corrected, cleaned or given another read. The file there was stays"}}, Do: withArgs(a.makeEdit)},
 		{Name: "open_edit", Title: "Open a project's edit", Required: []string{"project"},
-			Description: "Open a project on this machine's screen. With cameras it opens in AnySync, the whole project on one timeline, to check the syncs before it goes to an editor. With sound only it opens in the person's sound editor. Name another program in in to use that: an edit has to be made first, with make_edit.",
+			Description: "Open a project on this machine's screen. With cameras it opens in AnySync, the whole project on one timeline, to check the syncs before it goes to an editor. With sound only it opens in the person's sound editor. Name another program in in to use that: an edit has to be made first, with make_edit. In Premiere it does what premiere_open_edit does: Premiere is started if it is closed, with the project's own Premiere project open and the edit in it. The answer says what was really opened.",
 			Input: object{"project": text("The project's id, from list_projects"),
 				"in": pick("Which program. Leave it out for the usual one", "anysync", "audition", "reaper", "premiere", "resolve")}, Do: withArgs(a.openEdit)},
 		{Name: "archive_project", Title: "Put a project away", Required: []string{"project", "away"},
@@ -316,6 +316,9 @@ func (a asker) openEdit(ctx context.Context, args struct {
 	if err != nil {
 		return nil, asRefusal(projectProblem(err))
 	}
+	if args.In == "premiere" && a.premiere.On() {
+		return a.premiereOpenEdit(ctx, premiereAsk{Project: id})
+	}
 	what := "Open the edit of " + a.projectName(id)
 	if args.In == "" && (p.Edit == nil || !p.Edit.SoundOnly) {
 		args.In = "anysync"
@@ -325,7 +328,11 @@ func (a asker) openEdit(ctx context.Context, args struct {
 		if err != nil {
 			return a.did(what, nil, asRefusal(err))
 		}
-		return a.did(what, done, nil)
+		said := object{"started": done.Editor, "edit_open_in_it": done.Opened, "file": done.File}
+		if !done.Opened {
+			said["next"] = done.Editor + " was started, but this edit isn't open in it: Studio can't do that part. The person has to. " + done.Steps + " Its folder was opened for them."
+		}
+		return a.did(what, said, nil)
 	}
 	if err := a.showsInSync(a.Apps(ctx)); err != nil {
 		return nil, asRefusal(err)

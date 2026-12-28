@@ -34,7 +34,10 @@ if (onPrompter) {
     if ((s && !s.interview) || (!touched && Date.now() - opened > 90000)) closeSoon(0); // or it covers the script for nothing
   }, 3000);
 }
-const leave = '<button class="b" type="button" data-do="leave">Back to Studio</button>';
+const leave = inApp ? '<button class="b shut" type="button" data-do="leave">Back to Studio</button>' : '<button class="b shut" type="button" data-do="close">Close</button>';
+// Until Ready is pressed the call hasn't begun, so Studio is told in another way that this is open.
+const here = () => { if (!$('setup').hidden && !call) ask('/getting-ready', { json: {} }).catch(() => {}); };
+setInterval(here, 2000);
 
 // ---- Choosing the camera and microphone
 
@@ -49,7 +52,7 @@ async function setup(problem = '') {
   }
   if (!window.isSecureContext || !canRecord()) {
     $('setup').hidden = false;
-    $('setup').innerHTML = `<form><h1 class="j">Open this on the machine itself.</h1><p>${window.isSecureContext ? `${inApp ? 'It can’t record here. Bring it up to date in its Settings, under General, then try again.' : 'This browser can’t record. Studio needs Chrome, Edge or Chromium for the call.'}` : 'A browser only lets a page use the microphone there. In Studio, press “Open the call screen”.'}</p>${inApp ? leave : ''}</form>`;
+    $('setup').innerHTML = `<form><h1 class="j">Open this on the machine itself.</h1><p>${window.isSecureContext ? `${inApp ? 'It can’t record here. Bring it up to date in its Settings, under General, then try again.' : 'This browser can’t record. Studio needs Chrome, Edge or Chromium for the call.'}` : 'A browser only lets a page use the microphone there. In Studio, press “Open the call screen”.'}</p>${leave}</form>`;
     return;
   }
   $('setup').hidden = false;
@@ -57,7 +60,8 @@ async function setup(problem = '') {
 <label class="f">Microphone<select id="mic"></select></label><div class="meter" role="img" aria-label="How loud your microphone is"><i id="loud"></i></div><p id="hush" role="status"></p>
 <label class="f">What your guest sees<select id="cam"></select></label><p class="m" id="about"></p>
 <label class="t"><input type="checkbox" id="phones"${kept.get('phones') ? ' checked' : ''}><span>I’m wearing headphones or an earpiece<br><span class="m">Or your guest’s voice is in your recording too.</span></span></label>
-<p class="wrong" role="alert" id="wrong">${esc(problem)}</p><button class="b p" id="go" disabled>Ready</button>${inApp ? leave : ''}</form>`;
+<p class="wrong" role="alert" id="wrong">${esc(problem)}</p><button class="b p" id="go" disabled>Ready</button>${leave}</form>`;
+  here();
   const form = $('setup').firstElementChild;
   form.addEventListener('change', (e) => { if (e.target.id === 'phones') kept.set('phones', e.target.checked ? '1' : ''); if (e.target.id === 'mic') kept.set('mic', e.target.value); if (e.target.id === 'cam') kept.set('cam', e.target.value); choose(); });
   form.addEventListener('submit', (e) => { e.preventDefault(); if (mine) begin(); });
@@ -261,12 +265,16 @@ function halt() {
 const act = (json) => ask('/do', { json }).then(() => { said = ''; }, (e) => { said = e.message; }).then(draw);
 const doing = {
   close: () => {
-    if (!saved() && !confirm(`${theirsComing() ? `${now.guest}’s recording is` : 'Your side is'} still being saved. Close anyway? It carries on when you open the call screen again.`)) return;
+    if (making) {
+      if (!confirm('You’re recording. Close anyway? Your side isn’t recorded until you open the call screen again.')) return;
+    } else if (now.phase === 'talking' && now.peer) {
+      if (!confirm(`Close the call screen? ${now.guest || 'Your guest'} can’t see or hear you until you open it again.`)) return;
+    } else if (!saved() && !confirm(`${theirsComing() ? `${now.guest}’s recording is` : 'Your side is'} still being saved. Close anyway? It carries on when you open the call screen again.`)) return;
     leaving = true;
     halt();
     release();
     window.close(); // a browser may not allow it
-    setTimeout(() => { if (key && !inApp) $('end').innerHTML = '<section><h1 class="j">All done.</h1><p>You can close this tab.</p></section>'; else location.assign('/#podcast'); }, 400);
+    setTimeout(() => { if (key && !inApp) { done = true; call?.stop(); $('bar').hidden = $('glass').hidden = $('setup').hidden = true; $('end').hidden = false; $('end').innerHTML = '<section><h1 class="j">All done.</h1><p>You can close this tab.</p></section>'; } else location.assign('/#podcast'); }, 400);
   },
   open: () => ask('/folder', { json: {} }).catch((e) => { said = e.message; draw(); }),
   letin: () => act({ do: 'letin' }), refuse: () => act({ do: 'refuse' }), record: () => act({ do: 'record' }), stop: () => act({ do: 'stop' }),
@@ -328,7 +336,7 @@ function draw() {
   $('alert').textContent = warn;
   const b = (what, text, more = '') => `<button class="b" data-do="${what}"${more}>${text}</button>`, main = (what, text, c = 'p') => `<button class="b ${c}" data-do="${what}">${text}</button>`;
   const html = (now.phase === 'knocking' ? main('letin', 'Let them in') + b('refuse', 'Not now') : now.phase === 'talking' ? main('record', 'Record', 'r') + b('end', 'End') : rec ? main('stop', 'Stop recording') : '')
-    + (rec ? '' : b('mirror', 'Mirror', ` aria-pressed="${mirror}"`) + (now.phase === 'over' ? '' : b('devices', 'Camera and mic'))) + (!inApp ? b('full', 'Full screen') : (talk && now.at > 0 ? b('before', 'Previous question') : '') + (talk && q[now.at + 1] ? b('after', 'Next question') : '') + (rec ? '' : b('leave', 'Back to Studio')));
+    + (rec ? '' : b('mirror', 'Mirror', ` aria-pressed="${mirror}"`) + (now.phase === 'over' ? '' : b('devices', 'Camera and mic'))) + (!inApp ? b('full', 'Full screen') + b('close', 'Close') : (talk && now.at > 0 ? b('before', 'Previous question') : '') + (talk && q[now.at + 1] ? b('after', 'Next question') : '') + (rec ? '' : b('leave', 'Back to Studio')));
   if (html !== $('bar').was) { $('bar').was = html; $('bar').innerHTML = html; if (now.phase === 'knocking') awake(); }
 }
 
@@ -338,10 +346,10 @@ function awake() { $('bar').classList.remove('away'); document.body.style.cursor
 // The questions are never under the buttons, whether they show or not: the picture gives up the room.
 new ResizeObserver(() => document.body.style.setProperty('--bar', onPrompter || !$('bar').offsetHeight ? '0px' : `${$('bar').offsetHeight + 34}px`)).observe($('bar'));
 for (const e of ['mousemove', 'touchstart', 'focusin']) addEventListener(e, awake);
-$('setup').addEventListener('click', (e) => { if (e.target.closest('[data-do=leave]')) doing.leave(); });
+$('setup').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) doing[b.dataset.do](); });
 $('bar').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { doing[b.dataset.do](); b.blur(); } });
 $('end').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) doing[b.dataset.do](); });
-addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('end').hidden) doing.close(); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat && !document.fullscreenElement) { e.preventDefault(); if (inApp) doing.leave(); else if (!leaving) doing.close(); } });
 // A clicker or a pedal goes through the questions.
 addEventListener('keydown', (e) => {
   if (!$('setup').hidden || !$('end').hidden || e.target.closest?.('button')) return;

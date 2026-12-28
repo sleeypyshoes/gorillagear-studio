@@ -17,6 +17,7 @@ body{margin:0;background:#000;color:var(--text);font:400 17px/1.4 Inter,"Segoe U
 :focus-visible{outline:3px solid var(--focus);outline-offset:2px}
 .sheet{position:fixed;inset:0;overflow:auto;background:var(--bg);padding:4vh 20px} .sheet form,.sheet section{max-width:560px;margin:0 auto;display:flex;flex-direction:column;gap:18px} .sheet h1{font-size:40px}
 .sheet .row{display:flex;justify-content:space-between;gap:16px;font-weight:600} .sheet .acts{display:flex;flex-wrap:wrap;gap:10px} .sheet .far{height:8px;margin-top:8px;border-radius:4px;background:var(--raised);overflow:hidden} .sheet .far i{display:block;height:100%;background:var(--accent)}
+.shut{position:fixed;top:20px;right:20px;z-index:1} @media (max-width:860px){#setup form{padding-top:56px}} /* in sight on the smallest screen too */
 #setup video,#setup img.pic{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:16px;background:var(--panel)} .f{display:flex;flex-direction:column;gap:8px;font-weight:600} .t{display:flex;gap:12px;font-weight:600;align-items:flex-start;cursor:pointer} .t input{width:24px;height:24px;margin:0;flex:none;accent-color:var(--accent)} .t .m{font-weight:400}
 select{font:400 16px/1.2 Inter,"Segoe UI",sans-serif;min-height:48px;padding:0 14px;border:1px solid var(--line);border-radius:12px;background:var(--bg-2);color:var(--text)}
 .meter{height:10px;border-radius:5px;background:var(--raised);overflow:hidden} .meter i{display:block;height:100%;width:0;background:var(--ok)}
