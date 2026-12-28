@@ -107,9 +107,9 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 			Input: object{"session": text("The recording's id. Leave it out for the one on the prompter"), "lines": object{"type": "array", "items": object{"type": "integer"}, "description": "The lines' numbers, from check_recording. Leave it out for every line that is flagged"},
 				"go_to": whole("Only move the script to this line")}, Do: withArgs(a.redoLine)},
 		{Name: "open_page", Title: "Show a screen of Studio", Required: []string{"page"},
-			Description: "Turn Studio's window on this machine to any of its screens and bring it to the front, for the person to see. prompter is the script as it is read; remote is what runs the prompter, with the takes. It works while recording too. Only say that it is showing when the answer does: showing is true once the screen itself has said so.",
+			Description: "Turn Studio's window on this machine to any of its screens, for the person to see. It uses the window that is open, also one in a browser, and opens one only if there is none: window in the answer says which it was. prompter is the script as it is read; remote is what runs the prompter, with the takes. It works while recording too. Only say that it is showing when the answer does: showing is true once the screen itself has said so.",
 			Input: object{"page": pick("Which screen. clips is the clips coming in from a card or camera", screenNames...), "settings": pick("With settings: which entry of it", settingsEntries...),
-				"setting": text("With settings: a setting there to go to, by its name, such as Voice control")}, Do: withArgs(a.openPageFor)},
+				"setting": text("With settings: a setting there to go to, by its name, such as Voice control"), "new_window": yesNo("Open Studio's own window afresh. Only when the person can't find the one that is open")}, Do: withArgs(a.openPageFor)},
 	}
 }
 

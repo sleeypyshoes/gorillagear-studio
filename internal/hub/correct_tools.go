@@ -13,7 +13,7 @@ import (
 // Putting a recording right after it was made, for an AI: where its takes were cut, its sound, and playing it back.
 // PiPrompter's side is its assist.py and correct.py, from 0.33.0. Cutting something out, and a line made good that has no
 // take, are from 0.37.0.
-// Leaving a line out of the edit is from the version after 0.38.0.
+// Leaving a line out of the edit is from 0.39.0.
 
 func (a asker) correctTools() []mcp.Tool {
 	session := text("The recording's id, from list_sessions. Leave it out for the latest one")

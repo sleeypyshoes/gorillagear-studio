@@ -1,22 +1,22 @@
 {
   "piprompter": {
-    "version": "0.37.0",
-    "commit": "52d58a3e867980b287b40cafc8e2e105e658793a",
+    "version": "0.38.0",
+    "commit": "c5d5d15bddf6e971c47d26616b4d429cbabbf537",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.37.0/PiPrompter-Setup-0.37.0.exe",
-        "sha256": "8701ca88f2dcc9e04dc4a15650b6db505a219d717f3ee413cd7fec68fb4f90f3"
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.38.0/PiPrompter-Setup-0.38.0.exe",
+        "sha256": "51b702bcaa711d418507921e52a8e4cb267e4078c7522b1f0efbf51e39b4043d"
       },
       "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.37.0/PiPrompter-0.37.0-mac-apple.dmg",
-        "sha256": "73b995ad37058660d67962a21f70bba40c669c1d0adb7d3ef02e44910ed4e029"
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.38.0/PiPrompter-0.38.0-mac-apple.dmg",
+        "sha256": "402de7a9956343afb555a143e616c6dc27704bd59baa2f9435b3c43446038e2d"
       },
       "mac-intel": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.37.0/PiPrompter-0.37.0-mac-intel.dmg",
-        "sha256": "842a71a92efa576ab36cf6ca64a9be869b7ddcc75df0604778240b8b7d4b50b2"
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.38.0/PiPrompter-0.38.0-mac-intel.dmg",
+        "sha256": "7135e1ca27c45232a2b49e187b798b1f26663863280ebeffab267b6c8e0f0cb9"
       },
       "source": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.37.0/ffmpeg-source.tar.gz",
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.38.0/ffmpeg-source.tar.gz",
         "sha256": "173ba614d8636491106cba08d79db469b5dee4b479388bc4fbcead8ca1fb79b1"
       }
     },
@@ -26,7 +26,7 @@
       "name": "PiPrompter",
       "kind": "app",
       "by": "GORILLAGEAR",
-      "version": "0.37.0",
+      "version": "0.38.0",
       "api": 1,
       "repo": "https://github.com/sleeypyshoes/PiPrompter",
       "runs_on": [
@@ -65,24 +65,24 @@
     }
   },
   "multicam": {
-    "version": "0.38.0",
-    "commit": "5966aace331d56a20618695b46045dec7d80e438",
+    "version": "0.39.0",
+    "commit": "141fa0d8f326d21d985e5e88858c08e87170d8ea",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.38.0/MulticamViewer-Setup-0.38.0.exe",
-        "sha256": "b7c000cdbf24402c00fdc713e34564e95f56c32ffed922890130e827c9d2a265"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.39.0/MulticamViewer-Setup-0.39.0.exe",
+        "sha256": "0daf109619eae4c205c4d28e40efe4948612e75aaac6656d758abf92b01f23b3"
       },
       "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.38.0/Multicam-0.38.0-mac-apple.dmg",
-        "sha256": "e38d6091d2adf4a2d98e871871f570213d8a14cc1cf7f02989142d9119aa456d"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.39.0/Multicam-0.39.0-mac-apple.dmg",
+        "sha256": "fc0d30d199b5183ca1acab89a67a21a58eae1a7ad930603d9b91eefee61c9d13"
       },
       "mac-intel": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.38.0/Multicam-0.38.0-mac-intel.dmg",
-        "sha256": "e5093cec3a05d4d1f42f23b9a4ee39c84cd3afde765fb74a0ac9a58f4c6e8b29"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.39.0/Multicam-0.39.0-mac-intel.dmg",
+        "sha256": "0356323ac33e1e128a709280e30a45677767db423d5fb182a38487eb7d326c4a"
       },
       "source": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.38.0/multicam-ffmpeg-source.zip",
-        "sha256": "d82d8b1d49ba7602226d0314a4b462b89813c2be9deec92cb45016243bf0f2a3"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.39.0/multicam-ffmpeg-source.zip",
+        "sha256": "e623d26c040259501987297988d14d5fe50d8a217ba227e62bf5230920f4f36c"
       }
     },
     "says": {
@@ -113,24 +113,24 @@
         "windows",
         "mac"
       ],
-      "version": "0.38.0"
+      "version": "0.39.0"
     }
   },
   "anysync": {
-    "version": "0.23.1",
-    "commit": "e1dcf3879eafe05e6059fcc615e1b9c0dcd04ac8",
+    "version": "0.23.2",
+    "commit": "dd62b685f9031055bc5ac11e85cc1ed8b9d24d1e",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.23.1/AnySync-Setup-0.23.1.exe",
-        "sha256": "ac1de7a488b9005cadc5aa1a109b413425f85d2b1a0f64f11ee788ac795e270e"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.23.2/AnySync-Setup-0.23.2.exe",
+        "sha256": "e2a768bdd1e1120147632e357d207288d4ed620f817a3f487c9a9ecc09abc7b8"
       },
       "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.23.1/AnySync-0.23.1-mac.dmg",
-        "sha256": "471f4e50a5e863b1ae8cf08deca01ad8a85d6495f4d273c823088273e820ad70"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.23.2/AnySync-0.23.2-mac.dmg",
+        "sha256": "e9fe9645d8fcfa8983ec1c8e5ee8722cd2f193d3a7654192d841df39eb2c834a"
       },
       "pi": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.23.1/AnySync-0.23.1-pi.tar.gz",
-        "sha256": "8f87778299c734a12468b14c9c11a322753a6dd25048620e3a78e55e221d0c9f"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.23.2/AnySync-0.23.2-pi.tar.gz",
+        "sha256": "6b6da6944afcf2e9dddccad3e6490b02f23fe1e38b0e57c46c0a1c35e2ccddb2"
       }
     },
     "says": {
@@ -139,7 +139,7 @@
       "name": "AnySync",
       "kind": "app",
       "by": "GORILLAGEAR",
-      "version": "0.23.1",
+      "version": "0.23.2",
       "api": 1,
       "repo": "https://github.com/sleeypyshoes/anysync",
       "runs_on": [
