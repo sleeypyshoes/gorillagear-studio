@@ -372,7 +372,7 @@ func TestPINSignIn(t *testing.T) {
 
 	// Removing a device, changing the PIN, and a file that goes missing.
 	list, _ := suite.Devices(h.Dir)
-	if code, text := ask(h, here, "POST", "/api/devices/"+list[0].ID+"/remove", `{}`); code != 200 || state(cookie) != 401 {
+	if code, text := ask(h, here, "POST", "/api/devices/remove", `{"ids":["`+list[0].ID+`"]}`); code != 200 || state(cookie) != 401 {
 		t.Errorf("a removed device is still in: %d %s", code, text)
 	}
 	_, cookie = login(phone, "0427")

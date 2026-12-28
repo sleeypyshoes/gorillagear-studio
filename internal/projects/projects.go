@@ -35,6 +35,7 @@ const (
 	fileName    = "running-orders.json"
 	maxProjects = 200
 	maxParts    = 200
+	maxKept     = 1000 // of either, with what is in the recycle bin
 	maxWindows  = 300
 	maxName     = 80
 	dayFormat   = "2006-01-02"
@@ -58,6 +59,8 @@ type Project struct {
 	Edit    *Made  `json:"edit,omitempty"`
 	// Put away in the Archive: out of the list of projects in every app, with nothing in it changed.
 	Archived bool `json:"archived,omitempty"`
+	// When it went in the recycle bin, or 0. See bin.go.
+	Deleted int64 `json:"deleted,omitempty"`
 }
 
 // Made is the edit that was last started: where its file is, and which
@@ -79,6 +82,9 @@ type Part struct {
 	Script *Script `json:"script,omitempty"` // one of PiPrompter's
 	Scene  *Scene  `json:"scene,omitempty"`  // one of Multicam's
 	Look   *Scene  `json:"look,omitempty"`   // or only its lights: one of Multicam's looks, never beside a scene
+
+	Archived bool  `json:"archived,omitempty"`
+	Deleted  int64 `json:"deleted,omitempty"`
 }
 
 // Scene is how the lights, the moving kit and the live camera should be. Multicam keeps it. The name is for when it can't be asked.
@@ -107,7 +113,9 @@ type Window struct {
 type Place struct {
 	Project string `json:"project,omitempty"`
 	Part    string `json:"part,omitempty"`
-	Aside   bool   `json:"aside,omitempty"` // it isn't for any project
+	// In the Archive. It was called "set aside" at first, and still is in the file, so that those moved there by themselves.
+	Archived bool  `json:"aside,omitempty"`
+	Deleted  int64 `json:"deleted,omitempty"`
 	// Kept for when its drive isn't plugged in.
 	Name    string `json:"name,omitempty"`
 	Started int64  `json:"started,omitempty"`
@@ -226,24 +234,54 @@ func named(name string) (string, error) {
 	return name, nil
 }
 
-func (b *book) project(id string) (*Project, error) {
+// kept is a project that is in the list, in the Archive or in the recycle bin.
+func (b *book) kept(id string) *Project {
 	i := slices.IndexFunc(b.projects, func(p Project) bool { return p.ID == id })
 	if i < 0 {
-		return nil, ErrGone
+		return nil
 	}
-	return &b.projects[i], nil
+	return &b.projects[i]
 }
 
+// project is one that isn't in the recycle bin.
+func (b *book) project(id string) (*Project, error) {
+	p := b.kept(id)
+	if p == nil || p.Deleted > 0 {
+		return nil, ErrGone
+	}
+	return p, nil
+}
+
+// part is one that isn't in the recycle bin, nor is its project.
 func (b *book) part(project, id string) (*Project, int, error) {
 	p, err := b.project(project)
 	if err != nil {
 		return nil, 0, err
 	}
-	i := slices.IndexFunc(p.Parts, func(x Part) bool { return x.ID == id })
+	i := slices.IndexFunc(p.Parts, func(x Part) bool { return x.ID == id && x.Deleted == 0 })
 	if i < 0 {
 		return nil, 0, ErrGone
 	}
 	return p, i, nil
+}
+
+// full says whether there is no room for one more project. Those in the recycle bin don't count.
+func (b *book) full() bool {
+	n := 0
+	for _, p := range b.projects {
+		if p.Deleted == 0 {
+			n++
+		}
+	}
+	return n >= maxProjects || len(b.projects) >= maxKept
+}
+
+// out says whether a part is out of the running order: archived, or in the recycle bin.
+func (p Part) out() bool { return p.Archived || p.Deleted > 0 }
+
+// shown is the parts in the running order.
+func (p Project) shown() []Part {
+	return slices.DeleteFunc(append([]Part{}, p.Parts...), Part.out)
 }
 
 // ---- Changing the running order
@@ -254,7 +292,7 @@ func (s Store) Add(name string) (id string, err error) {
 	}
 	id = newID()
 	return id, s.change(func(b *book) error {
-		if len(b.projects) >= maxProjects {
+		if b.full() {
 			return ErrFull
 		}
 		at := s.now().UnixMilli()
@@ -276,9 +314,14 @@ func (s Store) Unknown(found []shoots.Found) ([]shoots.Found, error) {
 		return nil, err
 	}
 	out := []shoots.Found{}
+	if len(found) == 0 {
+		return out, nil
+	}
+	removed, _ := s.Removed()
 	for _, f := range found {
-		_, err := b.project(f.ID)
-		if _, was := b.changed["project/"+f.ID]; err != nil && !was && borrowedID.MatchString(f.ID) {
+		_, was := b.changed["project/"+f.ID]
+		was = was || slices.ContainsFunc(removed, func(r Removed) bool { return r.Part == "" && r.Project.ID == f.ID })
+		if b.kept(f.ID) == nil && !was && borrowedID.MatchString(f.ID) {
 			out = append(out, f)
 		}
 	}
@@ -296,10 +339,10 @@ func (s Store) Adopt(f shoots.Found) error {
 		return ErrGone
 	}
 	return s.change(func(b *book) error {
-		if _, err := b.project(f.ID); err == nil {
+		if b.kept(f.ID) != nil {
 			return nil
 		}
-		if len(b.projects) >= maxProjects {
+		if b.full() {
 			return ErrFull
 		}
 		at := s.now().UnixMilli()
@@ -347,22 +390,6 @@ func (s Store) Archive(id string, away bool) error {
 	})
 }
 
-// Remove takes a running order away. Its recordings are only left without a part.
-func (s Store) Remove(id string) error {
-	return s.change(func(b *book) error {
-		p, err := b.project(id)
-		if err != nil {
-			return err
-		}
-		if err := s.keep(b.removed(*p, "", s.now())); err != nil {
-			return err
-		}
-		b.projects = slices.DeleteFunc(b.projects, func(p Project) bool { return p.ID == id })
-		b.forget(func(project, _ string) bool { return project == id })
-		return nil
-	})
-}
-
 // Started notes that an edit was made. Unless it is a fresh one, it adds to the last.
 func (s Store) Started(id string, m Made, fresh bool) error {
 	return s.change(func(b *book) error {
@@ -405,7 +432,7 @@ func (s Store) AddPart(project, name, kind string, with ...Edit) (id string, err
 		if err != nil {
 			return err
 		}
-		if len(p.Parts) >= maxParts {
+		if len(p.shown()) >= maxParts || len(p.Parts) >= maxKept {
 			return ErrFull
 		}
 		p.Parts = append(p.Parts, Part{ID: id, Name: name, Kind: kind})
@@ -479,30 +506,26 @@ func (b *book) edit(project, id string, e Edit) error {
 	}
 	p.Parts[i] = part
 	if e.To != nil {
-		to := max(0, min(*e.To, len(p.Parts)-1))
-		p.Parts = slices.Insert(slices.Delete(p.Parts, i, i+1), to, part)
+		// Its place is among those that are shown. The others stay behind the one they are behind.
+		p.Parts = slices.Delete(p.Parts, i, i+1)
+		to, before := len(p.Parts), max(0, *e.To)
+		for at, x := range p.Parts {
+			if !x.out() {
+				if before == 0 {
+					to = at
+					break
+				}
+				before--
+			}
+		}
+		p.Parts = slices.Insert(p.Parts, to, part)
 	}
 	return nil
 }
 
-func (s Store) RemovePart(project, id string) error {
-	return s.change(func(b *book) error {
-		p, i, err := b.part(project, id)
-		if err != nil {
-			return err
-		}
-		if err := s.keep(b.removed(*p, id, s.now())); err != nil {
-			return err
-		}
-		p.Parts = slices.Delete(p.Parts, i, i+1)
-		b.forget(func(of, part string) bool { return of == project && part == id })
-		return nil
-	})
-}
-
 // ---- Filming
 
-// Film says which part is being filmed from now on. It ends the one before.
+// Film says which part is being filmed from now on. It ends the one before. One in the Archive is back out of it.
 func (s Store) Film(project, part string) (Part, error) {
 	var found Part
 	err := s.change(func(b *book) error {
@@ -510,6 +533,7 @@ func (s Store) Film(project, part string) (Part, error) {
 		if err != nil {
 			return err
 		}
+		p.Parts[i].Archived = false
 		found = p.Parts[i]
 		b.stop(s.now())
 		b.windows = append(b.windows, Window{Project: project, Part: part, From: s.now().UnixMilli()})
@@ -528,13 +552,14 @@ func (s Store) Order(id string) (Project, string, error) {
 	if err != nil {
 		return Project{}, "", err
 	}
-	now := s.now().UnixMilli()
+	now, seen := s.now().UnixMilli(), *p
+	seen.Parts = p.shown()
 	for _, w := range slices.Backward(b.windows) {
 		if w.Project == id && w.From <= now && now < w.ends() {
-			return *p, w.Part, nil
+			return seen, w.Part, nil
 		}
 	}
-	return *p, "", nil
+	return seen, "", nil
 }
 
 func (s Store) Finish() error {
@@ -566,22 +591,21 @@ func Day(ts int64) string { return time.UnixMilli(ts).Add(-nightEnds).Format(day
 
 // ---- Where recordings belong
 
-// Put says where a recording belongs. With no part it belongs nowhere, and
-// aside also keeps it off the list of ones to sort.
-func (s Store) Put(shoot shoots.Shoot, project, part string, aside bool) error {
+// Put says where a recording belongs. With no part it belongs nowhere. It is out of the Archive and the recycle bin then.
+func (s Store) Put(shoot shoots.Shoot, project, part string) error {
 	return s.change(func(b *book) error {
-		return b.put(ID(shoot), Place{project, part, aside, shoot.Name, shoot.Started})
+		return b.put(ID(shoot), Place{Project: project, Part: part, Name: shoot.Name, Started: shoot.Started})
 	})
 }
 
 // Move is Put for a recording that isn't here now, such as on an unplugged drive.
-func (s Store) Move(id, project, part string, aside bool) error {
+func (s Store) Move(id, project, part string) error {
 	return s.change(func(b *book) error {
 		old, known := b.placed[id]
 		if !known {
 			return ErrGone
 		}
-		return b.put(id, Place{project, part, aside, old.Name, old.Started})
+		return b.put(id, Place{Project: project, Part: part, Name: old.Name, Started: old.Started})
 	})
 }
 
@@ -590,8 +614,6 @@ func (b *book) put(id string, p Place) error {
 		p.Project = ""
 	} else if _, _, err := b.part(p.Project, p.Part); err != nil {
 		return err
-	} else {
-		p.Aside = false
 	}
 	b.placed[id] = p
 	return nil

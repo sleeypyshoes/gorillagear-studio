@@ -310,48 +310,6 @@ func (a asker) theirs(ctx context.Context, id string) (theirProject, bool) {
 	return list[i], true
 }
 
-const keepsAll = "None of its recordings or scripts is deleted, and it can be put back."
-
-// deleteTheirs takes away a project that isn't in Studio's running order, only in PiPrompter's own list.
-func (a asker) deleteTheirs(ctx context.Context, p theirProject) (any, error) {
-	return a.wait("delete project "+p.ID, "delete the project “"+short(p.Name, 60)+"” from the prompter's list", keepsAll, func(ctx context.Context) (any, error) {
-		var got struct {
-			Scripts    int    `json:"scripts"`
-			Recordings int    `json:"recordings"`
-			Undo       string `json:"undo"`
-		}
-		if err := a.assistDo(ctx, "delete_project", object{"project": p.ID}, &got); err != nil {
-			return nil, err
-		}
-		return object{"deleted": true, "kept": kept(got.Recordings, got.Scripts), "undo": "prompter|" + got.Undo}, nil
-	})
-}
-
-// kept says what a project leaves behind.
-func kept(recordings, scripts int) object {
-	return object{"recordings": recordings, "scripts": scripts, "says": "All of them stay where they are, with no project."}
-}
-
-// holds counts a project's recordings and scripts, before it goes.
-func (a asker) holds(ctx context.Context, project string) (recordings, scripts int) {
-	names := map[string]bool{}
-	if p, _, err := a.projectNow(project); err == nil {
-		for _, x := range p.Parts {
-			recordings += len(x.Recordings)
-			if x.Script != nil && x.Script.Filename != "" {
-				names[x.Script.Source+"|"+x.Script.Filename] = true
-			}
-		}
-	}
-	list, _ := a.scripts(ctx)
-	for _, s := range list {
-		if s.Project != "" && s.Project == a.known(ctx, project) {
-			names[s.Source+"|"+s.Filename] = true
-		}
-	}
-	return recordings, len(names)
-}
-
 type listedScript struct {
 	Filename string `json:"filename"`
 	Source   string `json:"source"`

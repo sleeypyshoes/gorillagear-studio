@@ -1,28 +1,34 @@
-## What's new in 0.23.0
+## What's new in 0.24.0
 
-**Podcast**, in place of Interview in the menu. It starts with who's taking part.
-- **All in the room:** a microphone and a camera for each person, through one audio interface or wireless receiver. Everyone gets a sound file of their own, the live camera follows whoever is talking, and pressing a question starts a chapter. Afterwards there is a sound-only version with your music, and chapters to copy for YouTube.
-- **Someone by link:** what Interview did, and your guest can now be **anywhere**. Studio puts a small meeting point in a free Cloudflare account of your own, once: **Set it up** on the page goes through it. The call and the recordings then go straight between you, and nothing is opened on your router. Keep your call screen open until your guest's recording is in.
-- Tried with a made-up microphone box, cameras and home networks only. Not yet with real ones, Cloudflare itself, an iPhone or a Pi, so try it before a recording that matters.
+**Claude can put more right in a recording**
+- It can cut a stumble, or words said twice, out of a take. The recording is never changed, and each cut can be undone.
+- For a recording with no part, it can say what it is about and play it before asking where it goes. Studio's own guess goes by what was said too, not only by the name and the day.
+- A **Good take** button keeps a line that was marked to be read again.
+- It can see nearly every setting of Studio and the prompter, and change it when you ask. The PIN, devices, passwords and accounts stay yours.
 
-**Your projects on every device.** Turn it on, on the Projects page of each device, and your projects and parts are kept in your own Google Drive and are the same wherever you sign in. It uses the Google Drive sign-in in the prompter's settings, and the prompter must be open. Tried with stand-in machines and a stand-in Drive only, not yet with the real Google Drive.
+**A prompter that listens better**
+- **Voice control is off after this update**, even if you had it on, as "Hey Studio" could take words in a script for a command. Turn it on in Settings, Prompter. It now listens twice, shows the words it heard, and has an Undo.
+- A read ends when you do, also when its last word is missed. For words in another language, write `[language: Spanish]` before them.
+- One sound plays at a time, starting a read stops it, and there is a **Stop sound** button on every screen.
 
-**A shoot filmed on one device goes to your Google Drive by itself** when your projects are on every device. The Projects page says when it is there and the device can be shut. On another device, **Fetch from another device** lists Your Google Drive, and the shoot is carried on with there. The cameras' clips still come from their cards. Tried with stand-in machines and a stand-in Drive only.
+**As many cameras as you like.** The limit of four in Cameras is gone. How many you can use depends on your computer and your Wi-Fi. Tried with 12 pretend cameras, not yet with more than four real ones.
 
-**From the finished edit to your editor.** **Ready to edit** first makes any part's edit that is missing, and says why a part is left out. A project with sound only opens in Adobe Audition or REAPER, with every part in order. Choose yours in **Settings**, **Sync and edit**. Claude can open it for you, in your sound editor or in the project you have open in Premiere, after a backup.
-The Audition file was tried in Audition 2027 on Windows. The rest was tried with made-up footage and stand-ins, not yet in the real Premiere or REAPER.
+**Editor**, a new page after Sync. Follow an edit in Premiere as Claude makes it, take over and carry on whenever you like, keep the long video and its shorts as timelines you can still change, get an XML of each, check and approve the posts, and have Premiere make the files. You can send them to your Postiz as drafts. Resolve and Final Cut work by hand for now. The shorts, the XMLs, making the files and Postiz haven't been tried on the real programs yet.
+
+**One Archive and one Recycle bin.** Archive, Delete and Delete permanently now work the same for projects, parts, recordings, scripts, looks and scenes. What you delete waits in one Recycle bin on the Projects page, with everything that went with it, until you restore it or delete it permanently. A project you deleted isn't offered again as found in a folder, and you can dismiss the others. A look or a scene you don't use can go in the Archive too.
+
+**Your projects in AnySync.** Sync's Shoots shows the same projects as Studio. Open one recording to check its sync, or press **Open in AnySync** on a finished edit to see every part in order on one timeline. Your own footage can still be brought in as before. AnySync also switches the cameras for you. Tried with made-up footage.
 
 **Also**
-- **Fetch from another device** is easier to find on Projects: it has its own bar and button.
-- Claude can copy a script from the Pi to the PC, or the other way, as it is, with its name and project. Nothing is typed out again. Both machines need this Studio.
-- Claude can set your LED strips' effects, move several lights together, and put the lights back as they were.
-- Claude can open any screen for you, such as the prompter, its remote or a place in Settings, also while you record. It stays silent while you do.
-- Claude can see still pictures from its own copy of your Premiere timeline, to check what a graphic covers. Not yet tried in a real Premiere.
-- When a read starts and the script is on no screen, Studio turns to the prompter by itself.
-- After an update, Claude can use Studio's new tools without its app being closed and opened again.
-- A part can have a look, for only the lights, in place of a scene. Filming the part sets it.
+- The iFootage slider now plays a move from its own positions, there and back, and a gimbal follows it. One real slider ran for 80 minutes. Drift wasn't measured, and the gimbal's corrected way back was only tried on pretend kit.
+- On a phone, the question mark at the top of Home no longer sits under **Add a device**.
+- **Your devices** on Home shows each device once, and a connected Studio by its machine's name. **See more** has the rest, where you can rename a device, sign it out, or sign out all the old ones in one press.
 
-It has PiPrompter 0.36.0, Multicam 0.36.0 and AnySync 0.21.0 inside.
+The recording and prompter changes were tried on one Linux computer with a computer voice, and against real recordings. Not yet with a live microphone, on Windows, a Mac or a Pi.
+
+It has PiPrompter 0.37.0, Multicam 0.38.0 and AnySync 0.23.1 inside.
+
+**New since 0.22.0:** **Podcast**, in place of Interview: everyone in the room with a sound file each, or a guest by link from anywhere. Your projects can be the same **on every device**, through your own Google Drive, and a shoot can go there by itself. A project with sound only opens in Adobe Audition or REAPER. Claude can open any screen, set your LED strips, and stays silent while you record. Tried with stand-ins only, not with real guests, microphone boxes or the real Google Drive.
 
 **New since 0.21.0:** Claude can put a recording right, and run your Raspberry Pi from the PC. **Add a device** brings in phones, tablets and other computers with no PIN to type. **Fetch from another device** brings a tablet's shoot over to finish on your computer. The lamps in your Home Assistant can be in your scenes. Tried between stand-ins on one computer only.
 
@@ -61,11 +67,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.23.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.24.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.23.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.23.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.24.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.24.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.23.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.23.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.23.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.24.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.24.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.24.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 

@@ -18,14 +18,14 @@ const recorded = (id, name, ago, takes) => ({ id, key: id, name, started: Date.n
 const part = (id, name, kind, recordings = [], day = '') => ({ id, name, kind, day, recordings });
 const practiceProjects = () => ({
   projects: [{ id: 'practice', name: 'Bike review', parts: [part('a', 'Intro', 'camera', [recorded('r1', 'Intro', 3, 2)]), part('b', 'First ride', 'freestyle', [], dayOf(Date.now() - DAY)), part('c', 'Verdict', 'camera')] }],
-  loose: [{ ...recorded('r2', 'Untitled', 1, 4), older: false, aside: false, guess: { project: 'practice', part: 'b', why: 'day' } }],
+  loose: [{ ...recorded('r2', 'Untitled', 1, 4), older: false, guess: { project: 'practice', part: 'b', why: 'day' } }],
 });
 
 const fresh = () => ({
   since: Date.now(), opened: '', looked: '',
   theme: themes.includes(asked) ? asked : 'midnight', premiere: 0, sound: '', open: false,
   folders: [{ path: 'Practice shoots', there: true }],
-  pin: { on: false, chosen: true, pin: '', devices: [] },
+  pin: { on: false, chosen: true, pin: '' },
   features: [feature('piprompter', 'PiPrompter', 'captions', 'Live captions'), feature('multicam', 'Multicam', 'switching', 'Live switching'), feature('multicam', 'Multicam', 'monitoring', 'Monitoring tools')],
   projects: practiceProjects(), filming: null, ids: 1,
   plugins: [{ id: 'practice.clock', name: 'Take clock', what: 'A big clock with how long this take has been running', type: 'panel', for: ['multicam'], uses: {}, wants: ['Know when a take starts and stops'], on: false }],
@@ -66,7 +66,7 @@ function settings(change) {
 // The running order, as the hub keeps it, but in memory.
 function runningOrder(path, send) {
   const [, , , id, , at, act] = path.split('/'), { projects, loose } = made.projects;
-  const out = (recs) => loose.unshift(...recs.map((r) => ({ ...r, older: false, aside: false, guess: null })));
+  const out = (recs) => loose.unshift(...recs.map((r) => ({ ...r, older: false, guess: null })));
   if (path === '/api/projects') {
     if (!send) return structuredClone({ ...made.projects, filming: made.filming, today: dayOf(Date.now()) });
     projects.unshift({ id: `p${made.ids}`, name: send.name, parts: [] });
@@ -90,13 +90,33 @@ function runningOrder(path, send) {
   }
   return {};
 }
-function place(id, { project, part: to, aside = false }) {
+function place(id, { project, part: to }) {
   const { projects, loose } = made.projects, homes = [loose, ...projects.flatMap((p) => p.parts.map((x) => x.recordings))];
   const from = homes.find((x) => x.some((r) => r.id === id)), [r] = from.splice(from.findIndex((x) => x.id === id), 1);
   const home = projects.find((p) => p.id === project);
   if (to) home.parts.find((x) => x.id === to).recordings.push({ ...r, new: !!home.edit });
-  else loose.push({ guess: null, ...r, older: false, aside });
+  else loose.push({ guess: null, ...r, older: false });
   return {};
+}
+
+
+// The Archive and the recycle bin: what is in them remembers how to go back.
+function bin(send) {
+  const { projects, loose } = made.projects, kept = made.kept ||= [];
+  const key = (x) => `${x.kind}/${x.id}`, sizes = (recs) => ({ recordings: recs.length, here: recs.length, seconds: recs.length * 240, bytes: recs.length * 3e9, only: 0 });
+  if (!send) return { items: kept.map(({ back, ...k }) => k), free: 212e9, total: 512e9, not: [] };
+  if (send.do === 'empty') { const n = kept.filter((k) => k.state === 'deleted').length; made.kept = kept.filter((k) => k.state !== 'deleted'); return { deleted: n, freed: 0, left: [], not: [] }; }
+  const at = kept.findIndex((k) => key(k) === key(send));
+  if (at < 0 && send.do === 'forever') return {};
+  if (send.do === 'restore' || send.do === 'forever') { const [k] = kept.splice(at, 1); if (send.do === 'restore') k.back(); return { deleted: 1, freed: 0, left: [], not: [] }; }
+  if (at >= 0) { if (send.do) kept[at].state = 'deleted'; return kept[at]; }
+  const homes = send.kind === 'project' ? [projects] : send.kind === 'part' ? projects.map((p) => p.parts) : [loose, ...projects.flatMap((p) => p.parts.map((x) => x.recordings))];
+  const home = homes.find((h) => h.some((x) => x.id === send.id)), i = home.findIndex((x) => x.id === send.id), it = home[i];
+  const recs = send.kind === 'project' ? it.parts.flatMap((x) => x.recordings) : send.kind === 'part' ? it.recordings : [it];
+  if (!send.do) return { name: it.name, scripts: [], ...sizes(recs) };
+  home.splice(i, 1);
+  kept.unshift({ kind: send.kind, app: '', id: send.id, name: it.name, state: send.do === 'delete' ? 'deleted' : 'archived', at: Date.now(), ...sizes(recs), back: () => home.splice(i, 0, it) });
+  return { back: { kind: send.kind, app: '', id: send.id } };
 }
 
 /** Answers what the page would have asked the hub. Anything not listed is refused. */
@@ -104,6 +124,7 @@ export async function answer(path, send) {
   const [, , what, id, act] = path.split('/');
   if (path.split('?')[0] === '/api/state') return state();
   if (what === 'projects') return runningOrder(path, send);
+  if (what === 'bin') return bin(send);
   if (path === '/api/filming') { made.filming = send.part ? send : null; return {}; }
   if (path === '/api/scripts') return { scripts: ['Intro', 'Verdict'].map((title) => ({ title, filename: `${title}.md`, source: 'saved' })) };
   if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })), looks: [{ id: 'Warm evening', name: 'Warm evening', project: '' }] };

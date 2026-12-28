@@ -80,7 +80,7 @@ func TestTwoMachinesMeet(t *testing.T) {
 	pi.AddPart(bike, "Verdict", "")
 	laptop.EditPart(bike, ride, Edit{To: &first})
 	laptop.Rename(bike, "Bike review")
-	laptop.Remove(bag)
+	laptop.Mark("project", bag, Deleted, nil)
 	meet(t, pi, laptop)
 	if got := names(t, laptop); got != "Bike review: Ride Hello Verdict;" {
 		t.Error("nothing either did is lost:", got)
@@ -195,15 +195,18 @@ func TestTheyAlwaysAgree(t *testing.T) {
 			case 6:
 				s.EditPart(project, part, Edit{To: &to})
 			case 7:
-				s.RemovePart(project, part)
+				s.Mark("part", part, []string{Deleted, Archived, ""}[r.Intn(3)], nil)
 			case 8:
 				if r.Intn(4) == 0 {
-					s.Remove(project)
+					s.Mark("project", project, []string{Deleted, ""}[r.Intn(2)], nil)
 				}
 			case 9:
 				s.Film(project, part)
 			case 10:
-				s.Put(shoots.Shoot{ID: name, Name: name}, project, part, false)
+				s.Put(shoots.Shoot{ID: name, Name: name}, project, part)
+				if to == 0 {
+					s.Mark("recording", name, []string{Deleted, Archived, ""}[r.Intn(3)], nil)
+				}
 			case 11:
 				meet(t, s, []Store{pi, laptop}[r.Intn(2)])
 			}
@@ -236,5 +239,38 @@ func TestWhatIsNotTakenIn(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(s.path()); string(after) != string(before) {
 		t.Error("the file changed")
+	}
+}
+
+func TestTheBinOnTwoMachines(t *testing.T) {
+	laptop, pi := two(t)
+	bike, _ := laptop.Add("Bike")
+	intro, _ := laptop.AddPart(bike, "Intro", "")
+	laptop.Put(shoots.Shoot{ID: "r1", Name: "Ride"}, bike, intro)
+	meet(t, laptop, pi)
+	pi.Mark("project", bike, Deleted, nil)
+	meet(t, laptop, pi)
+	if a, _ := laptop.Away(); len(a) != 1 || a[0].State != Deleted || len(a[0].Recordings) != 1 || names(t, laptop) != "" {
+		t.Fatalf("deleted on the Pi, it is in the bin on both: %+v", a)
+	}
+	// A Studio from before the bin gives everything back without the marks, as last changed at the same time
+	old, err := laptop.Share()
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Projects[0].Deleted = 0
+	if err := laptop.Meet(old); err != nil {
+		t.Fatal(err)
+	}
+	if a, _ := laptop.Away(); len(a) != 1 {
+		t.Error("an older Studio on the other machine takes nothing out of the bin")
+	}
+	laptop.Mark("project", bike, "", nil)
+	meet(t, laptop, pi)
+	if a, _ := pi.Away(); len(a) != 0 || names(t, pi) != "Bike: Intro;" {
+		t.Errorf("restored on the laptop, it is back on both: %+v", a)
+	}
+	if v, _ := pi.Look(nil); len(v.Projects[0].Parts[0].Recordings) != 1 {
+		t.Error("with its recording")
 	}
 }

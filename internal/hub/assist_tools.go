@@ -74,22 +74,22 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 			Description: "Attach a script to a part, change which it is, or take it off. You can write a new script and attach it in one go. film_part then puts it on the prompter.",
 			Input:       with(object{"project": text("The project's id"), "part": text("The part's id"), "remove": yesNo("true: the part has no script any more. The script itself stays")}), Do: withArgs(a.setPartScript)},
 		{Name: "remove_part", Title: "Remove a part", Required: []string{"project", "part"}, Risky: true,
-			Description: "Take a part out of a project. Its recordings are kept, with no part. Only when the person asks for it. undo_delete puts it back.",
-			Input:       object{"project": text("The project's id"), "part": text("The part's id")}, Do: withArgs(a.removePart)},
+			Description: "Delete a part of a project: it goes in the recycle bin with its recordings, and its script if nothing else uses it. No recording is removed from the disk. Only when the person asks for it. undo_delete or restore brings it all back. If there is anything in it: " + binRule,
+			Input:       object{"project": text("The project's id"), "part": text("The part's id"), "code": text("From the first call, once the person has said yes in the chat")}, Do: withArgs(a.removePart)},
 		{Name: "rename_project", Title: "Rename a project", Required: []string{"project", "name"},
 			Description: "Give a project another name, in every app.",
 			Input:       object{"project": text("The project's id"), "name": text("Its new name")}, Do: withArgs(a.renameProject)},
 		{Name: "delete_project", Title: "Delete a project", Required: []string{"project"}, Risky: true,
-			Description: "Take a project and its running order away. No recording or script is deleted, and it says how many are kept. It also deletes one that is only on the prompter, from list_scripts. Only when the person asks for it. undo_delete puts it back. To only put it out of the way, use archive_project.",
-			Input:       object{"project": text("The project's id")}, Do: withArgs(a.deleteProject)},
+			Description: "Delete a project: it goes in the recycle bin with its recordings and its scripts, but for scripts that another project uses. No recording is removed from the disk. It also deletes one that is only on the prompter, from list_scripts. Only when the person asks for it. undo_delete or restore brings it all back. To only put it out of the way, use archive_project. If there is anything in it: " + binRule,
+			Input:       object{"project": text("The project's id"), "code": text("From the first call, once the person has said yes in the chat")}, Do: withArgs(a.deleteProject)},
 		{Name: "update_script", Title: "Edit a script", Required: []string{"filename"},
 			Description: "Give a saved script new words, or another name. The old words are kept, and undo_delete brings them back. On the prompter it changes there too. Read it first with read_script, and give all of its words, with any camera marks, not only the changed ones. " + scriptMarks,
 			Input:       object{"filename": text("From list_scripts. Only one whose source is saved"), "text": text("All of its words, in Markdown"), "name": text("Its new name")}, Do: withArgs(a.updateScript)},
 		{Name: "delete_script", Title: "Delete a script", Required: []string{"filename"}, Risky: true,
-			Description: "Delete a saved script. Only when the person asks for it. A copy is kept: undo_delete brings it back.",
+			Description: "Delete a saved script. Only when the person asks for it. It goes in the recycle bin: undo_delete or restore brings it back.",
 			Input:       object{"filename": text("From list_scripts. Only one whose source is saved")}, Do: withArgs(a.deleteScript)},
 		{Name: "undo_delete", Title: "Bring something back", Required: []string{"undo"},
-			Description: "Put back a project, a part or a script that was deleted, a look or a scene that was deleted or saved again, a script's old words, or a recording's takes as they were before correct_recording.",
+			Description: "Put back a project, a part, a recording or a script that was deleted or archived, a look or a scene that was deleted or saved again, a script's old words, or a recording's takes as they were before correct_recording.",
 			Input:       object{"undo": text("The undo you were given when it was deleted or changed")}, Do: withArgs(a.undo)},
 		{Name: "clear_prompter", Title: "Clear the prompter",
 			Description: "Take the script off the prompter's screen. The script itself stays. Refused while somebody is reading.",
@@ -549,53 +549,28 @@ func (a asker) setPartScript(ctx context.Context, args struct {
 func (a asker) removePart(ctx context.Context, args struct {
 	Project string `json:"project"`
 	Part    string `json:"part"`
+	Code    string `json:"code"`
 }) (any, error) {
 	project := a.studioID(ctx, args.Project)
 	name, err := a.partName(project, args.Part)
 	if err != nil {
 		return nil, err
 	}
-	return a.wait("remove part "+args.Part, "remove the part "+name+" from "+a.projectName(project), "Its recordings are kept, and it can be put back.", func(context.Context) (any, error) {
-		out, err := a.removed(a.running().RemovePart(project, args.Part))
-		if err != nil {
-			return nil, err
-		}
-		return out, nil
-	})
+	return a.deleteWith(ctx, thing{Kind: "part", ID: args.Part}, "the part "+name+" of "+a.projectName(project), args.Code)
 }
 
 func (a asker) deleteProject(ctx context.Context, args struct {
 	Project string `json:"project"`
+	Code    string `json:"code"`
 }) (any, error) {
 	project := a.studioID(ctx, args.Project)
 	if _, _, err := a.running().Order(project); err != nil {
 		if p, ok := a.theirs(ctx, args.Project); ok {
-			return a.deleteTheirs(ctx, p)
+			return a.deleteWith(ctx, thing{"project", thePrompter, p.ID}, "the project “"+short(p.Name, 60)+"” from the prompter's list", args.Code)
 		}
 		return nil, asRefusal(err)
 	}
-	return a.wait("delete project "+project, "delete the project "+a.projectName(project), keepsAll, func(ctx context.Context) (any, error) {
-		recordings, scripts := a.holds(ctx, project)
-		out, err := a.removed(a.running().Remove(project))
-		if err != nil {
-			return nil, err
-		}
-		out["kept"] = kept(recordings, scripts)
-		return out, nil
-	})
-}
-
-// removed says how to undo what was just taken out of a running order.
-func (a asker) removed(err error) (object, error) {
-	a.orderChanged(err)
-	if err != nil {
-		return nil, asRefusal(err)
-	}
-	out := object{"deleted": true}
-	if list, err := a.running().Removed(); err == nil && len(list) > 0 {
-		out["undo"] = "project|" + list[0].ID
-	}
-	return out, nil
+	return a.deleteWith(ctx, thing{Kind: "project", ID: project}, "the project "+a.projectName(project), args.Code)
 }
 
 func (a asker) renameProject(ctx context.Context, args struct {
@@ -684,7 +659,7 @@ func (a asker) deleteScript(ctx context.Context, args struct {
 	if script == nil {
 		return nil, mcp.Refusal("Say which script.")
 	}
-	return a.wait("delete script "+args.Filename, "delete the script “"+short(script.Title, 60)+"”", "A copy is kept, so it can be brought back.", func(ctx context.Context) (any, error) {
+	return a.wait("delete script "+args.Filename, "delete the script “"+short(script.Title, 60)+"”", "It goes in the recycle bin, and can be restored.", func(ctx context.Context) (any, error) {
 		var got scriptChanged
 		if err := a.assistDo(ctx, "delete_script", object{"filename": args.Filename}, &got); err != nil {
 			return nil, err
@@ -702,8 +677,12 @@ func (a asker) undo(ctx context.Context, args struct {
 	}
 	args.Undo = undo
 	is := strings.Split(args.Undo, "|")
+	if t, ok := thingOf(args.Undo); ok {
+		_, err := a.put(ctx, "restore", t)
+		return a.did("Restore a "+t.Kind, object{"back": err == nil, "is": t.Kind, "id": t.ID}, asRefusal(err))
+	}
 	switch {
-	case is[0] == "project" && len(is) == 2:
+	case is[0] == "project" && len(is) == 2: // from before the recycle bin
 		r, err := a.running().PutBack(is[1])
 		a.orderChanged(err)
 		if err != nil {

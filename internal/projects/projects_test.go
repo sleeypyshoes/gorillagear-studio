@@ -119,8 +119,8 @@ func TestWhatIsRefused(t *testing.T) {
 		{"not a day", d.EditPart(d.bike, d.part["Intro"], Edit{Day: &odd}), ErrDay},
 		{"no such part", d.EditPart(d.bike, "x", Edit{}), ErrGone},
 		{"filming no such part", func() error { _, err := d.Film(d.bike, "x"); return err }(), ErrGone},
-		{"placing in no such part", d.Put(filmed("a", "A", d.now), d.bike, "x", false), ErrGone},
-		{"moving an unknown recording", d.Move("nobody", d.bike, d.part["Intro"], false), ErrGone},
+		{"placing in no such part", d.Put(filmed("a", "A", d.now), d.bike, "x"), ErrGone},
+		{"moving an unknown recording", d.Move("nobody", d.bike, d.part["Intro"]), ErrGone},
 	} {
 		if !errors.Is(c.err, c.want) {
 			t.Errorf("%s: got %v, want %v", c.what, c.err, c.want)
@@ -155,10 +155,10 @@ func TestFilmingAPart(t *testing.T) {
 	d.want(loose(v), "after before")
 
 	// Taken out by hand, it stays out
-	d.ok(d.Put(first, "", "", false))
+	d.ok(d.Put(first, "", ""))
 	d.want(order(d.look(after, second, first, before)), "Intro, The bike, First ride, Verdict second")
 	// and one that was moved stays where it was put
-	d.ok(d.Put(second, d.bike, d.part["Intro"], false))
+	d.ok(d.Put(second, d.bike, d.part["Intro"]))
 	d.want(order(d.look(after, second, first, before)), "Intro second, The bike, First ride, Verdict")
 }
 
@@ -208,7 +208,7 @@ func TestGuessing(t *testing.T) {
 
 	// Once the first ride is filmed, that day's next one is the verdict
 	ride := filmed("ride", "x", at(1, 8, 0))
-	d.ok(d.Put(ride, d.bike, d.part["First ride"], false))
+	d.ok(d.Put(ride, d.bike, d.part["First ride"]))
 	if g := d.look(filmed("a", "Untitled", at(1, 12, 0)), ride).Loose[0].Guess; g == nil || g.Part != d.part["Verdict"] {
 		t.Errorf("got %+v", g)
 	}
@@ -227,23 +227,27 @@ func TestGuessing(t *testing.T) {
 func TestWhatNeedsSorting(t *testing.T) {
 	d := bikeReview(t)
 	old, oldIntro, today, not := filmed("old", "Holiday", at(-3, 10, 0)), filmed("oldintro", "Intro", at(-3, 11, 0)), filmed("today", "Untitled", at(0, 8, 0)), filmed("not", "Test", at(0, 8, 5))
-	d.ok(d.Put(not, "", "", true))
-	for _, l := range d.look(not, today, oldIntro, old).Loose {
-		if l.Older != (l.ID == "old") || l.Aside != (l.ID == "not") {
-			t.Errorf("%s: older %v, aside %v", l.ID, l.Older, l.Aside)
+	d.ok(d.Mark("recording", "not", Archived, &not))
+	v := d.look(not, today, oldIntro, old)
+	for _, l := range v.Loose {
+		if l.Older != (l.ID == "old") || l.ID == "not" {
+			t.Errorf("%s: older %v", l.ID, l.Older)
 		}
+	}
+	if len(v.Loose) != 3 || len(v.Archive) != 1 || v.Archive[0].Name != "Test" || v.Archive[0].State != Archived {
+		t.Errorf("one that is archived isn't one to sort: %+v", v)
 	}
 }
 
 func TestADriveThatIsNotPluggedIn(t *testing.T) {
 	d := bikeReview(t)
 	s := filmed("a", "Opening", at(0, 10, 0))
-	d.ok(d.Put(s, d.bike, d.part["Intro"], false))
+	d.ok(d.Put(s, d.bike, d.part["Intro"]))
 	r := d.look().Projects[0].Parts[0].Recordings
 	if len(r) != 1 || r[0].Here || r[0].Name != "Opening" || r[0].Day != "2026-12-26" {
 		t.Fatalf("it should still be listed: %+v", r)
 	}
-	d.ok(d.Move("a", d.bike, d.part["Verdict"], false))
+	d.ok(d.Move("a", d.bike, d.part["Verdict"]))
 	d.want(order(d.look()), "Intro, The bike, First ride, Verdict a")
 	d.want(order(d.look(s, s)), "Intro, The bike, First ride, Verdict a") // and it isn't counted twice
 }
@@ -251,7 +255,7 @@ func TestADriveThatIsNotPluggedIn(t *testing.T) {
 func TestARecordingWhosePartIsGone(t *testing.T) {
 	d := bikeReview(t)
 	a := filmed("a", "x", at(0, 9, 10))
-	d.ok(d.Put(a, d.bike, d.part["Verdict"], false))
+	d.ok(d.Put(a, d.bike, d.part["Verdict"]))
 	d.ok(d.change(func(b *book) error { b.projects = nil; return nil })) // lost, not deleted: its place still names the part
 	d.want(loose(d.look(a)), "a")
 }
@@ -261,18 +265,18 @@ func TestTakingAPartAway(t *testing.T) {
 	a, b := filmed("a", "x", at(0, 9, 10)), filmed("b", "x", at(0, 10, 0))
 	_, err := d.Film(d.bike, d.part["Intro"])
 	d.ok(err)
-	d.ok(d.Put(b, d.bike, d.part["Verdict"], false))
+	d.ok(d.Put(b, d.bike, d.part["Verdict"]))
 	d.look(a, b)
-	d.ok(d.RemovePart(d.bike, d.part["Intro"]))
+	d.ok(d.Mark("part", d.part["Intro"], Deleted, nil))
 	v := d.look(a, b)
 	d.want(order(v), "The bike, First ride, Verdict b")
-	d.want(loose(v), "a")
+	d.want(loose(v), "") // its recording went with it
 	if v.Filming != nil {
 		t.Error("a part that's gone can't be being filmed")
 	}
-	d.ok(d.Remove(d.bike))
-	if v = d.look(a, b); len(v.Projects) != 0 || loose(v) != "a b" {
-		t.Errorf("both recordings should be left with no part: %+v", v)
+	d.ok(d.Mark("project", d.bike, Deleted, nil))
+	if v = d.look(a, b); len(v.Projects) != 0 || loose(v) != "" {
+		t.Errorf("both recordings should have gone with it: %+v", v)
 	}
 }
 
@@ -327,9 +331,9 @@ func TestAProjectFoundInItsFolder(t *testing.T) {
 	if v := d.look(famine); len(v.Projects) != 2 || v.Projects[0].Name != "Potato history" {
 		t.Error("adding it twice changes nothing")
 	}
-	d.ok(d.Remove("potato1"))
+	d.ok(d.Mark("project", "potato1", Deleted, nil))
 	if unknown, _ := d.Unknown([]shoots.Found{potato}); len(unknown) != 0 {
-		t.Error("one that was removed here isn't offered again while that is remembered")
+		t.Error("one that was deleted here isn't offered again")
 	}
 	if d.Adopt(bad) == nil || d.Adopt(shoots.Found{ID: "ok", Name: " "}) == nil {
 		t.Error("an id that can't be one, or no name, is refused")
@@ -374,7 +378,7 @@ func TestClipsCopiedByHand(t *testing.T) {
 	if err != nil || len(v.Loose) != 1 || v.Loose[0].Clips != 2 {
 		t.Fatal("they are never placed unasked:", v, err)
 	}
-	if err := s.Put(clips, id, part, false); err != nil {
+	if err := s.Put(clips, id, part); err != nil {
 		t.Fatal(err)
 	}
 	// Then an app makes a shoot of the folder, which gives it a name of its own.
@@ -413,7 +417,7 @@ func TestARecordingSaysWhichPartItIsFor(t *testing.T) {
 		t.Error("one for a part that isn't known here waits to be sorted:", v.Loose)
 	}
 	// Moved by hand, it stays moved.
-	if err := d.Put(list[0], d.bike, d.part["Verdict"], false); err != nil {
+	if err := d.Put(list[0], d.bike, d.part["Verdict"]); err != nil {
 		t.Fatal(err)
 	}
 	if v, _ = d.Look(list); len(v.Projects[0].Parts[3].Recordings) != 1 {

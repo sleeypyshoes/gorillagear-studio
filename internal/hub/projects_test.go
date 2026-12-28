@@ -86,7 +86,7 @@ func TestAProjectFromStartToEnd(t *testing.T) {
 	does(t, h, "/api/projects", `{"name":" "}`, 400)
 	does(t, h, "/api/projects/x", `{"name":"Y"}`, 404)
 	does(t, h, "/api/projects/"+id+"/parts/"+ride+"/remove", `{}`, 200)
-	want("Intro[] loose[{a b/c} {early}]")
+	want("Intro[] loose[{a b/c}]") // its recording went with it
 	does(t, h, "/api/projects/"+id+"/remove", `{}`, 200)
 	if !suite.Exists(filepath.Join(folder, "ear")) {
 		t.Error("removing a project touched its footage")

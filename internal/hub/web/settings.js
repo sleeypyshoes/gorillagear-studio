@@ -2,6 +2,7 @@
 import { aiPage } from './ai.js';
 import { connectPage } from './connect.js';
 import { hireRows } from './hire.js';
+import { allDevices } from './letin.js';
 import { esc } from './page.js';
 import { partSettings, partsSay } from './part-settings.js';
 import { pluginsPage } from './plugins.js';
@@ -58,8 +59,7 @@ function pinRows(p, ui) {
   const control = asking ? ask('newpin', 'New PIN', '', '4 to 8 numbers', 'Set')
     : !p.chosen ? '<div style="display:flex;gap:8px"><button class="b" data-do="pinoff">No PIN</button><button class="b" data-do="newpin">Set a PIN</button></div>'
       : `<div style="display:flex;gap:8px">${p.on ? '<button class="b q" data-do="newpin">Change it</button>' : ''}${toggle('pinon', p.on, 'PIN')}</div>`;
-  const devices = p.on ? p.devices.map((d) => row(esc(d.name), `Last used ${new Date(d.seen).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`, `<button class="b q" data-do="signout" data-id="${esc(d.id)}">Sign it out</button>`)).join('') : '';
-  return row('PIN', text, control) + devices;
+  return row('PIN', text, control);
 }
 
 // The year in Premiere's name. The list runs to next year, and keeps a later one that is already saved.
@@ -116,11 +116,12 @@ const own = {
   },
   devices({ here, other, ui }) {
     const s = here.settings;
-    if (!s) return '<p>Who may use this machine is set on the machine itself.</p>';
+    if (!s) return '<p>Who may use this machine is set on the machine itself. The devices that joined in are on Home.</p>';
     return card('Phones, tablets and computers', row('Use from other devices', `Open Studio in a browser on your phone, tablet or laptop, at ${esc(here.machine.name)}.local:${esc(location.port || 80)}`, toggle('net', here.open_to_network, 'Use from other devices'))
       + pinRows(s.pin, ui)
       + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}. Your projects and settings are the same on both.` : 'Link it to see both machines here.', (practising || other?.machine ? '' : '<button class="b p" data-do="finddevice">Find it</button>') + ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link'))
-      + (other?.error?.includes('wants its PIN') ? row('The other machine’s PIN', 'You’ll find it in Settings there.', ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in')) : ''));
+      + (other?.error?.includes('wants its PIN') ? row('The other machine’s PIN', 'You’ll find it in Settings there.', ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in')) : ''))
+      + (practising || !here.joined?.length ? '' : `<section class="panel card"><h2>Devices that joined in</h2><div class="set">${allDevices(here, null, ui)}</div></section>`);
   },
   storage({ here }) {
     const s = here.settings;

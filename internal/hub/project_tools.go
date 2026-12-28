@@ -14,7 +14,6 @@ import (
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
-	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
 // The running order for an AI: everything the Projects page can do, with the same rules. It gets no step a person
@@ -52,9 +51,9 @@ func (a asker) projectTools() []mcp.Tool {
 			Description: "Film this: every recording made from now on goes into this part, and its script goes on the prompter if it has one. It records nothing itself: start the read with control_prompter. Give an empty part to finish filming.",
 			Input:       object{"project": text("The project's id, from list_projects"), "part": text("The part's id, or empty to finish")}, Do: withArgs(a.filmPart)},
 		{Name: "place_recording", Title: "Put a recording in a part", Required: []string{"recording"},
-			Description: "Sort a recording: put it in a part, move it to another, or set it aside as belonging to no project. Nothing moves on disk, and it can be changed again.",
+			Description: "Sort a recording: put it in a part, move it to another, or take it out of its part. Nothing moves on disk, and it can be changed again. One that is for no project can be archived, with archive.",
 			Input: object{"recording": text("The recording's id, from list_projects"), "project": text("The project's id"), "part": text("The part's id"),
-				"aside": object{"type": "boolean", "description": "true: it isn't for any project"}}, Do: withArgs(a.placeRecording)},
+				"take_out": yesNo("true: it has no part any more, and is one to sort")}, Do: withArgs(a.placeRecording)},
 		{Name: "make_edit", Title: "Make a project's edit", Required: []string{"project"},
 			Description: "Ready to edit: write one timeline of the whole project from its parts' recordings, with a marked gap for each part not filmed yet. A part that was recorded but has no edit of its own yet gets one first, by itself: making names those, and calling this again gives the result. Later it adds what was filmed since as timelines of their own. It says where the file is, and left_out says why any part isn't in it: tell the person.",
 			Input: object{"project": text("The project's id, from list_projects"),
@@ -67,7 +66,7 @@ func (a asker) projectTools() []mcp.Tool {
 			Description: "Put a project in the Archive, out of the list in every app, or bring it back. Nothing in it is changed or deleted.",
 			Input:       object{"project": text("The project's id, from list_projects"), "away": object{"type": "boolean", "description": "true puts it away, false brings it back"}}, Do: withArgs(a.archiveProject)},
 		{Name: "add_found_project", Title: "Add a project found in a folder", Required: []string{"project"},
-			Description: "Add a project that list_projects found in a folder on this machine (carried on a drive, or fetched) and that isn't in the list. It comes with its parts and its recordings fall into them.",
+			Description: "Add a project that list_projects found in a folder on this machine (carried on a drive, or fetched) and that isn't in the list. It comes with its parts and its recordings fall into them. dismiss_found_project stops offering it.",
 			Input:       object{"project": text("Its id, from found_in_folders in list_projects")}, Do: withArgs(a.addFound)},
 		{Name: "place_footage", Title: "Say what clips on a card are for", Required: []string{"to"}, Risky: true,
 			Description: "Answer “What is it for?” for clips on a camera card that were filmed without the prompter: they are copied into a recording in that part's folder, and nothing on the card is changed. Give a shooting's key for all of it, or a clip's device and id for one. If After filming is set to Automatic, an upload follows by itself.",
@@ -120,7 +119,7 @@ func (h *Hub) toolProjects(ctx context.Context) (any, error) {
 	if err != nil {
 		return nil, asRefusal(err)
 	}
-	found, _ := h.running().Unknown(shoots.ProjectFolders(suite.ShootFolders(h.Dir)))
+	found, _ := h.foundProjects()
 	said := h.abouts(ctx, v, true)
 	v.Hear(fits(said))
 	list, loose := h.withReads(ctx, v)
@@ -228,17 +227,19 @@ func (a asker) placeRecording(ctx context.Context, args struct {
 	Recording string `json:"recording"`
 	Project   string `json:"project"`
 	Part      string `json:"part"`
-	Aside     bool   `json:"aside"`
+	TakeOut   bool   `json:"take_out"`
 }) (any, error) {
-	if !args.Aside && (args.Project == "" || args.Part == "") {
-		return nil, mcp.Refusal("Say which project and part, or set it aside.")
+	if !args.TakeOut && (args.Project == "" || args.Part == "") {
+		return nil, mcp.Refusal("Say which project and part, or take it out.")
 	}
-	args.Project = a.studioID(ctx, args.Project)
+	if args.Project = a.studioID(ctx, args.Project); args.TakeOut {
+		args.Project, args.Part = "", ""
+	}
 	err := a.place(asRequest(ctx, args, "id", args.Recording))
 	a.orderChanged(err)
 	what := "Put a recording in " + a.projectName(args.Project)
-	if args.Aside {
-		what = "Set a recording aside"
+	if args.TakeOut {
+		what = "Take a recording out of its part"
 	}
 	return a.did(what, object{"placed": err == nil}, asRefusal(err))
 }
@@ -346,7 +347,7 @@ func (a asker) archiveProject(ctx context.Context, args struct {
 func (a asker) addFound(_ context.Context, args struct {
 	Project string `json:"project"`
 }) (any, error) {
-	found, err := a.running().Unknown(shoots.ProjectFolders(suite.ShootFolders(a.Dir)))
+	found, err := a.foundProjects()
 	i := slices.IndexFunc(found, func(f shoots.Found) bool { return f.ID == args.Project })
 	if err == nil && i < 0 {
 		return nil, mcp.Refusal("No project with that id is waiting in a folder. Look at found_in_folders in list_projects.")

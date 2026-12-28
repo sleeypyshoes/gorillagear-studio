@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
@@ -42,7 +43,7 @@ func TestAnAIRunsAProject(t *testing.T) {
 	refused("add_part", `{"project":"`+id+`","name":" "}`, "name")
 	other := made(t, h, "/api/projects", `{"name":"No parts"}`)
 	refused("make_edit", `{"project":"`+other+`"}`, "has no parts yet")
-	if err := h.running().Remove(other); err != nil {
+	if err := h.running().Mark("project", other, projects.Deleted, nil); err != nil {
 		t.Fatal(err)
 	}
 	contains(t, "the order", does("list_projects", `{}`), `"name":"Potato history"`, `"name":"Intro"`, `"kind":"freestyle"`, `"filming":null`, `"found_in_folders":[]`)

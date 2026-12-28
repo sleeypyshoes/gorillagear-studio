@@ -42,6 +42,7 @@ type sharedName struct {
 	Name     string
 	Created  int64
 	Archived bool
+	Deleted  int64
 }
 
 func (w Window) key() string { return "window/" + strconv.FormatInt(w.From, 10) + "/" + w.Part }
@@ -74,7 +75,7 @@ func (b *book) things() map[string]any {
 			order = append(order, part.ID)
 			t["part/"+part.ID] = sharedPart{p.ID, part}
 		}
-		t["project/"+p.ID] = sharedName{p.Name, p.Created, p.Archived}
+		t["project/"+p.ID] = sharedName{p.Name, p.Created, p.Archived, p.Deleted}
 		t["order/"+p.ID] = order
 	}
 	for _, w := range b.windows {
@@ -232,8 +233,8 @@ func (b *book) join(other book, now time.Time) (book, error) {
 		}
 	}
 	for id, n := range names {
-		p := Project{ID: id, Name: n.Name, Created: n.Created, Parts: []Part{}, Archived: n.Archived}
-		if old, err := b.project(id); err == nil {
+		p := Project{ID: id, Name: n.Name, Created: n.Created, Parts: []Part{}, Archived: n.Archived, Deleted: n.Deleted}
+		if old := b.kept(id); old != nil {
 			p.Edit = old.Edit
 		}
 		for _, part := range orders[id] {
@@ -246,17 +247,21 @@ func (b *book) join(other book, now time.Time) (book, error) {
 		for _, part := range slices.Sorted(maps.Keys(parts[id])) {
 			p.Parts = append(p.Parts, parts[id][part])
 		}
-		if len(p.Parts) > maxParts {
+		if len(p.Parts) > maxKept || len(p.shown()) > maxParts {
 			return both, ErrFull
 		}
 		both.projects = append(both.projects, p)
 	}
-	if len(both.projects) > maxProjects {
+	// Two full lists can only be put together with the bin counted apart
+	if live := slices.DeleteFunc(slices.Clone(both.projects), func(p Project) bool { return p.Deleted > 0 }); len(live) > maxProjects || len(both.projects) > maxKept {
 		return both, ErrFull
 	}
 	slices.SortFunc(both.projects, func(x, y Project) int { return cmp.Or(cmp.Compare(x.Created, y.Created), cmp.Compare(x.ID, y.ID)) })
 	both.sortWindows()
-	both.forget(func(project, part string) bool { _, _, err := both.part(project, part); return err != nil })
+	both.forget(func(project, part string) bool {
+		p := both.kept(project)
+		return p == nil || !slices.ContainsFunc(p.Parts, func(x Part) bool { return x.ID == part })
+	})
 	both.onlyOne()
 	both.tidy(both.things(), now)
 	return both, nil
@@ -266,7 +271,11 @@ func (b *book) join(other book, now time.Time) (book, error) {
 // thing was taken away.
 func later(mine, theirs any, a, b int64) (any, bool) {
 	if a == b { // as on both, or neither has a time, so nobody took it away
-		if mine == nil || theirs != nil && plainly(theirs) > plainly(mine) {
+		if mine == nil {
+			return theirs, true
+		}
+		// A Studio from before the recycle bin gives it back without the mark
+		if theirs != nil && (away(theirs) && !away(mine) || away(theirs) == away(mine) && plainly(theirs) > plainly(mine)) {
 			return theirs, true
 		}
 		return mine, true
@@ -275,6 +284,19 @@ func later(mine, theirs any, a, b int64) (any, bool) {
 		return mine, mine != nil
 	}
 	return theirs, theirs != nil
+}
+
+// away says whether something is archived or in the recycle bin.
+func away(v any) bool {
+	switch v := v.(type) {
+	case sharedName:
+		return v.Archived || v.Deleted > 0
+	case sharedPart:
+		return v.Part.out()
+	case Place:
+		return v.Archived || v.Deleted > 0
+	}
+	return false
 }
 
 func plainly(v any) string {

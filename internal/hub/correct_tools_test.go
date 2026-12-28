@@ -142,13 +142,21 @@ func TestAnAICleansTheSound(t *testing.T) {
 func TestAnAIDeletesAProjectThatIsOnlyOnThePrompter(t *testing.T) {
 	h, _ := newHub(t, suite.Windows)
 	key := connectAI(t, h, connect.All)
-	asked := pretendApp(t, h, "piprompter", map[string]string{"/scripts": `{"projects":[{"id":"pp1","name":"script","studio":""}],"scripts":[]}`, "/assist/do": `{"deleted":"script","scripts":2,"recordings":1,"undo":"pp1"}`})
-	said, ok := use(t, h, key, "delete_project", `{"project":"pp1"}`)
-	if !ok || last(asked) != `/assist/do {"do":"delete_project","project":"pp1"}` {
+	asked := pretendApp(t, h, "piprompter", map[string]string{"/scripts": `{"projects":[{"id":"pp1","name":"script","studio":""}],"scripts":[]}`,
+		"/bin/about": `{"recordings":{"s1":{"stamp":"s1","name":"Old","bytes":2500000000,"seconds":120,"drive":false}},"scripts":["A.md","B.md"]}`, "/bin": `{"id":"pp1"}`})
+	args := `{"project":"pp1"}`
+	did := func() string { return strings.Join(binAsked(*asked), " ") }
+	said, ok := use(t, h, key, "delete_project", args)
+	contains(t, "what would go", said, "“script”", "1 recording (2 minutes) and 2 scripts", "may be the only copy", `"deleted":false`)
+	if !ok || did() != "" {
+		t.Fatal("nothing goes before a yes:", said, *asked)
+	}
+	said, ok = use(t, h, key, "delete_project", `{"project":"pp1","code":"`+codeIn(t, said)+`"}`)
+	if !ok || did() != `/bin {"do":"delete","id":"pp1","kind":"project"}` {
 		t.Fatal(said, *asked)
 	}
-	contains(t, "what is kept", said, `"recordings":1`, `"scripts":2`, `"undo":"prompter|pp1"`)
-	if said, ok := use(t, h, key, "undo_delete", `{"undo":"prompter|pp1"}`); !ok || last(asked) != `/assist/do {"do":"restore_project","undo":"pp1"}` {
+	contains(t, "how to undo it", said, `"undo":"bin|piprompter|project|pp1"`)
+	if said, ok := use(t, h, key, "undo_delete", `{"undo":"bin|piprompter|project|pp1"}`); !ok || last(asked) != `/bin {"do":"restore","id":"pp1","kind":"project"}` {
 		t.Error(said, *asked)
 	}
 	if said, ok := use(t, h, key, "delete_project", `{"project":"nope"}`); ok {
@@ -156,7 +164,7 @@ func TestAnAIDeletesAProjectThatIsOnlyOnThePrompter(t *testing.T) {
 	}
 }
 
-func TestWhatADeletedProjectKeepsAndAScriptThatIsNotHere(t *testing.T) {
+func TestAScriptThatIsNotHere(t *testing.T) {
 	h, _ := newHub(t, suite.Windows)
 	key := connectAI(t, h, connect.All)
 	id := made(t, h, "/api/projects", `{"name":"Pizza"}`)
@@ -178,12 +186,6 @@ func TestWhatADeletedProjectKeepsAndAScriptThatIsNotHere(t *testing.T) {
 	pretendApp(t, h, "piprompter", map[string]string{"/scripts": list("Two.md")})
 	said, _ := use(t, h, key, "list_projects", `{}`)
 	contains(t, "a script that isn't", said, `"missing":true`, "This script isn't on "+h.Machine)
-	pretendApp(t, h, "piprompter", map[string]string{"/scripts": list("One.md", "Two.md")})
-	said, ok := use(t, h, key, "delete_project", `{"project":"`+id+`"}`)
-	if !ok {
-		t.Fatal(said)
-	}
-	contains(t, "both scripts, counted once each", said, `"scripts":2`, `"recordings":0`, `"undo":"project|`)
 }
 
 func TestTheConnectorSaysWhyNobodyIsLetIn(t *testing.T) {

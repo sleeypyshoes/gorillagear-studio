@@ -149,11 +149,7 @@ func (h *Hub) joinOther(r *http.Request, address string) (Asked, error) {
 			j.base, j.token = base, ""
 		}
 		method = "POST"
-		kind := "computer"
-		if h.Kind == suite.Pi {
-			kind = suite.Pi
-		}
-		send, _ = json.Marshal(map[string]string{"name": h.Machine, "kind": kind})
+		send, _ = json.Marshal(map[string]string{"name": h.Machine, "kind": h.asDevice()})
 	} else if j.base == "" {
 		return st, nil
 	}
