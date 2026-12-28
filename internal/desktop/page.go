@@ -41,7 +41,7 @@ func (p *Pages) Open(address, first string, full *bool) error {
 	kiosk := []string(nil)
 	if !HasScreen() {
 		if kiosk = kioskScreen(); kiosk == nil {
-			return errors.New("no screen")
+			return errNoScreen
 		}
 	}
 	b := browser()
@@ -52,7 +52,7 @@ func (p *Pages) Open(address, first string, full *bool) error {
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	profile := filepath.Join(p.Dir, profileName(address))
+	profile := p.profile(address)
 	was := p.open[profile]
 	next := &page{full: was != nil && was.full, done: make(chan struct{})}
 	if full != nil {
@@ -79,6 +79,8 @@ func (p *Pages) Open(address, first string, full *bool) error {
 	p.open[profile] = next
 	return nil
 }
+
+func (p *Pages) profile(address string) string { return filepath.Join(p.Dir, profileName(address)) }
 
 func pageArgs(address, profile string, full bool) []string {
 	args := []string{"--app=" + address, "--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check"}
