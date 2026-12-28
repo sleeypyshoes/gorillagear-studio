@@ -7,7 +7,7 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
-import { gzipSync } from 'node:zlib';
+import { gunzipSync, gzipSync } from 'node:zlib';
 import vm from 'node:vm';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -68,17 +68,20 @@ const clip = (track, path, start, end, inside) => {
   return c;
 };
 const mgt = (c) => { c.words ??= ['BIKE NAME', '00 kg'].map((said) => JSON.stringify({ textEditValue: said })); return { properties: { numItems: 2, ...c.words.map((_, i) => ({ displayName: `t${i}`, getValue: () => c.words[i], setValue: (v) => { c.words[i] = v; } })) } }; };
-const track = (name) => { const t = { name, all: [], transitions: { numItems: 0 }, muted: false, isMuted: () => t.muted, setMute: (m) => { t.muted = !!m; }, isLocked: () => false, isTargeted: () => true }; t.clips = list(() => t.all, 'numItems'); return t; };
-const sequences = { numSequences: 0 };
+const track = (name) => { const t = { name, all: [], changes: [], overwriteClip(item, at) { const from = Number(at.ticks), c = clip(t, item.getMediaPath(), from, from + item.b - item.a, item.a); c.projectItem = item; c.level = 0.177827941; for (const o of [...t.all]) { if (o.a >= c.a && o.b <= c.b) t.all.splice(t.all.indexOf(o), 1); else if (o.a < c.a && o.b > c.a) o.b = c.a; } t.all.push(c); }, muted: false, isMuted: () => t.muted, setMute: (m) => { t.muted = !!m; }, isLocked: () => false, isTargeted: () => true }; t.clips = list(() => t.all, 'numItems'); t.transitions = list(() => t.changes, 'numItems'); return t; };
+// A file or a folder in the project's own list
+const item = (id, path) => { const i = { nodeId: id, name: basename(path), type: 1, a: 0, b: 60 * TICKS, isOffline: () => false, getMediaPath: () => path, getInPoint: (kind) => time(kind === 1 ? 0 : i.a), getOutPoint: (kind) => time(kind === 1 ? 0 : i.b), setInPoint(s) { if (s * TICKS >= i.b) throw new Error('after the end'); i.a = s * TICKS; }, setOutPoint(s) { if (s * TICKS <= i.a) throw new Error('before the start'); i.b = s * TICKS; } }; return i; };
+const folder = (id, name) => { const all = []; return { nodeId: id, name, type: 2, all, children: list(() => all, 'numItems') }; };
+const main = { numSequences: 0 }, sequences = main;
 const captions = [];
 let made_so_far = 0;
-const add = (name, from) => {
+const add = (name, from, sequences = main) => {
   const s = { name, sequenceID: `id-${made_so_far++}`, zeroPoint: '0', timebase: String(FRAME), frameSizeHorizontal: 1920, frameSizeVertical: 1080, markers: { numMarkers: 0, getFirstMarker: () => null },
     v: [1, 2, 3].map((n) => track(`V${n}`)), s: [1, 2].map((n) => track(`A${n}`)),
     importMGT(p, at, v) { const c = clip(s.v[v], p, Number(at), Number(at) + 10 * TICKS, 0); if (p.includes('Bike')) c.getMGTComponent = () => mgt(c); s.v[v].all.push(c); return c; },
     get end() { return String(Math.max(0, ...[...s.v, ...s.s].flatMap((t) => t.all.map((c) => c.b)))); },
     settings: { videoDisplayFormat: 101, videoFrameRate: time(FRAME), videoFrameWidth: 1920, videoFrameHeight: 1080 }, projectItem: { nodeId: `seq-${sequences.numSequences}-${name}`, name, type: 1 }, getSettings: () => ({ ...s.settings }), setSettings(to) { s.settings = to; s.frameSizeHorizontal = to.videoFrameWidth; s.frameSizeVertical = to.videoFrameHeight; return true; },
-    autoReframeSequence(w, h, preset, called) { const n = add(called, s); n.setSettings({ ...n.settings, videoFrameWidth: Math.floor(1080 * w / h) }); return n; }, exportAsFinalCutProXML(to) { writeFileSync(to, `<xmeml>${s.name}</xmeml>`); return true; }, insertVideoTrackAt(at, n) { for (; n--;) s.v.splice(at, 0, track('new')); }, linkSelection() {},
+    autoReframeSequence(w, h, preset, called) { const n = add(called, s); n.setSettings({ ...n.settings, videoFrameWidth: Math.floor(1080 * w / h) }); return n; }, exportAsFinalCutProXML(to) { writeFileSync(to, `<xmeml>${s.name}</xmeml>`); return true; }, insertAudioTrackAt(at, n) { for (; n--;) s.s.splice(at, 0, track('new')); }, insertVideoTrackAt(at, n) { for (; n--;) s.v.splice(at, 0, track('new')); }, linkSelection() {},
     getCaptionTracks: () => captions.filter(([id]) => id === s.sequenceID), createCaptionTrack(item) { captions.push([s.sequenceID, readFileSync(item.getMediaPath(), 'utf8')]); return true; }, clone: () => { add(`${s.name} Copy`, s); return true; } };
   s.videoTracks = list(() => s.v, 'numTracks'); s.audioTracks = list(() => s.s, 'numTracks');
   for (const kind of ['v', 's']) from?.[kind].forEach((t, i) => t.all.forEach((c) => s[kind][i].all.push(clip(s[kind][i], c.path, c.a, c.b, c.inside))));
@@ -89,20 +92,43 @@ const bin = [], first = add('Main edit');
 const film = (s) => { s.v[0].all.push(clip(s.v[0], wide, 0, 90 * TICKS, 0)); s.s[0].all.push(clip(s.s[0], wide, 0, 90 * TICKS, 0)); s.s[1].all.push(clip(s.s[1], sound, 5 * TICKS, 85 * TICKS, 0)); };
 film(first); film(add('Main edit')); // two can share a name
 const app = { version: '27.0.0', enableQE() {}, project: { name: 'Lucy.prproj', path: file, documentID: 'd', sequences, activeSequence: first,
-  rootItem: { children: list(() => bin, 'numItems') },
-  deleteSequence(s) { const all = Array.from({ length: sequences.numSequences }, (_, i) => sequences[i]).filter((x) => x !== s); for (let i = 0; i < sequences.numSequences; i++) delete sequences[i]; all.forEach((x, i) => { sequences[i] = x; }); sequences.numSequences = all.length; return true; }, importFiles([p]) { bin.push({ nodeId: `b${bin.length}`, name: p, type: 1, getMediaPath: () => p }); return true; } } };
+  rootItem: { children: list(() => bin, 'numItems'), createBin(name) { bin.push(folder(`b${bin.length}`, name)); return bin.at(-1); } },
+  deleteSequence(s) { const all = Array.from({ length: sequences.numSequences }, (_, i) => sequences[i]).filter((x) => x !== s); for (let i = 0; i < sequences.numSequences; i++) delete sequences[i]; all.forEach((x, i) => { sequences[i] = x; }); sequences.numSequences = all.length; return true; }, importFiles(files, _, into) { const all = into?.all || bin; for (const p of files) all.push(item(`i${++ids}`, p)); return true; } } };
+// Another project, opened from its file. An XML brings in a timeline for the whole video, with a part's own inside it
+app.projects = { numProjects: 1, 0: app.project };
+app.openDocument = (p) => {
+  const inside = { numSequences: 0 }, items = [], xml = gunzipSync(readFileSync(p)).toString(), project = { name: basename(p), path: p, documentID: p, sequences: inside, activeSequence: null, saved: 0, xml, rootItem: { children: list(() => items, 'numItems'), createBin(name) { items.push(folder(`b${++ids}`, name)); return items.at(-1); } }, items,
+    openSequence(id) { project.activeSequence = Object.values(inside).find((s) => s.sequenceID === id); app.project = project; return true; },
+    save() { project.saved++; writeFileSync(p, gzipSync(`${xml}<!-- ${project.saved} -->`)); },
+    importFiles(files, _, into) {
+      const [x] = files;
+      if (into?.all) { for (const f of files) into.all.push(item(`i${++ids}`, f)); return true; }
+      const part_ = add('1. Warm evening', null, inside), whole = add(basename(x, '.xml'), null, inside);
+      film(part_);
+      for (const t of [whole.v[0], whole.s[0]]) { const c = clip(t, '', 0, 90 * TICKS, 0); c.name = part_.name; c.projectItem = part_.projectItem; t.all.push(c); }
+      return true;
+    } };
+  app.projects[app.projects.numProjects++] = project;
+  app.project = project;
+  return true;
+};
 // Adobe Media Encoder: a job says how it is getting on when the test says so
 const jobs = [], heard_by = {};
 app.encoder = { ENCODE_ENTIRE: 0, ENCODE_IN_TO_OUT: 1, ENCODE_WORKAREA: 2, launchEncoder: () => true, isRunning: () => true, startBatch: () => true, bind: (what, f) => { heard_by[what] = f; }, setEmbeddedXMPEnabled() {}, setSidecarXMPEnabled() {},
   encodeSequence(s, to, preset) { jobs.push({ id: `job-${jobs.length + 1}`, name: s.name, to, preset }); return jobs.at(-1).id; } };
-const razor = (t) => ({ isSyncLocked: () => true, isLocked: () => false, razor(code) {
+const razor = (t) => ({ get numItems() { return t.all.length; }, getItemAt: (i) => ({ type: 'Clip', start: time(t.all[i].a), addTransition(what, start, code) {
+  const [h, m, sec, f] = code.split(':').map(Number), long = ((h * 3600 + m * 60 + sec) * 25 + f) * FRAME, c = t.all[i], edge = start ? c.a : c.b;
+  const shared = t.all.some((o) => o !== c && (start ? o.b : o.a) === edge), from = shared ? edge - Math.floor(long / FRAME / 2) * FRAME : start ? edge : edge - long;
+  t.changes.push({ name: what.name, start: time(from), end: time(from + long), nodeId: `t${++ids}` });
+} }), isSyncLocked: () => true, isLocked: () => false, razor(code) {
   const [h, m, sec, f] = code.split(/[:;]/).map(Number), at = ((h * 3600 + m * 60 + sec) * 25 + f) * FRAME;
   for (const c of [...t.all]) if (c.a < at && c.b > at) { t.all.splice(t.all.indexOf(c) + 1, 0, clip(t, c.path, at, c.b, c.inside + at - c.a)); c.b = at; }
 } });
 // Premiere's quick way to a still: it adds the ending itself
 const stills = [];
 let photo;
-const qe = { project: { getActiveSequence: () => ({ name: app.project.activeSequence.name, exportFrameJPEG(code, to) { stills.push([app.project.activeSequence.sequenceID, code]); writeFileSync(`${to}.jpg`, photo); return true; }, getVideoTrackAt: (i) => razor(app.project.activeSequence.v[i]), getAudioTrackAt: (i) => razor(app.project.activeSequence.s[i]) }) } };
+const named = (...names) => (name) => (names.includes(name) ? { name } : null);
+const qe = { project: { undoStackIndex: () => 1, getVideoTransitionByName: named('Cross Dissolve', 'Dip to Black', 'Dip to White'), getAudioTransitionByName: named('Constant Power'), getActiveSequence: () => ({ name: app.project.activeSequence.name, exportFrameJPEG(code, to) { stills.push([app.project.activeSequence.sequenceID, code]); writeFileSync(`${to}.jpg`, photo); return true; }, getVideoTrackAt: (i) => razor(app.project.activeSequence.v[i]), getAudioTrackAt: (i) => razor(app.project.activeSequence.s[i]) }) } };
 const $ = { os: 'test', evalFile: (f) => vm.runInContext(readFileSync(f.fsName || f, 'utf8'), engine) };
 class OnDisk {
   static get myDocuments() { return new OnDisk(join(dir, 'documents')); }
@@ -122,15 +148,17 @@ for (const [folder, name] of [['4E49434B_48323634', 'Match Source - Adaptive Low
 const engine = vm.createContext({ app, qe, $, Sequence: { CAPTION_FORMAT_SUBTITLE: 1 }, Time: function Time() { this.ticks = '0'; }, File: OnDisk, Folder: AFolder });
 $.global = vm.runInContext('this', engine);
 const ran = [];
-let broken = false;
+let broken = false, closed = false; // Premiere isn't running
+let stuck = null; // what waits for a message on its screen to be closed
 // Studio's own panel, as Premiere runs it: once in its window and once without
 const real = createRequire(import.meta.url), panels = {};
 for (const kind of ['panel', 'quiet']) {
   const state = { setAttribute: (_, v) => { panels[kind] = v; } };
-  const world = vm.createContext({ document: { getElementById: () => state }, setInterval: (f, t) => { const i = setInterval(f, t); i.unref(); return i; }, clearInterval, setTimeout,
+  const world = vm.createContext({ document: { getElementById: () => state }, setInterval: (f, t) => { const i = setInterval(() => { if (!closed) f(); }, t); i.unref(); return i; }, clearInterval, setTimeout,
     require: (name) => (name === 'os' ? { ...real('os'), homedir: () => own } : real(name)) });
   world.window = world;
   world.__adobe_cep__ = { getExtensionId: () => `uk.gorillagear.studio.premiere.${kind}`, evalScript(script, back) {
+    if (stuck) { stuck.push(() => this.evalScript(script, back)); return; }
     ran.push(script);
     if (broken && /\.setMute\(/.test(script)) { broken = false; back(JSON.stringify({ success: false, error: 'it stopped half way' })); return; }
     let said;
@@ -141,7 +169,12 @@ for (const kind of ['panel', 'quiet']) {
 }
 assert.deepEqual(panels, { panel: 'ready', quiet: 'ready' });
 
-const service = spawn(hub, ['--service', '--port', String(port), '--dir', dir], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, HOME: own, USERPROFILE: own, TMPDIR: temp, TEMP: temp, TMP: temp, POSTHOG_API_KEY: 'never', PREMIERE_MCP_CAPABILITIES: 'unsafe-script' } });
+// A double click on a file
+const clicked = join(dir, 'clicked.txt');
+mkdirSync(join(dir, 'bin'));
+writeFileSync(join(dir, 'bin', 'xdg-open'), `#!/bin/sh\necho "$1" >> '${clicked}'\n`, { mode: 0o755 });
+
+const service = spawn(hub, ['--service', '--port', String(port), '--dir', dir], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, DISPLAY: ':none', PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOME: own, USERPROFILE: own, TMPDIR: temp, TEMP: temp, TMP: temp, POSTHOG_API_KEY: 'never', PREMIERE_MCP_CAPABILITIES: 'unsafe-script' } });
 const browser = await chromium.launch();
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 2 });
@@ -164,7 +197,7 @@ try {
   await page.click('[data-do=premiere][data-on=true]');
   await page.waitForSelector('[data-do=premiere][aria-pressed=true]');
   await page.screenshot({ path: join(pictures, '1-switch.png') });
-  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_copy_timeline', 'premiere_open_edit', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_template', 'premiere_look', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on', 'premiere_short', 'premiere_xml']);
+  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_copy_timeline', 'premiere_open_edit', 'premiere_show_timeline', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_template', 'premiere_look', 'premiere_add_sounds', 'premiere_transition', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on', 'premiere_short', 'premiere_xml']);
   assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates'], 'one that may only look');
 
   const before = await call('premiere_project');
@@ -471,6 +504,111 @@ try {
     await page.click('[data-do=edtab][data-to=out]');
     await page.screenshot({ path: join(pictures, `11-${called}-out.png`) });
   }
+
+  // Opening a project's edit: with Premiere closed, by hand. Studio makes the Premiere project, opens it as a double click does, and brings the edit in
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.click('.pj-back');
+  await page.click('[data-do=edother]');
+  const shot_folder = join(dir, 'Projects', 'The Last Shot'), book = join(dir, 'running-orders.json');
+  mkdirSync(shot_folder, { recursive: true });
+  writeFileSync(join(shot_folder, 'The Last Shot.xml'), '<xmeml/>');
+  await post('api/projects', { action: 'start', name: 'The Last Shot' });
+  const kept = JSON.parse(readFileSync(book, 'utf8')), mine = kept.projects.find((p) => p.name === 'The Last Shot');
+  mine.edit = { at: Date.now() - 1000, folder: shot_folder, file: 'The Last Shot.xml', recordings: [] };
+  writeFileSync(book, JSON.stringify(kept));
+  const lucy = app.project;
+  closed = true;
+  await new Promise((ok) => setTimeout(ok, 5500));
+  await page.selectOption('#ed-project', mine.id);
+  await page.click('[data-do=edhelper][data-to=""]');
+  await page.click('[data-do=edstart]');
+  await page.waitForSelector('[data-do=edpremiere]');
+  await page.screenshot({ path: join(pictures, '15-open-in-premiere.png') });
+  await page.click('[data-do=edpremiere]');
+  await page.waitForFunction(() => /Opening Premiere/.test(document.querySelector('.ed-open')?.textContent || ''));
+  await page.screenshot({ path: join(pictures, '16-opening.png') });
+  const its = join(shot_folder, 'The Last Shot.prproj');
+  await until(() => existsSync(clicked));
+  assert.equal(readFileSync(clicked, 'utf8').trim(), its);
+  app.openDocument(its); closed = false;
+  assert.match(app.project.xml, /<PremiereData/);
+  assert.ok(app.project.xml.includes(its) && !app.project.xml.includes('{{'));
+  await page.waitForSelector('.lanes .ln', { timeout: 30000 });
+  await page.waitForSelector('[data-do=edpremiere]');
+  assert.deepEqual([app.project.sequences.numSequences, app.project.activeSequence.name, app.project.saved], [2, 'The Last Shot', 1]);
+  await page.screenshot({ path: join(pictures, '17-opened.png') });
+
+  // Again, with another project in front: nothing is brought in twice
+  const its_own = app.project;
+  app.project = lucy; its_own.activeSequence = its_own.sequences[0];
+  await page.click('[data-do=edpremiere]');
+  await until(() => app.project === its_own && its_own.activeSequence.name === 'The Last Shot');
+  await page.waitForSelector('[data-do=edpremiere]');
+  assert.equal(its_own.sequences.numSequences, 2);
+  // The buttons beside a video, with a message in the way in Premiere: each says so, and the rest of the page still works
+  await page.click('.ed-tabs [data-to=videos]');
+  its_own.activeSequence = its_own.sequences[0];
+  await page.click('[data-do=edopen]');
+  await page.waitForFunction(() => /It’s on the screen in Premiere/.test(document.querySelector('.pj-bar')?.textContent || ''));
+  assert.equal(its_own.activeSequence.name, 'The Last Shot');
+  stuck = [];
+  await page.click('[data-do=edxml]');
+  await page.waitForFunction(() => /Saving the XML/.test(document.querySelector('.pj-bar')?.textContent || ''));
+  await page.screenshot({ path: join(pictures, '19-waiting.png') });
+  await page.click('[data-do=edpost]');
+  await page.waitForSelector('#ed-post', { timeout: 1000 });
+  await page.click('.ed-tabs [data-to=videos]');
+  await page.click('[data-do=edopen]');
+  await page.waitForFunction(() => /something is being changed in Premiere right now/i.test(document.querySelector('.note')?.textContent || ''));
+  await page.waitForFunction(() => /Look for a message waiting on its screen/.test(document.querySelector('.pj-bar')?.textContent || ''), null, { timeout: 40000 });
+  await page.screenshot({ path: join(pictures, '20-no-answer.png') });
+  const late = stuck; stuck = null; late.forEach((go) => go());
+  await page.click('[data-do=edopen]');
+  await page.waitForFunction(() => /It’s on the screen in Premiere/.test(document.querySelector('.pj-bar')?.textContent || ''));
+  await page.click('.ed-tabs [data-to=edit]');
+  // A newer edit is offered, not brought in by itself
+  mine.edit.at = Date.now() + 1000;
+  writeFileSync(book, JSON.stringify({ ...JSON.parse(readFileSync(book, 'utf8')), projects: kept.projects }));
+  await page.waitForSelector('[data-do=edpremiere][data-on=true]');
+  await page.screenshot({ path: join(pictures, '18-newer.png') });
+
+  // An AI: what the person brought in isn't its to change. A project that isn't this one's is asked about
+  app.project = lucy;
+  assert.match((await call('premiere_open_edit', { project: mine.id, into: 'open' })).refused, /“Lucy.prproj”, which isn't part of “The Last Shot”/);
+  const yes = async (args) => { const { request: r } = await call('premiere_open_edit', args); assert.ok(r); const said = await press(r, true); assert.equal(said.state, 'done', JSON.stringify(said)); return said.result; };
+  const newest = await yes({ project: mine.id });
+  assert.deepEqual([newest.state, newest.new_project, newest.timelines.map((t) => [t.name, t.whole_video])], ['done', false, [['1. Warm evening', false], ['The Last Shot', true]]], JSON.stringify(newest));
+  assert.equal(its_own.sequences.numSequences, 4, 'the newer one');
+  assert.ok(existsSync(newest.backup));
+  const same = await yes({ project: mine.id });
+  assert.equal(its_own.sequences.numSequences, 4, 'which is there now');
+  assert.deepEqual(same.timelines.map((t) => t.timeline), newest.timelines.map((t) => t.timeline));
+  assert.equal((await call('premiere_show_timeline', { timeline: newest.timelines[0].timeline })).name, '1. Warm evening');
+  assert.equal(its_own.activeSequence.sequenceID, newest.timelines[0].timeline);
+  assert.match((await call('premiere_show_timeline', { timeline: 'id-0' })).refused, /no timeline with that id/);
+
+  // Sounds, on tracks of their own, and transitions
+  const all_of = newest.timelines[1].timeline, on = Object.values(its_own.sequences).find((s) => s.sequenceID === all_of);
+  const [wind] = (await call('find_sounds', { words: 'wind' })).stock, [boom] = (await call('find_sounds', { words: 'thunder' })).stock;
+  assert.ok(wind && boom);
+  const added = await call('premiere_add_sounds', { timeline: all_of, sounds: [{ sound: boom.id, at: 20, seconds: 1, from: 0.2, db: -8 }, { sound: wind.id, at: 0, seconds: 30, loop: true, db: -22, fade_in: 1 }, { sound: boom.id, at: 50, db: -8 }] });
+  assert.equal(added.check, undefined, JSON.stringify(added));
+  assert.deepEqual([added.added.map((s) => [s.at, s.track]), on.s[0].all.length], [[[0, 1], [20, 2], [50, 1]], 1], 'the voices are left alone');
+  assert.ok(Math.abs(added.added[0].until - 30) < 0.1);
+  assert.deepEqual(its_own.items.filter((i) => i.name === 'Sounds').map((i) => i.all.map((f) => dirname(f.getMediaPath()))), [[join(shot_folder, 'Sounds'), join(shot_folder, 'Sounds')]]);
+  const loud = (c) => Math.round(20 * Math.log10(c.level / 0.177827941)), [short_] = on.s[2].all;
+  assert.deepEqual([loud(short_), Math.round(short_.inside / TICKS * 10), loud(on.s[1].all[0])], [-8, 2, -22]);
+  assert.deepEqual([on.s[1].changes.length, on.s[2].changes.length], [2, 1], 'one comes up and is cut off, one is only cut off');
+  const again_ = await call('premiere_add_sounds', { timeline: all_of, sounds: [{ sound: boom.id, at: 70, seconds: 0.5 }] });
+  assert.equal(its_own.items.find((i) => i.name === 'Sounds').all.length, 2, 'brought in once');
+  assert.deepEqual([(await call('premiere_sound', { timeline: all_of, clip: again_.added[0].clips[0], db: -12, fade_in: 0.2 })).fade_in, on.s[1].all.map(loud).at(-1)], [0.2, -12]);
+  assert.match((await call('premiere_add_sounds', { timeline: all_of, sounds: [{ sound: 'nothing', at: 1 }] })).refused, /no sound with the id/i);
+  assert.match((await call('premiere_add_sounds', { timeline: all_of, sounds: [{ sound: boom.id, at: 5000 }] })).refused, /after the end/);
+  on.v[0].all[0].b = 40 * TICKS; on.v[0].all.push(clip(on.v[0], wide, 40 * TICKS, 90 * TICKS, 0));
+  assert.deepEqual(await call('premiere_transition', { timeline: all_of, at: 40.1, kind: 'black' }), { at: 40, kind: 'black', seconds: 0.6, timeline: all_of });
+  assert.equal(on.v[0].changes[0].name, 'Dip to Black');
+  assert.match((await call('premiere_transition', { timeline: all_of, at: 40, kind: 'white' })).refused, /already covers/);
+  assert.match((await call('premiere_transition', { timeline: all_of, at: 60, kind: 'white' })).refused, /no cut there/);
 
   await post('api/connector/switch', { premiere: false });
   assert.deepEqual(await names(), []);

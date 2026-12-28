@@ -57,14 +57,17 @@ func (a asker) premiereEdits() []mcp.Tool {
 			Input: object{"timeline": text(ownCopy),
 				"at": object{"type": "array", "minItems": 1, "maxItems": mostPictures, "items": object{"type": "number", "minimum": 0}, "description": "The moments, in seconds on the timeline"}},
 			Do: withArgs(a.premiereLook)},
-		{Name: "premiere_sound", Title: "Set a sound track", Required: []string{"timeline", "track"},
-			Description: "On your copy, set how loud every clip on one sound track is, or switch the track off or on. You can't hear it: say what you set and ask the person to listen.",
+		a.addSoundsTool(), a.transitionTool(),
+		{Name: "premiere_sound", Title: "Set the sound", Required: []string{"timeline"},
+			Description: "On your copy, set how loud every clip on one sound track is, or switch the track off or on. Or name one clip instead, to set how loud that one is and to fade it. You can't hear it: say what you set and ask the person to listen.",
 			Input: object{"timeline": text(ownCopy), "track": object{"type": "integer", "minimum": 0, "description": "The sound track's index, from premiere_timeline"},
+				"clip": text("Or one sound clip: its nodeId, from premiere_timeline"), "fade_in": seconds("With clip: how long it takes to come up"), "fade_out": seconds("With clip: how long it takes to go"),
 				"db": object{"type": "number", "minimum": -60, "maximum": 12, "description": "Decibels. 0 is as recorded"}, "heard": object{"type": "boolean", "description": "false switches the track off, true on"}},
 			Do: withArgs(a.premiereSound)},
 		{Name: "premiere_subtitles", Title: "Add subtitles", Required: []string{"timeline"},
 			Description: "Put subtitles on your copy, on a track of their own. Do this last, and once: each call adds another track, and only the person can delete one. Left to itself it uses premiere_words. Where those are marked heard, pass lines instead, with the words put right and with capitals and full stops.",
 			Input: object{"timeline": text(ownCopy), "lines": object{"type": "array", "minItems": 1, "maxItems": 5000, "items": line, "description": "What is said, in order"},
+				"look":  text("The name of a graphics template from premiere_templates, for subtitles in that design: each is then a graphic of its own, which takes a few seconds, so a long video takes minutes. Choose one made for a line or two of words, and look at a few with premiere_look afterwards. Leave it out for Premiere's own subtitles, which can be switched off by whoever is watching"),
 				"again": object{"type": "boolean", "description": "true once the person has deleted the last ones"}},
 			Do: withArgs(a.premiereSubtitles)},
 		{Name: "premiere_carry_on", Title: "Carry on after a failure", Risky: true,
@@ -310,11 +313,10 @@ func (h *Hub) premiereWords(ctx context.Context, args struct {
 	if args.Timeline == "" {
 		return nil, mcp.Refusal("Say which timeline.")
 	}
-	clips, _, _, err := h.premiere.Clips(ctx, args.Timeline)
+	all, err := h.spokenOn(ctx, args.Timeline)
 	if err != nil {
 		return nil, premiereSays(err)
 	}
-	all := words(clips, h.said)
 	h.readTimeline(args.Timeline)
 	if len(all) == 0 {
 		return nil, mcp.Refusal("Nothing is known of what is said here. Use premiere_listen on the sound track with the voice, then read this again.")
@@ -376,13 +378,13 @@ func (a asker) premiereListen(ctx context.Context, args struct {
 	if args.Timeline == "" || args.Track == nil || *args.Track < 0 {
 		return nil, mcp.Refusal("Say which timeline, and which of its sound tracks.")
 	}
-	clips, _, _, err := a.premiere.Clips(ctx, args.Timeline)
+	clips, err := a.clipsInside(ctx, args.Timeline)
 	if err != nil {
 		return nil, premiereSays(err)
 	}
 	files := []string{}
 	for _, c := range clips {
-		if !c.Video && c.Track == *args.Track && c.Media != "" && !slices.Contains(files, c.Media) {
+		if !c.Video && c.outer == *args.Track && c.Media != "" && !slices.Contains(files, c.Media) {
 			files = append(files, c.Media)
 		}
 	}
@@ -432,9 +434,11 @@ func (a asker) premiereListen(ctx context.Context, args struct {
 // ---- Subtitles
 
 const (
-	cueLetters = 84  // two lines of 42
-	cueGap     = 0.7 // a silence this long ends one
-	cueStays   = 0.25
+	cueLetters    = 84 // two lines of 42
+	designLetters = 42 // in a template: most have room for one line
+	mostDesigned  = 150
+	cueGap        = 0.7 // a silence this long ends one
+	cueStays      = 0.25
 )
 
 type cue struct {
@@ -444,7 +448,7 @@ type cue struct {
 
 // cues makes subtitles of lines, by the word where the times of words are known
 // and otherwise by sharing the line's time out by length.
-func cues(lines []shoots.Line) []cue {
+func cues(lines []shoots.Line, most int) []cue {
 	out := []cue{}
 	for _, l := range lines {
 		ws, n, stays := l.Words, len(out), cueStays
@@ -464,7 +468,7 @@ func cues(lines []shoots.Line) []cue {
 		}
 		now := cue{}
 		for _, w := range ws {
-			if now.text != "" && (w.Start-now.end > cueGap || len([]rune(now.text))+1+len([]rune(w.Text)) > cueLetters) {
+			if now.text != "" && (w.Start-now.end > cueGap || len([]rune(now.text))+1+len([]rune(w.Text)) > most) {
 				out, now = append(out, now), cue{}
 			}
 			if now.text == "" {
@@ -489,6 +493,42 @@ func cues(lines []shoots.Line) []cue {
 	return slices.DeleteFunc(out, func(c cue) bool { return c.end-c.start < shortest })
 }
 
+// designed puts subtitles on as graphics, in one of the templates, on one track above everything. Each comes in at the
+// template's own length and is then cut to its own, so they go on in order.
+func (a asker) designed(ctx context.Context, at premiere.Place, t premiere.Timeline, design premiere.Template, list []cue) (any, error) {
+	const what = "add subtitles in Premiere"
+	clips, video, _, err := a.premiere.Clips(ctx, t.ID)
+	if err != nil {
+		return nil, premiereSays(err)
+	}
+	track := above(clips, 0, math.Inf(1))
+	if track >= video {
+		if err := a.premiere.AddTrack(ctx, at, true); err != nil {
+			return a.did(what, nil, premiereSays(err))
+		}
+	}
+	unsure, put := 0, 0
+	for _, c := range list {
+		if c.start >= t.Length {
+			break
+		}
+		got, err := a.premiere.Title(ctx, at, design.Name, []string{c.text}, track, c.start, min(c.end, t.Length)-c.start)
+		if err != nil {
+			return a.did(what, nil, mcp.Refusal(fmt.Sprintf("The first %d were added, then it stopped at %s. %s Ask the person to delete what is on video track %d before trying again.", put, clock(c.start), sentence(premiereSays(err)), track+1)))
+		}
+		put++
+		if !got.Worded() || got.Length.Status != "verified" {
+			unsure++
+		}
+	}
+	out := object{"timeline": t.ID, "subtitles": put, "template": design.Name, "video_track": track, "next": "Look at a few with premiere_look: long ones may not fit the design."}
+	if unsure > 0 {
+		out["check"] = fmt.Sprintf("Premiere can't confirm the words or the length of %d of them. Ask the person to look.", unsure)
+	}
+	a.worked(worked{project: at.Project, timeline: t.ID, step: edits.Subtitles, note: "In the “" + short(design.Name, 40) + "” design", what: fmt.Sprintf("Subtitles, %d lines", put), changed: true}, nil)
+	return a.did(what, out, nil)
+}
+
 func srt(list []cue) string {
 	stamp := func(s float64) string {
 		ms := int64(math.Round(s * 1000))
@@ -503,6 +543,7 @@ func srt(list []cue) string {
 
 func (a asker) premiereSubtitles(ctx context.Context, args struct {
 	Timeline string `json:"timeline"`
+	Look     string `json:"look"`
 	Again    bool   `json:"again"`
 	Lines    []struct {
 		Start float64 `json:"start"`
@@ -510,6 +551,13 @@ func (a asker) premiereSubtitles(ctx context.Context, args struct {
 		Text  string  `json:"text"`
 	} `json:"lines"`
 }) (any, error) {
+	design := premiere.Template{}
+	if args.Look != "" {
+		var err error
+		if design, err = a.template(ctx, args.Look); err != nil {
+			return nil, err
+		}
+	}
 	return a.change(ctx, args.Timeline, func(ctx context.Context, at premiere.Place, t premiere.Timeline) (any, error) {
 		mine := func(c workCopy) bool { return c.ai == a.who.ID && c.project == at.Project && c.timeline == t.ID }
 		a.copiesMu.Lock()
@@ -527,12 +575,12 @@ func (a asker) premiereSubtitles(ctx context.Context, args struct {
 			lines = append(lines, shoots.Line{Text: said, Start: l.Start, End: l.End})
 		}
 		if len(lines) == 0 {
-			clips, _, _, err := a.premiere.Clips(ctx, t.ID)
+			all, err := a.spokenOn(ctx, t.ID)
 			if err != nil {
 				return nil, premiereSays(err)
 			}
 			unsure := 0
-			for _, l := range words(clips, a.said) {
+			for _, l := range all {
 				if l.unsure {
 					unsure++
 				}
@@ -545,14 +593,20 @@ func (a asker) premiereSubtitles(ctx context.Context, args struct {
 				return nil, mcp.Refusal(fmt.Sprintf("%d of the lines are cut into, and it isn't known which of their words are left. Nothing was added. Read premiere_words, ask the person what is said in the ones marked part, and pass all the lines.", unsure))
 			}
 		}
+		if design.Name != "" && len(cues(lines, designLetters)) > mostDesigned {
+			return nil, mcp.Refusal(fmt.Sprintf("That's too many for a template: %d at most. Leave look out, and the person can choose a look in Premiere.", mostDesigned))
+		}
 		a.copiesMu.Lock() // before it is tried: one that failed may still have added them
 		a.copies[slices.IndexFunc(a.copies, mine)].subtitled = true
 		a.copiesMu.Unlock()
-		file, count, sure, err := a.premiere.Subtitles(ctx, at, srt(cues(lines)), filepath.Dir(at.Project))
+		if design.Name != "" {
+			return a.designed(ctx, at, t, design, cues(lines, designLetters))
+		}
+		file, count, sure, err := a.premiere.Subtitles(ctx, at, srt(cues(lines, cueLetters)), filepath.Dir(at.Project))
 		if err != nil {
 			return a.did("add subtitles in Premiere", nil, premiereSays(err))
 		}
-		out := object{"timeline": t.ID, "subtitles": count, "file": file, "next": "They have Premiere's plain look. The person can choose another in Premiere."}
+		out := object{"timeline": t.ID, "subtitles": count, "file": file, "next": "They have Premiere's plain look. The person can choose another in Premiere: click one, and its look is under Properties, with a style for the whole track. Or, on a new copy, pass look for a graphics template."}
 		if !sure {
 			out["check"] = "Premiere can't confirm that they are on the timeline. Ask the person to look, above the pictures. If there's no subtitle track, the CC button at the top of the timeline may be hiding it."
 		}
@@ -624,7 +678,7 @@ func (a asker) graphic(ctx context.Context, timeline, template string, lines []s
 			if added {
 				return nil, mcp.Refusal("There's no free track above the pictures. Ask the person to add one at the top.")
 			}
-			if err := a.premiere.AddTrack(ctx, at); err != nil {
+			if err := a.premiere.AddTrack(ctx, at, true); err != nil {
 				return nil, premiereSays(err)
 			}
 		}
@@ -693,29 +747,49 @@ func (a asker) premiereTemplate(ctx context.Context, args struct {
 	if args.At < 0 || long < 0.5 || long > 600 {
 		return nil, mcp.Refusal("A graphic stays on for between half a second and ten minutes.")
 	}
-	all, err := a.premiere.Templates(ctx)
-	if err != nil {
-		return nil, premiereSays(err)
-	}
-	i := slices.IndexFunc(all, func(t premiere.Template) bool { return strings.EqualFold(t.Name, strings.TrimSpace(args.Template)) })
+	t, err := a.template(ctx, args.Template)
 	switch {
-	case i < 0:
-		return nil, mcp.Refusal("There's no template of that name. The names are in premiere_templates.")
+	case err != nil:
+		return nil, err
 	case len(args.Lines) == 0:
 		return nil, mcp.Refusal("Say what to write in it.")
-	case len(args.Lines) > len(all[i].Fields):
-		return nil, mcp.Refusal(fmt.Sprintf("Too many lines: that template has room for %d.", len(all[i].Fields)))
+	case len(args.Lines) > len(t.Fields):
+		return nil, mcp.Refusal(fmt.Sprintf("Too many lines: that template has room for %d.", len(t.Fields)))
 	}
-	return a.graphic(ctx, args.Timeline, all[i].Name, args.Lines, args.At, long)
+	return a.graphic(ctx, args.Timeline, t.Name, args.Lines, args.At, long)
+}
+
+// template finds one by its name.
+func (h *Hub) template(ctx context.Context, name string) (premiere.Template, error) {
+	all, err := h.premiere.Templates(ctx)
+	if err != nil {
+		return premiere.Template{}, premiereSays(err)
+	}
+	i := slices.IndexFunc(all, func(t premiere.Template) bool { return strings.EqualFold(t.Name, strings.TrimSpace(name)) })
+	if i < 0 {
+		return premiere.Template{}, mcp.Refusal("There's no template of that name. The names are in premiere_templates.")
+	}
+	return all[i], nil
 }
 
 func (a asker) premiereSound(ctx context.Context, args struct {
 	Timeline string   `json:"timeline"`
 	Track    *int     `json:"track"`
+	Clip     string   `json:"clip"`
+	FadeIn   float64  `json:"fade_in"`
+	FadeOut  float64  `json:"fade_out"`
 	DB       *float64 `json:"db"`
 	Heard    *bool    `json:"heard"`
 }) (any, error) {
+	if args.Clip != "" {
+		if args.Track != nil || args.Heard != nil {
+			return nil, mcp.Refusal("Give a clip or a track, not both.")
+		}
+		return a.oneSound(ctx, args.Timeline, args.Clip, args.DB, args.FadeIn, args.FadeOut)
+	}
 	switch {
+	case args.FadeIn != 0 || args.FadeOut != 0:
+		return nil, mcp.Refusal("Fades are for one clip. Say which.")
 	case args.Track == nil || *args.Track < 0:
 		return nil, mcp.Refusal("Say which sound track.")
 	case args.DB == nil && args.Heard == nil:

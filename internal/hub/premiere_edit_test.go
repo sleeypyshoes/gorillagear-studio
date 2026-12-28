@@ -60,7 +60,7 @@ func TestSubtitlesFromLines(t *testing.T) {
 	got := cues([]shoots.Line{
 		{Text: strings.Repeat("word ", 40), Start: 10, End: 30},
 		{Start: 0, End: 5, Words: []shoots.Word{{Text: "a", Start: 0, End: 1}, {Text: "b", Start: 1, End: 2}, {Text: "c", Start: 4, End: 5}}},
-	})
+	}, cueLetters)
 	if len(got) != 5 || got[0].text != "a b" || got[0].end != 2.25 || got[1].text != "c" {
 		t.Error(got)
 	}
