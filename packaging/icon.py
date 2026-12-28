@@ -2,7 +2,7 @@
 """Put a new icon in everywhere on Windows, the Mac, the Pi and in the Store: needs Pillow and gcc-mingw-w64-x86-64.
 
     python packaging/icon.py icon.png [more.png ...]     square, with a transparent background
-    python packaging/icon.py 32.png 24.png 16.png --tile tile.png
+    python packaging/icon.py packaging/icons/{32,24,16}.png --tile packaging/icons/tile.png        as it is now
 
 Give as many drawings as there are: a size that has its own is used as it is. Pixel art (nothing over 64 pixels) only ever grows by whole
 steps, so its pixels stay square and sharp. --tile is what the Mac and the Store show, if that has to have a background.
