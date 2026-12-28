@@ -375,6 +375,34 @@ func TestWhatAnAIIsToldAboutCameras(t *testing.T) {
 	}
 }
 
+func TestHowACameraFilmsColour(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Look)
+	extra := `"extra":[{"key":"kelvin","label":"Kelvin","type":"range","value":"5600","min":2500,"max":9900,"step":100},
+		{"key":"picture_profile","label":"Picture profile","type":"choice","value":"PP8","options":["Off","PP8"]},
+		{"key":"pp_gamma","label":"Gamma","type":"choice","value":"S-Log3","options":["S-Log3"],"readonly":true,"hint":"Build the helper again"},
+		{"key":"focus_mode","label":"Focus mode","type":"choice","value":"AF-C","options":["Manual","AF-C"]}]`
+	pretendApp(t, h, "multicam", map[string]string{"/api/state": `{"cameras":[
+		{"id":"a","name":"A7 IV","state":{"connected":true,"colour":{"log":true,"lut":"S-Log3 (built in)","text":"In log: S-Log3"},` + extra + `}},
+		{"id":"b","name":"Quiet","state":{"connected":true,"colour":null}},
+		{"id":"c","name":"Before","state":{"connected":true}},
+		{"id":"d","name":"Away","state":{"connected":false,"colour":null}}]}`})
+	said, ok := use(t, h, key, "camera_status", `{}`)
+	contains(t, "all of them", said, `"in_log":true,"says":"In log: S-Log3"`, `"from":2500`, `"value":"5600"`, `"choices":["Off","PP8"]`, `"locked":true`, `Build the helper again`,
+		`"focus_mode":"AF-C"`, `"not_offered_now":["colour mode","Creative Look"]`)
+	if !ok || strings.Count(said, "doesn't say over this connection") != 1 || strings.Count(said, "too old to say") != 1 || strings.Contains(said, "Manual") {
+		t.Error(said)
+	}
+	said, _ = use(t, h, key, "camera_status", `{"camera":"a"}`)
+	contains(t, "every setting of one", said, `"choices":["Manual","AF-C"]`)
+	if strings.Contains(said, "Quiet") {
+		t.Error(said)
+	}
+	if said, ok := use(t, h, key, "camera_status", `{"camera":"nope"}`); ok {
+		t.Error(said)
+	}
+}
+
 func TestScriptsForAnAI(t *testing.T) {
 	h, _ := newHub(t, suite.Windows)
 	key := connectAI(t, h, connect.Do)

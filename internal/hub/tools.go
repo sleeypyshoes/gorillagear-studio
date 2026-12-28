@@ -59,8 +59,8 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "The words of one script, in Markdown.",
 			Input:       object{"filename": text("From list_scripts"), "source": pick("From list_scripts", "saved", "extras", "samples")}, Do: withArgs(h.toolRead)},
 		{Name: "camera_status", Title: "See the cameras", Reads: true,
-			Description: "Multicam's cameras: connected, recording, battery, space left, settings and the choices for each, which one is live, and the take being recorded.",
-			Do:          plainTool(h.toolCameras)},
+			Description: "Multicam's cameras: connected, recording, battery, space left, settings and the choices for each, which one is live, and the take being recorded. colour says whether a camera is filming in log: its picture as recorded is then flat and grey on purpose, so don't judge the light by it. colour_settings has the white balance temperature (kelvin), picture profile, gamma, colour mode and Creative Look, with the choices, or why one is locked; not_offered_now names those the camera doesn't give over this connection, so say that rather than guess. Name a camera to get every setting it has, with the choices.",
+			Input:       object{"camera": text("One camera's id, for every setting it has. Leave it out for all the cameras in short")}, Do: withArgs(h.toolCameras)},
 		{Name: "list_takes", Title: "List takes", Reads: true,
 			Description: "Multicam's takes, newest first: when each began and ended, and how many camera switches and marks it has.",
 			Do:          plainTool(h.toolTakes)},
@@ -445,7 +445,9 @@ func (h *Hub) toolRead(ctx context.Context, a scriptArgs) (any, error) {
 	return object{"filename": a.Filename, "script": words}, nil
 }
 
-func (h *Hub) toolCameras(ctx context.Context) (any, error) {
+func (h *Hub) toolCameras(ctx context.Context, args struct {
+	Camera string `json:"camera"`
+}) (any, error) {
 	// Only these: a camera's own options can hold its address and password.
 	var got struct {
 		Take     any `json:"take"`
@@ -472,6 +474,7 @@ func (h *Hub) toolCameras(ctx context.Context) (any, error) {
 				Storage        any            `json:"storage"`
 				Settings       map[string]any `json:"settings"`
 				Options        map[string]any `json:"options"`
+				camerasColour
 			} `json:"state"`
 		} `json:"cameras"`
 	}
@@ -480,6 +483,9 @@ func (h *Hub) toolCameras(ctx context.Context) (any, error) {
 	}
 	cams := []object{}
 	for _, c := range got.Cameras {
+		if args.Camera != "" && c.ID != args.Camera {
+			continue
+		}
 		v := object{"id": c.ID, "name": c.Name, "on": c.Enabled, "on_hold": c.Held, "connected": c.State.Connected, "model": c.State.Model, "lens": c.State.Lens,
 			"recording": c.State.Recording, "battery": c.State.Battery, "charging": c.State.Charging, "storage": c.State.Storage, "settings": c.State.Settings, "choices": c.State.Options}
 		if c.State.Unsure {
@@ -491,7 +497,13 @@ func (h *Hub) toolCameras(ctx context.Context) (any, error) {
 		if c.State.Error != "" {
 			v["problem"] = clean(c.State.Error)
 		}
+		if c.State.Connected {
+			c.State.tell(v, args.Camera != "")
+		}
 		cams = append(cams, v)
+	}
+	if args.Camera != "" && len(cams) == 0 {
+		return nil, mcp.Refusal("There's no camera with that id. camera_status with no camera says which there are.")
 	}
 	return object{"cameras": cams, "live_switching": got.Switcher.On, "live_camera": got.Switcher.Live, "take": got.Take}, nil
 }
