@@ -39,7 +39,7 @@ func (h *Hub) assistReads() []mcp.Tool {
 			Description: "The microphone in use, the others there are, and its level right now, with advice if it is too quiet, too loud or silent, and whether the last recording was too quiet: if it was, say so before the next one, and offer the gain it gives. It listens for about 3 seconds, so have the person say something first. If they hear you through speakers in the same room, suggest headphones before they read.",
 			Do:          plainTool(h.toolSound)},
 		{Name: "check_recording", Title: "Check a recording", Reads: true,
-			Description: "How a recording went, line by line: the prompter's own flags for what to read again and why, the sound (level, clipping, room noise, long pauses), the words that were said beside the script's, and the full path of each sound file. Lines with nothing wrong are left out unless you ask for all of them. The words are made out on this computer and it makes mistakes: a word that differs is a reason to listen, not proof. If they are still being made out, ask again in a minute.",
+			Description: "How a recording went, line by line: the prompter's own flags for what to read again and why, the sound (level, clipping, room noise, long pauses), the words that were said beside the script's, and the full path of each sound file. Lines with nothing wrong are left out unless you ask for all of them. The words come from the accurate transcript where there is one, and otherwise from a rough one that makes mistakes: a word that differs is a reason to listen, not proof. A freestyle has no script, so its words are only what was said. If they are still being made out, ask again in a minute.",
 			Input: object{"session": text("The recording's id, from list_sessions. Leave it out for the latest one"),
 				"all_lines": yesNo("true: every line, not only those with something to look at")}, Do: withArgs(h.toolCheck)},
 		{Name: "look_at_cameras", Title: "Look through the cameras", Reads: true,
@@ -219,6 +219,9 @@ func (h *Hub) toolCheck(ctx context.Context, a struct {
 	if len(twice) > 0 {
 		got["lines_said_twice"] = twice
 		next = append(next, "In lines_said_twice the reader began again: said_twice has the first go, which correct_recording with repeats cuts out. Say which words those are, and that you can cut them.")
+	}
+	if end, _ := got["ending"].(object); end != nil {
+		next = append(next, "The person said they had finished, and ending has the lines from there on. Offer to leave them out of the edit: correct_recording with leave_out and those lines.")
 	}
 	if len(next) > 0 {
 		got["next"] = strings.Join(next, " ") + " If correct_recording or play_recording isn't in your list of tools, use_tool runs it."
