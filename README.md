@@ -148,7 +148,7 @@ What an A7 IV writes was measured on a real card: 64 MB of the clip in turns wit
 
 What it can't do: footage that was written over, or that a camera wiped in full. A repaired video with AAC sound, as DJI writes, comes back without its sound. Uncompressed sound, as Sony writes, comes back. Reading a card needs Windows or Linux. On a Mac or a phone only repairing works. On Linux, and so on a Pi, the user that Studio runs as has to be allowed to read the drive itself, which usually means the `disk` group. That group can read and write every drive on the machine, so the installer doesn't do it.
 
-Not tried yet: a real card with this code (the same method, as scripts, brought back a real A7 IV card), a card that won't open, an A7 III, an Osmo Nano, a video that a camera really left broken, and a Pi. `node internal/hub/rescue.test.mjs /tmp/hub` goes through it at four sizes with a made-up card.
+Not tried yet: a real card with this code (the same method, as scripts, brought back a real A7 IV card), a card that won't open, an A7 III, an Osmo Nano, a video that a camera really left broken, and a Pi. `node internal/hub/rescue.test.mjs /tmp/hub /tmp/rescue /tmp/standins` goes through it at four sizes with a made-up card.
 
 ## One set-up on two machines
 

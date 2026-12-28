@@ -1,5 +1,5 @@
 // Rescue footage in a real browser, at four sizes, with a made-up card (testdata/card.img.gz) and a video that stopped.
-//   node internal/hub/rescue.test.mjs <the hub, built> [folder for pictures]
+//   node internal/hub/rescue.test.mjs <the hub, built> [folder for pictures] [cmd/standins, built, for a recording's own menu]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
-const [hub, pictures = join(tmpdir(), 'rescue')] = process.argv.slice(2);
+const [hub, pictures = join(tmpdir(), 'rescue'), standins] = process.argv.slice(2);
 mkdirSync(pictures, { recursive: true });
 const browser = await chromium.launch();
 const sample = (name) => gunzipSync(readFileSync(new URL(`testdata/${name}.gz`, import.meta.url)));
@@ -161,8 +161,37 @@ async function walk(name, width, height, port) {
   }
 }
 
+/** “Repair a video in it”, in a recording's menu, begins in that recording's folder. */
+async function menu(port) {
+  const dir = mkdtempSync(join(tmpdir(), 'hub-rescue-')), base = `http://127.0.0.1:${port}/`, env = { ...process.env, DISPLAY: process.env.DISPLAY || ':99' };
+  const running = [spawn(standins, ['-dir', dir, '-scene', 'days'], { stdio: 'ignore' }), spawn(hub, ['--service', '--port', String(port), '--dir', join(dir, 'studio')], { stdio: 'ignore', env })];
+  const page = await browser.newPage({ viewport: { width: 1200, height: 800 } });
+  page.setDefaultTimeout(8000);
+  await page.addInitScript(() => localStorage.setItem('showMeSeen', '1'));
+  try {
+    for (let i = 0; ; i++) { try { if ((await (await fetch(`${base}api/state`)).json()).shoots.length > 5) break; } catch (e) { if (i > 80) throw e; } await new Promise((r) => setTimeout(r, 100)); }
+    const send = async (path, what) => (await fetch(`${base}api/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) })).json();
+    const { id } = await send('projects', { name: 'One' });
+    await send(`projects/${id}/parts`, { name: 'Intro' });
+    const { loose, projects } = await (await fetch(`${base}api/projects`)).json();
+    await send('move', { items: [{ kind: 'recording', id: loose[0].id }], to: { kind: 'part', id: projects[0].parts[0].id } });
+    await page.goto(base);
+    await page.click('.nav [data-to=projects]');
+    await page.locator('.fr .go1').first().click();
+    await page.locator('.fr.in').first().click({ button: 'right' });
+    await page.locator('.menu button', { hasText: 'Repair a video in it' }).click();
+    await page.waitForFunction(() => /Choose the broken video[^]*shoots/.test(document.querySelector('main').textContent));
+    console.log('menu: fine');
+  } finally {
+    await page.close();
+    running.forEach((x) => x.kill());
+    await new Promise((r) => setTimeout(r, 300));
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const sizes = [['desktop', 1440, 900], ['small', 1024, 600], ['pi', 800, 480], ['phone', 390, 844]];
-const done = await Promise.allSettled(sizes.map((s, i) => walk(...s, 18900 + i)));
+const done = await Promise.allSettled([...sizes.map((s, i) => walk(...s, 18900 + i)), ...(standins ? [menu(18910)] : [])]);
 await browser.close();
 for (const d of done) if (d.status === 'rejected') console.error(d.reason);
 process.exit(done.some((d) => d.status === 'rejected') ? 1 : 0);

@@ -517,7 +517,7 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
   };
 
   const org = organiser({ el, show, say, page: () => (ui.page !== 'projects' ? others() : data() && !data().error ? list : null) });
-  const list = projectList({ ui, data, here, call, refresh, say, top, bin, does, openList, org: () => org });
+  const list = projectList({ repair, ui, data, here, call, refresh, say, top, bin, does, openList, org: () => org });
 
   return {
     does,
@@ -558,7 +558,7 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
 
 // ---- The list, for organise.js
 
-function projectList({ ui, data, here, call, refresh, say, top, bin, does, openList, org }) {
+function projectList({ repair, ui, data, here, call, refresh, say, top, bin, does, openList, org }) {
   const LOOSE = 'loose';
   const recording = (r, parent) => ({ key: `${parent}~${r.id}`, kind: 'recording', id: r.id, parent, name: r.name || 'Recording', at: r.started, made: r.started, of: r,
     sub: [when(r), facts(r), r.places > 1 && `in ${r.places} parts`, !r.here && 'not on this machine right now'].filter(Boolean).join(', ') });
