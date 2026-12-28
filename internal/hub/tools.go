@@ -73,6 +73,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, h.subtitleTools(who)...)
 	list = append(list, h.premiereTools(who)...)
 	list = append(list, h.editorTools(who)...)
+	list = append(list, h.soundTools(who)...)
 	if !who.Does() {
 		return list
 	}
