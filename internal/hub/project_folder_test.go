@@ -171,3 +171,24 @@ func prompterKnows(t *testing.T, h *Hub) {
 		t.Fatal(err)
 	}
 }
+
+// With nowhere to keep projects, one that was filmed before they had folders keeps to the folder its edits are in.
+func TestAProjectWithOnlyItsEdits(t *testing.T) {
+	h, _ := newHub(t, suite.Linux)
+	id := made(t, h, "/api/projects", `{"name":"The race"}`)
+	if folder, err := h.projectFolder(id); err == nil {
+		t.Error("a folder from nowhere", folder)
+	}
+	edits, book := t.TempDir(), filepath.Join(h.Dir, "running-orders.json")
+	data, _ := os.ReadFile(book)
+	var kept map[string]any
+	if err := json.Unmarshal(data, &kept); err != nil {
+		t.Fatal(err)
+	}
+	kept["projects"].([]any)[0].(map[string]any)["edit"] = map[string]any{"at": 1, "folder": edits, "file": "a.xml", "recordings": []string{}}
+	data, _ = json.Marshal(kept)
+	write(t, book, string(data))
+	if folder, err := h.projectFolder(id); err != nil || folder != edits {
+		t.Error(folder, err)
+	}
+}

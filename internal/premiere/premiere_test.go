@@ -128,8 +128,14 @@ func TestWhenItGoesWrong(t *testing.T) {
 	p = pretend(t, "silent")
 	ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
+	if _, err := p.Project(ctx); !errors.Is(err, context.DeadlineExceeded) || p.now == nil {
+		t.Error("it is left to finish:", err)
+	}
+	p.heard = time.Now().Add(-silent)
+	ctx, cancel = context.WithTimeout(t.Context(), 100*time.Millisecond)
+	defer cancel()
 	if _, err := p.Project(ctx); !errors.Is(err, context.DeadlineExceeded) || p.now != nil {
-		t.Error(err)
+		t.Error("it has been silent for too long:", err)
 	}
 }
 

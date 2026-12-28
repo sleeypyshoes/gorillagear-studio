@@ -170,9 +170,12 @@ func rate(n *node) float64 {
 }
 
 // newest finds the best timeline file in a shoot: PiPrompter's, which holds the
-// cut, or else AnySync's, or else whatever there is.
+// cut, or else AnySync's, or else whatever there is. An interview's has to have
+// the guest in it: PiPrompter only knows the cameras and the microphone here.
 func newest(root *os.Root) (string, bool) {
 	best, rank, when := "", 0, int64(0)
+	guest, _ := root.Stat(guestFolder)
+	interview := guest != nil && guest.IsDir()
 	for _, folder := range shoots.XML {
 		f, err := root.Open(filepath.FromSlash(folder))
 		if err != nil {
@@ -194,12 +197,43 @@ func newest(root *os.Root) (string, bool) {
 			} else if strings.HasSuffix(name, " synced.xml") {
 				r = 2
 			}
+			if interview && hasGuest(root, folder+"/"+x.Name()) {
+				r += 10
+			}
 			if at := info.ModTime().UnixNano(); r > rank || r == rank && at > when {
 				best, rank, when = folder+"/"+x.Name(), r, at
 			}
 		}
 	}
 	return best, best != ""
+}
+
+// guestFolder is where Studio's interviews keep what the guest's own device recorded.
+const guestFolder = "Guest"
+
+// hasGuest says whether a timeline uses anything from the guest's folder.
+func hasGuest(root *os.Root, name string) bool {
+	f, err := root.Open(filepath.FromSlash(name))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	data, err := io.ReadAll(io.LimitReader(f, maxFile))
+	if err != nil {
+		return false
+	}
+	top, err := parse(data)
+	if err != nil {
+		return false
+	}
+	found := false
+	top.walk(func(n *node) {
+		if n.name == "pathurl" {
+			parts := strings.Split(strings.TrimSpace(n.text), "/")
+			found = found || len(parts) > 1 && parts[len(parts)-2] == guestFolder
+		}
+	})
+	return found
 }
 
 // load reads a recording's timelines. It says false if there are none it can use.
@@ -243,7 +277,7 @@ func load(dir, prefix string) (recording, int, bool) {
 	if len(whole) == 0 {
 		return r, 0, false
 	}
-	r.main = whole[0] // AnySync's first is the full day
+	r.main = whole[0] // AnySync's first has the clips close together, and its second the whole day
 	if strings.HasSuffix(strings.ToLower(name), " - premiere.xml") {
 		r.main = whole[len(whole)-1] // PiPrompter's last is the cut
 	}

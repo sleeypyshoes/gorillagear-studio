@@ -34,7 +34,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.24.1"
+	Version = "0.25.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -85,6 +85,7 @@ type Hub struct {
 	edit     editing
 	drafts   sending
 	eachLook time.Duration // at a video that is being made
+	eachOpen time.Duration // between looks at a Premiere that is starting
 
 	subtitlesMu sync.Mutex // one correction at a time
 
@@ -165,7 +166,7 @@ func New(dir, kind, machine string) *Hub {
 	h.premiere = &premiere.Program{Dir: dir}
 	h.hearing = &shoots.Hearing{Dir: dir}
 	h.sounds = &library.Library{Dir: dir}
-	h.edits, h.eachLook = edits.Open(dir), eachLook
+	h.edits, h.eachLook, h.eachOpen = edits.Open(dir), eachLook, time.Second
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
 	h.turnsIn = turnsIn
@@ -197,7 +198,7 @@ func (h *Hub) snapshot() Settings {
 
 // Show opens the hub's own window, or brings it back as asked if it is open.
 func (h *Hub) Show(full *bool) error {
-	return h.openPage(suite.LocalURL(h.Port())+"/", "", full)
+	return h.openPage(suite.LocalURL(h.Port())+"/?own=1", "", full)
 }
 
 // openToNetwork says whether other devices may use this hub.

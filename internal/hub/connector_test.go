@@ -556,6 +556,26 @@ func TestOneThatMayRecordWithoutAsking(t *testing.T) {
 	}
 }
 
+func TestAFreestyleOfSoundOnly(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Record)
+	prompter := pretendApp(t, h, "piprompter", map[string]string{"/control": `{"told":"Recording sound only, without a script","sound_only":true}`})
+	said, ok := use(t, h, key, "control_prompter", `{"do":"freestyle","sound_only":true}`)
+	if !ok || strings.Contains(said, "too old") || len(*prompter) != 1 || (*prompter)[0] != `/control {"do":"freestyle","sound_only":true}` {
+		t.Error(said, *prompter)
+	}
+	if said, ok := use(t, h, key, "control_prompter", `{"do":"start","sound_only":true}`); ok || len(*prompter) != 1 {
+		t.Error("a read was asked for as sound only", said, *prompter)
+	}
+
+	// An older PiPrompter takes no notice, and the cameras may be rolling
+	h, _ = newHub(t, suite.Windows)
+	key = connectAI(t, h, connect.Record)
+	pretendApp(t, h, "piprompter", map[string]string{"/control": `{"told":"Recording without a script"}`})
+	said, _ = use(t, h, key, "control_prompter", `{"do":"freestyle","sound_only":true}`)
+	contains(t, "an old one", said, "too old to leave the cameras out")
+}
+
 func TestAPrompterThatIsTooOldToBeRun(t *testing.T) {
 	h, _ := newHub(t, suite.Windows)
 	key := connectAI(t, h, connect.Record)
