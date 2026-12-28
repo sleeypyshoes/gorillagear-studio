@@ -293,9 +293,9 @@ func (h *Hub) hostRoutes() map[string]func(*http.Request) (any, error) {
 	}
 }
 
-// isPiece is what pages send that isn't JSON: recordings, and the podcast's music. As a kind of its own, another website can't send it unasked either.
+// isPiece is what pages send that isn't JSON: recordings, the podcast's music and the person's sounds. As a kind of its own, another website can't send it unasked either.
 func isPiece(r *http.Request, kind string) bool {
-	return kind == "application/octet-stream" && (strings.HasPrefix(r.URL.Path, "/api/interview/pieces/") || strings.HasPrefix(r.URL.Path, "/api/interview/passed/") || r.URL.Path == musicPath)
+	return kind == "application/octet-stream" && (strings.HasPrefix(r.URL.Path, "/api/interview/pieces/") || strings.HasPrefix(r.URL.Path, "/api/interview/passed/") || r.URL.Path == musicPath || r.URL.Path == soundsAt+"/add")
 }
 
 func (h *Hub) interviewDo(ask interview.Do) error {
