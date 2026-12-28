@@ -17,7 +17,6 @@ import (
 	"strconv"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/desktop"
@@ -42,10 +41,11 @@ type Settings struct {
 	Open *bool  `json:"open_to_network,omitempty"` // nil: a Pi is open, a computer isn't
 	Link string `json:"link,omitempty"`            // the other machine's hub
 	// What signs this hub in to the other one, if that has a PIN.
-	LinkToken   string `json:"link_token,omitempty"`
-	SoundEditor string `json:"sound_editor,omitempty"` // what sound-only edits are made for. "": whichever is here
-	NoHire      bool   `json:"no_hire,omitempty"`      // no links to GORILLAGEAR's hire on the page
-	Cloud       bool   `json:"cloud,omitempty"`        // the projects are kept in the person's cloud too
+	LinkToken   string   `json:"link_token,omitempty"`
+	Beside      []Beside `json:"beside,omitempty"`       // more machines with Studio on them: beside.go
+	SoundEditor string   `json:"sound_editor,omitempty"` // what sound-only edits are made for. "": whichever is here
+	NoHire      bool     `json:"no_hire,omitempty"`      // no links to GORILLAGEAR's hire on the page
+	Cloud       bool     `json:"cloud,omitempty"`        // the projects are kept in the person's cloud too
 	// What this machine's file is called there.
 	CloudDevice string `json:"cloud_device,omitempty"`
 }
@@ -97,28 +97,31 @@ type Hub struct {
 	closing  sync.Once
 	Replaced chan struct{} // closed once an update has put another hub in this one's place
 
-	guesses   guesses
-	askers    askers // devices that wait to be let in
-	visits    visits
-	finder    finder
-	joining   joining
-	saidHello atomic.Value // the sign-in this machine last told the linked one its name with
-	entries   entries      // for the windows of a linked machine
-	guests    guests
-	calling   meetingLine // to where a guest from anywhere is met
-	podcast   *podcasts
-	linkedMu  sync.Mutex
-	folderMu  sync.Mutex    // one project's folder is made once
-	linked    linkedMachine // what the linked machine said it is called
-	asked     requests      // what the connected AIs want a yes for
-	toClear   sync.Map      // footage an AI has been told to check about in the chat: AI and recording -> toClear
-	away      *http.Server  // the door for the internet, while it is open
-	awayPort  int
-	signIns   signIns // of AIs that come in by it
-	meetMu    sync.Mutex
-	meeting   bool
-	meetNext  time.Time
-	shared    Sharing
+	guesses    guesses
+	askers     askers // devices that wait to be let in
+	visits     visits
+	finder     finder
+	joining    joining
+	saidHello  sync.Map   // the sign-ins this machine told other ones its name with
+	lookingFor sync.Mutex // held while one of the machines beside this one is looked for
+	lookedFor  map[string]time.Time
+	toldOthers sync.Map // which parts of a phone were told to let other devices in, or not
+	entries    entries  // for the windows of a linked machine
+	guests     guests
+	calling    meetingLine // to where a guest from anywhere is met
+	podcast    *podcasts
+	linkedMu   sync.Mutex
+	folderMu   sync.Mutex    // one project's folder is made once
+	linked     linkedMachine // what the linked machine said it is called
+	asked      requests      // what the connected AIs want a yes for
+	toClear    sync.Map      // footage an AI has been told to check about in the chat: AI and recording -> toClear
+	away       *http.Server  // the door for the internet, while it is open
+	awayPort   int
+	signIns    signIns // of AIs that come in by it
+	meetMu     sync.Mutex
+	meeting    bool
+	meetNext   time.Time
+	shared     Sharing
 
 	cloudMu    sync.Mutex // the same, for the cloud
 	clouding   bool

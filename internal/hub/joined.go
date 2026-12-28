@@ -163,15 +163,17 @@ func (h *Hub) hello(r *http.Request) error {
 	return saved(h.keepVisits(append([]visitor{now}, list...)))
 }
 
-// sayHello tells the linked Studio which machine this is, so that its list has this one by name. Once for each time they are linked.
-func (h *Hub) sayHello(ctx context.Context) {
-	s := h.snapshot()
-	if s.LinkToken == "" || h.saidHello.Swap(s.LinkToken) == any(s.LinkToken) {
+// sayHello tells another Studio which machine this is, so that its list has this one by name. Once for each time they are linked.
+func (h *Hub) sayHello(ctx context.Context, link, token string) {
+	if token == "" {
 		return
 	}
-	if err := h.other(ctx, "POST", "/api/hello", map[string]any{"name": h.Machine, "kind": h.asDevice(), "studio": true}, &struct{}{}); err != nil {
+	if _, said := h.saidHello.LoadOrStore(token, true); said {
+		return
+	}
+	if err := askStudio(ctx, link, token, "POST", "/api/hello", map[string]any{"name": h.Machine, "kind": h.asDevice(), "studio": true}, &struct{}{}); err != nil {
 		log.Printf("telling the linked machine who this is: %v", err)
-		h.saidHello.Store("") // another time
+		h.saidHello.Delete(token) // another time
 	}
 }
 

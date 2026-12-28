@@ -75,8 +75,8 @@ function soundEditor({ editors: e }) {
   return `<select class="field pick-one" id="soundeditor" aria-label="What do you edit sound in?"><option value=""${e.chosen ? '' : ' selected'}>${e.here.length && !e.chosen ? `${name(e.sound)}, as it’s here` : 'Whichever is here'}</option>${e.all.map((x) => `<option value="${x.id}"${x.id === e.chosen ? ' selected' : ''}>${x.name}</option>`).join('')}</select>`;
 }
 
-function installed({ list, ui, switcher }) {
-  const m = list[ui.picked], place = m.kind === 'pi' ? 'the Pi' : 'this computer';
+function installed({ picked: m, switcher }) {
+  const place = m.kind === 'pi' ? 'the Pi' : 'this computer';
   return (switcher && `<div class="set">${switcher}</div>`) + m.apps.map((a) => {
     const meta = a.installed ? [a.version, a.busy.includes('recording') ? 'Recording' : a.busy.includes('prompting') ? 'Prompting' : a.running ? 'Open' : ''].filter(Boolean).join(' · ') || 'Installed'
       : a.available ? `Not on ${m.here || m.kind === 'pi' ? place : 'that computer'} yet` : `Not out for ${m.kind === 'pi' ? 'the Pi' : m.kind === 'mac' ? 'Mac' : m.kind === 'windows' ? 'Windows' : 'this system'} yet`;
@@ -114,13 +114,14 @@ const own = {
       + row('Free and open source', 'Made by GORILLAGEAR, built with Claude.', '<a class="b" href="https://github.com/sleeypyshoes/gorillagear-studio" target="_blank" rel="noopener">See it on GitHub</a>'))
       + card('What’s installed', installed(c));
   },
-  devices({ here, other, ui }) {
+  devices({ here, other, ui, beside }) {
     const s = here.settings;
     if (!s) return '<p>Who may use this machine is set on the machine itself. The devices that joined in are on Home.</p>';
     return card('Phones, tablets and computers', row('Use from other devices', `Open Studio in a browser on your phone, tablet or laptop, at ${esc(here.machine.name)}.local:${esc(location.port || 80)}`, toggle('net', here.open_to_network, 'Use from other devices'))
       + pinRows(s.pin, ui)
       + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}. Your projects and settings are the same on both.` : 'Link it to see both machines here.', (practising || other?.machine ? '' : '<button class="b p" data-do="finddevice">Find it</button>') + ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link'))
-      + (other?.error?.includes('wants its PIN') ? row('The other machine’s PIN', 'You’ll find it in Settings there.', ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in')) : ''))
+      + (other?.error?.includes('wants its PIN') ? row('The other machine’s PIN', 'You’ll find it in Settings there.', ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in')) : '')
+      + beside.map((m) => row(esc(m.label), m.off ? esc(m.asleep ? 'Connected, but Studio isn’t open on it now.' : m.error) : 'Connected. Its projects and settings are its own.', `<button class="b q" data-do="takeoff" data-id="${esc(m.id)}" data-name="${esc(m.label)}" aria-label="Take ${esc(m.label)} off">Take it off</button>`)).join(''))
       + (practising || !here.joined?.length ? '' : `<section class="panel card"><h2>Devices that joined in</h2><div class="set">${allDevices(here, null, ui)}</div></section>`);
   },
   storage({ here }) {
