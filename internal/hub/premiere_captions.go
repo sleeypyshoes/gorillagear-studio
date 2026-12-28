@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
+	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
@@ -155,10 +157,66 @@ func (h *Hub) caption(ctx context.Context, project string, list []premiere.Timel
 
 // subtitledIn says whether a timeline of an edit came in with subtitles, and whether any of them are in a timeline inside it.
 func (h *Hub) subtitledIn(project, timeline string) (any, inside bool) {
+	h.edit.bringMu.Lock()
+	shoot := h.edit.captions[project]
+	h.edit.bringMu.Unlock()
+	if slices.Contains(shoot, timeline) {
+		return true, false
+	}
 	e, ok := h.edits.In(project)
 	if !ok || e.Brought == nil {
 		return false, false
 	}
 	inside = slices.Contains(e.Brought.Inside, timeline)
 	return inside || slices.Contains(e.Brought.Subtitled, timeline), inside
+}
+
+// ---- One shoot's own Premiere project, which AnySync makes with the timelines in it and no subtitles
+
+// asMade is how far apart AnySync writes a Premiere project and the timeline files beside it, at the most.
+const asMade = 2 * time.Minute
+
+// justMade says whether a shoot's Premiere project is as AnySync made it: not open now, and not saved by Premiere since. Only
+// then are subtitles added by themselves, as Premiere can't say whether a timeline has any, and the person's own work is
+// left alone.
+func justMade(project, shoot string) bool {
+	made, err := os.Stat(project)
+	if err != nil || !strings.EqualFold(filepath.Ext(project), ".prproj") || isThere(project[:len(project)-len(".prproj")]+".prlock") {
+		return false
+	}
+	return slices.ContainsFunc(shoots.Timelines(shoot), func(file string) bool {
+		at, err := os.Stat(file)
+		return err == nil && strings.EqualFold(filepath.Ext(file), ".xml") && made.ModTime().Sub(at.ModTime()).Abs() < asMade
+	})
+}
+
+// captionShoot waits for a shoot's project to open, and gives its timelines their subtitles. It isn't saved: that is up to
+// the person, and until they do it gets them again the next time.
+func (h *Hub) captionShoot(ctx context.Context, file string) (brought, error) {
+	open, err := h.onScreen(ctx, file)
+	if err != nil {
+		return brought{}, err
+	}
+	out := brought{project: open.Path, was: true}
+	if len(open.Timelines) == 0 {
+		return out, nil
+	}
+	list, lines, err := h.caption(ctx, open.Path, open.Timelines)
+	out.lines, out.wrong = lines, err
+	own := []string{}
+	for _, c := range list {
+		if len(c.lines) > 0 {
+			own = append(own, c.timeline.ID)
+		}
+	}
+	h.edit.bringMu.Lock()
+	if h.edit.captions == nil {
+		h.edit.captions = map[string][]string{}
+	}
+	h.edit.captions[open.Path] = own
+	h.edit.bringMu.Unlock()
+	if err == nil && len(own) > 0 && open.Active != nil { // each was put on screen in turn
+		err = h.premiere.Show(ctx, premiere.Place{Project: open.Path, Timeline: open.Active.ID})
+	}
+	return out, err
 }
