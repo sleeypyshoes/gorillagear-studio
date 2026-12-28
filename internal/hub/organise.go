@@ -49,6 +49,7 @@ func (h *Hub) organiseRoutes(mux *http.ServeMux) {
 		err := body(r, &ask)
 		if err == nil {
 			err = h.running().RenameFolder(r.PathValue("id"), ask.Name)
+			h.followSoon()
 		}
 		answer(w, struct{}{}, folderProblem(err))
 	})
@@ -198,6 +199,7 @@ func (h *Hub) move(ctx context.Context, m moving) error {
 			ids = append(ids, x.ID)
 		}
 		err = h.running().Arrange(ids, m.To.ID, m.Before)
+		h.followSoon()
 	case "part":
 		for _, x := range m.Items {
 			if err = h.running().MovePart(x.ID, m.To.ID, m.Before); err != nil {
@@ -299,6 +301,7 @@ func (h *Hub) putFolder(ctx context.Context, do, id string, back []string) ([]st
 		}
 	}
 	done, err := h.running().MarkFolder(id, to, back)
+	h.followSoon()
 	h.orderChanged(err)
 	return append([]string{}, done...), err
 }
@@ -372,6 +375,7 @@ func (a asker) renameFolder(_ context.Context, args struct {
 }) (any, error) {
 	was := a.folderName(args.Folder)
 	err := a.running().RenameFolder(args.Folder, args.Name)
+	a.followSoon()
 	return a.did("Rename the folder "+was+" to “"+short(args.Name, 60)+"”", object{"renamed": err == nil}, folderRefusal(err))
 }
 

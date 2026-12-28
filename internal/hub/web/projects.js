@@ -491,6 +491,7 @@ export function projectActions({ ui, call, refresh, show, say, data, el, here, a
       const o = await act(`${post(ui.project)}/edit/open`, { editor: d.in });
       if (o) { ui.opened = { ...o, file: o.file.split(/[\\/]/).pop() }; show(); }
     },
+    pjfolderof: (d) => call(`/api/folders/${encodeURIComponent(d.id)}/folder`, {}).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
     pjfolder: (d) => call(`${post(d.id || ui.project)}/folder`, {}).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
     pjshow: () => call(`${post(ui.project)}/edit/show`, {}).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
     pjsort: () => { Object.assign(ui, { sorting: true, older: false, picks: {} }); top(); },
@@ -607,7 +608,7 @@ function projectList({ ui, data, here, call, refresh, say, top, bin, does, openL
     own(list) {
       const [x] = list, h = here(), folders = h?.folders;
       if (list.length > 1) return [];
-      if (x.kind === 'folder') return [['New project in it', () => org().make('project', x.key)], ['New folder in it', () => org().make('folder', x.key)]];
+      if (x.kind === 'folder') return [['New project in it', () => org().make('project', x.key)], ['New folder in it', () => org().make('folder', x.key)], folders && ['Open its folder', () => does.pjfolderof({ id: x.id })]];
       if (x.kind === 'project') {
         const premiere = x.of.edit && folders && !x.of.edit.sound_only && h.editors?.here.includes('premiere');
         const on = (f) => () => { if (ui.project !== x.id) does.pjopen({ id: x.id }); return f(); };

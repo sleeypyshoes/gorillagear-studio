@@ -60,7 +60,7 @@ jobs:
       - name: Moving and renaming a folder, where paths and open files work differently
         run: |
           go test ./internal/moving
-          go test ./internal/hub -run "TestAFolder"
+          go test ./internal/hub -run "TestAFolder|TestTheFilesFollow"
       - uses: actions/download-artifact@v4
         with:
           name: hub

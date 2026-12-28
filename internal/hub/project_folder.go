@@ -121,6 +121,14 @@ func (h *Hub) projectFolder(id string) (string, error) {
 		}
 		return "", problem(http.StatusConflict, "There's nowhere to keep the project's folder yet. Choose a place in Settings, under Storage.")
 	}
+	// In a folder on the page, it is made in that folder on disk
+	if in := v.Projects[i].In; in != "" {
+		if d, _, err := h.lookOnDisk(); err == nil {
+			if dir, ok := d.dirOf(place, in, true); ok {
+				place = dir
+			}
+		}
+	}
 	name := fileName(v.Projects[i].Name, 80)
 	taken, _ := os.ReadDir(place)
 	folder := filepath.Join(place, name)
