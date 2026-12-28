@@ -86,6 +86,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, ask.fetchTools()...)
 	list = append(list, ask.sendTools()...)
 	list = append(list, ask.projectFolderTools()...)
+	list = append(list, ask.moveTools()...)
 	list = append(list, ask.assistTools(recording)...)
 	list = append(list, ask.correctTools()...)
 	list = append(list, ask.settingsTools()...)

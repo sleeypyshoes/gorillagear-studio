@@ -17,6 +17,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/moving"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
@@ -338,6 +339,34 @@ func (s *Store) Change(id string, do func(*Edit) error) error {
 	f := s.kept
 	f.Edits = slices.Clone(f.Edits)
 	f.Edits[i] = e
+	return s.save(f)
+}
+
+// Moved has every edit point into the folder to where it pointed into the folder from: a project's folder that was
+// taken somewhere else, with its files as they were.
+func (s *Store) Moved(from, to string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f := s.kept
+	f.Edits = slices.Clone(f.Edits)
+	any := false
+	swap := func(path *string) {
+		if now, ok := moving.Under(*path, from, to); ok {
+			*path, any = now, true
+		}
+	}
+	for i := range f.Edits {
+		e := f.Edits[i].copy()
+		swap(&e.File)
+		for v := range e.Videos {
+			swap(&e.Videos[v].File)
+			swap(&e.Videos[v].XML)
+		}
+		f.Edits[i] = e
+	}
+	if !any {
+		return nil
+	}
 	return s.save(f)
 }
 
