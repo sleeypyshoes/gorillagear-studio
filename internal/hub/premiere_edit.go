@@ -57,9 +57,11 @@ func (a asker) premiereEdits() []mcp.Tool {
 			Input: object{"timeline": text(ownCopy),
 				"at": object{"type": "array", "minItems": 1, "maxItems": mostPictures, "items": object{"type": "number", "minimum": 0}, "description": "The moments, in seconds on the timeline"}},
 			Do: withArgs(a.premiereLook)},
-		{Name: "premiere_sound", Title: "Set a sound track", Required: []string{"timeline", "track"},
-			Description: "On your copy, set how loud every clip on one sound track is, or switch the track off or on. You can't hear it: say what you set and ask the person to listen.",
+		a.addSoundsTool(), a.transitionTool(),
+		{Name: "premiere_sound", Title: "Set the sound", Required: []string{"timeline"},
+			Description: "On your copy, set how loud every clip on one sound track is, or switch the track off or on. Or name one clip instead, to set how loud that one is and to fade it. You can't hear it: say what you set and ask the person to listen.",
 			Input: object{"timeline": text(ownCopy), "track": object{"type": "integer", "minimum": 0, "description": "The sound track's index, from premiere_timeline"},
+				"clip": text("Or one sound clip: its nodeId, from premiere_timeline"), "fade_in": seconds("With clip: how long it takes to come up"), "fade_out": seconds("With clip: how long it takes to go"),
 				"db": object{"type": "number", "minimum": -60, "maximum": 12, "description": "Decibels. 0 is as recorded"}, "heard": object{"type": "boolean", "description": "false switches the track off, true on"}},
 			Do: withArgs(a.premiereSound)},
 		{Name: "premiere_subtitles", Title: "Add subtitles", Required: []string{"timeline"},
@@ -773,10 +775,21 @@ func (h *Hub) template(ctx context.Context, name string) (premiere.Template, err
 func (a asker) premiereSound(ctx context.Context, args struct {
 	Timeline string   `json:"timeline"`
 	Track    *int     `json:"track"`
+	Clip     string   `json:"clip"`
+	FadeIn   float64  `json:"fade_in"`
+	FadeOut  float64  `json:"fade_out"`
 	DB       *float64 `json:"db"`
 	Heard    *bool    `json:"heard"`
 }) (any, error) {
+	if args.Clip != "" {
+		if args.Track != nil || args.Heard != nil {
+			return nil, mcp.Refusal("Give a clip or a track, not both.")
+		}
+		return a.oneSound(ctx, args.Timeline, args.Clip, args.DB, args.FadeIn, args.FadeOut)
+	}
 	switch {
+	case args.FadeIn != 0 || args.FadeOut != 0:
+		return nil, mcp.Refusal("Fades are for one clip. Say which.")
 	case args.Track == nil || *args.Track < 0:
 		return nil, mcp.Refusal("Say which sound track.")
 	case args.DB == nil && args.Heard == nil:

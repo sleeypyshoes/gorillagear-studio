@@ -25,7 +25,7 @@ import (
 // tools is everything Studio may ask it for.
 var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence", "import_fcp_xml",
 	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "list_stock_titles", "add_title", "adjust_audio_levels", "mute_track", "export_frame",
-	"open_project", "save_project", "import_media", "overwrite_clip", "add_audio_transition_to_clip", "add_transition_to_clip",
+	"open_project", "save_project", "import_media", "overwrite_clip", "create_bin", "list_project_items", "set_item_in_out", "add_audio_transition_to_clip", "add_transition_to_clip",
 	"auto_reframe_sequence", "delete_sequence", "export_as_fcp_xml", "get_encoder_presets", "export_sequence_job_start", "get_export_job_status",
 	"inspect_operation_recovery", "acknowledge_operation_recovery"}
 
