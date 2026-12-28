@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/interview"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
@@ -53,7 +54,9 @@ type Shoot struct {
 	HasEdit bool     `json:"has_edit"`
 	Import  string   `json:"import,omitempty"` // the edit is a Premiere project with nothing in it yet: the timeline to bring in
 	Clips   int      `json:"clips,omitempty"`  // only for footage nobody made a shoot.json for
-	For     For      `json:"-"`                // the part of a running order it was filmed for, if it says
+	// Who was in it and what came of each one's recording, for an interview by link.
+	Interview *interview.About `json:"interview,omitempty"`
+	For       For              `json:"-"` // the part of a running order it was filmed for, if it says
 
 	Dir  string `json:"-"`
 	Edit string `json:"-"`
@@ -193,14 +196,15 @@ func read(dir string) (Shoot, bool) {
 	defer root.Close()
 
 	var file struct {
-		Format  string   `json:"format"`
-		Version int      `json:"version"`
-		ID      string   `json:"id"`
-		Name    string   `json:"name"`
-		Started stamp    `json:"started"`
-		For     For      `json:"for"`
-		Devices []Device `json:"devices"`
-		Takes   []struct {
+		Format    string           `json:"format"`
+		Version   int              `json:"version"`
+		ID        string           `json:"id"`
+		Name      string           `json:"name"`
+		Started   stamp            `json:"started"`
+		For       For              `json:"for"`
+		Interview *interview.About `json:"interview"`
+		Devices   []Device         `json:"devices"`
+		Takes     []struct {
 			ID  string `json:"id"`
 			Log string `json:"log"`
 		} `json:"takes"`
@@ -209,7 +213,7 @@ func read(dir string) (Shoot, bool) {
 		return Shoot{}, false
 	}
 	sum := sha256.Sum256([]byte(dir))
-	s := Shoot{Key: hex.EncodeToString(sum[:8]), ID: file.ID, Name: file.Name, Started: file.Started.TS, For: file.For, Dir: dir,
+	s := Shoot{Key: hex.EncodeToString(sum[:8]), ID: file.ID, Name: file.Name, Started: file.Started.TS, For: file.For, Interview: file.Interview, Dir: dir,
 		Steps: []Step{}, Notes: []string{}, Devices: []Device{}, Takes: []Take{}}
 	if s.Name == "" {
 		s.Name = filepath.Base(dir)

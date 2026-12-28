@@ -1,9 +1,12 @@
 package hub
 
 import (
+	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"log"
 	"net/http"
@@ -26,6 +29,7 @@ type meetingLine struct {
 	stop    context.CancelFunc // of the line that is open now
 	key     string             // the interview it is for
 	up      bool
+	checked string          // "ok" once the link opened from the internet with a certificate browsers trust, or why it didn't
 	since   time.Time       // when it was opened, or lost
 	making  bool            // one is being set up
 	servers json.RawMessage // what browsers find each other by
@@ -92,7 +96,7 @@ func (h *Hub) settleMeeting(open bool) {
 	if m.stop != nil {
 		m.stop()
 	}
-	m.stop, m.key, m.up, m.since = nil, key, false, time.Now()
+	m.stop, m.key, m.up, m.since, m.checked = nil, key, false, time.Now(), ""
 	if key == "" {
 		return
 	}
@@ -109,10 +113,63 @@ func (h *Hub) settleMeeting(open bool) {
 		if m.up != up {
 			m.up, m.since = up, time.Now()
 		}
+		if up && m.checked != "ok" {
+			go h.tryLink(ctx, p.URL+"/i/"+key, key)
+		}
 		if err != nil {
 			log.Printf("The meeting point: %v", err)
 		}
 	})
+}
+
+// tryLink opens the guest's link as they will: from the internet, and only if its certificate is one that browsers trust.
+func (h *Hub) tryLink(ctx context.Context, link, key string) {
+	said := ""
+	for try := range 3 {
+		if try > 0 {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(3 * time.Second):
+			}
+		}
+		if said = opensFromAway(ctx, link); said == "ok" {
+			break
+		}
+	}
+	h.calling.mu.Lock()
+	defer h.calling.mu.Unlock()
+	if h.calling.key == key && ctx.Err() == nil {
+		h.calling.checked = said
+	}
+}
+
+func opensFromAway(ctx context.Context, link string) string {
+	ctx, stop := context.WithTimeout(ctx, 20*time.Second)
+	defer stop()
+	req, err := http.NewRequestWithContext(ctx, "GET", link, nil)
+	if err != nil {
+		return "The link isn’t a proper address."
+	}
+	res, err := http.DefaultClient.Do(req)
+	var untrusted *tls.CertificateVerificationError
+	if errors.As(err, &untrusted) {
+		return "Browsers may warn about this link: its certificate isn’t one they trust yet. A new address can take a few minutes."
+	} else if err != nil {
+		return "Studio couldn’t open the link itself just now. Try it on your phone, off your Wi-Fi, before you send it."
+	}
+	defer res.Body.Close()
+	page, _ := io.ReadAll(io.LimitReader(res.Body, 1<<16))
+	if res.StatusCode != http.StatusOK || !bytes.Contains(page, []byte("guest.js")) {
+		return "The link opened, but not the guest’s page. Try it on your phone, off your Wi-Fi, before you send it."
+	}
+	return "ok"
+}
+
+func (h *Hub) linkChecked() string {
+	h.calling.mu.Lock()
+	defer h.calling.mu.Unlock()
+	return h.calling.checked
 }
 
 // findEachOther is what either browser asks before the call. At home the two need nothing.
