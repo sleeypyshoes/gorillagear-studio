@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
@@ -35,6 +36,8 @@ func TestAnAICorrectsATake(t *testing.T) {
 		`{"session":"s1","how":"split","line":4,"at":2.5,"to":5}`:  `"at":2.5,"do":"correct","how":"split","line":4,"recording":"s1","to":5`,
 		`{"session":"s1","how":"join","line":4,"reads":[1,2]}`:     `"how":"join","line":4,"recording":"s1","takes":[1,2]`,
 		`{"session":"s1","how":"good_as_it_is","lines":[4]}`:       `"again":false,"do":"correct","how":"flag","lines":[4]`,
+		`{"session":"s1","how":"leave_out","lines":[6,7]}`:         `{"do":"correct","how":"leave_out","lines":[6,7],"recording":"s1"}`,
+		`{"session":"s1","how":"put_back","line":6}`:               `{"do":"correct","how":"put_back","lines":[6],"recording":"s1"}`,
 		`{"session":"s1","how":"read_again","line":4}`:             `"again":true,"do":"correct","how":"flag","lines":[4]`,
 		`{"session":"s1","how":"cut","line":4,"from":2,"until":3}`: `"do":"correct","from":2,"how":"cut","line":4,"recording":"s1","until":3`,
 		`{"session":"s1","how":"repeats"}`:                         `{"do":"correct","how":"repeats","recording":"s1"}`,
@@ -201,5 +204,35 @@ func TestTheConnectorSaysWhyNobodyIsLetIn(t *testing.T) {
 	write(t, filepath.Join(h.Dir, "connector.json"), `{"on":tr`)
 	if code, body := call(); code != 503 || !strings.Contains(body, "hasn't been switched off") {
 		t.Error("one that can't be read isn't one that is off:", code, body)
+	}
+}
+
+func TestAnAIIsToldWhereAFreestyleEnds(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Look)
+	pretendApp(t, h, "piprompter", map[string]string{"/recordings": oneRecording,
+		"/assist/recording/s2": `{"recording":"s2","lines":[{"line":1,"takes":1},{"line":2,"takes":1}],"ending":{"lines":[2],"says":"I'm done now."}}`,
+		"/assist/recording/s1": `{"recording":"s1","lines":[{"line":1,"takes":1}],"ending":null}`})
+	said, ok := use(t, h, key, "check_recording", `{}`)
+	if !ok {
+		t.Fatal(said)
+	}
+	contains(t, "the lines, and what can be done", said, `"lines":[2]`, "leave_out")
+	if said, ok := use(t, h, key, "check_recording", `{"session":"s1"}`); !ok || strings.Contains(said, "leave_out") {
+		t.Error("nothing to leave out:", said)
+	}
+}
+
+func TestSubtitlesHaveNoUms(t *testing.T) {
+	line := shoots.Line{Text: "Um, I like, uh, umbrellas.", Words: []shoots.Word{{Text: "Um,", Start: 0, End: 1}, {Text: "I", Start: 1, End: 2}, {Text: "like,", Start: 2, End: 3}, {Text: "uh,", Start: 3, End: 4}, {Text: "umbrellas.", Start: 4, End: 5}}}
+	got := withoutUms(line)
+	if got.Text != "I like, umbrellas." || len(got.Words) != 3 || got.Words[2].Start != 4 {
+		t.Error(got)
+	}
+	if len(line.Words) != 5 || line.Words[0].Text != "Um," {
+		t.Error("the line itself was changed:", line)
+	}
+	if got := withoutUms(shoots.Line{Text: "Erm..."}); got.Text != "" {
+		t.Error(got)
 	}
 }

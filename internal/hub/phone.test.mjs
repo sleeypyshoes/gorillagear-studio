@@ -52,7 +52,7 @@ try {
   await page.fill('#iv-name', 'Winter rides');
   await page.fill('#iv-host', 'Sam');
   await page.fill('#iv-questions', 'How did it start?\nWhat would you pack?');
-  await page.click('text=Make the link');
+  await page.click('text=Make a Wi-Fi link');
   await page.waitForSelector('[data-do=ivscreen]');
   assert.equal(await page.locator('[data-do=ivscreen]').count(), 1, 'no window to choose');
   await page.screenshot({ path: join(pictures, '2-interview.png') });

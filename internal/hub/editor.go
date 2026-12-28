@@ -48,6 +48,8 @@ type editing struct {
 
 	bringMu sync.Mutex
 	bring   *bringing // the last edit that was opened in Premiere
+	// The timelines in shoots' own projects that were given subtitles, by the project's file. Until it is saved they are only in Premiere
+	captions map[string][]string
 
 	mu     sync.Mutex
 	asking bool

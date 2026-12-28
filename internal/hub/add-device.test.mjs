@@ -125,7 +125,7 @@ try {
       const pi = await open(800, 480, there);
       await own.route('**/api/found', (r) => r.fulfill({ json: { studios: [{ name: 'autocue', kind: 'pi', address: `${near}:${port2}` }] } }));
       await own.reload();
-      await own.locator('.devs .dev', { hasText: 'Found on your Wi-Fi' }).waitFor();
+      await own.locator('.quick .near', { hasText: 'On your Wi-Fi' }).waitFor();
       await own.screenshot({ path: join(pictures, 'found.png'), fullPage: true });
       await press(own);
       for (const kind of ['Tablet', 'Steam Deck', 'Computer', 'Raspberry Pi']) {
@@ -143,7 +143,7 @@ try {
       await own.getByText('Connected to autocue').waitFor();
       assert.equal((await (await fetch(`${home}api/state`)).json()).linked, true);
       await own.keyboard.press('Escape');
-      await own.locator('.devs .dev', { hasText: 'Runs Studio. Connected' }).waitFor();
+      await own.locator('.mach-pick button', { hasText: 'Raspberry Pi' }).waitFor();
       await own.screenshot({ path: join(pictures, 'linked.png'), fullPage: true });
       // a phone or tablet goes from one Studio to the other at the top of Home, and each lets it in once
       await ipad.route('**/api/found', (r) => r.fulfill({ json: { studios: [new URL(r.request().url()).port === String(port) ? { name: 'autocue', kind: 'pi', address: `http://${near}:${port2}`, linked: true } : { name: 'laptop', kind: 'windows', address: `http://${near}:${port}` }] } }));

@@ -112,7 +112,7 @@ func TestALinkedStudioIsKnownByName(t *testing.T) {
 	}
 	// a person's own name for it stays when it says its own again
 	suite.RenameDevice(pi.Dir, s.Joined[0].IDs, "Suhail’s laptop")
-	laptop.saidHello.Store("")
+	laptop.saidHello.Clear()
 	laptop.otherState(t.Context())
 	if _, s = stateOf(t, pi, here); len(s.Joined) != 1 || s.Joined[0].Name != "Suhail’s laptop" {
 		t.Errorf("%+v", s.Joined)

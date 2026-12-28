@@ -18,6 +18,7 @@ import (
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/interview"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
@@ -51,7 +52,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "One shoot on this machine: each step, what went wrong, its devices, the takes of its cameras (camera_takes), the prompter's own sound for it with each file's length and path, and the full paths of its folder, its edit and its timelines.",
 			Input:       object{"shoot": text("The shoot's key, from studio_status")}, Do: withArgs(h.toolShoot)},
 		{Name: "list_sessions", Title: "List recordings", Reads: true,
-			Description: "PiPrompter's sessions on this machine, newest first: name, project, reads (how many times lines were read; this isn't a count of files), whether each is backed up, and how far its copying, edit, sync and upload are.",
+			Description: "PiPrompter's sessions on this machine, newest first: name, project, reads (how many times lines were read; this isn't a count of files), whether each is backed up, and how far its copying, edit, sync and upload are. interviews are those by link, which PiPrompter doesn't make: who was in each, how long, and whether everyone's own recording has arrived.",
 			Do:          plainTool(h.toolSessions)},
 		{Name: "list_scripts", Title: "List scripts", Reads: true,
 			Description: "PiPrompter's projects and scripts, the script that is loaded, and what the prompter's screen really shows with the line it is at. A project's id is the same one list_projects gives. One that is archived has been put away.",
@@ -63,7 +64,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Multicam's cameras: connected, recording, battery, space left, settings and the choices for each, which one is live, and the take being recorded. colour says whether a camera is filming in log: its picture as recorded is then flat and grey on purpose, so don't judge the light by it. colour_settings has the white balance temperature (kelvin), picture profile, gamma, colour mode and Creative Look, with the choices, or why one is locked; not_offered_now names those the camera doesn't give over this connection, so say that rather than guess. Name a camera to get every setting it has, with the choices.",
 			Input:       object{"camera": text("One camera's id, for every setting it has. Leave it out for all the cameras in short")}, Do: withArgs(h.toolCameras)},
 		{Name: "list_takes", Title: "List takes", Reads: true,
-			Description: "Multicam's takes, newest first: when each began and ended, and how many camera switches and marks it has.",
+			Description: "Multicam's takes, newest first: when each began and ended, and how many camera switches and marks it has. interviews are those by link, with who was in each and whether everyone's own recording has arrived.",
 			Do:          plainTool(h.toolTakes)},
 	}
 	list = append(list, h.assistReads()...)
@@ -71,6 +72,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, h.binReads()...)
 	list = append(list, h.settingsReads()...)
 	list = append(list, h.kitReads()...)
+	list = append(list, h.interviewReads()...)
 	list = append(list, h.subtitleTools(who)...)
 	list = append(list, h.premiereTools(who)...)
 	list = append(list, h.editorTools(who)...)
@@ -92,6 +94,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, ask.correctTools()...)
 	list = append(list, ask.settingsTools()...)
 	list = append(list, ask.kitTools()...)
+	list = append(list, ask.interviewTools(recording)...)
 	list = append(list, ask.setupTools()...)
 	list = append(list, ask.binTools()...)
 	list = append(list, ask.afterTools()...)
@@ -161,6 +164,7 @@ var since = map[string]string{
 	"multicam /api/scenes/order":      "0.28.0",
 	"multicam /api/setup/give":        "0.33.0",
 	"multicam /api/setup/take":        "0.33.0",
+	"piprompter /api/interview":       "0.39.0",
 	"piprompter /api/lend-microphone": "0.32.0",
 	"piprompter /api/room":            "0.35.0",
 	"piprompter /api/room/open":       "0.35.0",
@@ -269,11 +273,18 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 			as = append(as, object{"id": a.ID, "name": a.Name, "version": a.Version, "installed": a.Installed, "open": a.Running, "busy": a.Busy})
 		}
 		for _, s := range list[:min(len(list), 15)] {
-			ss = append(ss, object{"shoot": s.Key, "name": s.Name, "started": s.Started, "status": told(s.Status), "worked_on_by": s.Machine, "has_edit": s.HasEdit, "notes": len(s.Notes)})
+			o := object{"shoot": s.Key, "name": s.Name, "started": s.Started, "status": told(s.Status), "worked_on_by": s.Machine, "has_edit": s.HasEdit, "notes": len(s.Notes)}
+			if s.Interview != nil {
+				o["interview"] = s.Interview
+			}
+			ss = append(ss, o)
 		}
 		return object{"machine": m.Name, "kind": m.Kind, "studio": version, "apps": as, "shoots": ss}
 	}
-	out := object{"this_machine": view(Machine{h.Machine, h.Kind}, h.Apps(ctx), h.listed(), Version)}
+	out := object{"this_machine": view(Machine{h.Machine, h.Kind, h.form()}, h.Apps(ctx), h.listed(), Version)}
+	if v := h.guests.room.Look(); v != nil && v.Phase != interview.Over {
+		out["interview_now"] = object{"name": v.Name, "guest": v.Guest, "phase": phases[v.Phase], "next": "interview_status says more."}
+	}
 	if h.snapshot().Link != "" {
 		if st, err := h.otherState(ctx); err != nil {
 			out["linked_machine"] = object{"machine": h.linkedName(), "problem": err.Error() + " Nothing can be seen or done there until it does."}
@@ -321,6 +332,9 @@ func (h *Hub) toolShoot(ctx context.Context, a shootArgs) (any, error) {
 		"steps": s.Steps, "notes": s.Notes, "devices": s.Devices, "camera_takes": takes, "prompter_sound": h.soundOf(ctx, s), "folder": s.Dir, "timelines": shoots.Timelines(s.Dir)}
 	if s.Edit != "" {
 		out["edit"] = s.Edit
+	}
+	if s.Interview != nil {
+		out["interview"] = s.Interview
 	}
 	return out, nil
 }
@@ -392,7 +406,7 @@ func (h *Hub) toolSessions(ctx context.Context) (any, error) {
 		}
 		out = append(out, v)
 	}
-	return object{"sessions": out, "all": len(list)}, nil
+	return object{"sessions": out, "all": len(list), "interviews": h.interviews()}, nil
 }
 
 func (h *Hub) toolScripts(ctx context.Context) (any, error) {
@@ -520,7 +534,7 @@ func (h *Hub) toolTakes(ctx context.Context) (any, error) {
 	if err := h.app(ctx, "multicam", "GET", "/api/takes", nil, &got); err != nil {
 		return nil, err
 	}
-	return object{"takes": append([]object{}, got.Takes[:min(len(got.Takes), 50)]...), "all": len(got.Takes)}, nil
+	return object{"takes": append([]object{}, got.Takes[:min(len(got.Takes), 50)]...), "all": len(got.Takes), "interviews": h.interviews()}, nil
 }
 
 // ---- Doing

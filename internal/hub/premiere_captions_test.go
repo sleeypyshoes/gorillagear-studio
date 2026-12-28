@@ -1,7 +1,10 @@
 package hub
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
@@ -34,7 +37,7 @@ func TestSubtitlesThatComeWithAnEdit(t *testing.T) {
 	}
 	said := func(media string) []shoots.Line {
 		return map[string][]shoots.Line{
-			"voice": {word("One.", 22), word("Gone.", 40), word("Two.", 55)}, "camera": {word("Wrong.", 22)}, "outro": {word("Bye.", 3)},
+			"voice": {word("One.", 22), word("Um,", 25), word("Gone.", 40), word("Two.", 55)}, "camera": {word("Wrong.", 22)}, "outro": {word("Bye.", 3)},
 		}[media]
 	}
 	read := func(id string) ([]premiere.Clip, error) { return on[id], nil }
@@ -81,5 +84,38 @@ func TestSubtitlesThatComeWithAnEdit(t *testing.T) {
 	on["cut"] = append(on["cut"], premiere.Clip{Source: "Whole", End: 20, Video: true})
 	if _, err := captionsFor(all[1:], all, read, said); err != nil {
 		t.Error(err)
+	}
+}
+
+// Only a project that nobody has saved, or has open, gets subtitles by itself.
+func TestAShootsProjectAsItWasMade(t *testing.T) {
+	dir := t.TempDir()
+	project, xml := filepath.Join(dir, "Premiere", "Storm.prproj"), filepath.Join(dir, "XML", "Storm multicam.xml")
+	put := func(path string, at time.Time) {
+		os.MkdirAll(filepath.Dir(path), 0o755)
+		if err := os.WriteFile(path, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		os.Chtimes(path, at, at)
+	}
+	made := time.Now().Add(-time.Hour)
+	put(project, made)
+	if justMade(project, dir) {
+		t.Error("nothing says when it was made")
+	}
+	put(xml, made.Add(-5*time.Second))
+	put(filepath.Join(dir, "XML", "Storm - Premiere.xml"), made.Add(20*time.Minute)) // made again by another app
+	if !justMade(project, dir) {
+		t.Error("as it was made")
+	}
+	lock := filepath.Join(dir, "Premiere", "Storm.prlock")
+	put(lock, made)
+	if justMade(project, dir) {
+		t.Error("it is open")
+	}
+	os.Remove(lock)
+	put(project, made.Add(10*time.Minute))
+	if justMade(project, dir) {
+		t.Error("somebody saved it")
 	}
 }

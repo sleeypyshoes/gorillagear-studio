@@ -2,7 +2,7 @@
 //   node internal/hub/premiere.test.mjs <the hub, built> <premiere-pro-mcp, built> [folder for pictures]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync, utimesSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
@@ -618,6 +618,36 @@ try {
   assert.equal(on.v[0].changes[0].name, 'Dip to Black');
   assert.match((await call('premiere_transition', { timeline: all_of, at: 40, kind: 'white' })).refused, /already covers/);
   assert.match((await call('premiere_transition', { timeline: all_of, at: 60, kind: 'white' })).refused, /no cut there/);
+
+  // One shoot's own Premiere project, opened from Home as AnySync made it: its timelines get their subtitles, and it isn't saved
+  const single = join(shoot, 'Premiere', 'Shoot.prproj');
+  mkdirSync(dirname(single), { recursive: true }); mkdirSync(join(shoot, 'XML'), { recursive: true });
+  writeFileSync(join(shoot, 'XML', 'Shoot multicam.xml'), '<xmeml/>');
+  writeFileSync(single, gzipSync('<PremiereData><Sequence ObjectUID="1"/></PremiereData>'));
+  writeFileSync(join(dir, 'shoots.json'), JSON.stringify({ folders: [dirname(shot_folder), dir] }));
+  writeFileSync(join(shoot, 'shoot.json'), JSON.stringify({ format: 'shoot', version: 1, name: 'Shoot', started: { ts: Date.now() }, takes: [], devices: [] }));
+  let its_key;
+  for (let i = 0; !its_key; i++) { assert.ok(i < 100, 'the shoot never showed'); its_key = (await (await fetch(`${home}api/state`)).json()).shoots.find((x) => x.has_edit && x.name === 'Shoot')?.key; await new Promise((ok) => setTimeout(ok, 200)); }
+  const press_open = () => fetch(`${home}api/shoots/${its_key}/open`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ what: 'edit' }) });
+  closed = true;
+  await new Promise((ok) => setTimeout(ok, 5500));
+  assert.equal((await press_open()).status, 200);
+  await until(() => readFileSync(clicked, 'utf8').trim().endsWith(single));
+  app.openDocument(single);
+  film(add('Shoot - Auto cut', null, app.project.sequences)); film(add('Shoot - Everything in sync', null, app.project.sequences));
+  app.project.activeSequence = app.project.sequences[0];
+  const alone = app.project, had = captions.length;
+  closed = false;
+  await until(() => captions.length === had + 2);
+  await until(() => alone.activeSequence === alone.sequences[0]);
+  assert.deepEqual(captions.slice(had).map(([id]) => id).sort(), [alone.sequences[0].sequenceID, alone.sequences[1].sequenceID].sort());
+  assert.equal(alone.saved, 0);
+  // Once it has been saved over it is the person's, and is only opened
+  utimesSync(single, new Date(), new Date(Date.now() + 600000));
+  await new Promise((ok) => setTimeout(ok, 1000));
+  assert.equal((await press_open()).status, 200);
+  await new Promise((ok) => setTimeout(ok, 4000));
+  assert.equal(captions.length, had + 2);
 
   await post('api/connector/switch', { premiere: false });
   assert.deepEqual(await names(), []);

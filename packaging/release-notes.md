@@ -1,41 +1,34 @@
-## What's new in 0.25.0
+## What's new in 0.26.0
 
-**Before you record**
-- If your microphone was quiet in the last recording, the prompter and the remote offer to turn it up before the next one. The advice is right more often too: it no longer asks for so much that your loudest words would distort.
-- Reading lines again no longer ends with "Something went wrong", and a very short line that you read again now counts.
-- A camera clip stays with its recording even when no words were made out in it.
-- A recording made as sound only stays that way when you change Record afterwards, and is never given another recording's camera clips. Each part of an interview gets its own clip.
-- A sound-only freestyle leaves the cameras out and shows the time, the microphone's level and your words. You can choose sound only for one freestyle, without changing Record, and so can Claude.
+**Webcams and USB cameras, on Windows and Mac**
+- Use the camera built into your laptop, a USB webcam or an HDMI capture stick beside your other cameras. In Cameras, press Add a camera, choose **Webcam or USB camera**, then pick yours.
+- Watch it, switch to it and record it with the others. It records on this computer, with its own microphone, and the recording goes to the right session by itself.
+- Most computers let only one program use a webcam at a time. In an interview, choose the one marked "from Multicam".
+- Tried with a virtual webcam on Windows. Not with a real one yet, and with none on a Mac.
 
-**Claude knows more about what is going on**
-- It can say which screens and remotes are open, by name, and whether each is awake.
-- It can tell when a camera films in log, sees its stills with a viewing LUT on, and can see and set the white balance temperature, picture profile and Creative Look. It says what a camera doesn't offer over the connection.
-- When you ask it to show you a page, it uses the Studio window you have open, also one in a browser, and opens a new one only if there is none.
-- After an update, Studio tells Claude which tools are new. Claude's app can keep its old list of tools until you close it completely and open it again. If Claude says it can't do something new, ask it to check Studio's status first.
-- A part keeps its look when a linked machine has an older Studio, and Claude is told which look or scene was set when a part is filmed, or why not.
+**Interviews by link**
+- The link that opens with no browser warning comes first, and Studio checks it before you send it.
+- Both sides show the recordings arriving, and you can add one saved on the guest's phone.
+- The controls no longer cover the questions, there's a Close button, and you see sound levels for both of you.
+- One call stays one recording, in your project and under your name for it.
+- Claude can run the interview, but lets a guest in only when you say so.
+- Tried with made-up cameras, not on a real phone or in Safari.
 
-**A folder for each new project, easy to find.** Each new project gets a folder of its own in Videos, GORILLAGEAR Studio (Movies on a Mac), with an **Open folder** button on the project's page. Choose another place under Settings, Storage. The projects you have stay where they are.
+**Every machine with Studio on it, on Home.** **Where Studio runs** shows the Pi, your computer, and any iPhone, iPad, Android phone or Android tablet with the Studio app. Pick one to open its prompter, script and cameras. Remotes and prompter screens have their own place below. Connecting a second computer no longer replaces the first machine. Not tried on a real phone or tablet yet.
 
-**Lights in a script.** Change the lights at a word: `[lights: Thunderstorm, 4 seconds]` brings on a look you saved in Cameras, and `[flash]` is one burst of light. Tap a mark on the remote to try it. Tried with pretend lights only.
-
-**Editor.** Open a project's edit in Premiere with one press, in a Premiere project of its own. Filmed parts show as video, not graphics, and every button says what it's waiting for. Claude can put sounds, music, fades and transitions on an edit, and reads and subtitles a whole project's timeline with your script's spelling. Subtitles come in with an edit when it opens in Premiere, on every part, and show in the whole video. Subtitles, fades, transitions and the new project files haven't been tried in the real Premiere yet.
-
-**Sounds.** The Editor page has a **Sounds** tab, with 139 free sound effects to listen to and find, each showing its licence. Add your own as files or as a folder Studio keeps up with, and Claude can search them all.
-
-**A whole project on one timeline.** Export in AnySync now works for a whole project: one timeline with every part in order, for Premiere Pro, DaVinci Resolve or Final Cut Pro. A button that is off says why.
-
-**Podcast.** You can always add another person, and two people can share a microphone. An interview's edit now has the guest in it, and Studio no longer opens an empty Premiere project when there is one with something in it. Tried with copies of one real interview's timelines, not in Premiere.
+**Accurate words**
+- Correcting a take keeps its accurate words.
+- A freestyle is no longer marked wrong for having no script, its sentences stay whole, and you can leave out its end or any line.
+- Save names and product words so they are spelt your way.
+- Subtitles leave out um and uh, and in an interview or podcast AnySync's cover everybody and say who is speaking.
+- Not tried on a real recording yet.
 
 **Also**
-- The timeline on Home shows every camera. If AnySync's Premiere project is still empty, Home says which file to import into it.
-- **Try again** on Home does the step that stopped once more.
-- On an iPad held sideways the remote shows one thing at a time, and its own microphone is called the iPad's.
+- **Open the edit** on Home puts a shoot's subtitles on its timelines in Premiere, unless you've already saved that project. It needs **Editing in Premiere** switched on, and hasn't been tried in the real Premiere.
 
-Tried with automatic tests, and in parts on Linux with a computer voice and pretend cameras. Not yet with a live microphone, on a real iPad, on Windows, a Mac or a Pi.
+It has PiPrompter 0.39.0, Multicam 0.40.0 and AnySync 0.24.0 inside.
 
-It has PiPrompter 0.38.0, Multicam 0.39.0 and AnySync 0.23.2 inside.
-
-**New since 0.24.0:** Studio looks for a new version each time you open it, and every half hour while it is open. **Check now** is in Settings, This machine.
+**New since 0.24.0:** new projects get a folder of their own that is easy to find. The prompter offers to turn a quiet microphone up. A script can change the lights at a word. The Editor page has a **Sounds** tab and opens an edit in Premiere with one press, and AnySync exports a whole project on one timeline. Studio looks for a new version each time you open it. Tried with automatic tests and pretend kit only.
 
 **New since 0.23.0:** Claude can cut a stumble out of a take, say what a recording is about, and see and change nearly every setting. **Voice control is off** until you turn it on in Settings, Prompter. There is no limit of four cameras. **Editor** is a new page after Sync, there is one **Archive** and one **Recycle bin**, and Sync's Shoots shows your Studio projects. Tried on one Linux computer with a computer voice, pretend cameras and made-up footage.
 
@@ -78,11 +71,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.25.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.26.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.25.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.25.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.26.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.26.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.25.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.25.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.25.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.26.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.26.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.26.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 

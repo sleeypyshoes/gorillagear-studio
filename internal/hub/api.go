@@ -38,8 +38,8 @@ func (h *Hub) routes() http.Handler {
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { answer(w, h.pong(r), nil) })
 	mux.HandleFunc("GET /api/suite", func(w http.ResponseWriter, r *http.Request) { answer(w, h.Manifest(), nil) })
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("machine") == "other" {
-			v, err := h.otherState(r.Context())
+		if m := r.URL.Query().Get("machine"); m != "" {
+			v, err := h.stateOn(r.Context(), m)
 			if !h.mayLetIn(r) {
 				v.Asks, v.Joined = []Asker{}, []Joined{} // this machine is in there, and whoever is looking may not be
 			}
@@ -95,6 +95,7 @@ func (h *Hub) routes() http.Handler {
 	h.addDeviceRoutes(mux)
 	h.letInRoutes(mux)
 	h.joinedRoutes(mux)
+	h.besideRoutes(mux)
 	h.finderRoutes(mux)
 	h.setupRoutes(mux)
 	h.aiRoutes(mux)
@@ -104,7 +105,7 @@ func (h *Hub) routes() http.Handler {
 }
 
 func (h *Hub) pong(r *http.Request) suite.Pong {
-	p := suite.Pong{App: "gorillagear-studio", ID: "hub", Suite: 1, Version: Version, API: 1, Machine: h.Machine, Kind: h.Kind,
+	p := suite.Pong{App: "gorillagear-studio", ID: "hub", Suite: 1, Version: Version, API: 1, Machine: h.Machine, Kind: h.Kind, Form: h.form(),
 		TS: time.Now().UnixMilli(), PID: os.Getpid(), Busy: []string{}, Open: h.openToNetwork(h.snapshot())}
 	if required, _ := suite.PINRequired(h.Dir); (required || !h.nearby(r)) && !isLocal(r) {
 		p.PID = 0
@@ -115,6 +116,7 @@ func (h *Hub) pong(r *http.Request) suite.Pong {
 type Machine struct {
 	Name string `json:"name"`
 	Kind string `json:"kind"`
+	Form string `json:"form,omitempty"` // "phone" or "tablet", if it is one
 }
 
 type State struct {
@@ -130,6 +132,7 @@ type State struct {
 	Editors  Editors        `json:"editors"`
 	Version  string         `json:"version"`
 	Linked   bool           `json:"linked"`
+	Beside   []besideShown  `json:"beside"`             // more machines with Studio on them
 	Setup    *Setup         `json:"setup,omitempty"`    // which machine uses the cameras and lights, once there are two
 	Settings *ownSettings   `json:"settings,omitempty"` // only for a page on this machine
 	Open     bool           `json:"open_to_network"`
@@ -165,10 +168,11 @@ func (h *Hub) theme() string {
 func (h *Hub) state(r *http.Request) State {
 	h.seen.page()
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
-	st := State{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.listed(),
+	st := State{Machine: Machine{h.Machine, h.Kind, h.form()}, Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.listed(),
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Editors: h.editorsNow(), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders), Setup: h.setupState()}
 	st.Editors.Sync = isLocal(r) && h.showsInSync(st.Apps) == nil
 	st.Asks, st.Joined = []Asker{}, []Joined{}
+	st.Beside = h.besides(h.mayLetIn(r))
 	st.SignedIn, _ = suite.PINRequired(h.Dir)
 	if h.mayLetIn(r) {
 		st.Asks, st.Joined = h.askers.waiting(), h.joined(r)
@@ -222,8 +226,8 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 		return Opened{}, problem(http.StatusBadRequest, "Choose the prompter or the remote.")
 	}
 	full, onScreen := ask.Mode == "fullscreen", isLocal(r) && h.hasScreen()
-	if ask.Machine == "other" {
-		to, err := h.openOnOther(r.Context(), r.PathValue("id"), ask.View, isLocal(r))
+	if ask.Machine != "" && ask.Machine != "this" {
+		to, err := h.openOnOther(r.Context(), ask.Machine, r.PathValue("id"), ask.View, isLocal(r))
 		if err != nil {
 			return Opened{}, err
 		}
@@ -265,6 +269,11 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 		}
 		if a, ok = h.waitFor(r.Context(), a.ID, 20); !ok {
 			return Opened{}, problem(http.StatusGatewayTimeout, "%s is taking a while to start. Try again in a moment.", a.Name)
+		}
+	}
+	if !isLocal(r) {
+		if err := h.letOthers(r.Context(), a.ID, true); err != nil {
+			return Opened{}, problem(http.StatusBadGateway, "%s doesn't let other devices in yet. Turn on Use from other devices on the machine itself.", a.Name)
 		}
 	}
 	host := hostOnly(r)
@@ -448,13 +457,20 @@ func (h *Hub) openShoot(r *http.Request) (Opened, error) {
 		if s.Key != r.PathValue("key") {
 			continue
 		}
-		target := s.Dir
-		if ask.What == "edit" {
-			if target = s.Edit; target == "" {
-				return Opened{}, problem(http.StatusNotFound, "There's no edit in this shoot yet.")
+		if ask.What != "edit" {
+			return h.showFolder(s.Dir)
+		}
+		if s.Edit == "" {
+			return Opened{}, problem(http.StatusNotFound, "There's no edit in this shoot yet.")
+		}
+		bare := h.premiere.On() && justMade(s.Edit, s.Dir) // looked at first: Premiere may save it
+		v, err := h.showFolder(s.Edit)
+		if err == nil && bare {
+			if _, err := h.bring(bringAsk{shoot: s.Edit}, nil); err != nil {
+				log.Print("No subtitles were added to a shoot's edit: ", err)
 			}
 		}
-		return h.showFolder(target)
+		return v, err
 	}
 	return Opened{}, problem(http.StatusNotFound, "That shoot has moved or gone.")
 }
@@ -566,7 +582,7 @@ func (h *Hub) change(r *http.Request) error {
 		}
 	}
 	if ask.Link != nil {
-		link, err := h.checkLink(r.Context(), *ask.Link)
+		link, _, err := h.checkLink(r.Context(), *ask.Link)
 		if err != nil {
 			return err
 		}
@@ -602,7 +618,10 @@ func (h *Hub) change(r *http.Request) error {
 	h.settings = next
 	h.mu.Unlock()
 	if moved {
-		return h.relisten(next)
+		if err := h.relisten(next); err != nil {
+			return err
+		}
+		h.partsToo(*ask.Open)
 	}
 	return nil
 }

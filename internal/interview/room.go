@@ -92,6 +92,7 @@ type Talk struct {
 	Folder     string   `json:"folder,omitempty"`
 	Pieces     []*Piece `json:"recordings"`
 	Cameras    bool     `json:"cameras,omitempty"` // Multicam's cameras recorded as well
+	Filmed     []string `json:"filmed,omitempty"`  // what those cameras are called
 	Synced     bool     `json:"synced,omitempty"`  // AnySync was asked to line it up
 	Away       bool     `json:"away,omitempty"`    // the guest can be anywhere, and comes by the meeting point
 }
@@ -109,6 +110,8 @@ type seat struct {
 	asking  int
 	seen    time.Time
 	letters []letter
+	health  Health // as that page last said
+	told    time.Time
 }
 
 func (s *seat) here(now time.Time) bool {
@@ -130,6 +133,7 @@ type Room struct {
 	turn   int           // goes up with every change
 	news   chan struct{} // closed at the next change
 	writes sync.Mutex    // held while a piece is put on the drive
+	told   string        // what shoot.json was last given
 }
 
 func (r *Room) path() string { return filepath.Join(r.Dir, "interview.json") }
@@ -158,6 +162,7 @@ func (r *Room) changed() error {
 	r.turn++
 	close(r.news)
 	r.news = make(chan struct{})
+	r.index()
 	return r.save()
 }
 
@@ -228,6 +233,7 @@ func (r *Room) Invite(name, host string, ask []string, port int, letGo, away boo
 		}
 	}
 	r.finishAll()
+	r.index()
 	r.host, r.guest = seat{page: r.host.page, asking: r.host.asking, seen: r.host.seen}, seat{}
 	r.talk = &Talk{Version: 1, Key: rand.Text()[:20], HostKey: rand.Text(), Name: name, Host: host, Port: port, Used: r.now().UnixMilli(), Phase: Invited, Away: away,
 		Takes: []Take{}, Questions: questions(ask), Pieces: []*Piece{}}
@@ -249,6 +255,7 @@ type Do struct {
 	At        int      `json:"at"`
 	Questions []string `json:"questions"`
 	Text      string   `json:"text"`
+	Guest     string   `json:"guest"` // who to let in, for one that names them: nobody else gets in by it
 }
 
 func (r *Room) Do(d Do) error {
@@ -264,12 +271,24 @@ func (r *Room) Do(d Do) error {
 		if t.Phase != Knocking {
 			return Problem("Nobody is waiting to come in.")
 		}
+		if d.Guest != "" && !strings.EqualFold(strings.TrimSpace(d.Guest), t.Guest) {
+			return Problem("It’s " + t.Guest + " who is waiting, not " + tidy(d.Guest, 60) + ".")
+		}
 		t.Phase = Talking
 	case "refuse":
 		if t.Phase != Knocking {
 			return Problem("Nobody is waiting to come in.")
 		}
+		if len(t.Takes) > 0 { // their recordings come in by that place
+			return Problem("They’ve been recorded, so their page has to stay. End the interview instead.")
+		}
 		t.Phase, t.Token, t.Guest, t.Consent, r.guest = Invited, "", "", nil, seat{}
+	case "remove": // back to waiting outside, from where they can be let in again
+		if t.Phase != Talking && t.Phase != Recording {
+			return Problem("Nobody is in the call.")
+		}
+		r.stop(now)
+		t.Phase, t.Message = Knocking, ""
 	case "record":
 		switch {
 		case t.Phase == Recording:
@@ -291,7 +310,7 @@ func (r *Room) Do(d Do) error {
 	case "stop":
 		r.stop(now)
 	case "end":
-		if t.Phase != Talking && t.Phase != Recording {
+		if t.Phase != Talking && t.Phase != Recording && (t.Phase != Knocking || len(t.Takes) == 0) {
 			return Problem("The call hasn’t begun.")
 		}
 		r.stop(now)
@@ -577,6 +596,8 @@ type News struct {
 	Sending   []*Piece `json:"sending,omitempty"`
 	Waiting   int      `json:"waiting"` // recordings that haven't all come
 	Away      bool     `json:"away"`
+	Filmed    []string `json:"filmed,omitempty"` // Multicam's cameras that record as well
+	Folder    string   `json:"folder,omitempty"` // what the interview's folder is called
 }
 
 // Sit takes a side's place for a page that has just opened. An older one there is told it has moved.
@@ -661,14 +682,17 @@ func (r *Room) tell(s Side, page string) News {
 	}
 	if s == HostSide {
 		n.Questions, n.At, n.Message, n.Sending = t.Questions, t.At, t.Message, copies(t.Pieces)
-		n.Waiting, n.Away = r.waiting(), t.Away
+		n.Waiting, n.Away, n.Filmed = r.waiting(), t.Away, t.Filmed
+		if t.Folder != "" {
+			n.Folder = filepath.Base(t.Folder)
+		}
 	}
 	return n
 }
 
 // across says whether the two pages may find each other for the recordings, which goes on after the call.
 func (t *Talk) across() bool {
-	return t.Away && t.Token != "" && t.Phase != Invited && t.Phase != Knocking
+	return t.Away && t.Token != "" && t.Phase != Invited && (t.Phase != Knocking || len(t.Takes) > 0)
 }
 
 // Post passes a letter to the other side's page: what the browsers need to find each other.
@@ -710,8 +734,12 @@ type View struct {
 	Sending    []*Piece `json:"recordings"`
 	Waiting    int      `json:"waiting"` // recordings that haven't all come
 	Cameras    bool     `json:"cameras"`
+	Filmed     []string `json:"filmed,omitempty"`
 	Synced     bool     `json:"synced"`
 	Now        int64    `json:"now"`
+	Seconds    int      `json:"seconds"`                // recorded so far, without the take that is going
+	GuestIs    *Health  `json:"guest_health,omitempty"` // how that end is, if its page has said lately
+	HostIs     *Health  `json:"host_health,omitempty"`
 
 	Key     string `json:"-"`
 	HostKey string `json:"-"`
@@ -730,7 +758,19 @@ func (r *Room) Look() *View {
 	}
 	return &View{Phase: t.Phase, Name: t.Name, Host: t.Host, Guest: t.Guest, Headphones: t.Headphones, Here: r.guest.here(now), Screen: r.host.here(now),
 		Takes: slices.Clone(t.Takes), Stopped: t.Stopped, Questions: slices.Clone(t.Questions), At: t.At, Message: t.Message, Sending: copies(t.Pieces), Waiting: r.waiting(),
-		Cameras: t.Cameras, Synced: t.Synced, Now: now.UnixMilli(), Key: t.Key, HostKey: t.HostKey, Port: t.Port, Folder: t.Folder, Away: t.Away}
+		Cameras: t.Cameras, Filmed: t.Filmed, Synced: t.Synced, Now: now.UnixMilli(), Key: t.Key, HostKey: t.HostKey, Port: t.Port, Folder: t.Folder, Away: t.Away,
+		Seconds: t.seconds(), GuestIs: r.guest.faring(now), HostIs: r.host.faring(now)}
+}
+
+// About is who is in the interview and what has come of each recording.
+func (r *Room) About() *About {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.talk == nil {
+		return nil
+	}
+	a := r.talk.about()
+	return &a
 }
 
 // ScreenOpen says whether the host's end of the call is there.

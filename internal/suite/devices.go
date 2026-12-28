@@ -2,6 +2,7 @@ package suite
 
 import (
 	"cmp"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -317,4 +318,34 @@ func RequirePIN(dir string, on bool) error {
 		f["pin_required"], err = json.Marshal(on)
 		return err
 	})
+}
+
+// TokenMark tells which sign-in is meant, without giving it away.
+func TokenMark(token string) string { return markOf(tokenSum(token)) }
+
+func markOf(sum string) string {
+	m := sha256.Sum256([]byte("which " + sum))
+	return hex.EncodeToString(m[:8])
+}
+
+// TokenProof can only be made by the two who know a sign-in: the machine that has it, and the one that has it on its list.
+func TokenProof(token, about string) string { return proofOf(tokenSum(token), about) }
+
+func proofOf(sum, about string) string {
+	m := hmac.New(sha256.New, []byte(sum))
+	m.Write([]byte(about))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// SameProof compares two of them.
+func SameProof(a, b string) bool { return a != "" && hmac.Equal([]byte(a), []byte(b)) }
+
+// ProveKnown is this machine's proof that the sign-in with that mark is on its list.
+func ProveKnown(dir, mark, about string) (string, bool) {
+	list, err := Devices(dir)
+	i := slices.IndexFunc(list, func(d Device) bool { return d.Token != "" && markOf(d.Token) == mark })
+	if err != nil || i < 0 {
+		return "", false
+	}
+	return proofOf(list[i].Token, about), true
 }
