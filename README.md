@@ -48,7 +48,9 @@ them itself: after `fetch.py --newest`, run `build_pi.py --lock`. `packaging/try
 | `--port 8070` | First port to try |
 | `--dir` | A different shared folder, for trying things out |
 
-The hub, and each app it opens, has one window of its own, in Chrome, Edge or Chromium. F11 or the button switches between a window and full screen. On a Mac, F11 belongs to the Mac: use the button, or Ctrl+Cmd+F.
+The hub, and each app it opens, has one window of its own, in Chrome, Edge or Chromium. F11 or the button switches between a window and full screen. On a Mac, F11 belongs to the Mac: use the button, or Ctrl+Cmd+F. On Windows the taskbar is told that these windows are Studio's (`internal/desktop/look_windows.go`), or it shows the browser's icon.
+
+To change Studio's icon: `python packaging/icon.py icon.png`. The phone and TV apps have drawings of their own.
 
 ## Podcasts
 

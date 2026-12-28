@@ -68,7 +68,6 @@ func TestTheTaskbarShowsStudioAndNotTheBrowser(t *testing.T) {
 		t.Fatalf("%s: %q", when, got)
 	}
 	is("the browser's own", "")
-	shot(t, "control")
 	(&Pages{Dir: p.Dir, Look: look}).Dress(address) // as after an update, with the window from before still open
 	is("dressed", look.ID)
 	time.Sleep(3 * time.Second)
@@ -76,7 +75,6 @@ func TestTheTaskbarShowsStudioAndNotTheBrowser(t *testing.T) {
 	server.Close()
 	time.Sleep(5 * time.Second)
 	is("with Studio closed", look.ID)
-	shot(t, "dressed-gone")
 	w := ownWindows(p.profile(address))[0]
 	if name, opens := told(w, relaunchName), told(w, relaunchCommand); name != look.Name || opens != `"`+icon+`" --installed` {
 		t.Error("pinned, it would be", name, opens)
