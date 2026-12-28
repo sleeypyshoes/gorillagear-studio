@@ -103,7 +103,7 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
 
   // the menu, with the names of what it can do; the browser's own with Shift and in a box to type in
   await row('One').click({ button: 'right' });
-  assert.deepEqual(await page.locator('.menu button span').allTextContents().then((x) => x.filter((n) => n !== 'Open its folder')), ['Open', 'Make the edit', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
+  assert.deepEqual(await page.locator('.menu button span').allTextContents().then((x) => x.filter((n) => n !== 'Open its folder')), ['Open', 'Make the edit', 'Its scripts', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.menu').count(), 0);
   await row('One').click({ button: 'right', modifiers: ['Shift'] });
@@ -208,6 +208,133 @@ const finger = () => machine(8530, ({ home }) => projectsPage('finger', home, { 
   assert.equal(await page.textContent('.selbar strong'), '2 selected');
 }));
 
+// The Scripts page has the same folders and projects, and a page to write on
+const scripts = () => machine(8570, ({ home }) => projectsPage('scripts', home, { viewport: { width: 1280, height: 800 } }, async ({ page, row, says, lists, press, open, asked }) => {
+  const undo = async () => { await page.keyboard.press('Control+z'); await says('Undone'); };
+  const sub = (text) => row(text).locator('.ws .m').textContent();
+  const back = () => page.click('[data-do=scback]');
+  await page.click('.rail [data-to=scripts]');
+  const start = ['Client work', 'Two', 'One', 'Intro', 'Verdict', 'Why I bought it'];
+  await lists(start);
+  assert.equal(await sub('Verdict'), '180 words, about a minute');
+  assert.equal(await sub('One'), 'No scripts yet');
+
+  // into a project and a folder, in an order, and back
+  await row('Verdict').locator('.go1').focus();
+  await page.keyboard.press('Control+x');
+  await open('One');
+  await page.keyboard.press('Control+v');
+  await says('Verdict moved to One');
+  await lists(['Verdict']);
+  await page.keyboard.press('Control+d');
+  await row('Verdict').locator('.go1').focus();
+  await page.keyboard.press('Control+d');
+  await lists(['Verdict', 'Verdict copy']);
+  await undo();
+  await lists(['Verdict']);
+  await page.locator('.crumbs button').click();
+  assert.equal(await sub('One'), '1 script');
+  await undo();
+  await lists(start);
+  const a = await row('Why I bought it').boundingBox(), b = await row('Intro').boundingBox();
+  await page.mouse.move(a.x + 120, a.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(a.x + 140, a.y + 20, { steps: 3 });
+  await page.mouse.move(b.x + 300, b.y + 4, { steps: 6 });
+  await page.mouse.up();
+  await lists(['Client work', 'Two', 'One', 'Why I bought it', 'Intro', 'Verdict']);
+  await undo();
+  await lists(start);
+
+  // a folder of its own isn't on the Projects page. Deleted, what is in it goes too, and all of it comes back
+  await page.click('.tb [data-org=folder]');
+  await page.waitForSelector('#rename');
+  await page.keyboard.type('Openers');
+  await page.keyboard.press('Enter');
+  await says('Renamed to Openers');
+  await row('Intro').click({ button: 'right' });
+  assert.deepEqual(await page.locator('.menu button span').allTextContents(), ['Open to edit', 'Read it on the prompter', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
+  await press('Move to…');
+  await page.locator('.pickr .tn', { hasText: 'Openers' }).click();
+  await page.click('.pickr [data-org=put]');
+  await says('Intro moved to Openers');
+  await row('Openers').locator('[data-org=dots]').click();
+  await press('Delete');
+  await says('Openers is in the recycle bin');
+  await lists(['Client work', 'Two', 'One', 'Verdict', 'Why I bought it']);
+  await undo();
+  await open('Openers');
+  await lists(['Intro']);
+  await row('Intro').click({ button: 'right' });
+  await press('Rename');
+  await page.keyboard.type('Hello');
+  await page.keyboard.press('Enter');
+  await says('Renamed to Hello');
+  await lists(['Hello']);
+  await undo();
+  await lists(['Intro']);
+
+  // by the words in it
+  await page.fill('#orgfind', 'older than');
+  await lists(['Intro']);
+  assert.match(await sub('Intro'), /^“Crisps are older than you think/);
+  await page.fill('#orgfind', '');
+  await page.screenshot({ path: join(pictures, 'scripts.png') });
+
+  // written on, saved, undone. What isn't saved is asked about
+  await open('Intro');
+  await page.fill('#scwords', '# Intro\n\nNew words here.');
+  assert.equal(await page.textContent('#sccount'), '4 words, under a minute');
+  await page.waitForTimeout(2500); // the page is drawn again meanwhile, and leaves it alone
+  assert.equal(await page.inputValue('#scwords'), '# Intro\n\nNew words here.');
+  await page.click('[data-do=scsave]');
+  await says('Intro is saved');
+  await page.screenshot({ path: join(pictures, 'script.png') });
+  await page.click('[data-do=undo]');
+  await page.waitForFunction(() => document.getElementById('scwords').value.includes('older than you think'));
+  const n = asked.length;
+  await page.fill('#scwords', 'Lost');
+  await back();
+  assert.match(asked[n], /^Leave without saving\?/);
+  await lists(['Intro']);
+  await page.click('.tb [data-org=add]');
+  await page.fill('#scname', 'Third');
+  await page.fill('#scwords', 'One two');
+  await page.click('[data-do=scsave]');
+  await says('Third is saved');
+  await back();
+  assert.equal(asked.length, n + 1);
+  await lists(['Intro', 'Third']);
+
+  // copied here and pasted into a project on the Projects page
+  await row('Third').locator('.go1').focus();
+  await page.keyboard.press('Control+c');
+  await page.click('.rail [data-to=projects]');
+  await page.locator('.fr', { hasText: 'Two' }).waitFor();
+  assert.equal(await page.locator('.fr', { hasText: 'Openers' }).count(), 0);
+  await row('Two').click({ button: 'right' });
+  await press('Paste into it');
+  await says('Third copied to Two');
+  await row('Two').click({ button: 'right' });
+  await press('Its scripts');
+  await lists(['Third copy']);
+
+  // read on the prompter
+  await page.click('.sc-read');
+  await page.waitForSelector('.rail [data-to=prompter][aria-current=page]');
+}));
+
+const small = () => machine(8590, ({ home }) => projectsPage('scripts-phone', home, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async ({ page, row, lists }) => {
+  await page.tap('.nav.low [data-do=more]');
+  await page.tap('#more [data-to=scripts]');
+  await lists(['Client work', 'Two', 'One', 'Intro', 'Verdict', 'Why I bought it']);
+  await page.screenshot({ path: join(pictures, 'scripts-phone.png') });
+  await row('Intro').locator('.go1').tap();
+  await page.waitForSelector('#scwords');
+  await page.screenshot({ path: join(pictures, 'script-phone.png') });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+}));
+
 const practice = () => machine(8550, ({ home }) => projectsPage('practice', `${home}?practice=midnight`, { viewport: { width: 1280, height: 800 } }, async ({ page, says, lists, open }) => {
   const calls = [];
   page.on('request', (r) => { if (/\/api\//.test(r.url())) calls.push(r.url()); });
@@ -226,11 +353,16 @@ const practice = () => machine(8550, ({ home }) => projectsPage('practice', `${h
   await lists(['Bike review', 'Bike review copy']);
   await page.keyboard.press('Control+z');
   await lists(['Bike review']);
+  await page.click('.rail [data-to=scripts]');
+  await lists(['Bikes', 'Intro', 'Verdict']);
+  await page.locator('.fr', { hasText: 'Intro' }).locator('.go1').focus();
+  await page.keyboard.press('Control+d');
+  await page.waitForFunction(() => /Intro copy/.test(document.querySelector('main').textContent));
   assert.deepEqual(calls, []);
 }));
 
 try {
-  const wrong = (await Promise.allSettled([mouse(), finger(), practice()])).filter((d) => d.reason).map((d) => d.reason.message);
+  const wrong = (await Promise.allSettled([mouse(), finger(), scripts(), small(), practice()])).filter((d) => d.reason).map((d) => d.reason.message);
   if (wrong.length) { console.error(wrong.join('\n\n')); process.exitCode = 1; }
 } finally {
   await browser.close();

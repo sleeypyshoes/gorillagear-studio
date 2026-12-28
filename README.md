@@ -96,6 +96,8 @@ Projects go in **folders**, up to six inside each other. Drag a project, a part 
 
 All of that is one set of parts for any page with a list: `web/organise.js`, whose first lines say what a page gives it, and `organise.go` behind it.
 
+**Scripts** has the same folders and projects, with the scripts that the prompter has. A script can be moved, copied, renamed, archived, found by a line in it, written, read on the prompter and sent to the linked machine. The prompter keeps the scripts and says which project each is in; the files stay where they are. Studio adds the folders and the order (`internal/projects/listed.go`, `internal/hub/scripts.go`). Moving a script to another project needs PiPrompter 0.41.0. A folder made on this page shows only here until a project goes in it. `web/lists.js` is what a page for things of one kind is made from, and `web/scripts.js` is the example.
+
 **Ready to edit** puts the timelines of every part into one new file, in `Projects` beside the shoots, with a timeline of the whole video. It works with parts missing: each gets a marked gap of ten seconds. A part filmed later comes as its own timeline, in a file of its own, and no file is ever written over. It uses the timeline PiPrompter or AnySync made for each recording. A recording that has none yet gets one first, by itself, and if a part is still left out it says why. It finds footage that has moved with its shoot folder. The file is Final Cut Pro 7 XML, which Premiere and DaVinci Resolve bring in. It hasn't been tried in either yet.
 
 **Where the edit goes.** With cameras in it, **Open in AnySync** shows the whole project on one timeline there before it goes to Premiere (AnySync 0.23.0 or newer, on the same machine). An edit with sound only skips AnySync: it is also written as a session for the sound editor chosen in Settings, Sync and edit (`.sesx` for Adobe Audition, `.rpp` for REAPER), every part in order with a marker, and a button opens it. If nothing is chosen, it is made for the one found on this machine (`internal/hub/editors.go`, `internal/timeline/sound.go`). AnySync asks for the projects at `GET /api/sync/projects` and for one laid out at `GET /api/sync/projects/{id}`, on the machine itself only.
@@ -177,7 +179,7 @@ The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub
 
     go build -o /tmp/standins ./cmd/standins && node internal/hub/projects.test.mjs /tmp/hub /tmp/standins
 
-Folders, dragging, the menu and the keyboard, with a mouse and a finger: `node internal/hub/organise.test.mjs /tmp/hub /tmp/standins`.
+Folders, dragging, the menu and the keyboard, with a mouse and a finger, and the Scripts page: `node internal/hub/organise.test.mjs /tmp/hub /tmp/standins`.
 
 The parts as sections of the page, and the Update button: `node internal/hub/sections.test.mjs /tmp/hub`. How a new version shows: `node internal/hub/update.test.mjs /tmp/hub`.
 

@@ -92,6 +92,28 @@ function runningOrder(path, send) {
   return {};
 }
 
+// Scripts, as the prompter would keep them.
+const scriptsNow = () => (made.scripts ||= [['Intro', '# Intro\n\nThis bike cost more than my first car.'], ['Verdict', 'Would I buy it again? Yes. Here is why.']].map(([title, text], at) => ({ title, filename: `${title}.md`, source: 'saved', text, project: '', folder: '', at, edited: Date.now() - at * 864e5 })));
+function scripts(path, send) {
+  const [at, query] = path.split('?'), ask = new URLSearchParams(query), all = scriptsNow(), s = all.find((x) => x.filename === (send?.filename || ask.get('filename'))), act = at.split('/')[3];
+  if (act === 'find') return { found: all.map((x) => ({ filename: x.filename, source: x.source, line: x.text.split('\n').find((l) => l.toLowerCase().includes(ask.get('q').toLowerCase())) })).filter((x) => x.line) };
+  if (act === 'words') return { text: s.text };
+  if (act === 'read') return {};
+  if (act === 'back') { s.text = made.before; return {}; }
+  if (act === 'change') { const before = send.text ? 'before' : ''; if (send.text) { made.before = s.text; s.text = send.text; } if (send.name) Object.assign(s, { title: send.name, filename: `${send.name}.md` }); return { ...s, before }; }
+  if (act) return refuse();
+  if (send) { const it = { title: send.name, filename: `${send.name}.md`, source: 'saved', text: send.text, project: send.project, folder: send.folder, at: -1, edited: Date.now() }; all.unshift(it); return it; }
+  return { scripts: all.map(({ text, ...x }) => ({ ...x, words: text.replace(/#/g, '').split(/\s+/).filter(Boolean).length })) };
+}
+function moveScripts(what, items, to, before) {
+  const all = scriptsNow(), name = (id) => id.replace('saved/', ''), its = items.map((x) => { const s = all.find((y) => y.filename === name(x.id)); if (what === 'move') return s; const it = { ...s, title: `${s.title} copy`, filename: `${s.title} copy.md` }; all.push(it); return it; });
+  its.forEach((s) => { s.project = to.kind === 'project' ? to.id : ''; s.folder = to.kind === 'folder' ? to.id : ''; });
+  const rest = all.filter((s) => !its.includes(s)).sort((a, b) => a.at - b.at), i = rest.findIndex((s) => s.filename === name(before));
+  rest.splice(i < 0 ? rest.length : i, 0, ...its);
+  rest.forEach((s, k) => { s.at = k; });
+  return { made: its.map((s) => ({ kind: 'script', id: `saved/${s.filename}` })) };
+}
+
 // Folders, and moving and copying between them.
 const beside = (to) => [...made.projects.folders, ...made.projects.projects].filter((x) => (x.in || '') === to).sort((a, b) => a.at - b.at);
 const first = (to) => Math.min(0, ...beside(to).map((x) => x.at)) - 1;
@@ -102,7 +124,7 @@ const listsOf = (key) => { // the recordings of a part, or with '' those in none
 function organise(path, send) {
   const { folders, projects } = made.projects, [, , what, id, act] = path.split('/'), f = folders.find((x) => x.id === id);
   const its = (x) => [...projects.filter((p) => p.in === x), ...folders.filter((y) => y.in === x).flatMap((y) => its(y.id))];
-  if (path === '/api/folders') { folders.push({ id: `f${made.ids}`, name: send.name, in: send.in || '', at: first(send.in || '') }); return { id: `f${made.ids++}` }; }
+  if (path === '/api/folders') { folders.push({ id: `f${made.ids}`, name: send.name, for: send.for, in: send.in || '', at: first(send.in || '') }); return { id: `f${made.ids++}` }; }
   if (what === 'folders' && act === 'about') return { name: f.name, projects: its(id).length, recordings: its(id).flatMap((p) => p.parts).flatMap((x) => x.recordings).length, scripts: [] };
   if (what === 'folders' && act === 'bin') {
     if (send.do === 'restore') { made.gone.get(id)(); return {}; }
@@ -115,6 +137,7 @@ function organise(path, send) {
   }
   if (what === 'folders') { f.name = send.name; return {}; }
   const { items, to, before } = send, put = [];
+  if (items[0].kind === 'script') return moveScripts(what, items, to, before);
   for (const x of items) {
     if (x.kind === 'recording') {
       const from = x.from === undefined ? listsOf('') : listsOf(x.from), all = [made.projects.loose, ...projects.flatMap((p) => p.parts.map((y) => y.recordings))], r = (from.some((y) => y.id === x.id) ? from : all.find((l) => l.some((y) => y.id === x.id))).find((y) => y.id === x.id);
@@ -164,6 +187,12 @@ function bin(send) {
   if (at < 0 && send.do === 'forever') return {};
   if (send.do === 'restore' || send.do === 'forever') { const [k] = kept.splice(at, 1); if (send.do === 'restore') k.back(); return { deleted: 1, freed: 0, left: [], not: [] }; }
   if (at >= 0) { if (send.do) kept[at].state = 'deleted'; return kept[at]; }
+  if (send.kind === 'script') {
+    const all = scriptsNow(), s = all.find((x) => x.filename === send.id);
+    made.scripts = all.filter((x) => x !== s);
+    kept.unshift({ kind: 'script', app: 'piprompter', id: send.id, name: s.title, state: send.do === 'delete' ? 'deleted' : 'archived', at: Date.now(), recordings: 0, here: 0, seconds: 0, bytes: 0, only: 0, back: () => scriptsNow().push(s) });
+    return { back: { kind: 'script', app: 'piprompter', id: send.id } };
+  }
   const homes = send.kind === 'project' ? [projects] : send.kind === 'part' ? projects.map((p) => p.parts) : [loose, ...projects.flatMap((p) => p.parts.map((x) => x.recordings))];
   const home = homes.find((h) => h.some((x) => x.id === send.id)), i = home.findIndex((x) => x.id === send.id), it = home[i];
   const recs = send.kind === 'project' ? it.parts.flatMap((x) => x.recordings) : send.kind === 'part' ? it.recordings : [it];
@@ -180,7 +209,7 @@ export async function answer(path, send) {
   if (what === 'projects') return runningOrder(path, send);
   if (what === 'bin') return bin(send);
   if (path === '/api/filming') { made.filming = send.part ? send : null; return {}; }
-  if (path === '/api/scripts') return { scripts: ['Intro', 'Verdict'].map((title) => ({ title, filename: `${title}.md`, source: 'saved' })) };
+  if (what === 'scripts') return scripts(path, send);
   if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })), looks: [{ id: 'Warm evening', name: 'Warm evening', project: '' }] };
   if (['folders', 'move', 'copy'].includes(what)) return organise(path, send);
   if (what === 'recordings') return act === 'play' ? {} : place(id, send);

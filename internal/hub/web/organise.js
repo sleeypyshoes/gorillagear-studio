@@ -8,6 +8,7 @@
 //   page.move(nodes, to, before), copy(nodes, to, before), rename(node, name), make(kind, parent, name), away(nodes, 'archive' or 'delete')
 //                 each does it, says what went wrong if it did, and gives back a function that undoes it, or nothing if it didn't happen
 //   page.own(nodes), page.first(node)   its own entries in the menu: [label, does, key]
+//   page.finds(words), page.found(node, words)   if it can look further than in names: called as somebody types, and for each node
 import { icon, px } from './art.js';
 import { esc } from './page.js';
 
@@ -38,6 +39,8 @@ export function organiser({ el, show, say, page: pageNow }) {
     if (o.pick && !o.pick.keys.every((k) => byKey.has(k))) o.pick = null;
   }
   const get = (key) => byKey.get(key);
+  const held = (key) => get(key) || o.clip?.things.find((x) => x.key === key); // what was cut or copied can be from another page
+  const alike = (x) => inside(x.parent).filter((y) => HOLDS.includes(y.kind) === HOLDS.includes(x.kind)); // what it is in one order with
   const inside = (key) => kids.get(key) || [];
   const under = (key) => inside(key).flatMap((x) => [x, ...under(x.key)]);
   const path = (key) => { const out = []; for (let x = get(key); x; x = get(x.parent)) out.unshift(x); return out; };
@@ -50,7 +53,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     if (!kind || !keys.length) return false;
     const up = path(to).map((x) => x.key);
     return keys.every((k) => {
-      const x = get(k);
+      const x = held(k);
       if (!x || k === to || up.includes(k)) return false;
       if (kind in AWAY) return true;
       if (HOLDS.includes(x.kind)) return kind === 'folder' || kind === TOP;
@@ -85,7 +88,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     const name = named(keys), same = keys.every((k) => get(k).parent === to);
     if (same && before === null) { say(`${name} ${keys.length > 1 ? 'are' : 'is'} already in ${where(to)}`); return undefined; }
     // Each goes back to where it was, the last one first, so that the one after it is there again
-    const was = keys.map((k) => { const x = get(k), all = inside(x.parent); return { x, to: x.parent, before: all[all.indexOf(x) + 1]?.key || '' }; });
+    const was = keys.map((k) => { const x = get(k), all = alike(x); return { x, to: x.parent, before: all[all.indexOf(x) + 1]?.key || '' }; });
     const text = same ? `${name} moved` : `${name} moved to ${where(to)}`;
     return doing(async () => {
       if (!await page.move(keys.map(get), to, before || '')) return;
@@ -114,21 +117,36 @@ export function organiser({ el, show, say, page: pageNow }) {
   function duplicate(keys) {
     keys = tops(keys).filter((k) => copies(get(k)));
     if (!keys.length) { say('A recording is kept once. Copy it, and paste it into another part'); return undefined; }
-    const last = get(keys.at(-1)), all = inside(last.parent); // beside what it is made from
+    const last = get(keys.at(-1)), all = alike(last); // beside what it is made from
     return copy(keys.map(get), last.parent, `${named(keys)} duplicated`, all[all.indexOf(last) + 1]?.key || '');
   }
   function paste(to) {
     if (!o.clip) { say('Nothing to paste yet'); return undefined; }
     const { keys, cut } = o.clip, there = keys.filter(get);
+    if (!there.length && o.clip.page !== page) return bring(to);
     if (!there.length) { say('What you copied isn’t there any more'); return undefined; }
     if (cut) return move(there, to);
     if (!accepts(to, there)) { say(`That can’t go in ${where(to)}`); return undefined; }
     return copy(there.map(get), to, `${named(there)} copied to ${where(to)}`);
   }
-  const canPaste = (to) => o.clip && accepts(to, o.clip.keys.filter(get));
+  /** Pastes what is from another page, such as a script into a project on the Projects page. That page does it. */
+  function bring(to) {
+    const { keys, things, cut, page: theirs } = o.clip, name = things.length === 1 ? things[0].name : `${things.length} things`;
+    if (!accepts(to, keys)) { say(`That can’t go in ${where(to)}`); return undefined; }
+    return doing(async () => {
+      const back = await (cut ? theirs.move(things, to, '') : theirs.copy(things, to, ''));
+      if (!back) return;
+      if (cut) o.clip = null;
+      done(`${name} ${cut ? 'moved' : 'copied'} to ${where(to)}`, cut ? async () => {
+        for (const x of things) if (!await theirs.move([x], x.parent, '')) return false;
+        return true;
+      } : back);
+    });
+  }
+  const canPaste = (to) => o.clip && accepts(to, o.clip.keys.filter(o.clip.page === page ? get : held));
   function clip(keys, cut) {
     keys = tops(keys);
-    o.clip = { keys, cut };
+    o.clip = { keys, cut, page, things: keys.map(get) };
     o.menu = null;
     say(`${named(keys)} ${cut ? 'cut' : 'copied'}. Go anywhere and paste`);
   }
@@ -331,7 +349,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     openMenu(byKey_ ? r.left + 60 : e.clientX, byKey_ ? r.top + 40 : e.clientY, blank ? [] : chosen(key), blank ? page.at() : null);
   });
   el.addEventListener('focusout', (e) => { if (e.target.id === 'rename' && o.ren) setTimeout(() => { if (o.ren && document.activeElement?.id !== 'rename' && document.hasFocus()) renamed(true); }); });
-  el.addEventListener('input', (e) => { if (e.target.id === 'orgfind') { o.q = e.target.value; o.sel = []; show(); } });
+  el.addEventListener('input', (e) => { if (e.target.id === 'orgfind') { o.q = e.target.value; o.sel = []; page.finds?.(o.q); show(); } });
   el.addEventListener('change', (e) => { if (e.target.id === 'orgsort') { o.sort = e.target.value; show(); } });
 
   addEventListener('keydown', (e) => {
@@ -432,13 +450,13 @@ ${fixed(page.all, picture(page.item, 1), 'data-org="go"', page.at() === null, TO
       const cls = ['fr', more.cls, sel && 'sel', (o.clip?.cut && o.clip.keys.includes(x.key) || o.drag?.keys.includes(x.key)) && 'dim'].filter(Boolean).join(' ');
       lines.push(x.key);
       const open = o.ren === x.key ? `<input class="field" id="rename" aria-label="New name" value="${name}" maxlength="80" autocomplete="off">`
-        : `<button class="go1 ${more.press ? more.press.cls || '' : ''}" id="go-${key}" ${more.press ? more.press.attrs : `data-org="go" data-key="${key}"`}>${more.num ? `<span class="n m">${more.num}</span>` : ''}${more.drawing ?? (more.num ? '' : picture(x.kind))}<span class="ws"><strong>${name}</strong><span class="m">${esc(o.q ? `${WORD[x.kind][0].toUpperCase()}${WORD[x.kind].slice(1)} in ${path(x.parent).map((y) => y.name).join(' › ') || (x.parent === LOOSE ? where(LOOSE) : page.name)}` : x.sub)}</span></span></button>`;
+        : `<button class="go1 ${more.press ? more.press.cls || '' : ''}" id="go-${key}" ${more.press ? more.press.attrs : `data-org="go" data-key="${key}"`}>${more.num ? `<span class="n m">${more.num}</span>` : ''}${more.drawing ?? (more.num ? '' : picture(x.kind))}<span class="ws"><strong>${name}</strong><span class="m">${esc(more.sub ?? (o.q ? `${WORD[x.kind][0].toUpperCase()}${WORD[x.kind].slice(1)} in ${path(x.parent).map((y) => y.name).join(' › ') || (x.parent === LOOSE ? where(LOOSE) : page.name)}` : x.sub))}</span></span></button>`;
       return `<section class="${cls}" id="row-${key}" data-row="${key}"><button class="tick" data-org="tick" data-key="${key}" aria-pressed="${sel}" aria-label="Select ${name}"><i>${icon.small}</i></button>${open}${more.extra || ''}${more.act || ''}${dots(`data-org="dots" data-key="${key}"`, x.name)}<span class="grip" aria-hidden="true">${icon.grip}</span></section>`;
     },
     /** What is found, or null if nothing is being looked for. */
     found() {
       const words = o.q.toLowerCase().split(/\s+/).filter(Boolean);
-      return words.length ? nodes.filter((x) => { const t = [x.name, ...path(x.parent).map((y) => y.name)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)); }) : null;
+      return words.length ? nodes.filter((x) => { const t = [x.name, ...path(x.parent).map((y) => y.name)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) || page.found?.(x, o.q); }) : null;
     },
     /** What is in a folder: folders first, then in the order that was chosen. */
     sorted(key) {

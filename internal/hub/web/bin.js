@@ -109,7 +109,7 @@ export function binActions({ ui, call, refresh, show, say }) {
       const g = { recordings: 0, seconds: 0, scripts: 0, projects: 0 };
       try {
         for (const x of list) {
-          if (x.kind === 'recording') continue; // it takes nothing with it
+          if (x.kind === 'recording' || x.app) continue; // it takes nothing with it
           const a = await (x.kind === 'folder' ? call(`${folder(x)}/about`) : call('/api/bin/about', { kind: x.kind, id: x.id }));
           g.recordings += a.recordings; g.seconds += a.seconds || 0; g.scripts += (a.scripts || []).length; g.projects += a.projects || 0;
         }
@@ -128,7 +128,7 @@ export function binActions({ ui, call, refresh, show, say }) {
           await call('/api/move', { items: [{ kind: x.kind, id: x.id, from: x.from }], to: { kind: '', id: '' }, before: '' });
           back.push(['/api/copy', { items: [{ kind: x.kind, id: x.id }], to: x.to, before: '' }]);
         } else {
-          const said = await call('/api/bin', { do: how, kind: x.kind, id: x.id });
+          const said = await call('/api/bin', { do: how, kind: x.kind, id: x.id, ...(x.app ? { app: x.app } : {}) });
           back.push(['/api/bin', { do: 'restore', ...(said.back || { kind: x.kind, id: x.id }) }]);
         }
       }

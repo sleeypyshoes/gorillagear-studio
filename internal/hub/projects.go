@@ -167,6 +167,7 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 
 	h.binRoutes(mux)
 	h.organiseRoutes(mux)
+	h.scriptRoutes(mux)
 	h.sceneRoutes(mux)
 	h.prompterRoutes(mux)
 
@@ -179,16 +180,6 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 	})
 	mux.HandleFunc("POST /api/recordings/{id}/timeline", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, struct{}{}, h.makeTimeline(r))
-	})
-	mux.HandleFunc("GET /api/scripts", func(w http.ResponseWriter, r *http.Request) {
-		var got struct {
-			Scripts []projects.Script `json:"scripts"`
-		}
-		err := h.app(r.Context(), "piprompter", "GET", "/scripts", nil, &got)
-		if got.Scripts == nil {
-			got.Scripts = []projects.Script{}
-		}
-		answer(w, got, plainRefusal(err))
 	})
 }
 

@@ -418,6 +418,7 @@ func (h *Hub) toolScripts(ctx context.Context) (any, error) {
 			Source   string   `json:"source"`
 			Path     []string `json:"path"`
 			Project  string   `json:"project"`
+			Folder   string   `json:"folder,omitempty"`
 			Edited   int64    `json:"edited"`
 		} `json:"scripts"`
 		Loaded    any  `json:"loaded"`
@@ -433,7 +434,9 @@ func (h *Hub) toolScripts(ctx context.Context) (any, error) {
 		one[p.ID] = p.one()
 		list = append(list, object{"id": p.one(), "name": p.Name, "archived": p.Archived, "in_studio": p.Studio != ""})
 	}
+	at, _ := h.running().Listed(scriptKind)
 	for i := range got.Scripts {
+		got.Scripts[i].Folder = at.In[got.Scripts[i].Source+"/"+got.Scripts[i].Filename]
 		got.Scripts[i].Edited *= 1000
 		got.Scripts[i].Project = cmp.Or(one[got.Scripts[i].Project], got.Scripts[i].Project)
 	}

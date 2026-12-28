@@ -14,7 +14,7 @@ import (
 )
 
 // Folders, and moving and copying between them, for the pages and for an AI. Everything here changes only where something is
-// listed. The kinds are "folder", "project", "part" and "recording".
+// listed. The kinds are "folder", "project", "part", "recording" and "script" (scripts.go).
 
 // item is something to move or copy. From is the part or project a recording is moved out of, as it can be in more than one.
 type item struct {
@@ -74,7 +74,7 @@ func (h *Hub) organiseRoutes(mux *http.ServeMux) {
 		var ask moving
 		err := body(r, &ask)
 		if err == nil {
-			err = h.move(ask)
+			err = h.move(r.Context(), ask)
 		}
 		answer(w, struct{}{}, folderProblem(err))
 	})
@@ -83,7 +83,7 @@ func (h *Hub) organiseRoutes(mux *http.ServeMux) {
 		err := body(r, &ask)
 		made := []item{}
 		if err == nil {
-			made, err = h.copy(ask)
+			made, err = h.copy(r.Context(), ask)
 		}
 		answer(w, object{"made": made}, folderProblem(err))
 	})
@@ -172,17 +172,20 @@ func (m moving) oneKind() (string, error) {
 		}
 		kind = k
 	}
-	into := map[string][]string{"project": {"folder", ""}, "part": {"project"}, "recording": {"part", "project", ""}}[kind]
+	into := map[string][]string{"project": {"folder", ""}, "part": {"project"}, "recording": {"part", "project", ""}, scriptKind: {"folder", "project", ""}}[kind]
 	if to := m.To.Kind; !slices.Contains(into, to) && !(m.To.ID == "" && slices.Contains(into, "")) {
 		return "", errWrongPlace
 	}
 	return kind, nil
 }
 
-func (h *Hub) move(m moving) error {
+func (h *Hub) move(ctx context.Context, m moving) error {
 	kind, err := m.oneKind()
 	if err != nil {
 		return err
+	}
+	if kind == scriptKind {
+		return h.moveScripts(ctx, m)
 	}
 	defer func() { h.orderChanged(err) }()
 	switch kind {
@@ -212,11 +215,15 @@ func (h *Hub) move(m moving) error {
 	return err
 }
 
-func (h *Hub) copy(m moving) (made []item, err error) {
+func (h *Hub) copy(ctx context.Context, m moving) (made []item, err error) {
 	made = []item{}
 	kind, err := m.oneKind()
 	if err != nil {
 		return made, err
+	}
+	if kind == scriptKind {
+		made, err = h.copyScripts(ctx, m)
+		return append([]item{}, made...), err
 	}
 	defer func() { h.orderChanged(err) }()
 	project, part := "", ""
@@ -292,11 +299,11 @@ func (h *Hub) putFolder(ctx context.Context, do, id string, back []string) ([]st
 // ---- For an AI
 
 func (a asker) organiseTools() []mcp.Tool {
-	kinds := []string{"folder", "project", "part", "recording"}
+	kinds := []string{"folder", "project", "part", "recording", scriptKind}
 	things := object{"type": "array", "description": "What to move, all of one kind. Folders and projects can go together",
-		"items": object{"type": "object", "required": []string{"kind", "id"}, "properties": object{"kind": pick("What it is", kinds...), "id": text("Its id, from list_projects"),
+		"items": object{"type": "object", "required": []string{"kind", "id"}, "properties": object{"kind": pick("What it is", kinds...), "id": text("Its id, from list_projects. For a script, its filename from list_scripts"),
 			"from": text("For a recording that is in more than one part: the id of the part it is moved out of")}}}
-	to := object{"to": text("The id of where it goes: a folder for a folder or a project, a project for a part, a part or a project for a recording. Leave it out for out of all of them"),
+	to := object{"to": text("The id of where it goes: a folder for a folder or a project, a project for a part, a part or a project for a recording, a project or a folder for a script. Leave it out for out of all of them"),
 		"before": text("Put it before this one that is there, by its id. Leave it out for the end")}
 	with := func(more object) object {
 		o := object{}
@@ -315,10 +322,10 @@ func (a asker) organiseTools() []mcp.Tool {
 			Description: "Give a folder another name.",
 			Input:       object{"folder": text("Its id, from list_projects"), "name": text("Its new name")}, Do: withArgs(a.renameFolder)},
 		{Name: "move", Title: "Move things", Required: []string{"items"},
-			Description: "Move projects and folders into a folder, a part into another project, or a recording into another part or project, or change the order of any of them. A part takes its recordings with it. It changes where they are listed, and can be moved back.",
+			Description: "Move projects and folders into a folder, a part into another project, a recording into another part or project, or a script into a project or a folder, or change the order of any of them. A part takes its recordings with it. It changes where they are listed, and can be moved back.",
 			Input:       with(object{"items": things}), Do: withArgs(a.moveThings)},
 		{Name: "copy", Title: "Copy things", Required: []string{"items"},
-			Description: "Make another of a project, a folder with everything in it, or a part, or list a recording in a second part. The footage is kept once, and both use the same recordings.",
+			Description: "Make another of a project, a folder with everything in it, or a part, a script, or list a recording in a second part. The footage is kept once, and both use the same recordings.",
 			Input:       with(object{"items": things}), Do: withArgs(a.copyThings)},
 		{Name: "archive_folder", Title: "Archive a folder", Required: []string{"folder"},
 			Description: "Put a folder and the projects in it in the Archive. Each project can be restored by itself, and brings the folder back.",
@@ -406,7 +413,7 @@ func (m moving) said() string {
 func (a asker) moveThings(ctx context.Context, args toMove) (any, error) {
 	m, err := a.asMoving(ctx, args)
 	if err == nil {
-		err = a.move(m)
+		err = a.move(ctx, m)
 	}
 	return a.did("Move "+m.said(), object{"moved": err == nil}, folderRefusal(err))
 }
@@ -415,7 +422,7 @@ func (a asker) copyThings(ctx context.Context, args toMove) (any, error) {
 	m, err := a.asMoving(ctx, args)
 	made := []item{}
 	if err == nil {
-		made, err = a.copy(m)
+		made, err = a.copy(ctx, m)
 	}
 	return a.did("Copy "+m.said(), object{"made": made}, folderRefusal(err))
 }
