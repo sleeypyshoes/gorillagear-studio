@@ -406,8 +406,11 @@ func (a asker) premiereShort(ctx context.Context, args struct {
 		wide := a.premiere.Delete(ctx, on)
 		to := premiere.Place{Project: at.Project, Timeline: tall.ID}
 		a.copiesMu.Lock()
-		subtitled := slices.ContainsFunc(a.copies, func(c workCopy) bool { return c.project == at.Project && c.timeline == t.ID && c.subtitled })
-		a.copies = append(a.copies, workCopy{ai: a.who.ID, project: at.Project, timeline: tall.ID, subtitled: subtitled})
+		made := workCopy{ai: a.who.ID, project: at.Project, timeline: tall.ID}
+		if i := slices.IndexFunc(a.copies, func(c workCopy) bool { return c.project == at.Project && c.timeline == t.ID && c.subtitled }); i >= 0 {
+			made.subtitled, made.within = true, a.copies[i].within
+		}
+		a.copies = append(a.copies, made)
 		a.copiesMu.Unlock()
 		if p, err := a.premiere.Project(ctx); err == nil {
 			for _, v := range p.Timelines {
@@ -440,6 +443,9 @@ func (a asker) premiereShort(ctx context.Context, args struct {
 		}
 		said := object{"video": id, "timeline": tall.ID, "name": name, "seconds": round(left), "width": shortWide, "height": shortHigh,
 			"next": "Look at it with premiere_look at a few moments, for heads out of the picture and graphics that are cut off. Then write its post with editor_post."}
+		if made.within {
+			said["check"] = "Its subtitles are part of the picture of the parts inside it, so the sides of them may be cut off. If they are, the person can delete the short: make it again from a copy of the part's own timeline, where the subtitles are on a track that fits itself to the shape."
+		}
 		if wide != nil {
 			said["left_over"] = "A wide copy, “" + short(cut.Name, 60) + "”, couldn't be deleted. The person can."
 		}

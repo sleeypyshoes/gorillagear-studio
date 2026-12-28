@@ -115,7 +115,11 @@ func (h *Hub) projectFolder(id string) (string, error) {
 	}
 	place := h.projectsPlace()
 	if place == "" {
-		return "", problem(http.StatusConflict, "There's nowhere to keep the project's folder yet. Choose a place in Settings, under Shoots.")
+		// Filmed before projects had folders: its edits have one of their own, beside the shoots
+		if e := v.Projects[i].Edit; e != nil && suite.Exists(e.Folder) {
+			return e.Folder, nil
+		}
+		return "", problem(http.StatusConflict, "There's nowhere to keep the project's folder yet. Choose a place in Settings, under Storage.")
 	}
 	name := fileName(v.Projects[i].Name, 80)
 	taken, _ := os.ReadDir(place)
