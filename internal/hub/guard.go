@@ -62,6 +62,9 @@ func (h *Hub) guard(next http.Handler) http.Handler {
 
 // withApps lets the page show the apps in frames: they are this machine too, on ports of their own.
 func withApps(r *http.Request) string {
+	if r.URL.Path == "/interview.html" { // the call screen finds a guest from anywhere by VDO.Ninja (far.go)
+		return strings.Replace(csp, "connect-src 'self'", "connect-src 'self' wss://wss.vdo.ninja https://turnservers.vdo.ninja", 1)
+	}
 	host := hostOnly(r)
 	if !frameHost.MatchString(host) {
 		return csp

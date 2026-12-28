@@ -37,7 +37,7 @@ func sum(s string) string { b := sha256.Sum256([]byte(s)); return hex.EncodeToSt
 // talking has a guest in the call, both pages there.
 func talking(t *testing.T, r *Room) (key, token string) {
 	t.Helper()
-	must(t, r.Invite("Winter: rides", "Sam", []string{" How  did it start? ", "", "What next?"}, 8443, false, false))
+	must(t, r.Invite("Winter: rides", "Sam", "", []string{" How  did it start? ", "", "What next?"}, 8443, false, ByWiFi))
 	key = r.Look().Key
 	token, err := r.Join(key, "Alex", true, true)
 	must(t, err)
@@ -49,7 +49,7 @@ func talking(t *testing.T, r *Room) (key, token string) {
 
 func TestOnlyWhoWasInvited(t *testing.T) {
 	r, _, _ := room(t)
-	must(t, r.Invite("Rides", "Sam", nil, 1, false, false))
+	must(t, r.Invite("Rides", "Sam", "", nil, 1, false, ByWiFi))
 	key := r.Look().Key
 	if _, err := r.Join("nope", "Alex", true, false); err != ErrNone {
 		t.Error("a wrong link let someone in")
@@ -90,7 +90,7 @@ func TestTheGuestIsNeverToldTheQuestions(t *testing.T) {
 
 func TestAMessageStaysUntilItIsDealtWith(t *testing.T) {
 	r, _, _ := room(t)
-	must(t, r.Invite("Rides", "Sam", nil, 1, false, false))
+	must(t, r.Invite("Rides", "Sam", "", nil, 1, false, ByWiFi))
 	if err := r.Do(Do{Do: "message", Text: "Hello"}); err == nil {
 		t.Error("a message with nobody to talk to")
 	}
@@ -200,12 +200,12 @@ func TestWhenTheDoorIsOpen(t *testing.T) {
 	must(t, r.Do(Do{Do: "end"}))
 	c.at = c.at.Add(48 * time.Hour)
 	open(true, "with the guest's recording still to come")
-	if err := r.Invite("Next", "Sam", nil, 1, false, false); err == nil {
+	if err := r.Invite("Next", "Sam", "", nil, 1, false, ByWiFi); err == nil {
 		t.Error("a new interview would lose that recording")
 	}
 	must(t, r.Do(Do{Do: "finish"}))
 	open(false, "with nothing to come")
-	must(t, r.Invite("Next", "Sam", nil, 1, false, false))
+	must(t, r.Invite("Next", "Sam", "", nil, 1, false, ByWiFi))
 	open(true, "invited")
 	c.at = c.at.Add(25 * time.Hour)
 	open(false, "a day later")
@@ -287,7 +287,7 @@ func TestAGuestFromAway(t *testing.T) {
 	files := fstest.MapFS{"guest.html": {Data: []byte(`<script src="/studio/guest.js">`)}, "guest.js": {Data: []byte("js")}, "hub.js": {Data: []byte("hub")}}
 	away := (&Door{Room: r, Files: files, Nearby: func(*http.Request) bool { return false },
 		Find: func(*http.Request) (any, error) { return "servers", nil },
-		Host: map[string]func(*http.Request) (any, error){"POST /do": func(*http.Request) (any, error) { return nil, nil }}}).Away()
+		Host: map[string]func(*http.Request) (any, error){"POST /do": func(*http.Request) (any, error) { return nil, nil }}}).Away(ByPoint)
 	ask := func(method, path, body string, head ...string) (int, string) {
 		q := httptest.NewRequest(method, "https://meet.example"+path, strings.NewReader(body))
 		q.Header.Set("Content-Type", "application/json")
@@ -298,11 +298,11 @@ func TestAGuestFromAway(t *testing.T) {
 		away.ServeHTTP(w, q)
 		return w.Code, w.Body.String()
 	}
-	must(t, r.Invite("Rides", "Sam", nil, 1, false, false))
+	must(t, r.Invite("Rides", "Sam", "", nil, 1, false, ByWiFi))
 	if code, _ := ask("GET", "/i/"+r.Look().Key, ""); code == 200 {
 		t.Error("an interview at home was open to the internet")
 	}
-	must(t, r.Invite("Rides", "Sam", nil, 1, true, true))
+	must(t, r.Invite("Rides", "Sam", "", nil, 1, true, ByPoint))
 	key := r.Look().Key
 	if code, page := ask("GET", "/i/"+key, ""); code != 200 || page != `<script src="/i/`+key+`/studio/guest.js">` {
 		t.Error(code, page)

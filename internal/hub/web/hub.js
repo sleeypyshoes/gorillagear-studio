@@ -272,7 +272,7 @@ function show() {
   if (!updating) sectionsDrawn(ui, here, { call, show, settings });
   partsDrawn(updating ? null : ui.page === 'clips' ? CLIPS : ui.page === 'settings' && !ui.find.trim() ? entryOf(ui.set) : null, here, { call, show, settings, find: ui.look });
   lookFor();
-  podcastDrawn({ data: podcast, ui, call, show, refresh });
+  podcastDrawn({ data: podcast, interview, ui, call, show, refresh });
   editorDrawn({ ui });
   tryKit(document.getElementById('trykit'), ui.tried, call);
   nameFull();

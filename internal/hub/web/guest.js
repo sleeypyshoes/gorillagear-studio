@@ -1,21 +1,35 @@
 // The guest's page: agree, join, talk, and send in what this device recorded.
 import { Across } from './interview-across.js';
 import { asker, Call, clock, Ear, frames, stayAwake } from './interview-call.js';
+import { FarGuest } from './interview-far.js';
 import { canRecord, Recordings } from './interview-record.js';
 
-const page = document.getElementById('page'), base = location.pathname.replace(/\/$/, ''), KEPT = `guest ${base}`;
-const away = import.meta.url.includes('/i/'); // it came by the meeting point
+const page = document.getElementById('page');
+// An ordinary link opens this on GORILLAGEAR's website, with the interview's key behind the #. Studio's own links have it in the path.
+const key = location.pathname.includes('/i/') ? '' : location.hash.slice(1).replace(/[^a-z0-9]/gi, '').toUpperCase();
+const base = key ? `/i/${key}` : location.pathname.replace(/\/$/, ''), KEPT = `guest ${base}`;
+const away = !!key || import.meta.url.includes('/i/'); // from another network
+const line = key ? new FarGuest(key) : null;
+const asking = (token) => (line ? line.asker(token) : asker(base, token ? { 'X-Guest': token } : {}));
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 const $ = (id) => document.getElementById(id);
 const brand = '<div class="brand"><span class="j">GORILLAGEAR Studio</span></div>';
-let token = localStorage.getItem(KEPT) || '', ask = asker(base, token ? { 'X-Guest': token } : {});
+let token = localStorage.getItem(KEPT) || '', ask = asking(token);
 let about = null, mine = null, call = null, recordings = null, now = {}, making = null, muted = false, ended = false, theirs = null, across = null, rate = 0, ear = null, moved = Date.now(), had = -1;
 
-const simple = (title, text, more = '') => { page.className = ''; page.innerHTML = `${brand}<h1 class="j">${title}</h1><p>${text}</p>${more}`; };
+let shows = '';
+const simple = (title, text, more = '') => {
+  const html = `${brand}<h1 class="j">${title}</h1><p>${text}</p>${more}`;
+  if (html === shows && page.querySelector('h1')?.innerHTML === title) return; // it's said again and again while it waits
+  shows = html;
+  page.className = '';
+  page.innerHTML = html;
+};
 
 async function open() {
   try { about = await ask('/welcome'); } catch (e) {
     if (e.status === 410) simple('This link has finished.', 'Ask the person who sent it for a new one.');
+    else if (line?.reached) { simple('You’re here first.', 'Whoever invited you hasn’t opened their side yet. Keep this page open, and it carries on by itself when they do.', '<p class="m">Been waiting a while? Ask them whether the link is still the right one.</p>'); setTimeout(open, 1000); }
     else { simple('Studio isn’t answering.', `${away ? 'Check your internet connection.' : 'Check that you’re on the same Wi-Fi.'} This page keeps trying.`); setTimeout(open, 3000); }
     return;
   }
@@ -90,7 +104,7 @@ function welcome(problem = '') {
       localStorage.setItem(KEPT, token);
       localStorage.setItem(`${KEPT} phones`, headphones ? '1' : '');
       about.guest = name;
-      ask = asker(base, { 'X-Guest': token });
+      ask = asking(token);
       join();
     } catch (err) { $('wrong').textContent = err.said ? err.message : 'Studio isn’t answering. Try again.'; can(); }
   });
@@ -154,7 +168,7 @@ function hear(n) {
   if (n.phase === 'over') finish(); else draw();
 }
 
-function leave() { ended = true; call?.stop(); across?.close(); mine?.getTracks().forEach((t) => t.stop()); }
+function leave() { ended = true; call?.stop(); across?.close(); line?.stop(); mine?.getTracks().forEach((t) => t.stop()); }
 
 const minutes = (s) => (s < 60 ? `${Math.round(s)} seconds` : `${Math.floor(s / 60)} minute${s < 120 ? '' : 's'}`);
 
@@ -206,7 +220,7 @@ async function finish() {
 function sending() {
   if (!$('bar')) { draw(); return; }
   const c = recordings.count(), done = c.some && c.all || recordings.over, part = done ? 100 : c.made ? Math.min(99, Math.floor(100 * c.sent / c.made)) : 0;
-  if (across && done) { call?.stop(); across.close(); }
+  if (across && done) { call?.stop(); across.close(); line?.stop(); }
   $('bar').firstElementChild.style.width = `${part}%`;
   $('bar').setAttribute('aria-valuenow', part);
   if (c.sent !== had) { had = c.sent; moved = Date.now(); }
@@ -217,4 +231,5 @@ function sending() {
 }
 
 addEventListener('beforeunload', (e) => { if (making || $('bar') && !$('bar').hidden) e.preventDefault(); });
-open();
+addEventListener('hashchange', () => location.reload());
+if (!key && !location.pathname.includes('/i/')) simple('This link isn’t whole.', 'Copy all of it, or ask the person who sent it to send it again.'); else open();

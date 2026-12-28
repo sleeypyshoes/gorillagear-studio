@@ -148,20 +148,29 @@ func answer(ctx context.Context, h http.Handler, host string, a asked) answered 
 	if !strings.HasPrefix(a.Path, "/i/") {
 		return no
 	}
-	r, err := http.NewRequestWithContext(ctx, a.Method, "https://"+host+a.Path, strings.NewReader(a.Body))
+	status, head, body, err := Ask(ctx, h, a.Method, "https://"+host+a.Path, a.Headers, a.Body)
 	if err != nil {
 		return no
 	}
-	for k, v := range a.Headers {
+	out := answered{N: a.N, Status: status, Headers: map[string]string{}, Body: base64.StdEncoding.EncodeToString(body)}
+	for k := range head {
+		out.Headers[k] = head.Get(k)
+	}
+	return out
+}
+
+// Ask has h answer a question that came some other way than over http.
+func Ask(ctx context.Context, h http.Handler, method, url string, headers map[string]string, body string) (status int, head http.Header, out []byte, err error) {
+	r, err := http.NewRequestWithContext(ctx, method, url, strings.NewReader(body))
+	if err != nil {
+		return 0, nil, nil, err
+	}
+	for k, v := range headers {
 		r.Header.Set(k, v)
 	}
 	w := &kept{head: http.Header{}, status: http.StatusOK}
 	h.ServeHTTP(w, r)
-	out := answered{N: a.N, Status: w.status, Headers: map[string]string{}, Body: base64.StdEncoding.EncodeToString(w.body.Bytes())}
-	for k := range w.head {
-		out.Headers[k] = w.head.Get(k)
-	}
-	return out
+	return w.status, w.head, w.body.Bytes(), nil
 }
 
 // kept is an answer that is put together before it goes.

@@ -14,6 +14,10 @@ The one installer for Windows or Mac also holds Studio's parts. Each is a separa
 
 On Windows it can also hold what works with Premiere Pro: [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT, Copyright (c) 2025 Premiere Pro MCP Contributors), changed for Studio, with Studio's own panel made from its one, and [Node.js](https://nodejs.org) to run it. Their notices are beside them.
 
+## In the interview's pages
+
+`internal/hub/web/vdoninja-sdk.min.js` is the [VDO.Ninja SDK](https://github.com/steveseguin/ninjasdk) 1.6.2, Copyright (c) 2025-2026 Steve Seguin, unchanged, under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/). Its source is in that repository and in the npm package [@vdoninja/sdk](https://www.npmjs.com/package/@vdoninja/sdk/v/1.6.2). Studio isn't affiliated with VDO.Ninja or endorsed by it.
+
 ## In the program itself
 
 Plug-ins that control kit run in [goja](https://github.com/dop251/goja), a JavaScript engine. It and what it uses are built in:

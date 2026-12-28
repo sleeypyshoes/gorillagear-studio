@@ -77,7 +77,7 @@ func (a asker) kitTools() []mcp.Tool {
 			Description: "Stop every gimbal and slider at once.",
 			Do:          withArgs(func(ctx context.Context, _ struct{}) (any, error) { return a.stopMoving(ctx) })},
 		{Name: "switch_camera", Title: "Choose the live camera",
-			Description: "Make a camera the live one, or turn live switching, or its choosing by itself, on or off.",
+			Description: "Make a camera the live one, or turn live switching, or its choosing by itself, on or off. In an online interview the guest sees the live camera, and every camera goes on recording its own file.",
 			Input: object{"camera": text("The camera's id, from camera_status"), "live_switching": yesNo("true switches it on"),
 				"automatic": yesNo("true: Multicam chooses the camera by itself")}, Do: withArgs(a.switchCamera)},
 		{Name: "set_camera", Title: "Change a camera's setting", Required: []string{"camera", "setting", "value"},
@@ -423,6 +423,10 @@ func (a asker) switchCamera(ctx context.Context, args struct {
 		if err := a.app(ctx, cameras, "POST", "/api/switcher", send, nil); err != nil || args.Camera == "" {
 			return a.did("Change live switching", object{"changed": err == nil}, err)
 		}
+	}
+	if a.inCall() { // the guest is looking at it: at once, and also if nothing was live before
+		err := a.callCamera(ctx, args.Camera, nil, "assistant")
+		return a.did("Choose the live camera", object{"live": args.Camera}, err)
 	}
 	err := a.app(ctx, cameras, "POST", "/api/switch", object{"camera_id": args.Camera, "source": "assistant"}, nil)
 	return a.did("Choose the live camera", object{"live": args.Camera}, err)

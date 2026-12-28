@@ -1,7 +1,7 @@
 // The Podcast page. It starts with who's taking part: everyone in the room, each with a microphone of their own or sharing one, or a guest by a
 // link (interview.js). For a room, PiPrompter records the sound and says who is talking, and Multicam films (internal/hub/podcast.go).
 import { px } from './art.js';
-import { button, dot, interviewPage, minutes, switchRow, title } from './interview.js';
+import { button, dot, interviewDrawn, interviewPage, minutes, switchRow, title } from './interview.js';
 import { esc, visit } from './page.js';
 
 const MOST = 8;
@@ -160,7 +160,8 @@ function chosen(data) {
 
 let timer, looking = false, big = null, opened = false;
 /** After every drawing: looks at the microphones twice a second for as long as somebody sees them. */
-export function podcastDrawn({ data, ui, call, show, refresh }) {
+export function podcastDrawn({ data, interview, ui, call, show, refresh }) {
+  if (ui.page === 'podcast' && !document.hidden) interviewDrawn({ data: interview, call, show });
   const img = document.getElementById('pod-big');
   if (big && big !== img) big.src = ''; // a picture that was taken off the page would go on being sent
   big = img;

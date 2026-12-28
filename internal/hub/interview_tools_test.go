@@ -20,8 +20,11 @@ func TestAnAIRunsAnInterview(t *testing.T) {
 	h.guests.first = 18483
 	suite.ChangeShootFolders(h.Dir, t.TempDir(), "")
 	key, room := connectAI(t, h, connect.All), h.guests.room
-	if said, ok := use(t, h, key, "invite_guest", `{"name":"Rides","host":"Sam"}`); ok || !strings.Contains(said, "Set it up") {
-		t.Error("a link that opens anywhere, with no meeting point:", said)
+	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("guest.js")) }))
+	defer page.Close()
+	t.Setenv("STUDIO_GUEST_PAGE", page.URL+"/")
+	if said, ok := use(t, h, key, "invite_guest", `{"name":"Rides","host":"Sam","guest":"Jo"}`); !ok || !strings.Contains(said, page.URL+"/#"+room.Look().Key) || !strings.Contains(said, "Hello Jo, here") {
+		t.Fatal("a link that opens anywhere, with nothing set up:", said)
 	}
 	if said, ok := use(t, h, key, "invite_guest", `{"name":"Rides","host":"Sam","questions":["Why?","How?"],"wifi_only":true}`); !ok || !strings.Contains(said, "isn't private") {
 		t.Fatal(said)
@@ -90,7 +93,7 @@ func TestAFileFromTheGuestIsAdded(t *testing.T) {
 	h.guests.first = 18493
 	suite.ChangeShootFolders(h.Dir, t.TempDir(), "")
 	room := h.guests.room
-	room.Invite("Rides", "Sam", nil, 0, false, false)
+	room.Invite("Rides", "Sam", "", nil, 0, false, interview.ByWiFi)
 	room.Join(room.Look().Key, "Alex", true, true)
 	room.Sit(interview.HostSide, "h")
 	room.Sit(interview.GuestSide, "g")

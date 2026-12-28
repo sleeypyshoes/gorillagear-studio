@@ -9,45 +9,88 @@ export const switchRow = (what, on, text, under, more = '') => `<div class="iv-r
 
 export function interviewPage({ data, ui, here }) {
   const v = data.interview;
-  if (!v || ui.who) return ui.meet ? meeting(data, ui) : invite(data, ui);
+  if (!v || ui.who) return ui.meet ? otherWays(data, ui) : invite(data, ui);
   return (v.phase === 'over' ? after : during)(v, data, ui, here);
 }
 
-// Setting up the meeting point, once: how a guest who isn't on this Wi-Fi gets here.
-function meeting(data, ui) {
-  const m = data.meeting, making = m.making || ui.making;
-  return `${title('Guests from anywhere', 'Set this up once. Your guest then gets an ordinary link that opens on any network.')}
-<section class="panel iv-new"><p>Studio puts a small meeting point on the internet, in a free Cloudflare account of your own. It only introduces the two of you. The call and the recordings go straight between you and your guest, and nothing on your network is opened.</p>
-<ol class="iv-steps"><li><p><strong>Make a free Cloudflare account</strong>, or use the one you have.</p><a class="b" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Open Cloudflare</a></li>
-<li><p><strong>Make a key for Studio.</strong> Cloudflare calls it an API token. It needs these, which the button fills in:</p><ul><li>Account, <strong>Workers Scripts</strong>, Edit</li><li>Account, <strong>Account Settings</strong>, Read</li></ul><p>For strict networks, such as some offices, press <strong>Add more</strong> and add a third: Account, <strong>Realtime</strong>, Edit. Under Account Resources, pick your own account by name. Then press <strong>Continue to summary</strong> and <strong>Create Token</strong>, and copy it straight away, as Cloudflare shows it only once.</p><a class="b" href="${esc(m.key_page)}" target="_blank" rel="noopener">Make the key</a></li>
-<li><form data-ask="ivmeeting" class="iv-f"><label for="iv-key"><strong>Paste the key here.</strong></label><input class="field" id="iv-key" type="password" autocomplete="off" spellcheck="false" maxlength="400"${making ? ' disabled' : ''}><span class="m">Studio uses it now and doesn’t keep it.</span>
-<div class="iv-acts"><button class="b p"${making ? ' disabled' : ''}>${making ? 'Setting it up' : 'Set it up'}</button>${making ? '' : button('ivmeetback', 'Back', 'q')}</div><p class="m" role="status">${making ? 'This can take a minute or two the first time.' : ''}</p></form></li></ol></section>`;
+// The ordinary link needs none of this: a link for the Wi-Fi alone, and a meeting point of the person's own.
+const need = (what, may, why) => `<tr><td>Account</td><td><strong>${what}</strong></td><td>${may}</td><td>${why}</td></tr>`;
+function otherWays(data, ui) {
+  const m = data.meeting, making = m.making || ui.making, by = (way, text, kind) => button('ivway', text, kind, ` data-way="${way}"${data.ready ? '' : ' disabled'}`);
+  return `${title('Other ways to connect', 'You don’t need any of this. The ordinary link works without it.')}
+<section class="panel iv-new"><h2>My Wi-Fi only</h2><p>Nothing goes over the internet. Your guest has to be on your Wi-Fi, and their browser warns them first that the connection isn’t private.</p><div class="iv-acts">${by('wifi', 'Make a Wi-Fi link')}</div></section>
+<section class="panel iv-new"><h2>A meeting point of my own</h2><p>If you’d rather not depend on VDO.Ninja, Studio can use a free Cloudflare account of yours instead. It takes about five minutes, once.</p>
+${m.set ? `${dot('ok', 'It’s set up')}<div class="iv-acts">${by('own', 'Make a link by my own meeting point')}</div><h3>Set it up again</h3>` : ''}
+<ol class="iv-steps"><li><p><strong>Sign in to Cloudflare</strong> in your own browser, or make a free account.</p><a class="b" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Open Cloudflare</a></li>
+<li><p><strong>Make the key.</strong> Cloudflare calls it an API token. The button fills in the first two rows. Press <strong>Add more</strong> for the third.</p>
+<table class="iv-need"><thead><tr><th>First box</th><th>Second box</th><th>Third box</th><th>What it’s for</th></tr></thead><tbody>${need('Workers Scripts', 'Edit', 'The meeting point itself')}${need('Account Settings', 'Read', 'Finding your account')}${need('Realtime', 'Edit', 'Strict networks, optional')}</tbody></table>
+<p class="m">Under Account Resources, pick your own account by name. Then press <strong>Continue to summary</strong> and <strong>Create Token</strong>, and copy it straight away: Cloudflare shows it only once.</p><a class="b" href="${esc(m.key_page)}" target="_blank" rel="noopener">Make the key</a></li>
+<li><form data-ask="ivmeeting" class="iv-f"><label for="iv-key">Paste the key here</label><input class="field" id="iv-key" type="password" autocomplete="off" spellcheck="false" maxlength="400"${making ? ' disabled' : ''}><span class="m">Studio uses it now and doesn’t keep it.</span>
+<div class="iv-acts"><button class="b"${making ? ' disabled' : ''}>${making ? 'Setting it up' : 'Set it up'}</button></div><p class="m" role="status">${making ? 'This can take a minute or two the first time.' : ''}</p></form></li></ol></section>
+<div>${button('ivmeetback', 'Back', 'q')}</div>`;
 }
-
-const anywhere = (data, ui) => data.meeting.set && (ui.away ?? true);
-
-// A home address can't have a certificate that browsers trust. A web address of the person's own can, and works from anywhere.
-const first = `<section class="panel iv-new"><h2>Get a link that simply opens</h2><p>For now Studio can only make a link for your own Wi-Fi, and your guest’s browser says “Your connection is not private” first. Set this up once and your guests get an ordinary web address that opens on any network, with no warning. It’s free.</p><div class="iv-acts">${button('ivmeet', 'Set it up', 'p')}</div></section>`;
 
 function invite(data, ui) {
   const head = title('A guest by link', 'Send someone a link and talk to them on the prompter. Each of you is recorded on your own device, so a bad connection doesn’t spoil it.');
   if (!data.ready) return `${head}<section class="panel iv-new"><h2>Where do your shoots go?</h2><p>The interview is saved beside them. Choose the folder in Settings first.</p><div class="iv-acts">${button('page', 'Go to Settings', 'p', ' data-to="settings" data-at="storage"')}</div></section>`;
-  return `${head}${data.meeting.set ? '' : first}<form class="panel iv-new" data-ask="interview" id="iv-new">
-<div class="iv-f"><label for="iv-name">What’s it about?</label><input class="field" id="iv-name" maxlength="80" autocomplete="off" placeholder="Winter rides"><span class="m">Your guest sees this.</span></div>
-${data.meeting.set ? `<div class="iv-f"><span id="iv-where">Which link?</span><div class="seg" style="align-self:flex-start" role="group" aria-labelledby="iv-where"><button type="button" class="b" data-do="ivaway" data-on="true" aria-pressed="${anywhere(data, ui)}">For anywhere</button><button type="button" class="b" data-do="ivaway" data-on="false" aria-pressed="${!anywhere(data, ui)}">My Wi-Fi only</button></div></div>` : ''}
-<div class="iv-f"><label for="iv-host">Your name</label><input class="field" id="iv-host" maxlength="60" autocomplete="off" value="${esc(data.host)}"></div>
-<div class="iv-f"><label for="iv-questions">Your questions, one on each line</label><textarea class="field" id="iv-questions" placeholder="How did it start?"></textarea><span class="m">They show under your guest’s picture. Your guest never sees them. You can leave this empty.</span></div>
-<div class="iv-acts"><button class="b${data.meeting.set ? ' p' : ''}">${data.meeting.set ? 'Make the link' : 'Make a Wi-Fi link'}</button>${button('podwho', 'Back', 'q')}</div>
-${data.meeting.set ? `<p class="m" style="font-size:14px">${anywhere(data, ui) ? 'It opens on any network, yours too, with no warning. The call goes straight between you, so each of your devices can see the other’s internet address.' : 'Your guest has to be on this Wi-Fi, and their browser warns them first that the connection isn’t private. Nothing goes over the internet.'}</p>` : ''}</form>
-${data.meeting.set ? `<div class="iv-new iv-acts">${button('ivmeet', 'Set up the meeting point again', 'q')}</div>` : ''}`;
+  const typed = ui.invite || {};
+  return `${head}<form class="panel iv-new" data-ask="interview" id="iv-new">
+<div class="iv-f"><label for="iv-name">What’s it about?</label><input class="field" id="iv-name" maxlength="80" autocomplete="off" placeholder="Winter rides" value="${esc(typed.name || '')}"><span class="m">Your guest sees this.</span></div>
+<div class="iv-two"><div class="iv-f"><label for="iv-host">Your name</label><input class="field" id="iv-host" maxlength="60" autocomplete="off" value="${esc(typed.host || data.host)}"></div>
+<div class="iv-f"><label for="iv-guest">Who’s your guest?</label><input class="field" id="iv-guest" maxlength="60" autocomplete="off" placeholder="Jo" value="${esc(typed.guest || '')}"></div></div>
+<div class="iv-f"><label for="iv-questions">Your questions, one on each line</label><textarea class="field" id="iv-questions" placeholder="How did it start?">${esc((typed.questions || []).join('\n'))}</textarea><span class="m">They show under your guest’s picture. Your guest never sees them. You can leave this empty.</span></div>
+<div class="iv-acts"><button class="b p">Make the link</button>${button('podwho', 'Back', 'q')}</div>
+<p class="m" style="font-size:14px">The link opens on any network, with no warning and nothing to set up. A free service, VDO.Ninja, introduces the two of you. The call and the recordings go straight between you where your networks allow it, so each of your devices can see the other’s internet address. Where they don’t, its relay passes them on, and it can’t see into them.</p></form>
+<div>${button('ivmeet', 'Other ways to connect', 'q')}</div>`;
 }
 
+const qr = (data) => (data.qr ? `<svg viewBox="-4 -4 ${data.qr_size + 8} ${data.qr_size + 8}" role="img" aria-label="QR code of the link" shape-rendering="crispEdges"><path d="${esc(data.qr)}" fill="#000"/></svg>` : '');
+const copyLink = (data, kind) => button('copytext', 'Copy the link', kind, ` data-text="${esc(data.link)}"`);
+const fact = (kind, text) => `<li><i class="${kind}"></i><span>${text}</span></li>`;
+
+/** When something is, as people say it: 6:05 pm today, tomorrow or on Friday. */
+function when(at, now) {
+  const d = new Date(at), day = (x) => new Date(x).setHours(0, 0, 0, 0), days = Math.round((day(at) - day(now)) / 864e5);
+  return `${d.toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true })} ${days === 0 ? 'today' : days === 1 ? 'tomorrow' : `on ${d.toLocaleDateString('en-GB', { weekday: 'long' })}`}`;
+}
+
+/** What to send with the link. Claude is given the same words (inviting in interview_tools.go). */
+const words = (v, link) => `Hello${v.for ? ` ${v.for}` : ''}, here’s your link to talk to ${v.host} about “${v.name}”: ${link}\n\nOpen it on your phone or computer, in Chrome, Edge or Safari. There’s nothing to install.`;
+
 function link(v, data) {
-  if (data.problem && (!v.away || !data.link)) return `<section class="panel"><h2>The link isn’t working</h2><p>${esc(data.problem)}</p></section>`;
-  return `<section class="panel"><h2>Send this to your guest</h2><div class="iv-link">${data.qr ? `<svg viewBox="-4 -4 ${data.qr_size + 8} ${data.qr_size + 8}" role="img" aria-label="QR code of the link" shape-rendering="crispEdges"><path d="${esc(data.qr)}" fill="#000"/></svg>` : ''}<div><code id="iv-link">${esc(data.link)}</code>${button('copytext', 'Copy the link', 'p', ` data-text="${esc(data.link)}"`)}</div></div>
-${v.away ? `${data.problem ? dot('warn', esc(data.problem)) : data.checked === 'ok' ? dot('ok', 'Checked: it opens from the internet, with no warning') : data.checked ? dot('warn', esc(data.checked)) : dot('', 'Checking that it opens')}<p>It opens on any network, in Chrome, Edge or Safari. Keep Studio open here: the link needs it.</p>
-<p>${data.meeting.relay ? '' : 'There’s no relay, so a few strict networks, such as some offices, may not let the call through. '}Keep your call screen open afterwards too, until your guest’s recording is in.</p>` : `<p>They need to be on your Wi-Fi. Their browser says first that the connection isn’t private. That is expected here: your home address can’t have a public certificate. They press <strong>Advanced</strong> or <strong>Show details</strong>, then go on to the page.</p><p class="m">${data.meeting.set ? 'To be rid of that, cancel this one and make a link for anywhere. It works on your Wi-Fi too.' : 'To be rid of that, cancel this one, then choose Set it up.'}</p>`}
-<p class="m">It works for one person, for a day.</p></section>`;
+  const who = esc(v.guest || v.for || 'your guest'), wifi = v.way === 'wifi';
+  if (data.problem && !data.link) return `<section class="panel"><h2>The link isn’t working</h2><p>${esc(data.problem)}</p></section>`;
+  const text = encodeURIComponent(words(v, data.link)), open = v.screen || data.getting_ready;
+  const ways = `<div class="iv-acts"><a class="b" href="mailto:?subject=${encodeURIComponent(`Your link: ${v.name}`)}&amp;body=${text}">Email it</a><a class="b" href="https://wa.me/?text=${text}" target="_blank" rel="noopener">WhatsApp</a><a class="b" href="sms:?&amp;body=${text}">Message</a></div>`;
+  const works = data.problem ? fact('warn', esc(data.problem)) : wifi ? '' : data.checked === 'ok' ? fact('ok', 'Checked: it opens on any network, with no warning') : data.checked ? fact('warn', esc(data.checked)) : fact('', 'Checking that it opens');
+  return `<section class="panel" id="iv-send"><h2>${v.phase === 'invited' ? `Send this to ${who}` : `The link for ${who}`}</h2><div class="iv-link">${qr(data)}<div><code id="iv-link">${esc(data.link)}</code>${copyLink(data, 'p')}</div></div>${ways}
+<ul class="iv-facts">${works}${v.phase === 'invited' ? fact('', `For ${v.for ? `${esc(v.for)} only` : 'one person'}, until ${when(v.until, v.now)}`) : ''}${v.way === 'link' && !open ? fact('warn', 'They can’t come in until your call screen is open') : fact('', 'Keep Studio open here: the link needs it')}</ul>
+${wifi ? '<p>They need to be on your Wi-Fi. Their browser says first that the connection isn’t private. That is expected here: your home address can’t have a public certificate. They press <strong>Advanced</strong> or <strong>Show details</strong>, then go on to the page.</p>' : v.way === 'own' && !data.meeting.relay ? '<p class="m">There’s no relay, so a few strict networks, such as some offices, may not let the call through.</p>' : ''}</section>`;
+}
+
+/** The same link, for when they are in and might drop out. */
+const linkAgain = (v, data, ui) => (!data.link ? '' : `<section class="panel"><h2>${esc(v.guest || 'Your guest')}’s link</h2><p class="m">If they drop out, the same link brings them back.</p>${ui.ivQR ? `<div class="iv-link">${qr(data)}</div>` : ''}<div class="iv-acts">${copyLink(data)}${button('ivqr', ui.ivQR ? 'Hide the QR code' : 'Show the QR code')}</div></section>`);
+
+// ---- The host's cameras: the guest sees whichever is live in Multicam.
+let cams = { cameras: [], live: '', auto: false }, tick = 0, looking = 0, pressed = 0;
+function cameraPanel(v, ui) {
+  if (!cams.cameras.length) return '';
+  const who = esc(v.guest || 'your guest'), many = cams.cameras.length > 1;
+  const strip = cams.cameras.map((c) => `<button class="cam" id="ivcam-${esc(c.id)}" data-do="ivlive" data-camera="${esc(c.id)}" aria-pressed="${c.id === cams.live}" aria-label="Show ${esc(c.name)}"><img class="shot" src="/api/interview/still/${encodeURIComponent(c.id)}?n=${tick}" alt="">${c.id === cams.live ? '<span class="tag live">Live</span>' : ''}<span class="tag low">${esc(c.name)}</span></button>`).join('');
+  return `<section class="panel" id="iv-cams"><div class="iv-row" style="align-items:center;flex-wrap:wrap"><h2>Your cameras</h2>${many ? `<div class="seg" role="group" aria-label="Who chooses the camera"><button class="b" data-do="ivauto" data-auto="" aria-pressed="${!cams.auto}">Me</button><button class="b" data-do="ivauto" data-auto="1" aria-pressed="${!!cams.auto}">Auto</button></div>` : ''}</div>
+<div class="cams">${strip}</div>${many ? `<p class="m">${cams.auto ? 'Studio changes the camera for you. Press a picture to choose it yourself for a while.' : `Press a picture to make it live. If you chose your cameras on the call screen, ${who} sees the change straight away.`} ${v.cameras ? 'Each camera records its own full-quality file.' : ''}</p>` : ''}</section>`;
+}
+
+/** After every drawing: looks at the cameras for as long as somebody sees them. */
+export function interviewDrawn({ data, call, show }) {
+  if (looking || !document.getElementById('iv-cams') && !(data?.multicam && document.getElementById('iv-main'))) return;
+  looking = setTimeout(async () => {
+    const began = Date.now(), got = await call('/api/interview/cameras').catch(() => null);
+    if (got && began > pressed) cams = got;
+    tick++;
+    looking = 0;
+    show();
+  }, cams.cameras.length ? 1200 : 300);
 }
 
 function questionList(v, ui) {
@@ -93,13 +136,13 @@ export const minutes = (from, to) => { const s = Math.max(0, Math.floor((to - fr
 
 function during(v, data, ui, here) {
   const name = esc(v.guest || 'Your guest'), rec = v.phase === 'recording', take = v.takes.at(-1);
-  if (v.phase === 'invited') return title(esc(v.name), 'Waiting for your guest.') + `<div class="iv"><div>${link(v, data)}</div><div>${screenPart(v, data, here)}${questionList(v, ui)}<div>${button('ivclose', 'Cancel this interview', 'q')}</div></div></div>`;
+  if (v.phase === 'invited') return title(esc(v.name), `Waiting for ${esc(v.for || 'your guest')}.`) + `<div class="iv"><div>${link(v, data)}</div><div>${screenPart(v, data, here)}${questionList(v, ui)}<div>${button('ivclose', 'Cancel this interview', 'q')}</div></div></div>`;
   const phones = `<p class="m">${v.headphones ? `${name} says they’re wearing headphones.` : `${name} isn’t wearing headphones, so your voice may be in their recording.`}</p>`;
   const main = v.phase === 'knocking' ? `<section class="panel"><h2>${name} is ${v.takes.length ? 'waiting outside' : 'here'}</h2>${v.takes.length ? '' : '<p>They’ve agreed to be recorded.</p>'}${phones}<div class="iv-acts">${button('ivdo', 'Let them in', 'p', ' data-what="letin"')}${v.takes.length ? button('ivend', 'End the interview') : button('ivdo', 'Not now', '', ' data-what="refuse"')}</div></section>`
-    : `<section class="panel">${rec ? dot('rec', `Recording <span class="iv-time">${minutes(take.start, v.now)}</span>`) : dot(v.guest_here ? 'ok' : 'warn', v.guest_here ? `${name} is in the call` : `${name} has dropped out. The same link brings them back.`)}
+    : `<section class="panel" id="iv-main">${rec ? dot('rec', `Recording <span class="iv-time">${minutes(take.start, v.now)}</span>`) : dot(v.guest_here ? 'ok' : 'warn', v.guest_here ? `${name} is in the call` : `${name} has dropped out. The same link brings them back.`)}
 ${rec && !v.guest_here ? `<p>${name}’s page isn’t answering. Their device should still be recording, and it’s sent when they’re back.</p>` : ''}${rec && v.stopped ? `<p>${name} stopped their own recording. You still have the call’s sound.</p>` : ''}${rec ? '' : phones}
 <div class="iv-acts">${rec ? button('ivdo', 'Stop recording', 'p', ' data-what="stop"') : button('ivdo', v.takes.length ? 'Record again' : 'Record', 'r', ' data-what="record"')}${rec ? '' : button('ivend', 'End the interview') + button('ivdo', 'Send them out', 'q', ' data-what="remove"')}</div></section>`;
-  return title(esc(v.name), `With ${name}.`) + `<div class="iv"><div>${main}${v.phase === 'knocking' || v.guest_here ? '' : link(v, data)}${v.phase === 'knocking' ? '' : messages(v)}${questionList(v, ui)}</div><div>${health(v)}${screenPart(v, data, here)}${v.recordings.length ? progress(v, data) : ''}</div></div>`;
+  return title(esc(v.name), `With ${name}.`) + `<div class="iv"><div>${main}${v.phase === 'knocking' ? '' : cameraPanel(v, ui)}${v.phase === 'knocking' || v.guest_here ? '' : link(v, data)}${v.phase === 'knocking' ? '' : messages(v)}${questionList(v, ui)}</div><div>${health(v)}${screenPart(v, data, here)}${v.recordings.length ? progress(v, data) : ''}${v.phase !== 'knocking' && v.guest_here ? linkAgain(v, data, ui) : ''}</div></div>`;
 }
 
 const WHO = { host: 'Yours', call: 'Copy of the call’s sound' };
@@ -145,12 +188,26 @@ function sendFile(url, file, far) {
 
 export function interviewActions({ ui, call, refresh, show, say, data }) {
   const post = async (path, send) => { try { const { url } = await call(`/api/interview${path}`, send); if (url) visit(url); return true; } catch (e) { say(e.message); return false; } finally { await refresh(); } };
+  const typed = (f) => ({ name: f.elements['iv-name'].value, host: f.elements['iv-host'].value, guest: f.elements['iv-guest'].value, questions: lines(f.elements['iv-questions'].value) });
+  const make = async (way) => {
+    if (!ui.invite?.name?.trim()) { ui.meet = false; show(); say('Say what it’s about first.'); document.getElementById('iv-name')?.focus(); return; }
+    if (await post('/invite', { ...ui.invite, way })) { ui.invite = null; ui.meet = ui.ivEdit = ui.ivQR = false; ui.who = ''; show(); scrollTo(0, 0); }
+  };
   const lines = (text) => text.split('\n').map((x) => x.trim()).filter(Boolean);
   return {
     does: {
-      ivmeet: () => { ui.meet = true; show(); },
+      ivmeet: () => { const f = document.getElementById('iv-new'); if (f) ui.invite = typed(f); ui.meet = true; show(); scrollTo(0, 0); },
       ivmeetback: () => { ui.meet = false; show(); },
-      ivaway: (d) => { ui.away = d.on === 'true'; show(); },
+      ivway: (d) => make(d.way),
+      ivqr: () => { ui.ivQR = !ui.ivQR; show(); },
+      ivlive: async (d) => {
+        Object.assign(cams, { live: d.camera });
+        pressed = Infinity;
+        show();
+        await post('/live', { camera: d.camera });
+        pressed = Date.now();
+      },
+      ivauto: (d) => { cams.auto = !!d.auto; show(); return post('/live', { auto: !!d.auto }); },
       ivdo: (d) => post('/do', { do: d.what }),
       ivend: () => { if (confirm('End the interview? What’s left of the recordings is still sent.')) return post('/do', { do: 'end' }); },
       ivclose: () => { if (confirm('Cancel this interview? Its link stops working.')) return post('/do', { do: 'close' }); },
@@ -178,7 +235,8 @@ export function interviewActions({ ui, call, refresh, show, say, data }) {
     },
     sent(id, form) {
       if (id === 'interview') {
-        post('/invite', { name: form.elements['iv-name'].value, host: form.elements['iv-host'].value, questions: lines(form.elements['iv-questions'].value), away: anywhere(data(), ui) }).then((ok) => { if (ok) { ui.who = ''; ui.ivEdit = false; show(); } });
+        ui.invite = typed(form);
+        make('');
         return true;
       }
       if (id === 'ivmeeting') {
@@ -186,7 +244,7 @@ export function interviewActions({ ui, call, refresh, show, say, data }) {
         if (!key || ui.making) return true;
         ui.making = true;
         show();
-        post('/meeting', { key }).then((ok) => { ui.making = false; if (ok) { ui.meet = false; ui.away = true; say(data().meeting.relay ? 'The meeting point is ready.' : 'The meeting point is ready, without the relay.'); } show(); });
+        post('/meeting', { key }).then((ok) => { ui.making = false; if (ok) say(data().meeting.relay ? 'The meeting point is ready.' : 'The meeting point is ready, without the relay.'); show(); });
         return true;
       }
       if (id === 'ivmessage') {
