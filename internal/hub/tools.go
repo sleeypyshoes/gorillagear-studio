@@ -162,7 +162,7 @@ var since = map[string]string{
 	"multicam /api/scenes/order":      "0.28.0",
 	"multicam /api/setup/give":        "0.33.0",
 	"multicam /api/setup/take":        "0.33.0",
-	"piprompter /api/interview":       "0.38.0",
+	"piprompter /api/interview":       "0.39.0",
 	"piprompter /api/lend-microphone": "0.32.0",
 	"piprompter /api/room":            "0.35.0",
 	"piprompter /api/room/open":       "0.35.0",
