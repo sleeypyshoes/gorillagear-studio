@@ -421,11 +421,15 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         let made = try? await v.callAsyncJavaScript("""
             const s = await navigator.mediaDevices.getUserMedia({ audio: true }), r = new MediaRecorder(s, { mimeType: 'audio/mp4;codecs=mp4a.40.2' }), all = [];
             r.ondataavailable = (e) => all.push(e.data.size);
-            r.start(500); await new Promise((ok) => setTimeout(ok, 3000)); r.stop(); await new Promise((ok) => { r.onstop = ok; });
+            const size = () => all.reduce((a, b) => a + b, 0), began = Date.now();
+            r.start(500);
+            do await new Promise((ok) => setTimeout(ok, 3000)); while (size() <= 2000 && Date.now() - began < 30000);     // a busy Mac gave no sound at all in the first three seconds (28 December)
+            r.stop(); await new Promise((ok) => { r.onstop = ok; });
             s.getTracks().forEach((t) => t.stop());
-            return all.reduce((a, b) => a + b, 0);
+            return [size(), Date.now() - began];
             """, contentWorld: .page)
-        print("TOUR Recording \((made as? Int ?? 0) > 2000 ? "ok" : "didn't open") \(String(describing: made))")
+        let sound = made as? [Int] ?? [0, 0]
+        print("TOUR Recording \(sound[0] > 2000 ? "ok" : "didn't open") \(sound[0]) bytes in \(sound[1]) ms")
         _ = await press("#go")
         await pause(5)
         _ = await press("#bar [data-do=leave]")
