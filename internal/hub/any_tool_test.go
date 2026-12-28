@@ -1,6 +1,8 @@
 package hub
 
 import (
+	"encoding/json"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -131,5 +133,35 @@ func TestARecordingWithNoPartIsKnownByItsWords(t *testing.T) {
 	}
 	if !strings.Contains(last(asked), `"listen":false`) {
 		t.Error(last(asked))
+	}
+}
+
+func TestWhatCameWithAnUpdateIsNamed(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key, looker := connectAI(t, h, connect.All), connectAI(t, h, connect.Look)
+	if said, _ := use(t, h, key, "studio_status", `{}`); strings.Contains(said, "new_tools") {
+		t.Error("the first time, nothing is new:", said)
+	}
+	// As if the last Studio had neither of these
+	path := filepath.Join(h.Dir, toolsFile)
+	var since map[string]int64
+	data, err := os.ReadFile(path)
+	if err != nil || json.Unmarshal(data, &since) != nil {
+		t.Fatal(err, string(data))
+	}
+	delete(since, "play_recording")
+	delete(since, "list_settings")
+	if err := suite.WriteJSON(path, since); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // and it is still new the second time
+		said, _ := use(t, h, key, "studio_status", `{}`)
+		contains(t, "what came", said, `"new_tools":{"list_settings":`, `"play_recording":"`, "use_tool runs it")
+	}
+	if said, _ := use(t, h, looker, "studio_status", `{}`); !strings.Contains(said, `"new_tools":{"list_settings":`) || strings.Contains(said, `"play_recording":"`) {
+		t.Error("only those it may use:", said)
+	}
+	if fresh := h.newTools(time.Now().Add(newFor + time.Hour)); len(fresh) != 0 {
+		t.Error("a week later they aren't new:", fresh)
 	}
 }

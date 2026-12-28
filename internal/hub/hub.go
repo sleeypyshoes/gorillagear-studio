@@ -62,6 +62,7 @@ type Hub struct {
 
 	lister   shoots.Lister
 	appsMu   sync.Mutex
+	toolsMu  sync.Mutex
 	apps     []suite.App
 	appsAt   time.Time
 	starting sync.Mutex // held while an app is started for a section
