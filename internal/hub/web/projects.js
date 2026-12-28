@@ -185,11 +185,14 @@ function orderPage(project, data, ui, here) {
   const back = `<button class="b q pj-back" data-do="pjall">${icon.back}Projects</button>`;
   const name = ui.renaming
     ? `<form class="ask pj-add" data-ask="pjrename"><input class="field" id="pjrename" aria-label="Name of the project" value="${esc(project.name)}" maxlength="80" autocomplete="off"><button class="b p">Save</button><button class="b" type="button" data-do="pjrenaming">Cancel</button></form>`
-    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjaway">${project.archived ? 'Restore from the Archive' : 'Archive'}</button><button class="b q" data-do="pjremove">Delete</button>${data.shared ? `<button class="b q" data-do="pjfetch"${ui.fetch?.going ? ' disabled' : ''}>Fetch from the other machine</button>` : ''}${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}</div></div>`;
+    : `<div class="pj-head">${title(esc(project.name), summary(project))}<div class="pj-buttons"><button class="b q" data-do="pjrenaming">Rename</button><button class="b q" data-do="pjaway">${project.archived ? 'Restore from the Archive' : 'Archive'}</button><button class="b q" data-do="pjremove">Delete</button>${data.shared ? `<button class="b q" data-do="pjfetch"${ui.fetch?.going ? ' disabled' : ''}>Fetch from the other machine</button>` : ''}${here.folders ? '<button class="b" data-do="pjfolder">Open folder</button>' : ''}${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}</div></div>`;
+  // Where its files are, for whoever is at the machine they are on
+  const at = data.kept?.[project.id];
+  const kept = at ? `<p class="m pj-kept">Its files are in ${esc(at)}</p>` : '';
   if (!project.parts.length) {
-    return back + name + fetchBar(project, ui) + `<div class="pj-list"><h2>Running order</h2><p class="m">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p></div>` + add('pjadd', 'Name of the part', 'Name of the first part', 'Add it', true);
+    return back + name + kept + fetchBar(project, ui) + `<div class="pj-list"><h2>Running order</h2><p class="m">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p></div>` + add('pjadd', 'Name of the part', 'Name of the first part', 'Add it', true);
   }
-  return back + name + fetchBar(project, ui) + strip(project, data) + filmingBar(project, data, here) + sortBar(data)
+  return back + name + kept + fetchBar(project, ui) + strip(project, data) + filmingBar(project, data, here) + sortBar(data)
     + `<div class="pj-list"><h2>Running order</h2>${project.parts.map((p, i) => partRow(p, i, project, data, ui, here)).join('')}</div>`
     + add('pjadd', 'Name of the new part', 'Name of another part', 'Add a part');
 }
@@ -482,6 +485,7 @@ export function projectActions({ ui, call, refresh, show, say, data, apps, openP
       const o = await act(`${post(ui.project)}/edit/open`, { editor: d.in });
       if (o) { ui.opened = { ...o, file: o.file.split(/[\\/]/).pop() }; show(); }
     },
+    pjfolder: () => call(`${post(ui.project)}/folder`, {}).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
     pjshow: () => call(`${post(ui.project)}/edit/show`, {}).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
     pjsort: () => { Object.assign(ui, { sorting: true, older: false, picks: {} }); top(); },
     pjsorted: () => { ui.sorting = false; top(); },

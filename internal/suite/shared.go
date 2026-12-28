@@ -156,3 +156,42 @@ func Exists(folder string) bool {
 	info, err := os.Stat(folder)
 	return err == nil && info.IsDir()
 }
+
+// ProjectsPlace is the folder new projects' own folders are made in, if one was chosen: "" when none was, and they go
+// where the prompter has always kept them. PiPrompter reads the same line (its projectfolder.py).
+func ProjectsPlace(dir string) string {
+	var s struct {
+		Projects string `json:"projects"`
+	}
+	readFile(filepath.Join(dir, "shoots.json"), &s)
+	if !filepath.IsAbs(s.Projects) {
+		return ""
+	}
+	return filepath.Clean(s.Projects)
+}
+
+// KnowsProjectsPlace is whether the prompter on this machine looks for projects in the place chosen here. One from before
+// it did keeps making them in its own Projects folder, so no place is chosen until it has said so in shoots.json.
+func KnowsProjectsPlace(dir string) bool {
+	var s struct {
+		Known bool `json:"projects_known"`
+	}
+	readFile(filepath.Join(dir, "shoots.json"), &s)
+	return s.Known
+}
+
+// SetProjectsPlace chooses where new projects' folders are made, and has that folder looked through for recordings.
+// Nothing that is there already is moved.
+func SetProjectsPlace(dir, place string) error {
+	if !filepath.IsAbs(place) {
+		return errors.New("the place for projects has to be a whole path")
+	}
+	place = filepath.Clean(place)
+	if err := ChangeShootFolders(dir, place, ""); err != nil {
+		return err
+	}
+	return ChangeShared(filepath.Join(dir, "shoots.json"), func(f fields) (err error) {
+		f["projects"], err = json.Marshal(place)
+		return err
+	})
+}

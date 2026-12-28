@@ -73,10 +73,12 @@ function timeline(s, steps) {
   const finished = ['ready', 'check', 'upload'].includes(s.status);
   const share = finished || sync?.state === 'done' ? 1 : sync?.state === 'running' ? sync.progress || 0 : 0;
   const clips = [];
+  // A camera is only listed when it has clips. One that no take speaks of, such as an action camera, is drawn like a recorder.
+  const known = new Set(s.takes.flatMap((t) => t.cameras));
   let x = 0;
   for (const t of s.takes) {
     s.devices.forEach((d, lane) => {
-      if (d.kind === 'camera' && !t.cameras.includes(d.id)) return;
+      if (d.kind === 'camera' && known.has(d.id) && !t.cameras.includes(d.id)) return;
       clips.push({ lane, d, t, x, w: (t.end - t.start) * scale });
     });
     x += (t.end - t.start) * scale + gap;
@@ -90,9 +92,11 @@ function timeline(s, steps) {
     lanes[c.lane].push(`<div class="clip ${inPlace ? (finished ? 'base' : 'in') : ''}" style="left:${left.toFixed(2)}%;width:${c.w.toFixed(2)}%"></div>`);
   });
   if (finished) {
-    clips.forEach((c) => c.t.cuts.forEach((cut, i) => {
+    // With one camera there is nothing to switch between: it is the picture all the way through.
+    const shown = (t) => { const own = clips.filter((c) => c.t === t && c.d.kind === 'camera'); return !t.cuts.length && own.length === 1 ? [{ camera: own[0].d.id, at: t.start }] : t.cuts; };
+    clips.forEach((c) => shown(c.t).forEach((cut, i, cuts) => {
       if (cut.camera !== c.d.id) return;
-      const end = c.t.cuts[i + 1]?.at ?? c.t.end;
+      const end = cuts[i + 1]?.at ?? c.t.end;
       lanes[c.lane].push(`<div class="clip in" style="left:${(c.x + (cut.at - c.t.start) * scale).toFixed(2)}%;width:${((end - cut.at) * scale).toFixed(2)}%"></div>`);
     }));
   }
@@ -116,10 +120,11 @@ export function shootPanel({ shoot: s, all, status, owner, canOpen, canTry = fal
     canOpen && s.has_edit ? `<button class="b p" data-do="shoot" data-key="${esc(s.key)}" data-what="edit">Open the edit</button>` : '',
     canOpen ? `<button class="b" data-do="shoot" data-key="${esc(s.key)}" data-what="folder">Show the folder</button>` : '',
   ].join('');
+  const bring = canOpen && s.import ? `<p class="m" style="font-size:14px;max-width:72ch;text-wrap:pretty">Premiere opens an empty project. To see the timeline there, choose File, Import, and pick <strong>${esc(s.import)}</strong> from the shoot’s XML folder.</p>` : '';
   const buttons = does && `<div class="acts">${does}</div>`;
   return `<section class="panel job"><div style="display:flex;align-items:center;justify-content:space-between;gap:16px;font-size:14px" class="m">${name}<span style="font-variant-numeric:tabular-nums">${facts}</span></div>
 <div style="display:flex;flex-direction:column;gap:8px" role="status"><h1 class="j h titled" style="text-wrap:balance">${SHOWS[status] ? px(...(status === 'working' && steps.some((g) => g.name === 'Make edit' && g.state === 'running') ? ['reel', 4, true] : SHOWS[status])) : ''}<span>${esc(title)}</span></h1><p class="m" style="font-size:16px;max-width:72ch;text-wrap:pretty">${esc(text)}</p></div>
-${timeline(s, steps)}<div class="steps">${steps.map((g) => step(g, status)).join('')}</div>${notes ? `<div style="display:flex;flex-direction:column;gap:10px">${notes}</div>` : ''}${buttons}${hint}</section>`;
+${timeline(s, steps)}<div class="steps">${steps.map((g) => step(g, status)).join('')}</div>${notes ? `<div style="display:flex;flex-direction:column;gap:10px">${notes}</div>` : ''}${bring}${buttons}${hint}</section>`;
 }
 
 export function emptyPanel(looking, here) {

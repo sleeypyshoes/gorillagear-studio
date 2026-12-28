@@ -160,8 +160,8 @@ async def edited(ask, clip: Path) -> tuple[bool, str]:
     if not (found := await job()):
         return False, "PiPrompter has no job for it"
     async with ask.post(at, json={"stamp": found["stamp"], "stage": "conform"}) as r:
-        if r.status != 200:
-            return False, f"the edit wasn't taken on: {await r.text()}"
+        if r.status != 200 and "Already at it" not in (why := await r.text()):       # it had begun by itself, as it may
+            return False, f"the edit wasn't taken on: {why}"
     for _ in range(240):
         edit = (await job())["stages"]["conform"]
         if edit["state"] in ("done", "failed", "skipped"):
