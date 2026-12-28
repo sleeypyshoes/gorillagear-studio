@@ -130,6 +130,8 @@ It is kept in `edits.json` in the shared folder. A Pi without Premiere shows the
 
 `node internal/hub/editor.test.mjs /tmp/hub` goes through it by hand at four sizes, and `premiere.test.mjs` (Premiere Pro, below) with an AI and a stand-in for Premiere. Not tried in a real Premiere yet: the shorts, their reframing, the XMLs and making the files, and whether a subtitle track ends up in the picture of the MP4. There is no graphics tab yet. `sounds.test.mjs` goes through the Sounds tab. Postiz has only been tried with a stand-in, written from its own code and documents.
 
+Each video has the same menu as everything else, by a right-click or its three dots. One you put on the list yourself can be renamed and duplicated there. A timeline has its name from Premiere. Taking a video off the list leaves its timeline and files alone, and can be undone.
+
 ## One set-up on two machines
 
 Cameras, lights, sliders, gimbals and scenes that were set up on one linked machine come along to the other. **Use them here**, in Settings, Cameras and lights, or on Multicam's own page, brings the newest set-up over and has the other machine let go. One machine uses them at a time, because most cameras, lights and gimbals only listen to one. It is never done in the middle of a recording.
@@ -279,7 +281,7 @@ The Windows installer has a tick for it, off to begin with. It puts [premiere-pr
 - `premiere_look` shows the AI still pictures from its copy, so it can check what a graphic covers. They are made by Premiere, shrunk, sent to the connected AI and deleted. It hasn't been tried in a real Premiere yet.
 - `premiere_title` adds a title above the pictures, `premiere_sound` sets a sound track's level or switches it off, or sets one clip's level and fades, and `premiere_subtitles` adds a subtitle track from what is said, or puts each subtitle on as a graphic in the design of a template. Premiere has no way for a program to set the look of its own subtitle track: the person does that, under Properties.
 - `premiere_add_sounds` puts sounds and music from `find_sounds` on the timeline, each with its own level, length and fades, on sound tracks of their own (`internal/hub/premiere_sounds.go`). `premiere_transition` puts a dissolve, or a dip to black or white, at a cut. Both go through a part of Premiere that Adobe doesn't document for the fades and transitions, and neither has been tried in a real Premiere yet.
-- `premiere_short` makes a short: a copy of the AI's copy, cut to the pieces it chose and reframed to 1080x1920 by Premiere. `premiere_xml` saves a timeline as an XML. `editor_status`, `editor_start`, `editor_progress`, `editor_add_video` and `editor_post` are for the Editor page. None of these can approve a post, make a file or upload one.
+- `premiere_short` makes a short: a copy of the AI's copy, cut to the pieces it chose and reframed to 1080x1920 by Premiere. `premiere_xml` saves a timeline as an XML. `editor_status`, `editor_start`, `editor_progress`, `editor_add_video`, `editor_change_video` and `editor_post` are for the Editor page. None of these can approve a post, make a file or upload one.
 - After a change that fails, nothing more is changed until the person has looked at the timeline and pressed Yes in Studio (`premiere_carry_on`).
 
 Studio tells that program to load the few dozen tools it uses and no more, and takes away anything that would let it report on itself or send media away.
