@@ -14,7 +14,7 @@ import (
 )
 
 // Folders, and moving and copying between them, for the pages and for an AI. Everything here changes only where something is
-// listed. The kinds are "folder", "project", "part", "recording" and "script" (scripts.go).
+// listed. The kinds are "folder", "project", "part", "recording", "script" (scripts.go) and "look" (looks.go).
 
 // item is something to move or copy. From is the part or project a recording is moved out of, as it can be in more than one.
 type item struct {
@@ -172,7 +172,7 @@ func (m moving) oneKind() (string, error) {
 		}
 		kind = k
 	}
-	into := map[string][]string{"project": {"folder", ""}, "part": {"project"}, "recording": {"part", "project", ""}, scriptKind: {"folder", "project", ""}}[kind]
+	into := map[string][]string{"project": {"folder", ""}, "part": {"project"}, "recording": {"part", "project", ""}, scriptKind: {"folder", "project", ""}, lookKind: {"folder", "project", ""}}[kind]
 	if to := m.To.Kind; !slices.Contains(into, to) && !(m.To.ID == "" && slices.Contains(into, "")) {
 		return "", errWrongPlace
 	}
@@ -186,6 +186,9 @@ func (h *Hub) move(ctx context.Context, m moving) error {
 	}
 	if kind == scriptKind {
 		return h.moveScripts(ctx, m)
+	}
+	if kind == lookKind {
+		return h.moveLooks(ctx, m)
 	}
 	defer func() { h.orderChanged(err) }()
 	switch kind {
@@ -223,6 +226,10 @@ func (h *Hub) copy(ctx context.Context, m moving) (made []item, err error) {
 	}
 	if kind == scriptKind {
 		made, err = h.copyScripts(ctx, m)
+		return append([]item{}, made...), err
+	}
+	if kind == lookKind {
+		made, err = h.copyLooks(ctx, m)
 		return append([]item{}, made...), err
 	}
 	defer func() { h.orderChanged(err) }()
@@ -299,11 +306,11 @@ func (h *Hub) putFolder(ctx context.Context, do, id string, back []string) ([]st
 // ---- For an AI
 
 func (a asker) organiseTools() []mcp.Tool {
-	kinds := []string{"folder", "project", "part", "recording", scriptKind}
+	kinds := []string{"folder", "project", "part", "recording", scriptKind, lookKind}
 	things := object{"type": "array", "description": "What to move, all of one kind. Folders and projects can go together",
-		"items": object{"type": "object", "required": []string{"kind", "id"}, "properties": object{"kind": pick("What it is", kinds...), "id": text("Its id, from list_projects. For a script, its filename from list_scripts"),
+		"items": object{"type": "object", "required": []string{"kind", "id"}, "properties": object{"kind": pick("What it is", kinds...), "id": text("Its id, from list_projects. For a script, its filename from list_scripts. For a look, from studio_kit"),
 			"from": text("For a recording that is in more than one part: the id of the part it is moved out of")}}}
-	to := object{"to": text("The id of where it goes: a folder for a folder or a project, a project for a part, a part or a project for a recording, a project or a folder for a script. Leave it out for out of all of them"),
+	to := object{"to": text("The id of where it goes: a folder for a folder or a project, a project for a part, a part or a project for a recording, a project or a folder for a script or a look. Leave it out for out of all of them"),
 		"before": text("Put it before this one that is there, by its id. Leave it out for the end")}
 	with := func(more object) object {
 		o := object{}
@@ -322,10 +329,10 @@ func (a asker) organiseTools() []mcp.Tool {
 			Description: "Give a folder another name.",
 			Input:       object{"folder": text("Its id, from list_projects"), "name": text("Its new name")}, Do: withArgs(a.renameFolder)},
 		{Name: "move", Title: "Move things", Required: []string{"items"},
-			Description: "Move projects and folders into a folder, a part into another project, a recording into another part or project, or a script into a project or a folder, or change the order of any of them. A part takes its recordings with it. It changes where they are listed, and can be moved back.",
+			Description: "Move projects and folders into a folder, a part into another project, a recording into another part or project, or a script or a look into a project or a folder, or change the order of any of them. A part takes its recordings with it. It changes where they are listed, and can be moved back.",
 			Input:       with(object{"items": things}), Do: withArgs(a.moveThings)},
 		{Name: "copy", Title: "Copy things", Required: []string{"items"},
-			Description: "Make another of a project, a folder with everything in it, or a part, a script, or list a recording in a second part. The footage is kept once, and both use the same recordings.",
+			Description: "Make another of a project, a folder with everything in it, a part, a script or a look, or list a recording in a second part. The footage is kept once, and both use the same recordings.",
 			Input:       with(object{"items": things}), Do: withArgs(a.copyThings)},
 		{Name: "archive_folder", Title: "Archive a folder", Required: []string{"folder"},
 			Description: "Put a folder and the projects in it in the Archive. Each project can be restored by itself, and brings the folder back.",

@@ -103,7 +103,7 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
 
   // the menu, with the names of what it can do; the browser's own with Shift and in a box to type in
   await row('One').click({ button: 'right' });
-  assert.deepEqual(await page.locator('.menu button span').allTextContents().then((x) => x.filter((n) => n !== 'Open its folder')), ['Open', 'Make the edit', 'Its scripts', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
+  assert.deepEqual(await page.locator('.menu button span').allTextContents().then((x) => x.filter((n) => n !== 'Open its folder')), ['Open', 'Make the edit', 'Its scripts', 'Its looks', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.menu').count(), 0);
   await row('One').click({ button: 'right', modifiers: ['Shift'] });
@@ -324,6 +324,69 @@ const scripts = () => machine(8570, ({ home }) => projectsPage('scripts', home, 
   await page.waitForSelector('.rail [data-to=prompter][aria-current=page]');
 }));
 
+const looks = () => machine(8610, ({ home }) => projectsPage('looks', home, { viewport: { width: 1280, height: 800 } }, async ({ page, says, lists, row, press, open }) => {
+  const undo = async () => { await page.keyboard.press('Control+z'); await says('Undone'); };
+  const sub = (name) => row(name).locator('.ws .m').textContent();
+  await page.click('.rail [data-to=lights]');
+  await page.click('.sec-bar [data-to=looks]');
+  assert.equal(await page.locator('.rail [data-to=lights]').getAttribute('aria-current'), 'page');
+  const start = ['Client work', 'Two', 'One', 'Daylight', 'Evening glow', 'Night blue'];
+  await lists(start);
+  assert.equal(await sub('Daylight'), '2 lights, 5600K');
+  assert.equal(await sub('Evening glow'), '2 lights, 3200K, for Bike review');
+  await row('Daylight').locator('.go1').click();
+  await says('The lights go to Daylight');
+
+  // the lights as they are now, named in the list
+  await page.click('.tb [data-org=add]');
+  await page.waitForSelector('#rename');
+  await page.keyboard.type('Interview');
+  await page.keyboard.press('Enter');
+  await says('Renamed to Interview');
+  await lists(['Client work', 'Two', 'One', 'Interview', 'Daylight', 'Evening glow', 'Night blue']);
+
+  // the menu, into a project, and what is found there
+  await row('Daylight').click({ button: 'right' });
+  assert.deepEqual(await page.locator('.menu button span').allTextContents(), ['Go to this look', 'Save the lights over it', 'Use it for a part…', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
+  await page.screenshot({ path: join(pictures, 'looks.png') });
+  await press('Save the lights over it');
+  await says('Daylight is now how the lights are');
+  assert.equal(await sub('Daylight'), '2 lights, 4400K');
+  await page.click('[data-do=undo]');
+  await says('Undone');
+  assert.equal(await sub('Daylight'), '2 lights, 5600K');
+  await row('Daylight').locator('.go1').focus();
+  await page.keyboard.press('Control+x');
+  await open('One');
+  await page.keyboard.press('Control+v');
+  await says('Daylight moved to One');
+  await lists(['Daylight']);
+  await row('Daylight').locator('.go1').focus();
+  await page.keyboard.press('Control+d');
+  await lists(['Daylight', 'Daylight (2)']);
+  await undo();
+  await lists(['Daylight']);
+
+  // for a part of its project
+  await row('Daylight').click({ button: 'right' });
+  await press('Use it for a part…');
+  await page.locator('.pickr .in2 .tn').first().click();
+  await page.click('.pickr [data-org=put]');
+  await says('sets the lights to Daylight');
+  await row('Daylight').locator('[data-org=dots]').click();
+  await press('Delete');
+  await says('Daylight is in the recycle bin');
+  await lists([]);
+  await undo();
+  await lists(['Daylight']);
+
+  // the same from its project
+  await page.click('.rail [data-to=projects]');
+  await row('One').click({ button: 'right' });
+  await press('Its looks');
+  await lists(['Daylight']);
+}));
+
 const small = () => machine(8590, ({ home }) => projectsPage('scripts-phone', home, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async ({ page, row, lists }) => {
   await page.tap('.nav.low [data-do=more]');
   await page.tap('#more [data-to=scripts]');
@@ -332,6 +395,11 @@ const small = () => machine(8590, ({ home }) => projectsPage('scripts-phone', ho
   await row('Intro').locator('.go1').tap();
   await page.waitForSelector('#scwords');
   await page.screenshot({ path: join(pictures, 'script-phone.png') });
+  await page.tap('.nav.low [data-do=more]');
+  await page.tap('#more [data-to=lights]');
+  await page.tap('.sec-bar [data-to=looks]');
+  await lists(['Client work', 'Two', 'One', 'Daylight', 'Evening glow', 'Night blue']);
+  await page.screenshot({ path: join(pictures, 'looks-phone.png') });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 }));
 
@@ -358,11 +426,17 @@ const practice = () => machine(8550, ({ home }) => projectsPage('practice', `${h
   await page.locator('.fr', { hasText: 'Intro' }).locator('.go1').focus();
   await page.keyboard.press('Control+d');
   await page.waitForFunction(() => /Intro copy/.test(document.querySelector('main').textContent));
+  await page.click('.rail [data-to=lights]');
+  await page.click('.sec-bar [data-to=looks]');
+  await lists(['Bikes', 'Warm evening', 'Daylight']);
+  await page.locator('.fr', { hasText: 'Daylight' }).locator('.go1').focus();
+  await page.keyboard.press('Control+d');
+  await lists(['Bikes', 'Warm evening', 'Daylight', 'Daylight (2)']);
   assert.deepEqual(calls, []);
 }));
 
 try {
-  const wrong = (await Promise.allSettled([mouse(), finger(), scripts(), small(), practice()])).filter((d) => d.reason).map((d) => d.reason.message);
+  const wrong = (await Promise.allSettled([mouse(), finger(), scripts(), looks(), small(), practice()])).filter((d) => d.reason).map((d) => d.reason.message);
   if (wrong.length) { console.error(wrong.join('\n\n')); process.exitCode = 1; }
 } finally {
   await browser.close();

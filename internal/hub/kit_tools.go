@@ -123,7 +123,7 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 	}
 	return object{"lights": only(lights.Lights, "id", "name", "kind", "state", "status", "problem", "kelvin_range", "strip"),
 		"animation": lights.Animation, "animations": only(lights.Animations, "id", "name", "motion"), "places": lights.Places, "can_put_back": lights.Back, "pictures": lights.Pictures,
-		"looks": only(lights.Looks, "id", "name"), "scenes": list, "moves": only(kit.Moves, "id", "name", "playing", "problem"), "moving_kit": only(kit.Devices, "id", "name", "device", "status", "problem")}, nil
+		"looks": only(lights.Looks, "id", "name", "project"), "scenes": list, "moves": only(kit.Moves, "id", "name", "playing", "problem"), "moving_kit": only(kit.Devices, "id", "name", "device", "status", "problem")}, nil
 }
 
 func (a asker) setLights(ctx context.Context, args struct {

@@ -168,6 +168,7 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 	h.binRoutes(mux)
 	h.organiseRoutes(mux)
 	h.scriptRoutes(mux)
+	h.lookRoutes(mux)
 	h.sceneRoutes(mux)
 	h.prompterRoutes(mux)
 

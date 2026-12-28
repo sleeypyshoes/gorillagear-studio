@@ -105,6 +105,25 @@ function scripts(path, send) {
   if (send) { const it = { title: send.name, filename: `${send.name}.md`, source: 'saved', text: send.text, project: send.project, folder: send.folder, at: -1, edited: Date.now() }; all.unshift(it); return it; }
   return { scripts: all.map(({ text, ...x }) => ({ ...x, words: text.replace(/#/g, '').split(/\s+/).filter(Boolean).length })) };
 }
+// Looks, as Multicam would.
+const looksNow = () => (made.looks ||= [['Warm evening', 3200], ['Daylight', 5600]].map(([name, kelvin], at) => ({ id: name, name, kelvin, lights: 3, project: '', folder: '', at })));
+function looks(path, send) {
+  const [, , , id, act] = path.split('/'), all = looksNow(), l = all.find((x) => x.id === decodeURIComponent(id || ''));
+  if (act === 'use') return {};
+  if (l) { if (send.name) l.name = send.name; return send.again ? { undo: 'before' } : {}; }
+  if (!send) return { looks: all.map((x) => ({ ...x })) };
+  const it = { id: `l${made.ids++}`, name: send.name, kelvin: 4400, lights: 3, project: send.to.kind === 'project' ? send.to.id : '', folder: send.to.kind === 'folder' ? send.to.id : '', at: -made.ids };
+  all.push(it);
+  return { id: it.id };
+}
+function moveLooks(what, items, to, before) {
+  const all = looksNow(), its = items.map((x) => { const l = all.find((y) => y.id === x.id); if (what === 'move') return l; const it = { ...l, id: `l${made.ids++}`, name: `${l.name} (2)` }; all.push(it); return it; });
+  its.forEach((l) => { l.project = to.kind === 'project' ? to.id : ''; l.folder = to.kind === 'folder' ? to.id : ''; });
+  const rest = all.filter((l) => !its.includes(l)).sort((a, b) => a.at - b.at), i = rest.findIndex((l) => l.id === before);
+  rest.splice(i < 0 ? rest.length : i, 0, ...its);
+  rest.forEach((l, k) => { l.at = k; });
+  return { made: its.map((l) => ({ kind: 'look', id: l.id })) };
+}
 function moveScripts(what, items, to, before) {
   const all = scriptsNow(), name = (id) => id.replace('saved/', ''), its = items.map((x) => { const s = all.find((y) => y.filename === name(x.id)); if (what === 'move') return s; const it = { ...s, title: `${s.title} copy`, filename: `${s.title} copy.md` }; all.push(it); return it; });
   its.forEach((s) => { s.project = to.kind === 'project' ? to.id : ''; s.folder = to.kind === 'folder' ? to.id : ''; });
@@ -138,6 +157,7 @@ function organise(path, send) {
   if (what === 'folders') { f.name = send.name; return {}; }
   const { items, to, before } = send, put = [];
   if (items[0].kind === 'script') return moveScripts(what, items, to, before);
+  if (items[0].kind === 'look') return moveLooks(what, items, to, before);
   for (const x of items) {
     if (x.kind === 'recording') {
       const from = x.from === undefined ? listsOf('') : listsOf(x.from), all = [made.projects.loose, ...projects.flatMap((p) => p.parts.map((y) => y.recordings))], r = (from.some((y) => y.id === x.id) ? from : all.find((l) => l.some((y) => y.id === x.id))).find((y) => y.id === x.id);
@@ -193,6 +213,12 @@ function bin(send) {
     kept.unshift({ kind: 'script', app: 'piprompter', id: send.id, name: s.title, state: send.do === 'delete' ? 'deleted' : 'archived', at: Date.now(), recordings: 0, here: 0, seconds: 0, bytes: 0, only: 0, back: () => scriptsNow().push(s) });
     return { back: { kind: 'script', app: 'piprompter', id: send.id } };
   }
+  if (send.kind === 'look') {
+    const l = looksNow().find((x) => x.id === send.id), said = { kind: 'look', app: 'multicam', id: send.id };
+    made.looks = made.looks.filter((x) => x !== l);
+    kept.unshift({ ...said, name: l.name, state: send.do === 'delete' ? 'deleted' : 'archived', at: Date.now(), recordings: 0, here: 0, seconds: 0, bytes: 0, only: 0, back: () => looksNow().push(l) });
+    return { back: said };
+  }
   const homes = send.kind === 'project' ? [projects] : send.kind === 'part' ? projects.map((p) => p.parts) : [loose, ...projects.flatMap((p) => p.parts.map((x) => x.recordings))];
   const home = homes.find((h) => h.some((x) => x.id === send.id)), i = home.findIndex((x) => x.id === send.id), it = home[i];
   const recs = send.kind === 'project' ? it.parts.flatMap((x) => x.recordings) : send.kind === 'part' ? it.recordings : [it];
@@ -210,7 +236,8 @@ export async function answer(path, send) {
   if (what === 'bin') return bin(send);
   if (path === '/api/filming') { made.filming = send.part ? send : null; return {}; }
   if (what === 'scripts') return scripts(path, send);
-  if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })), looks: [{ id: 'Warm evening', name: 'Warm evening', project: '' }] };
+  if (what === 'looks') return looks(path, send);
+  if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })), looks: looksNow().map(({ id: l, name }) => ({ id: l, name, project: '' })) };
   if (['folders', 'move', 'copy'].includes(what)) return organise(path, send);
   if (what === 'recordings') return act === 'play' ? {} : place(id, send);
   if (what === 'play') return {};

@@ -13,6 +13,7 @@ import { esc } from './page.js';
  *   first(x), own(x)        for one thing: what a press does, and its own entries in the menu
  *   fresh(parent)           starts a new one there. New is what that is called
  *   rename(x, name)         gives back its id from then on, or nothing
+ *   make(to, name)          only if one is made in the list with a plain name: gives back its id
  */
 export function thingList({ ui, projects, call, refresh, say, top, bin, org, openProject, of }) {
   const at = () => ui.at[of.id];
@@ -92,6 +93,7 @@ export function thingList({ ui, projects, call, refresh, say, top, bin, org, ope
       return !!await send(x.kind === 'folder' ? `/api/folders/${encodeURIComponent(x.id)}` : `/api/projects/${encodeURIComponent(x.id)}`, { name });
     },
     async make(kind, parent, name) {
+      if (kind === of.item) { const id = await of.make(place(parent), name); await again(); return id && `${of.item}:${id}`; }
       return (await send('/api/folders', { name, in: parent || '', for: of.id }))?.id;
     },
     // What is in a folder goes with it, and comes back with it

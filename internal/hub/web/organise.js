@@ -396,7 +396,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     away: (d) => away(o.sel, d.how),
     several: (d, e, b) => { const r = b.getBoundingClientRect(); openMenu(r.right - 284, r.top - 300, o.sel); },
     to: (d) => { o.pick.to = d.key || null; show(); },
-    put: () => { const { keys, to } = o.pick; o.pick = null; show(); move(keys, to); },
+    put: () => { const { keys, to, of } = o.pick; o.pick = null; show(); if (of) of.put(of.list.find((x) => x.id === to)); else move(keys, to); },
   };
 
   // ---- Drawing
@@ -416,12 +416,20 @@ export function organiser({ el, show, say, page: pageNow }) {
     return `<button class="veil menuv" data-org="shut" aria-label="Shut the menu" tabindex="-1"></button><div class="menu" id="menu" role="menu" aria-label="${esc(name)}" style="left:${x}px;top:${y}px"><p>${esc(name)}</p>${groups(keys, here).map((g, i) => `${i ? '<hr>' : ''}${g.map(([label, , key = '', cls = ''], j) => `<button role="menuitem" class="${cls}" data-org="item" data-g="${i}" data-i="${j}"><span>${esc(label)}</span>${key ? `<kbd>${key}</kbd>` : ''}</button>`).join('')}`).join('')}</div>`;
   }
   function pickHTML() {
+    if (o.pick.of) return chooseHTML(o.pick);
     const p = o.pick, title = `Move ${named(p.keys)} to…`, top = [null, LOOSE].filter((t) => accepts(t, p.keys)), at = p.to === undefined ? '' : where(p.to);
     return `<button class="veil dark" data-org="shut" aria-label="Cancel" tabindex="-1"></button><section class="pickr" id="pickr" role="dialog" aria-modal="true" aria-label="${esc(title)}"><h2>${esc(title)}</h2><div class="in2">${top.map((t) => `<div class="t${p.to === t ? ' on' : ''}"><button class="tn" style="padding-left:10px" data-org="to" data-key="${t || ''}"><span>${t ? 'Not in a part yet' : `${esc(page.name)}, in no folder`}</span></button></div>`).join('')}${branch(null, 0, p)}</div><div class="opts"><button class="b" data-org="shut">Cancel</button><button class="b p" data-org="put"${p.to === undefined ? ' disabled' : ''}>${at ? `Move to ${esc(at)}` : 'Move here'}</button></div></section>`;
   }
 
+  /** The same box for a page's own list, such as the parts that a look can be for. of: { title, button, list: [{ id, name, sub }], put(one) } */
+  function chooseHTML({ of, to }) {
+    const at = of.list.find((x) => x.id === to);
+    return `<button class="veil dark" data-org="shut" aria-label="Cancel" tabindex="-1"></button><section class="pickr" id="pickr" role="dialog" aria-modal="true" aria-label="${esc(of.title)}"><h2>${esc(of.title)}</h2><div class="in2">${of.list.map((x) => `<div class="t${x === at ? ' on' : ''}"><button class="tn" style="padding-left:10px" data-org="to" data-key="${esc(x.id)}"${x === at ? ' aria-current="true"' : ''}><span>${esc(x.name)}</span><span class="m">${esc(x.sub)}</span></button></div>`).join('')}</div><div class="opts"><button class="b" data-org="shut">Cancel</button><button class="b p" data-org="put"${at ? '' : ' disabled'}>${at ? `${esc(of.button)} ${esc(at.name)}` : esc(of.button)}</button></div></section>`;
+  }
+  function choose(of) { Object.assign(o, { pick: { keys: [], to: undefined, of }, menu: null }); show(); el.querySelector('.pickr .in2 button')?.focus(); }
+
   return {
-    o, get, inside, path, go, make, rename, move, away, undo, many,
+    o, get, inside, path, go, make, rename, move, away, undo, many, choose,
     /** Call before a page is drawn. */
     read,
     leave() { if (o.drag) drop(false); Object.assign(o, { sel: [], choosing: false, menu: null, pick: null, ren: null, q: '' }); },

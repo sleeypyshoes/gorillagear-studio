@@ -339,7 +339,7 @@ function sortPage(data, ui) {
 
 // ---- Doing things
 
-export function projectActions({ ui, call, refresh, show, say, data, el, here, apps, openPrompter, openCameras, openSync, openScripts, others }) {
+export function projectActions({ ui, call, refresh, show, say, data, el, here, apps, openPrompter, openCameras, openSync, openList, others }) {
   // What a device has, asked before anything is copied
   async function lookThere(from) {
     const d = ui.device;
@@ -516,7 +516,7 @@ export function projectActions({ ui, call, refresh, show, say, data, el, here, a
   };
 
   const org = organiser({ el, show, say, page: () => (ui.page !== 'projects' ? others() : data() && !data().error ? list : null) });
-  const list = projectList({ ui, data, here, call, refresh, say, top, bin, does, openScripts, org: () => org });
+  const list = projectList({ ui, data, here, call, refresh, say, top, bin, does, openList, org: () => org });
 
   return {
     does,
@@ -557,7 +557,7 @@ export function projectActions({ ui, call, refresh, show, say, data, el, here, a
 
 // ---- The list, for organise.js
 
-function projectList({ ui, data, here, call, refresh, say, top, bin, does, openScripts, org }) {
+function projectList({ ui, data, here, call, refresh, say, top, bin, does, openList, org }) {
   const LOOSE = 'loose';
   const recording = (r, parent) => ({ key: `${parent}~${r.id}`, kind: 'recording', id: r.id, parent, name: r.name || 'Recording', at: r.started, made: r.started, of: r,
     sub: [when(r), facts(r), r.places > 1 && `in ${r.places} parts`, !r.here && 'not on this machine right now'].filter(Boolean).join(', ') });
@@ -612,7 +612,7 @@ function projectList({ ui, data, here, call, refresh, say, top, bin, does, openS
         const premiere = x.of.edit && folders && !x.of.edit.sound_only && h.editors?.here.includes('premiere');
         const on = (f) => () => { if (ui.project !== x.id) does.pjopen({ id: x.id }); return f(); };
         return [filmed(x.of) > 0 && ['Make the edit', on(does.pjedit)], premiere && ['Open in Premiere', on(async () => { does.pjedit(); await does.pjinto({ in: 'premiere' }); })],
-          ['Its scripts', () => openScripts(x.id)], data().shared && !ui.fetch?.going && ['Fetch from the other machine', on(does.pjfetch)], folders && ['Open its folder', () => does.pjfolder({ id: x.id })]];
+          ['Its scripts', () => openList('scripts', x.id)], ['Its looks', () => openList('looks', x.id)], data().shared && !ui.fetch?.going && ['Fetch from the other machine', on(does.pjfetch)], folders && ['Open its folder', () => does.pjfolder({ id: x.id })]];
       }
       if (x.kind === 'part') {
         const to = async (what) => { await does.pjto({ project: x.parent, part: x.id }); const f = document.getElementById(`${what}-${x.id}`); f?.scrollIntoView({ block: 'center' }); f?.focus(); };

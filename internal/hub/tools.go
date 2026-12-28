@@ -230,6 +230,8 @@ func (h *Hub) appUpTo(ctx context.Context, most int, id, method, path string, se
 			v := since[id+" "+path]
 			if v == "" && strings.HasPrefix(path, "/assist") {
 				v = "0.30.0"
+			} else if strings.HasPrefix(path, "/api/looks/") && strings.HasSuffix(path, "/copy") {
+				v = "0.41.0"
 			}
 			if v != "" {
 				needs = v + " or newer"

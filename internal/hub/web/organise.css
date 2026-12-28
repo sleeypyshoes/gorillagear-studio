@@ -30,6 +30,7 @@
 .hub:has(.selbar) .note{bottom:96px}
 .pickr{position:fixed;z-index:9;left:50%;top:50%;transform:translate(-50%,-50%);width:min(460px,calc(100vw - 28px));max-height:calc(100vh - 28px);display:flex;flex-direction:column;gap:12px;padding:22px;border-radius:18px;background:var(--panel);box-shadow:0 20px 60px rgba(0,0,0,.6)} .pickr h2{font-size:20px;overflow-wrap:anywhere} .pickr .in2{overflow:auto;min-height:120px;display:flex;flex-direction:column;gap:2px;background:var(--bg);border-radius:12px;padding:6px} .pickr .t{min-height:44px} .pickr .opts{justify-content:flex-end} .pickr .opts .b{max-width:100%;white-space:normal}
 /* Writing a script */
+.hub .lk-bar{background:none;padding:0;margin:-6px 0 -4px;justify-content:flex-start}
 .sc-top{display:flex;flex-wrap:wrap;gap:10px 14px} .sc-top>.field{flex:1 1 320px;min-width:0;font:italic 800 26px/1.2 Jost,Inter,system-ui,sans-serif;height:56px} .hub .sc-words{flex:1;min-height:52vh;padding:22px 24px;font:400 18px/1.65 Inter,"Segoe UI",system-ui,sans-serif;resize:vertical}
 @media (hover:none){.tick{display:none} .some .tick{display:flex} .grip{display:flex}}
 @media (max-width:980px),(max-height:680px){.tree{display:none} .selbar{left:92px;right:16px;bottom:10px} .tick{display:none} .some .tick{display:flex} .grip{display:flex} .fh h1{font-size:30px} .fh>.px{display:none} .fr{min-height:58px} .hub:has(.tree) .main{gap:10px} .fr .pj-dots{width:130px} .menu button{min-height:44px} .menu kbd{display:none}}

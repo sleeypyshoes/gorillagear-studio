@@ -17,6 +17,7 @@ import { SECTIONS, appSection, sectionActions, sectionOf, sectionOpen, sectionPa
 import { CLIPS, clipsPage, entryOf, settingsPage, settingsTop, toSettings } from './settings.js';
 import { clipsTile, emptyPanel, shootPanel } from './shoot.js';
 import { showMe } from './show-me.js';
+import { lookActions } from './looks.js';
 import { scriptActions } from './scripts.js';
 import { statusBar } from './status.js';
 import { opened, updateActions, updateReady, updateTile, updatingPage } from './update.js';
@@ -91,7 +92,7 @@ async function refresh() {
       if (!practising) setTimeout(() => turnTo(now.go)); // also a window that has only just been opened for it
       went = now.go.at;
     } else went ??= 0;
-    if (['projects', 'scripts'].includes(ui.page)) projects = await call('/api/projects').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
+    if (['projects', 'scripts', 'looks'].includes(ui.page)) projects = await call('/api/projects').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
     if (ui.page === 'podcast') [interview, podcast] = await Promise.all(['/api/interview', '/api/podcast'].map((x) => call(x).catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; })));
     if (ui.page === 'editor') editing = await call('/api/editor').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
     if (inSettings('plugins')) plugins = await call('/api/plugins');
@@ -112,7 +113,7 @@ async function refresh() {
   showMe.offer(here);
   show();
   if (ui.page === 'projects') projectPages.looked();
-  if (ui.page === 'scripts') scriptPages.looked().catch(() => {}); // the next time says what is wrong
+  if (LISTS[ui.page]) LISTS[ui.page].looked().catch(() => {}); // the next time says what is wrong
 }
 
 // The only thing a device sees before it is in.
@@ -251,11 +252,11 @@ function show() {
   const section = updating ? null : sectionOf(ui.page);
   const own = list.find((m) => m.own);
   const busy = (app, what) => own.apps.some((x) => x.id === app && x.busy.includes(what));
-  const item = (id, name, drawing, live = '', fresh = '') => `<button class="ri${live ? ' live' : ''}" data-do="page" data-to="${id}"${ui.page === id ? ' aria-current="page"' : ''}>${drawing}<span>${name}</span>${live || fresh ? `<i${live ? '' : ' class="fresh"'} role="img" aria-label="${esc(live || fresh)}"></i>` : ''}</button>`;
+  const item = (id, name, drawing, live = '', fresh = '') => `<button class="ri${live ? ' live' : ''}" data-do="page" data-to="${id}"${ui.page === id || ui.page === 'looks' && id === 'lights' ? ' aria-current="page"' : ''}>${drawing}<span>${name}</span>${live || fresh ? `<i${live ? '' : ' class="fresh"'} role="img" aria-label="${esc(live || fresh)}"></i>` : ''}</button>`;
   const parts = Object.fromEntries(SECTIONS.map((s) => [s.id, item(s.id, s.name, icon[s.icon], busy(s.app, 'recording') && s.id !== 'lights' ? 'Recording' : '')]));
   const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), scripts: item('scripts', 'Scripts', icon.script), podcast: item('podcast', 'Podcast', icon.interview), editor: item('editor', 'Editor', icon.editor), settings: item('settings', 'Settings', icon.settings, '', updateReady(here)) };
   const hire = mayHire(here, pair(list)) ? hireItem(here, ui.page) : '';
-  const more = ['scripts', 'lights', 'podcast', 'sync', 'editor', 'settings', 'hire'];
+  const more = ['scripts', 'lights', 'looks', 'podcast', 'sync', 'editor', 'settings', 'hire'];
   const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}${pages.scripts}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.podcast}${parts.sync}${pages.editor}<hr class="gap">${hire}${addButton('ri')}${pages.settings}</nav>`;
   const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span>${updateReady(here) ? `<i class="fresh" role="img" aria-label="${esc(updateReady(here))}"></i>` : ''}</button></nav>${ui.more ? `<div class="more nav" id="more">${pages.scripts}${parts.lights}${pages.podcast}${parts.sync}${pages.editor}${pages.settings}${addButton('ri')}${hire}</div>` : ''}`;
   const on = others(list).filter((m) => !m.off);
@@ -271,7 +272,7 @@ function show() {
   org.begin();
   const folders = updating ? '' : org.tree(); // drawn first: the page then says which lines it has
   draw(el, `${rail}${folders}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(list.find((m) => m.status)?.status)}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org }) : ui.page === 'scripts' ? scriptPages.html() : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
+<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">${ui.undoes}</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${updating ? '' : org.over()}${card}`);
   org.drawn();
   if (!updating) sectionsDrawn(ui, here, { call, show, settings });
@@ -360,11 +361,13 @@ const projectPages = projectActions({ ui, call, refresh, show, say, el, data: ()
   openCameras: (go) => { does.page({ to: 'cameras' }); ui.go = go; show(); },
   openSync: (id) => { does.page({ to: 'sync' }); ui.go = `project:${id}`; show(); },
   openPrompter: () => openPrompter(),
-  openScripts: (id) => { does.page({ to: 'scripts' }); scriptPages.at(id); show(); },
-  others: () => (ui.page === 'scripts' && !(ui.script && !ui.kept) && projects && !projects.error ? scriptPages.page : null) });
+  openList: (list, id) => { does.page({ to: list }); LISTS[list].at(id); show(); },
+  others: () => (LISTS[ui.page] && !(ui.script && !ui.kept) && projects && !projects.error ? LISTS[ui.page].page : null) });
 const openPrompter = () => { ui.way = here.here ? 'prompter' : 'remote'; return does.page({ to: 'prompter' }); };
-const scriptPages = scriptActions({ ui, call, refresh, show, say, openPrompter, projects: () => projects, here: () => here, org: () => projectPages.org, bin: projectPages.bin,
-  openProject: (id) => { does.page({ to: 'projects' }); return does.pjopen({ id }); } });
+const openProject = (id) => { does.page({ to: 'projects' }); return does.pjopen({ id }); };
+const scriptPages = scriptActions({ ui, call, refresh, show, say, openPrompter, openProject, projects: () => projects, here: () => here, org: () => projectPages.org, bin: projectPages.bin });
+const lookPages = lookActions({ ui, call, refresh, show, say, openProject, projects: () => projects, org: () => projectPages.org, bin: projectPages.bin });
+const LISTS = { scripts: scriptPages, looks: lookPages };
 
 const interviewPages = interviewActions({ ui, call, refresh, show, say, copy, data: () => interview });
 const podcastPages = podcastActions({ ui, call, refresh, show, say, data: () => podcast });
@@ -376,6 +379,7 @@ const does = {
   ...editorPages.does,
   ...projectPages.does,
   ...scriptPages.does,
+  ...lookPages.does,
   ...updateActions({ ui, call, refresh, say, show }),
   undo: () => { const undo = ui.undo; ui.note = ''; ui.undo = null; return undo?.(); },
   ...partActions(() => show()),
@@ -457,7 +461,7 @@ const does = {
   page: (d) => {
     if (ui.page === 'scripts' && !scriptPages.mayGo()) return;
     if (d.to !== ui.page) { projectPages.org.leave(); scriptPages.leave(); ui.kept = ''; }
-    if (d.to === 'scripts') { ui.at.scripts = null; scriptPages.leave(); ui.kept = ''; }
+    if (LISTS[d.to]) { ui.at[d.to] = null; scriptPages.leave(); ui.kept = ''; }
     Object.assign(ui, { more: false, go: '', step: 0 });
     if (practising && sectionOf(d.to)) made.opened = d.to;
     if (d.to === 'projects') projectPages.start();
