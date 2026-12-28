@@ -263,7 +263,10 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         // Another machine's pages have no business with the Studio on this one
         if let host = action.request.url?.host, Studios.isSelf(host), !Studios.isSelf(showing?.host ?? "") { return decide(.cancel) }
         guard let url = action.request.url, url.scheme == Self.files || action.targetFrame?.isMainFrame ?? true, !ours(url) else {
-            if action.targetFrame?.isMainFrame ?? false { going = action.request.url }
+            if action.targetFrame?.isMainFrame ?? false {
+                going = action.request.url
+                log("ASKED \(Date().formatted(.iso8601)) for \(going?.absoluteString ?? "") at \(v.url?.absoluteString ?? "nowhere"), sent by \(action.request.value(forHTTPHeaderField: "Referer") ?? "nobody"), kind \(action.navigationType.rawValue)")
+            }
             return decide(.allow)
         }
         follow(url)
