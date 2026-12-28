@@ -25,7 +25,7 @@ const fresh = () => ({
   since: Date.now(), opened: '', looked: '',
   theme: themes.includes(asked) ? asked : 'midnight', premiere: 0, sound: '', open: false,
   folders: [{ path: 'Practice shoots', there: true }],
-  pin: { on: false, chosen: true, pin: '', devices: [] },
+  pin: { on: false, chosen: true, pin: '' },
   features: [feature('piprompter', 'PiPrompter', 'captions', 'Live captions'), feature('multicam', 'Multicam', 'switching', 'Live switching'), feature('multicam', 'Multicam', 'monitoring', 'Monitoring tools')],
   projects: practiceProjects(), filming: null, ids: 1,
   plugins: [{ id: 'practice.clock', name: 'Take clock', what: 'A big clock with how long this take has been running', type: 'panel', for: ['multicam'], uses: {}, wants: ['Know when a take starts and stops'], on: false }],

@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/desktop"
@@ -93,26 +94,27 @@ type Hub struct {
 	closing  sync.Once
 	Replaced chan struct{} // closed once an update has put another hub in this one's place
 
-	guesses  guesses
-	askers   askers // devices that wait to be let in
-	visits   visits
-	finder   finder
-	joining  joining
-	entries  entries // for the windows of a linked machine
-	guests   guests
-	calling  meetingLine // to where a guest from anywhere is met
-	podcast  *podcasts
-	linkedMu sync.Mutex
-	linked   linkedMachine // what the linked machine said it is called
-	asked    requests      // what the connected AIs want a yes for
-	toClear  sync.Map      // footage an AI has been told to check about in the chat: AI and recording -> toClear
-	away     *http.Server  // the door for the internet, while it is open
-	awayPort int
-	signIns  signIns // of AIs that come in by it
-	meetMu   sync.Mutex
-	meeting  bool
-	meetNext time.Time
-	shared   Sharing
+	guesses   guesses
+	askers    askers // devices that wait to be let in
+	visits    visits
+	finder    finder
+	joining   joining
+	saidHello atomic.Value // the sign-in this machine last told the linked one its name with
+	entries   entries      // for the windows of a linked machine
+	guests    guests
+	calling   meetingLine // to where a guest from anywhere is met
+	podcast   *podcasts
+	linkedMu  sync.Mutex
+	linked    linkedMachine // what the linked machine said it is called
+	asked     requests      // what the connected AIs want a yes for
+	toClear   sync.Map      // footage an AI has been told to check about in the chat: AI and recording -> toClear
+	away      *http.Server  // the door for the internet, while it is open
+	awayPort  int
+	signIns   signIns // of AIs that come in by it
+	meetMu    sync.Mutex
+	meeting   bool
+	meetNext  time.Time
+	shared    Sharing
 
 	cloudMu    sync.Mutex // the same, for the cloud
 	clouding   bool

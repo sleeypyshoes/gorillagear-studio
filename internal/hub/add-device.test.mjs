@@ -45,9 +45,9 @@ try {
     assert.ok(await page.locator('.top .add-home').isVisible(), `${name}: at the top of Home`);
     assert.ok(await page.evaluate(() => { const b = document.querySelector('.top .add-home'); return b.scrollWidth <= b.clientWidth && b.getBoundingClientRect().right <= innerWidth; }), `${name}: its words fit`);
     await page.screenshot({ path: join(pictures, `${name}-home.png`) });
-    // and in the menu, whatever is open
+    // and in the menu, whatever is open. A screen as low as the Pi's has no room for it there since the Editor came, so there it is Home's
     if (width <= 600) await page.click('[data-do=more]');
-    await page.locator('.nav [data-do=adddevice]').locator('visible=true').click();
+    await page.locator(height <= 500 ? '.top .add-home' : '.nav [data-do=adddevice]').locator('visible=true').click();
     await page.waitForSelector('.add-pin');
     assert.equal(await page.locator('.add-pin').innerText(), '48271903');
     const box = await page.evaluate(() => { const d = document.querySelector('.add'), pin = d.querySelector('.add-pin').getBoundingClientRect(); return { wide: d.scrollWidth <= d.clientWidth, right: pin.right <= innerWidth, tall: pin.height }; });

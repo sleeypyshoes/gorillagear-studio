@@ -103,6 +103,9 @@ func (h *Hub) otherState(ctx context.Context) (State, error) {
 	var st State
 	err := h.other(ctx, "GET", "/api/state", nil, &st)
 	st.Here, st.Settings = false, nil
+	if err == nil {
+		h.sayHello(ctx)
+	}
 	return st, err
 }
 
