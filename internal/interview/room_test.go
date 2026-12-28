@@ -370,3 +370,115 @@ func TestCertificate(t *testing.T) {
 		t.Error("others on this machine can read its key")
 	}
 }
+
+func TestAnInterviewIsAShootLikeAnyOther(t *testing.T) {
+	r, c, _ := room(t)
+	talking(t, r)
+	must(t, r.Do(Do{Do: "record"}))
+	path := filepath.Join(r.Look().Folder, "shoot.json")
+	var got struct {
+		Format, ID, Name string
+		Started          struct{ TS int64 }
+		Devices          []device
+		Interview        About
+		Kept             string
+	}
+	read := func() {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		must(t, err)
+		must(t, json.Unmarshal(data, &got))
+	}
+	read()
+	id := got.ID
+	if got.Format != "shoot" || got.Name != "Winter: rides" || got.Started.TS != c.at.UnixMilli() || len(id) != 36 || got.Interview.Guest != "Alex" || len(got.Interview.Recordings) != 3 {
+		t.Errorf("%+v", got)
+	}
+	// another app adds to it
+	data, _ := os.ReadFile(path)
+	must(t, os.WriteFile(path, []byte(strings.Replace(string(data), "{", `{"kept":"yes",`, 1)), 0o644))
+	_, err := r.Add(GuestSide, "guest-1-abcdef", 0, 1, "video/mp4", sum("a"), []byte("a"))
+	must(t, err)
+	_, err = r.End(GuestSide, "guest-1-abcdef", 1, false)
+	must(t, err)
+	c.at = c.at.Add(47 * time.Second)
+	must(t, r.Do(Do{Do: "end"}))
+	read()
+	if o := got.Interview.Recordings; got.Kept != "yes" || got.ID != id || got.Interview.Seconds != 47 || o[0].State != Arrived || o[0].File != "Guest/Guest 1.mp4" || o[1].State != Not || len(got.Devices) != 1 || got.Devices[0].Folder != "Guest" {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestAFileTheGuestKept(t *testing.T) {
+	r, _, _ := room(t)
+	talking(t, r)
+	must(t, r.Do(Do{Do: "record"}))
+	_, err := r.Add(GuestSide, "guest-1-abcdef", 0, 9, "video/mp4", sum("part"), []byte("part"))
+	must(t, err)
+	if r.AddFile(1, "IMG.mov", strings.NewReader("whole")) == nil {
+		t.Error("added during the call")
+	}
+	must(t, r.Do(Do{Do: "end"}))
+	folder := r.Look().Folder
+	for _, bad := range []string{"x.exe", ""} {
+		if r.AddFile(1, bad, strings.NewReader("x")) == nil {
+			t.Error("took", bad)
+		}
+	}
+	if r.AddFile(2, "a.mp4", strings.NewReader("x")) == nil || r.AddFile(1, "a.mp4", strings.NewReader("")) == nil {
+		t.Error("took a file for nothing, or an empty one")
+	}
+	must(t, r.AddFile(1, "IMG_1.MOV", strings.NewReader("whole")))
+	for name, want := range map[string]string{"Guest/Guest 1.mov": "whole", ".replaced/Guest 1.mp4": "part"} {
+		if got, err := os.ReadFile(filepath.Join(folder, name)); err != nil || string(got) != want {
+			t.Errorf("%s: %q %v", name, got, err)
+		}
+	}
+	if v := r.Look(); v.Waiting != 0 {
+		t.Error("still waits", v.Waiting)
+	}
+	if a := r.About().Recordings; !a[0].ByHand || a[0].State != Arrived || a[0].File != "Guest/Guest 1.mov" || a[1].Who == "guest" {
+		t.Errorf("%+v", a)
+	}
+	must(t, r.AddFile(1, "again.mov", strings.NewReader("better"))) // the wrong file was picked the first time
+	if got, _ := os.ReadFile(filepath.Join(folder, "Guest/Guest 1.mov")); string(got) != "better" {
+		t.Errorf("%q", got)
+	}
+	if left, _ := filepath.Glob(filepath.Join(folder, ".coming", "*")); len(left) != 0 {
+		t.Error("left behind", left)
+	}
+}
+
+func TestBackToWaitingOutside(t *testing.T) {
+	r, c, _ := room(t)
+	key, token := talking(t, r)
+	must(t, r.Do(Do{Do: "record"}))
+	c.at = c.at.Add(5 * time.Second)
+	must(t, r.Sit(HostSide, "h"))
+	must(t, r.Do(Do{Do: "remove"}))
+	if v := r.Look(); v.Phase != Knocking || v.Takes[0].End == 0 || !r.Mine(key, token) {
+		t.Errorf("%+v", v)
+	}
+	if r.Do(Do{Do: "refuse"}) == nil {
+		t.Error("a guest who was recorded was forgotten, and their recording with them")
+	}
+	must(t, r.Do(Do{Do: "letin"}))
+	must(t, r.Do(Do{Do: "remove"}))
+	must(t, r.Do(Do{Do: "end"}))
+}
+
+func TestHowEachEndIsDoing(t *testing.T) {
+	r, c, _ := room(t)
+	talking(t, r)
+	if v := r.Look(); v.GuestIs != nil {
+		t.Error("made up")
+	}
+	must(t, r.Fare(GuestSide, Health{Picture: true, FPS: 15.2}))
+	if v := r.Look(); v.GuestIs == nil || v.GuestIs.FPS != 15.2 || v.HostIs != nil {
+		t.Errorf("%+v", v)
+	}
+	c.at = c.at.Add(time.Minute)
+	if v := r.Look(); v.GuestIs != nil {
+		t.Error("old news passed off as new")
+	}
+}

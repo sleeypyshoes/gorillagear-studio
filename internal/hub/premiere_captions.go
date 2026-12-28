@@ -92,7 +92,9 @@ func captionsFor(list, all []premiere.Timeline, clips func(string) ([]premiere.C
 			case l.unsure:
 				got.unsure++
 			default:
-				got.lines = append(got.lines, l.Line)
+				if line := withoutUms(l.Line); line.Text != "" {
+					got.lines = append(got.lines, line)
+				}
 			}
 		}
 		for _, l := range got.lines {

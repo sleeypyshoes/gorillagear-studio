@@ -106,7 +106,7 @@ func (h *Hub) mayEnter(r *http.Request) error {
 // asks for the PIN, the ping and signing in.
 func beforePIN(r *http.Request) bool {
 	switch r.URL.Path {
-	case "/api/ping", "/api/login", "/api/ask":
+	case "/api/ping", "/api/login", "/api/ask", "/api/known":
 		return true
 	}
 	return r.Method == http.MethodGet && !strings.HasPrefix(r.URL.Path, "/api/") && !strings.HasPrefix(r.URL.Path, "/try/")

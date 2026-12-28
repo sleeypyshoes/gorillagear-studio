@@ -1,4 +1,4 @@
-// "Your devices" on Home, in a real browser: a long list of sign-ins from testing, one entry for each device, names, and signing the old ones out.
+// "Remotes and prompter screens" on Home, in a real browser: a long list of sign-ins from testing, one entry for each device, names, and signing the old ones out.
 //   node internal/hub/devices.test.mjs <the hub, built> [folder for pictures]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -38,7 +38,8 @@ try {
   const fits = (page) => page.evaluate(() => [...document.querySelectorAll('.devs *')].filter((e) => !e.closest('svg') && e.getBoundingClientRect().right > innerWidth + 1).map((e) => e.outerHTML.slice(0, 80)));
   for (const [size, width, height] of [['wide', 1280, 800], ['pi', 800, 480], ['phone', 390, 844], ['small-phone', 320, 568]]) {
     const page = await open(width, height);
-    assert.deepEqual(await names(page), ['autocue', 'suhail-laptop', 'Studio iPad'], 'one laptop, one iPad, and none of the old ones');
+    assert.deepEqual(await names(page), ['Studio iPad'], 'the iPad, and none of the old ones');
+    assert.deepEqual(await page.locator('.quick .near b').allInnerTexts(), ['suhail-laptop'], 'one laptop, among what runs Studio');
     await page.locator('.devs').screenshot({ path: join(pictures, `${size}-home.png`) });
     await page.getByRole('button', { name: 'See 6 more' }).click();
     assert.equal((await names(page)).length, 8);

@@ -22,6 +22,7 @@ type Pong struct {
 	API      int      `json:"api"`
 	Machine  string   `json:"machine"`
 	Kind     string   `json:"machine_kind,omitempty"`
+	Form     string   `json:"machine_form,omitempty"` // the hub on a phone or a tablet: which of the two
 	TS       int64    `json:"ts"`
 	PID      int      `json:"pid,omitempty"`
 	Busy     []string `json:"busy"`

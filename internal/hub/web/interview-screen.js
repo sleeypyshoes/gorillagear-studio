@@ -1,7 +1,7 @@
 // The call screen: the guest's picture with the questions under it, on Studio's own machine or on the device the host is using. It is the
 // host's end of the call, and records the host and a copy of the call's sound. The copy is what the two recordings are lined up by.
 import { Across } from './interview-across.js';
-import { asker, Call, clock, stayAwake } from './interview-call.js';
+import { asker, Call, clock, Ear, stayAwake } from './interview-call.js';
 import { canRecord, Recordings } from './interview-record.js';
 import { esc } from './page.js';
 
@@ -9,7 +9,8 @@ const $ = (id) => document.getElementById(id);
 // On another device than Studio's own it comes by the guest's door, as a browser needs https for the camera. The key is only in this page's address.
 const key = location.hash.slice(1), base = key ? '/host' : '/api/interview', ask = asker(base, key ? { 'X-Host': key } : {});
 const kept = { get: (k) => localStorage.getItem(`interview ${k}`) || '', set: (k, v) => localStorage.setItem(`interview ${k}`, v) };
-let now = {}, mirror = false, mine = null, call = null, recordings = null, sound = null, making = null, stopping = null, picture = null, said = '', done = false;
+let now = {}, mirror = false, mine = null, call = null, recordings = null, sound = null, making = null, stopping = null, picture = null, said = '', done = false, leaving = false;
+const ears = {}; // how loud each end is
 
 // In the app on a phone or tablet this page is in Studio's own place, so it has the way back, and buttons for what a clicker does.
 const inApp = new URLSearchParams(location.search).get('in') === 'app';
@@ -53,7 +54,7 @@ async function setup(problem = '') {
   }
   $('setup').hidden = false;
   $('setup').innerHTML = `<form><h1 class="j">Your side of the call</h1><p class="m" id="by"></p><video id="see" muted playsinline autoplay></video>
-<label class="f">Microphone<select id="mic"></select></label><div class="meter" role="img" aria-label="How loud your microphone is"><i id="loud"></i></div>
+<label class="f">Microphone<select id="mic"></select></label><div class="meter" role="img" aria-label="How loud your microphone is"><i id="loud"></i></div><p id="hush" role="status"></p>
 <label class="f">What your guest sees<select id="cam"></select></label><p class="m" id="about"></p>
 <label class="t"><input type="checkbox" id="phones"${kept.get('phones') ? ' checked' : ''}><span>I’m wearing headphones or an earpiece<br><span class="m">Or your guest’s voice is in your recording too.</span></span></label>
 <p class="wrong" role="alert" id="wrong">${esc(problem)}</p><button class="b p" id="go" disabled>Ready</button>${inApp ? leave : ''}</form>`;
@@ -97,7 +98,7 @@ async function choose() {
     mine.own = !!show && !cam.startsWith(LIVE); // its picture is only recorded here if nothing else does
     $('see').srcObject = show;
     $('see').hidden = !show;
-    $('about').textContent = cam.startsWith(LIVE) ? 'That camera records itself, so only your voice is recorded here.' : show ? 'Your picture is recorded here too.' : 'Only your voice is recorded here.';
+    $('about').textContent = cam.startsWith(LIVE) ? 'That camera records itself, so your picture will be on the camera. Only your voice is recorded here.' : show ? 'Your picture is recorded here too.' : 'Only your voice is recorded here. If you want a picture of yourself, film it with a camera of your own.';
     $('go').disabled = false;
     meter(turn);
     byItself();
@@ -125,15 +126,31 @@ async function fromMulticam(id) {
   return canvas.captureStream(30);
 }
 
+const HUSHED = { quiet: 'You sound quiet. Turn your microphone up, or move closer to it.', silent: 'Nothing is coming from your microphone. Check that it’s on.' };
+const hushed = (ear) => (ear?.silent ? HUSHED.silent : ear?.quiet ? HUSHED.quiet : '');
+
 function meter(turn) {
-  const ears = new AudioContext(), a = ears.createAnalyser(), data = new Float32Array(a.fftSize);
-  ears.createMediaStreamSource(mine).connect(a);
+  const sound = new AudioContext(), ear = new Ear(sound, new MediaStream(mine.getAudioTracks()));
   const tick = setInterval(() => {
-    if (turn !== trying || $('setup').hidden) { clearInterval(tick); ears.close(); return; }
-    a.getFloatTimeDomainData(data);
-    const loud = Math.sqrt(data.reduce((s, x) => s + x * x, 0) / data.length);
-    $('loud').style.width = `${Math.max(0, Math.min(100, 100 + 20 * Math.log10(loud + 1e-6) * 1.7))}%`;
-  }, 80);
+    if (turn !== trying || $('setup').hidden) { clearInterval(tick); sound.close(); return; }
+    ear.hear();
+    $('loud').style.width = `${ear.part}%`;
+    $('hush').textContent = hushed(ear);
+  }, 100);
+}
+
+// How loud both ends are, all through the call.
+setInterval(() => {
+  if (!ears.you || !call) return;
+  ears.them?.hear();
+  ears.you.hear(ears.them?.now);
+  const bars = $('ears').querySelectorAll('i');
+  for (const [bar, ear] of [[bars[0], ears.you], [bars[1], ears.them]]) { bar.style.width = `${ear?.part || 0}%`; bar.classList.toggle('low', !!ear?.quiet); }
+}, 100);
+async function fare() {
+  if (!mine || !call || done || !now.phase || now.phase === 'over') return;
+  const v = mine.getVideoTracks()[0], a = mine.getAudioTracks()[0], size = v?.getSettings() || {};
+  await ask('/health', { json: { camera: v?.readyState === 'live', camera_records_itself: !!v && !mine.own, microphone: a?.readyState === 'live', width: size.width, height: size.height, loudest_db: Math.round(ears.you?.peak ?? -100), too_quiet: !!hushed(ears.you), connected: call.pc?.connectionState === 'connected' } }).catch(() => {});
 }
 
 // ---- The call
@@ -162,7 +179,9 @@ function begin() {
   sound = new AudioContext();
   sound.resume();
   sound.copy = sound.createMediaStreamDestination();
-  sound.createMediaStreamSource(new MediaStream(mine.getAudioTracks())).connect(sound.copy);
+  const voice = new MediaStream(mine.getAudioTracks());
+  sound.createMediaStreamSource(voice).connect(sound.copy);
+  Object.assign(ears, { you: new Ear(sound, voice), them: null });
   recordings ||= new Recordings(ask, draw);
   if (!call) {
     call = new Call({ ask, host: true, news: hear, theirs: guest, state: draw, across });
@@ -171,6 +190,7 @@ function begin() {
     stayAwake();
     setInterval(draw, 500);
     setInterval(look, 2000);
+    setInterval(fare, 5000);
     look();
   } else {
     call.use(mine);
@@ -187,6 +207,8 @@ function guest(stream) {
   sound.guest?.disconnect(); // of a call that broke
   sound.guest = sound.createMediaStreamSource(new MediaStream(stream.getAudioTracks()));
   sound.guest.connect(sound.copy);
+  ears.them?.close();
+  ears.them = new Ear(sound, new MediaStream(stream.getAudioTracks()));
 }
 
 async function look() { // what isn't part of the call's own news
@@ -201,14 +223,14 @@ function hear(n) {
     call.stop();
     halt();
     release();
-    $('bar').hidden = $('glass').hidden = true;
-    $('setup').hidden = false;
-    $('setup').innerHTML = `<form><h1 class="j">${n.out ? 'This call screen has stopped working.' : 'That’s a wrap.'}</h1><p>${n.out ? 'Its interview is over. For a new one, open the call screen from Studio again.' : 'Your side is in Studio. You can close this page.'}</p></form>`;
+    $('bar').hidden = $('glass').hidden = $('setup').hidden = true;
+    ended(n.out);
     return;
   }
   if (n.lost) { now.lost = true; draw(); return; }
   if (n.moved) { halt(); release(); $('bar').hidden = true; $('glass').hidden = true; $('setup').hidden = false; $('setup').innerHTML = '<form><h1 class="j">The call is open in another window.</h1><p>Carry on there. You can close this one.</p></form>'; return; }
   now = n;
+  if (n.phase === 'over' && !mine) $('setup').hidden = true;
   if (onPrompter && !n.phase) closeSoon(0);
   if (n.id) recordings.talk = n.id;
   const want = n.phase === 'recording';
@@ -238,6 +260,15 @@ function halt() {
 
 const act = (json) => ask('/do', { json }).then(() => { said = ''; }, (e) => { said = e.message; }).then(draw);
 const doing = {
+  close: () => {
+    if (!saved() && !confirm(`${theirsComing() ? `${now.guest}’s recording is` : 'Your side is'} still being saved. Close anyway? It carries on when you open the call screen again.`)) return;
+    leaving = true;
+    halt();
+    release();
+    window.close(); // a browser may not allow it
+    setTimeout(() => { if (key && !inApp) $('end').innerHTML = '<section><h1 class="j">All done.</h1><p>You can close this tab.</p></section>'; else location.assign('/#podcast'); }, 400);
+  },
+  open: () => ask('/folder', { json: {} }).catch((e) => { said = e.message; draw(); }),
   letin: () => act({ do: 'letin' }), refuse: () => act({ do: 'refuse' }), record: () => act({ do: 'record' }), stop: () => act({ do: 'stop' }),
   end: () => { if (confirm('End the interview? Your guest’s recording carries on being sent.')) act({ do: 'end' }); },
   mirror: async () => { await ask('/settings', { json: { mirror: !mirror } }).catch(() => {}); look(); },
@@ -254,8 +285,31 @@ const doing = {
   move: (by) => act({ do: 'question', at: now.at + by }),
 };
 
+// ---- After it
+
+const saved = () => !making && (!recordings || recordings.count().all) && !theirsComing();
+const names = (list) => (list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0]);
+function ended(out = false) {
+  const c = recordings?.count() || { some: false, all: true }, theirs = (now.sending || []).filter((p) => p.who === 'guest' && !p.replaced);
+  const made = theirs.reduce((n, p) => n + p.made, 0), here = theirs.reduce((n, p) => n + p.have, 0), name = now.guest || 'Your guest';
+  const row = (who, whole, part) => `<div><div class="row"><span>${esc(who)}</span><span>${whole ? '✓ Saved' : `${part}%`}</span></div>${whole ? '' : `<div class="far"><i style="width:${part}%"></i></div>`}</div>`;
+  const all = saved() && !now.waiting, took = c.some || theirs.length;
+  const html = `<section><h1 class="j">${out && !took ? 'This call screen has stopped working.' : 'That’s a wrap.'}</h1>
+<p>${out && !took ? 'Its interview is over. For a new one, open the call screen from Studio again.' : !took ? 'Nothing was recorded.' : all ? 'Everything is saved.' : saved() ? `Your side is saved. ${esc(name)}’s is still being sent to Studio, which carries on if you close this.` : 'Still being saved. Keep this open until it’s done.'}</p>
+${took ? `${c.some ? row('Your side', c.all && !making, c.made ? Math.min(99, Math.floor(100 * c.sent / c.made)) : 0) : ''}${theirs.length ? row(`${name}’s own recording`, theirs.every((p) => p.done), made ? Math.min(99, Math.floor(100 * here / made)) : 0) : `<p>Nothing of ${esc(name)}’s own recording has come yet.</p>`}` : ''}
+${took && mine && !mine.own ? `<p>Only your voice was recorded here. ${now.filmed?.length ? `Your picture is on ${esc(names(now.filmed))}.` : 'If a camera filmed you, your picture is on it.'}</p>` : ''}
+${took && now.folder ? `<p class="m">It’s in your shoots, in “${esc(now.folder)}”.</p>` : ''}<p class="wrong" role="alert">${esc(said)}</p>
+<div class="acts"><button class="b${saved() ? ' p' : ''}" type="button" data-do="close">Close</button>${took && !key && !inApp ? '<button class="b" type="button" data-do="open">Open the recording</button>' : ''}</div></section>`;
+  $('end').hidden = false;
+  if (html !== $('end').was) { const on = document.activeElement?.dataset?.do; $('end').was = html; $('end').innerHTML = html; if (on) $('end').querySelector(`[data-do=${on}]`)?.focus(); }
+}
+
 function draw() {
-  if (!call) return;
+  if (!call || done) return;
+  const wrap = now.phase === 'over' && !onPrompter;
+  $('bar').hidden = $('glass').hidden = wrap;
+  $('end').hidden = !wrap;
+  if (wrap) { $('alert').hidden = true; ended(); return; }
   if (onPrompter && now.phase === 'over' && !making && recordings.count().all && !theirsComing()) closeSoon(5000);
   const q = now.questions || [], live = $('them').srcObject && call.pc?.connectionState === 'connected', rec = now.phase === 'recording', name = now.guest || 'Your guest';
   $('them').style.visibility = live ? '' : 'hidden';
@@ -267,8 +321,9 @@ function draw() {
   $('now').textContent = talk ? q[now.at] || '' : '';
   $('next').textContent = talk && q[now.at + 1] ? `Next: ${q[now.at + 1]}` : '';
   $('time').hidden = !rec;
+  $('ears').hidden = onPrompter || !talk || !live;
   $('time').lastElementChild.textContent = rec ? clock(now.since, call.skew) : '';
-  const warn = recordings?.problem || said || (rec && now.stopped ? `${name} stopped their own recording. You still have the call’s sound.` : '');
+  const warn = recordings?.problem || said || (rec && now.stopped ? `${name} stopped their own recording. You still have the call’s sound.` : '') || (talk && live ? hushed(ears.you) : '');
   $('alert').hidden = !warn;
   $('alert').textContent = warn;
   const b = (what, text, more = '') => `<button class="b" data-do="${what}"${more}>${text}</button>`, main = (what, text, c = 'p') => `<button class="b ${c}" data-do="${what}">${text}</button>`;
@@ -280,15 +335,19 @@ function draw() {
 // The buttons go away by themselves, and come back with the mouse or a touch.
 let rest;
 function awake() { $('bar').classList.remove('away'); document.body.style.cursor = ''; clearTimeout(rest); rest = setTimeout(() => { if (onPrompter || now.phase === 'talking' || now.phase === 'recording') { $('bar').classList.add('away'); document.body.style.cursor = 'none'; } }, 4000); }
+// The questions are never under the buttons, whether they show or not: the picture gives up the room.
+new ResizeObserver(() => document.body.style.setProperty('--bar', onPrompter || !$('bar').offsetHeight ? '0px' : `${$('bar').offsetHeight + 34}px`)).observe($('bar'));
 for (const e of ['mousemove', 'touchstart', 'focusin']) addEventListener(e, awake);
 $('setup').addEventListener('click', (e) => { if (e.target.closest('[data-do=leave]')) doing.leave(); });
 $('bar').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { doing[b.dataset.do](); b.blur(); } });
+$('end').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) doing[b.dataset.do](); });
+addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('end').hidden) doing.close(); });
 // A clicker or a pedal goes through the questions.
 addEventListener('keydown', (e) => {
-  if (!$('setup').hidden || e.target.closest?.('button')) return;
+  if (!$('setup').hidden || !$('end').hidden || e.target.closest?.('button')) return;
   if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) doing.move(1); else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) doing.move(-1); else return;
   e.preventDefault();
 });
-addEventListener('beforeunload', (e) => { if (making || theirsComing()) e.preventDefault(); });
+addEventListener('beforeunload', (e) => { if (!leaving && (making || theirsComing())) e.preventDefault(); });
 if (!key) fetch('/api/state').then((r) => r.json()).then((s) => { if (s.theme) document.body.dataset.ggTheme = s.theme; }).catch(() => {});
 setup();

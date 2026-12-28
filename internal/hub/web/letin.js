@@ -10,6 +10,16 @@ export const KINDS = {
   computer: ['laptop', 'Computer', 'Remote or prompter screen'],
   pi: ['box', 'Raspberry Pi', 'Runs Studio'],
 };
+const PHONES = ['iphone', 'android'];
+/** Whether a machine with Studio on it is a phone or tablet, with the Studio app. */
+export const isPhone = (m) => PHONES.includes(m?.kind);
+/** Which of KINDS a machine with Studio on it is. An iPad with an older app says so only by its name. */
+export const kindOfMachine = (m) => m.kind === 'pi' ? 'pi' : !isPhone(m) ? 'computer' : m.form || (/ipad/i.test(m.name) ? 'tablet' : 'phone');
+/** What to call one of its kind. */
+export const typeOf = (m) => ({ pi: 'Raspberry Pi', computer: 'Computer', tablet: m.kind === 'iphone' ? 'iPad' : 'Android tablet', phone: m.kind === 'iphone' ? 'iPhone' : m.form ? 'Android phone' : 'Android' })[kindOfMachine(m)];
+/** A phone's own name is only its model. A computer's is one that somebody gave it. */
+export const nameOf = (m) => isPhone(m) ? typeOf(m) : m.name;
+export const pictureOf = (m, size) => picture(kindOfMachine(m), size);
 // One from before devices said what they are has only its name to go by.
 const kindOf = (d) => d.kind || (/iphone|android/i.test(d.name) ? 'phone' : /ipad/i.test(d.name) ? 'tablet' : 'computer');
 export const picture = (kind, size = 2) => px((KINDS[kind] || KINDS.computer)[0], size);
@@ -84,7 +94,7 @@ export const sent = () => ({ name: ownName(), kind: thisDevice()[0] }); // along
 // ---- For those who are in
 
 const answers = (a) => `<div class="opts"><button class="b p" data-do="letin" data-id="${esc(a.id)}" data-on="${a.on}" data-yes="true">Allow</button><button class="b" data-do="letin" data-id="${esc(a.id)}" data-on="${a.on}" data-yes="false">Not now</button></div>`;
-export const waitingOnes = (here, other) => [...(here?.asks || []).map((a) => ({ ...a, on: 'this' })), ...(other?.asks || []).map((a) => ({ ...a, on: 'other', where: other.machine?.name }))];
+export const waitingOnes = (here, others) => [...(here?.asks || []).map((a) => ({ ...a, on: 'this' })), ...others.flatMap((m) => (m.asks || []).map((a) => ({ ...a, on: m.id, where: isPhone(m) ? `the ${m.label}` : m.name })))];
 /** The card on every page while a device waits. */
 export const lettingIn = (list) => list.map((a) => `<section class="panel asks" role="alert"><span class="asks-pic">${picture(a.kind, 3)}</span><div style="flex:1 1 260px;min-width:0"><h2 style="font-size:21px;overflow-wrap:anywhere">${esc(a.name)} asks to come in${a.where ? ` on ${esc(a.where)}` : ''}</h2><p class="m">Allow it only if it shows the number <b class="asks-number">${esc(a.number)}</b>. It then stays in.</p></div>${answers(a)}</section>`).join('');
 
@@ -99,11 +109,10 @@ export function whichStudio(here, found) {
   const app = inApp();
   if (here.here || !found.length && !app) return '';
   const to = (href, drawn, name) => `<a class="b" href="${esc(href)}">${drawn}<span>${esc(name)}</span></a>`;
-  return `<nav class="panel switch" aria-label="Which Studio"><span class="b p" aria-current="page">${picture(here.machine.kind)}<span>${esc(here.machine.name)}</span></span>${found.map((f) => to(`${f.address}/`, picture(f.kind), f.name)).join('')}${app ? to('gorillagear://here', picture(thisDevice()[0]), `This ${app}`) + to('gorillagear://studios', '', 'Other Studios') : ''}</nav>`;
+  return `<nav class="panel switch" aria-label="Which Studio"><span class="b p" aria-current="page">${pictureOf(here.machine)}<span>${esc(nameOf(here.machine))}</span></span>${found.map((f) => to(`${f.address}/`, pictureOf(f), nameOf(f))).join('')}${app ? to('gorillagear://here', picture(thisDevice()[0]), `This ${app}`) + to('gorillagear://studios', '', 'Other Studios') : ''}</nav>`;
 }
 
 const lately = (d) => d.you || Date.now() - d.seen < 24 * 3600e3;
-const whatFor = (d) => d.studio ? 'Runs Studio. Connected' : (KINDS[d.kind] || KINDS.computer)[2];
 
 /** The devices that join in, with a machine that has a place of its own on the page left out. */
 const joinedTo = (here, other) => (here.joined || []).filter((d) => !other?.machine || d.name !== other.machine.name);
@@ -125,12 +134,13 @@ export function allDevices(here, other, ui) {
   return `<div class="dev-all">${old.length > 1 ? `<div class="dev-old"><p class="m">${old.length} haven’t been here for a day or more.</p><button class="b" data-do="signoutold">${here.signed_in ? `Sign out all ${old.length}` : `Take all ${old.length} off the list`}</button></div>` : ''}<ul>${list.map(one).join('')}</ul></div>`;
 }
 
-/** The devices at the foot of Home: what runs Studio, and what joins in. Those not here today are counted, not shown. */
-export function devices(here, other, found, ui) {
-  const own = tile(here.machine.kind, here.machine.name, here.here ? 'Runs Studio. You’re on it' : 'Runs Studio');
-  const linked = other?.machine ? tile(other.machine.kind, other.machine.name, 'Runs Studio. Connected') : '';
-  const near = !here.linked && here.here ? found.filter((f) => !f.linked).map((f) => tile(f.kind, f.name, 'Found on your Wi-Fi', `<button class="b p" data-do="connectto" data-address="${esc(f.address)}" data-name="${esc(f.name)}">Connect</button>`)).join('') : '';
-  const all = joinedTo(here, other), joined = all.filter((d) => lately(d) || d.studio).slice(0, 8), rest = all.length - joined.length;
+/** A Studio that connected to this one from its own side. It is a machine, not a remote. */
+export const studiosIn = (here, list) => (here.joined || []).filter((d) => d.studio && !list.some((m) => m.name === d.name));
+
+/** The devices at the foot of Home that join in. Those not here today are counted, not shown. What runs Studio is beside the shoot. */
+export function devices(here, other, list, ui) {
+  const all = joinedTo(here, other), joined = all.filter((d) => lately(d) && !d.studio).slice(0, 8), rest = all.filter((d) => !d.studio).length - joined.length;
   const more = all.length ? `<button class="b q" data-do="alldevices" aria-expanded="${!!ui.devices}">${ui.devices ? 'Done' : rest ? `See ${rest} more` : 'Rename or sign out'}</button>` : '';
-  return `<section class="panel devs" aria-label="Your devices"><div class="devs-top"><h2>Your devices</h2>${more}</div>${ui.devices ? allDevices(here, other, ui) : `<ul>${own}${linked}${near}${joined.map((d) => tile(kindOf(d), d.name, d.studio ? whatFor(d) : `${whatFor(d)}. ${ago(d.seen)}`)).join('')}<li class="dev-add"><button class="b" data-do="adddevice">${icon.add}<span>Add a device</span></button></li></ul>`}</section>`;
+  const runsToo = (d) => list.some((m) => m.at && m.at === d.address);
+  return `<section class="panel devs" aria-label="Remotes and prompter screens"><div class="devs-top"><h2>Remotes and prompter screens</h2>${more}</div>${ui.devices ? allDevices(here, other, ui) : `<ul>${joined.map((d) => tile(kindOf(d), d.name, `${d.you ? 'You’re on it' : ago(d.seen)}${runsToo(d) ? '. Also runs Studio' : ''}`)).join('')}<li class="dev-add"><button class="b" data-do="adddevice">${icon.add}<span>Add a device</span></button></li></ul>`}</section>`;
 }

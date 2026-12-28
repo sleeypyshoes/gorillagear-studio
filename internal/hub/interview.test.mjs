@@ -52,7 +52,7 @@ try {
   await page.fill('#iv-questions', 'How did it start?\n\nWhat made you ride across Wales in January?\nWhat would you pack differently?');
   await page.waitForTimeout(2500); // typing outlives a refresh
   await picture(page, '1-new');
-  await page.click('text=Make the link');
+  await page.click('text=Make a Wi-Fi link');
   const shown = await page.textContent('#iv-link'), link = shown.replace(/[\d.]+(?=:)/, '127.0.0.1'); // this machine, by a way no proxy is in
   assert.match(shown, /^https:\/\/[\d.]+:\d+\/i\/[A-Z2-7]{20}$/);
   await picture(page, '2-link');
@@ -135,6 +135,18 @@ try {
   await until('pieces come in', async () => (await get()).interview.recordings.filter((r) => r.have > 1).length === 3);
   await glass.waitForTimeout(4500);
   await picture(glass, '6-glass');
+  // the buttons are never over the question, at any size, and it always says that it's recording
+  for (const [width, height] of [[1280, 800], [1920, 1080], [900, 500], [780, 390], [390, 780]]) {
+    await glass.setViewportSize({ width, height });
+    await glass.mouse.move(200, 100 + height % 7);
+    await glass.waitForTimeout(400);
+    const at = await glass.evaluate(() => { const box = (id) => document.getElementById(id).getBoundingClientRect(); return { words: box('ask').bottom, top: box('ask').top, bar: box('bar').top, time: getComputedStyle(document.getElementById('time')).display }; });
+    assert.ok(at.words <= at.bar && at.top > 0, `${width}x${height}: ${JSON.stringify(at)}`);
+    assert.notEqual(at.time, 'none');
+    await picture(glass, `6-glass-${width}`);
+  }
+  await glass.setViewportSize({ width: 1280, height: 800 });
+  await until('each end says how it is', async () => { const i = (await get()).interview; return i.guest_health?.camera && i.guest_health.frames_a_second > 10 && i.host_health?.microphone; });
   assert.match(await g.textContent('#sent'), /^[1-9]\d* seconds of/);
   await picture(g, '7-guest-call');
   await picture(page, '8-recording');
@@ -171,8 +183,11 @@ try {
   await page.click('text=End the interview');
   await g.getByText('has your whole recording').waitFor();
   await picture(g, '9-guest-thanks');
+  assert.ok(!(await g.isVisible('#save')), 'nothing to save when it has all been sent');
   await until('everything is here', async () => (await get()).interview.waiting === 0);
   await page.getByText('The interview is over').waitFor();
+  await glass.getByText('Everything is saved').waitFor();
+  await picture(glass, '10-glass-after');
   await page.waitForTimeout(2500);
   await picture(page, '10-after');
   for (const what of ['How did it start', 'Wales', 'pack differently', 'the crash', 'Wrap up']) assert.ok(!heard.some((t) => t.includes(what)), `the guest's page was told "${what}"`);
@@ -209,7 +224,7 @@ try {
   await page.click('text=New recording');
   await page.click('[data-do=podlink]');
   await page.fill('#iv-name', 'Second: one');
-  await page.click('text=Make the link');
+  await page.click('text=Make a Wi-Fi link');
   const second = (await page.textContent('#iv-link')).replace(/[\d.]+(?=:)/, '127.0.0.1');
   await until('the camera is known', () => fetch(`${home}/api/interview/cameras`).then((r) => r.json()).then((l) => l.length === 1));
   await glass.reload();
@@ -239,6 +254,12 @@ try {
   await g.getByText('has your whole recording').waitFor();
   await until('everything is here', async () => (await get()).interview.waiting === 0);
   await page.getByText('Your cameras recorded too').waitFor();
+  await page.getByText('Your picture is on Wide').waitFor();
+  await glass.getByText('Your picture is on Wide').waitFor();
+  await until('it is a shoot, with how it went', async () => (await fetch(`${home}/api/state`).then((r) => r.json())).shoots.some((x) => x.name === 'Second: one' && x.interview?.guest === 'Robin' && x.interview.recordings.length === 3));
+  // the host closes the call screen, and is back on the Podcast page if the browser keeps the window
+  await glass.keyboard.press('Escape');
+  await until('it closed', async () => glass.isClosed() || (await glass.locator('.rail [data-to=podcast]').getAttribute('aria-current').catch(() => null)) !== null);
   assert.ok((await get()).folder.endsWith(' Second one'));
   assert.deepEqual((await get()).interview.recordings.find((r) => r.who === 'host').type.slice(0, 9), 'audio/mp4');
   assert.deepEqual(errors, []);

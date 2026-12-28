@@ -39,7 +39,7 @@ try {
   await page.fill('#iv-name', 'From the remote');
   await page.fill('#iv-host', 'Sam');
   await page.fill('#iv-questions', 'How did it start?\nWhat next?');
-  await page.click('text=Make the link');
+  await page.click('text=Make a Wi-Fi link');
   const link = await page.textContent('#iv-link');
   await page.screenshot({ path: join(pictures, '1-your-side.png') });
   const way = page.getByText('Open it on this device');
@@ -75,16 +75,19 @@ try {
   await g.getByText('has your whole recording').waitFor();
   await until('everything is here', async () => (await get()).interview.waiting === 0);
   await g.close();
-  await screen.getByText('You can close this page').waitFor({ timeout: 25000 });
+  await screen.getByText('Everything is saved').waitFor({ timeout: 25000 });
+  assert.equal(await screen.locator('text=Open the recording').count(), 0, 'the folder is on the other machine');
   const [folder] = readdirSync(shoots);
   assert.deepEqual(['Guest', 'Host', 'Call copy'].map((d) => readdirSync(join(shoots, folder, d))), [['Guest 1.mp4'], ['Host 1.mp4'], ['Call copy 1.mp4']]);
 
   // the next interview has another key: this page's stops working
   const old = screen.url();
+  await screen.keyboard.press('Escape'); // it closes, or says that it can be closed if the browser won't let it
+  await until('the call screen has closed', async () => screen.isClosed() || screen.getByText('You can close this tab.').isVisible().catch(() => screen.isClosed()));
   await page.click('text=New recording');
   await page.click('[data-do=podlink]');
   await page.fill('#iv-name', 'Another');
-  await page.click('text=Make the link');
+  await page.click('text=Make a Wi-Fi link');
   await page.getByText('Open it on this device').waitFor();
   const late = watch(await laptop.newPage(), 'an old call screen');
   await late.goto(old);

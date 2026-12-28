@@ -19,17 +19,17 @@ import (
 
 const linkTimeout = 3 * time.Second
 
-func (h *Hub) checkLink(ctx context.Context, address string) (string, error) {
+func (h *Hub) checkLink(ctx context.Context, address string) (string, suite.Pong, error) {
 	address = strings.TrimSpace(address)
 	if address == "" {
-		return "", nil
+		return "", suite.Pong{}, nil
 	}
 	if !strings.Contains(address, "://") {
 		address = "http://" + address
 	}
 	u, err := url.Parse(address)
 	if err != nil || u.Scheme != "http" || u.Hostname() == "" {
-		return "", problem(http.StatusBadRequest, "That isn't an address. It looks like autocue.local or 192.168.1.20.")
+		return "", suite.Pong{}, problem(http.StatusBadRequest, "That isn't an address. It looks like autocue.local or 192.168.1.20.")
 	}
 	port := u.Port()
 	if port == "" {
@@ -40,32 +40,37 @@ func (h *Hub) checkLink(ctx context.Context, address string) (string, error) {
 	defer cancel()
 	p, err := suite.Ping(ctx, base)
 	if err != nil || p.ID != "hub" {
-		return "", problem(http.StatusBadGateway, "No hub answered at %s. Is that machine on, and open to other devices?", u.Hostname())
+		return "", suite.Pong{}, problem(http.StatusBadGateway, "No hub answered at %s. Is that machine on, and open to other devices?", u.Hostname())
 	}
 	if p.Machine == h.Machine {
-		return "", problem(http.StatusBadRequest, "That's this machine.")
+		return "", suite.Pong{}, problem(http.StatusBadRequest, "That's this machine.")
 	}
-	return base, nil
+	return base, p, nil
 }
 
+// other asks the linked machine.
 func (h *Hub) other(ctx context.Context, method, path string, send, get any) error {
-	s := h.snapshot()
-	link := s.Link
-	if link == "" {
-		return problem(http.StatusNotFound, "No other machine is linked.")
+	link, token, err := h.machineAt("other")
+	if err != nil {
+		return err
 	}
+	return askStudio(ctx, link, token, method, path, send, get)
+}
+
+// askStudio asks the Studio at link, signed in with token.
+func askStudio(ctx context.Context, link, token, method, path string, send, get any) error {
 	data, _ := json.Marshal(send)
 	req, err := http.NewRequestWithContext(ctx, method, link+path, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if s.LinkToken != "" {
-		req.AddCookie(&http.Cookie{Name: suite.CookieName, Value: s.LinkToken})
+	if token != "" {
+		req.AddCookie(&http.Cookie{Name: suite.CookieName, Value: token})
 	}
 	res, err := suite.Client.Do(req)
 	if err != nil {
-		return problem(http.StatusBadGateway, "The other machine isn't answering.")
+		return problem(http.StatusBadGateway, otherSilent)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
@@ -93,32 +98,46 @@ func otherProblem(res *http.Response) error {
 	return problem(http.StatusBadGateway, "%s", p.Error)
 }
 
+const otherSilent = "The other machine isn't answering."
+
 const otherCouldnt = "The other machine couldn't do that."
 
 const otherNeedsPIN = "The other machine wants its PIN. Enter it in Settings."
 
-func (h *Hub) otherState(ctx context.Context) (State, error) {
+func (h *Hub) otherState(ctx context.Context) (State, error) { return h.stateOn(ctx, "other") }
+
+// stateOn is how another machine is doing: the linked one, or one beside it.
+func (h *Hub) stateOn(ctx context.Context, id string) (State, error) {
+	var st State
+	link, token, err := h.machineAt(id)
+	if err != nil {
+		return st, err
+	}
 	ctx, cancel := context.WithTimeout(ctx, linkTimeout)
 	defer cancel()
-	var st State
-	err := h.other(ctx, "GET", "/api/state", nil, &st)
+	err = askStudio(ctx, link, token, "GET", "/api/state", nil, &st)
 	st.Here, st.Settings = false, nil
 	if err == nil {
-		h.sayHello(ctx)
+		h.sayHello(ctx, link, token)
+	} else if id != "other" && notThere(err) {
+		go h.findAgain(id)
 	}
 	return st, err
 }
 
 // openOnOther gets a page of the other machine ready. enter: the window is on this machine, so it may use this machine's
 // sign-in there. Somebody at another device has to enter the PIN of that machine themselves.
-func (h *Hub) openOnOther(ctx context.Context, id, view string, enter bool) (Opened, error) {
+func (h *Hub) openOnOther(ctx context.Context, machine, id, view string, enter bool) (Opened, error) {
 	var to Opened
-	ask := map[string]any{"mode": "window", "view": view, "enter": enter}
-	if err := h.other(ctx, "POST", "/api/apps/"+url.PathEscape(id)+"/open", ask, &to); err != nil {
+	base, token, err := h.machineAt(machine)
+	if err != nil {
 		return Opened{}, err
 	}
-	// Only ever open a page on the machine that was linked.
-	base := h.snapshot().Link
+	ask := map[string]any{"mode": "window", "view": view, "enter": enter}
+	if err := askStudio(ctx, base, token, "POST", "/api/apps/"+url.PathEscape(id)+"/open", ask, &to); err != nil {
+		return Opened{}, err
+	}
+	// Only ever open a page on the machine that was asked.
 	link, _ := url.Parse(base)
 	page, err := url.Parse(to.URL)
 	if err != nil || link == nil || page.Scheme != "http" || page.Hostname() != link.Hostname() {
