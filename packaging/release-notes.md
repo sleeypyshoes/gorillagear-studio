@@ -1,4 +1,12 @@
-## What's new in 0.24.0
+## What's new in 0.24.1
+
+**Studio tells you about new versions much sooner.** It used to look every 12 hours, and closing its window and opening it again didn't make it look. Now it looks each time you open it, and every half hour while it is open.
+- When one is ready, there is a dot by **Settings** in the menu on every page, as well as the message on Home. **Later** puts the message off for a day.
+- **Check now** is in Settings, This machine. If Studio can't reach the internet to check, it says so.
+
+Coming from 0.24.0 or older, your Studio still looks the old way this once, so download this one here.
+
+## What came in 0.24.0
 
 **Claude can put more right in a recording**
 - It can cut a stumble, or words said twice, out of a take. The recording is never changed, and each cut can be undone.
@@ -67,11 +75,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.24.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.24.1.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.24.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.24.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.24.1-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.24.1-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.24.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.24.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.24.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.24.1-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.24.1-pi.tar.gz`, then `GORILLAGEAR-Studio-0.24.1-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 

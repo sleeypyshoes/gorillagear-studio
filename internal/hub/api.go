@@ -74,6 +74,10 @@ func (h *Hub) routes() http.Handler {
 	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, struct{}{}, h.change(r))
 	})
+	mux.HandleFunc("POST /api/update/look", func(w http.ResponseWriter, r *http.Request) {
+		u, err := h.lookNow(r)
+		answer(w, u, err)
+	})
 	mux.HandleFunc("POST /api/update", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.update(r)) })
 	h.projectRoutes(mux)
 	h.syncRoutes(mux)

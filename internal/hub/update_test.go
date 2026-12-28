@@ -201,3 +201,47 @@ func TestPartsCloseAfterStudiosWindow(t *testing.T) {
 		t.Errorf("closed: %v and %v", mine.closed.Load(), theirs.closed.Load())
 	}
 }
+
+// A machine ran 0.22.0 for hours after 0.23.0 and 0.24.0 were out, and said that it had the newest.
+func TestANewVersionIsSeenWhenStudioIsOpenedAgain(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	releasesOf(t, h, realSum, Version)
+	look := func(from, ask string) (*Update, error) {
+		r := httptest.NewRequest("POST", "/api/update/look", strings.NewReader(ask))
+		r.RemoteAddr = from
+		return h.lookNow(r)
+	}
+	const here, opened, pressed = "127.0.0.1:1", `{"opened":true}`, `{}`
+	ago := func(d time.Duration) { h.updating.tried = time.Now().Add(-d) }
+
+	if u, err := look(here, opened); err != nil || !u.Looked || u.Version != "" {
+		t.Fatalf("got %+v, %v", u, err)
+	}
+	releasesOf(t, h, realSum, next(Version), Version) // it comes out while Studio is running
+	if u, _ := look(here, opened); u.Version != "" {
+		t.Error("it looked again straight away")
+	}
+	ago(lookOpened)
+	if u, _ := look(here, opened); u.Version != next(Version) {
+		t.Errorf("opened again, and got %+v", u)
+	}
+
+	h.updating.now.Version = ""
+	ago(lookAsked)
+	if u, _ := look(here, pressed); u.Version != next(Version) {
+		t.Errorf("the button got %+v", u)
+	}
+
+	// One that can't look says so, and forgets nothing.
+	h.installer.releases = "http://127.0.0.1:1/"
+	ago(lookAsked)
+	if u, _ := look(here, pressed); !u.Unsure || u.Version != next(Version) {
+		t.Errorf("without the internet: %+v", u)
+	}
+	if until := time.Until(h.updating.next); until > lookAgain {
+		t.Errorf("looks again in %v", until)
+	}
+	if _, err := look("192.168.1.9:1", pressed); err == nil {
+		t.Error("another device made it look")
+	}
+}

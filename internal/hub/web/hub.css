@@ -87,6 +87,7 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 .rail hr{width:40px;margin:8px auto;border:0;border-top:1px solid var(--line);flex:none} .rail hr.gap{margin-top:auto;border-color:transparent}
 .ri{position:relative;border:0;background:transparent;color:var(--muted);min-height:62px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;font:600 13px/1.2 Inter,"Segoe UI",system-ui,sans-serif;cursor:pointer;flex:none}
 .ri:hover{background:var(--raised);color:var(--text)} .ri[aria-current="page"]{background:var(--accent);color:var(--on-accent)} .ri i{position:absolute;top:8px;right:22px;width:10px;height:10px;border-radius:50%;background:var(--rec);box-shadow:0 0 0 3px var(--side)}
+.ri i.fresh{background:var(--text)} .ri[aria-current="page"] i.fresh{background:var(--on-accent);box-shadow:none}
 .top[hidden]{display:none} .top .status{margin-left:auto}
 .in-section .stage{height:100vh;height:100dvh;min-height:0;overflow:hidden} .in-section .main{flex:none;max-width:none;padding:0;gap:0} .in-section .main:has(.sec-say){flex:1}
 #frames{flex:1;min-height:0;position:relative} #frames[hidden]{display:none} .in-section .main:has(.sec-say)+#frames{flex:none;height:0}
