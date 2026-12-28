@@ -1,6 +1,6 @@
 // The guest's page: agree, join, talk, and send in what this device recorded.
 import { Across } from './interview-across.js';
-import { asker, Call, clock, stayAwake } from './interview-call.js';
+import { asker, Call, clock, Ear, frames, stayAwake } from './interview-call.js';
 import { canRecord, Recordings } from './interview-record.js';
 
 const page = document.getElementById('page'), base = location.pathname.replace(/\/$/, ''), KEPT = `guest ${base}`;
@@ -9,7 +9,7 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const $ = (id) => document.getElementById(id);
 const brand = '<div class="brand"><span class="j">GORILLAGEAR Studio</span></div>';
 let token = localStorage.getItem(KEPT) || '', ask = asker(base, token ? { 'X-Guest': token } : {});
-let about = null, mine = null, call = null, recordings = null, now = {}, making = null, muted = false, ended = false, theirs = null, across = null;
+let about = null, mine = null, call = null, recordings = null, now = {}, making = null, muted = false, ended = false, theirs = null, across = null, rate = 0, ear = null, moved = Date.now(), had = -1;
 
 const simple = (title, text, more = '') => { page.className = ''; page.innerHTML = `${brand}<h1 class="j">${title}</h1><p>${text}</p>${more}`; };
 
@@ -38,6 +38,33 @@ async function camera(headphones) {
   const clean = !headphones; // with headphones nothing has to be taken out of the sound
   mine = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: clean, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, video: { facingMode: 'user', width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } });
   return mine;
+}
+
+// A phone in low light gives fewer frames for a brighter picture. It is asked for steady ones, and if it can't, the guest is
+// asked for more light. Only before the recording: a change in the middle of one would show.
+const LOW = 24;
+async function steady() {
+  const track = mine?.getVideoTracks()[0];
+  if (!track) return;
+  const count = async () => { const n = await frames($('me')); if (n) rate = n; return n; };
+  const fast = { frameRate: { min: 25, ideal: 30, max: 30 } }, big = { width: { ideal: 1920 }, height: { ideal: 1080 } };
+  let n = await count();
+  for (const size of [big, { width: { ideal: 1280 }, height: { ideal: 720 } }]) {
+    if (!n || n >= LOW || making || track.readyState !== 'live') return;
+    try { await track.applyConstraints({ ...size, ...fast }); } catch { continue; } // this camera has no such way
+    if (making) return;
+    await new Promise((ok) => setTimeout(ok, 700));
+    n = await count();
+  }
+  if (n && n < LOW && !making) await track.applyConstraints({ ...big, frameRate: { ideal: 30, max: 30 } }).catch(() => {}); // the big picture then, as it was
+}
+
+// How this end is doing, for the host to see.
+async function fare() {
+  if (ended || sendingPage || !mine) return;
+  const v = mine.getVideoTracks()[0], a = mine.getAudioTracks()[0], size = v?.getSettings() || {};
+  if (v && !document.hidden && $('me')) rate = await frames($('me'), 1500) || rate;
+  await ask('/health', { json: { camera: v?.readyState === 'live', microphone: a?.readyState === 'live', muted, frames_a_second: Math.round(rate * 10) / 10, width: size.width, height: size.height, loudest_db: Math.round(ear?.peak ?? -100), too_quiet: !muted && !!ear?.quiet, connected: call?.pc?.connectionState === 'connected' } }).catch(() => {});
 }
 
 function welcome(problem = '') {
@@ -89,7 +116,7 @@ function join() {
   page.className = 'call';
   page.innerHTML = `<div class="top" id="top" role="status"><span id="how"></span><span id="time"></span></div>
 <div class="see"><video class="them" id="them" playsinline autoplay></video><p class="say" id="say"></p><video class="small" id="me" muted playsinline autoplay></video></div>
-<div class="foot"><div><p style="font-weight:600" id="safe"></p><p class="m" id="sent"></p></div><div class="acts"><button class="b" id="mute" aria-pressed="false">Mute</button><button class="b" id="stop" hidden>Stop my recording</button></div></div>`;
+<div class="foot"><div><p style="font-weight:600" id="safe"></p><p class="m" id="sent"></p><p id="dark" hidden>Your picture is a bit jerky, which phones do in low light. Turn a light on, or face a window.</p></div><div class="acts"><button class="b" id="mute" aria-pressed="false">Mute</button><button class="b" id="stop" hidden>Stop my recording</button></div></div>`;
   $('me').srcObject = mine;
   $('mute').addEventListener('click', () => { muted = !muted; mine.getAudioTracks().forEach((t) => { t.enabled = !muted; }); $('mute').textContent = muted ? 'Unmute' : 'Mute'; $('mute').setAttribute('aria-pressed', muted); });
   $('stop').addEventListener('click', async () => { if (!confirm(`Stop recording you? ${about.host} will see that you did.`)) return; halt(); now.stopped = true; draw(); for (;;) { try { await ask('/stop', { json: {} }); return; } catch (e) { if (e.said) return; await new Promise((ok) => setTimeout(ok, 1000)); } } });
@@ -97,6 +124,11 @@ function join() {
   call.use(mine);
   call.listen();
   setInterval(draw, 1000);
+  const sound = new AudioContext();
+  ear = new Ear(sound, new MediaStream(mine.getAudioTracks()));
+  setInterval(() => ear.hear(), 100);
+  steady().then(fare);
+  setInterval(fare, 6000);
 }
 
 const halt = () => { const m = making; making = null; return m?.stop(); };
@@ -140,15 +172,18 @@ function draw() {
   const c = recordings.count(), p = recordings.problem;
   $('safe').textContent = p || (rec && c.some ? '✓ Safe on this device' : now.stopped ? 'You stopped your recording' : '');
   $('safe').className = p ? 'wrong' : rec ? 'ok' : '';
+  $('dark').hidden = rec || !rate || rate >= LOW;
   $('sent').textContent = !c.some ? '' : now.lost || recordings.away ? 'It will be sent when the connection is back. Keep this page open.' : `${minutes(c.sentSeconds)} of ${minutes(c.seconds)} sent. Keep this page open.`;
 }
 
 // ---- Afterwards
 
+const STUCK = 20000;
 let sendingPage = false;
 async function finish() {
   if (sendingPage) return;
   sendingPage = true;
+  moved = Date.now();
   record();
   const m = halt();
   if (call && across) { await m; ended = true; mine?.getTracks().forEach((t) => t.stop()); } // it goes on listening, to find the way again if it's lost
@@ -158,7 +193,8 @@ async function finish() {
   }
   page.className = '';
   page.innerHTML = `${brand}<h1 class="j push">Thank you, ${esc(about.guest)}.</h1><p id="keep">One moment.</p><div class="bar" id="bar" role="progressbar" aria-label="Sent" aria-valuemin="0" aria-valuemax="100"><i style="width:0"></i></div><p id="far" style="font-weight:600"></p>
-<section class="panel" id="need"><h2>Need to go?</h2><p>Open the same link again on this device, in the same browser${away ? '' : ' and on the same Wi-Fi'}. It carries on from here.</p></section><p class="wrong" role="alert" id="wrong"></p><button class="b push" id="save">Save my recording myself</button>`;
+<section class="panel" id="need"><h2>Need to go?</h2><p>Open the same link again on this device, in the same browser${away ? '' : ' and on the same Wi-Fi'}. It carries on from here.</p></section>
+<section class="panel" id="spare" hidden><h2>It isn’t getting through</h2><p>This page keeps trying, so you don’t have to do anything yet. As a backup you can also keep a copy on this device, to send to ${esc(about.host)} yourself.</p><p class="wrong" role="alert" id="wrong"></p><button class="b" id="save">Keep a copy</button></section>`;
   $('save').addEventListener('click', async () => {
     const files = await recordings.files().catch(() => []);
     $('wrong').textContent = files.length ? '' : 'It isn’t all on this device any more.';
@@ -173,10 +209,11 @@ function sending() {
   if (across && done) { call?.stop(); across.close(); }
   $('bar').firstElementChild.style.width = `${part}%`;
   $('bar').setAttribute('aria-valuenow', part);
+  if (c.sent !== had) { had = c.sent; moved = Date.now(); }
   $('bar').hidden = $('need').hidden = done || !c.some;
-  $('save').hidden = !c.some;
+  $('spare').hidden = done || !c.some || Date.now() - moved < STUCK; // it is only for when the sending doesn't work
   $('far').textContent = done || !c.some ? '' : `${part}% sent`;
-  $('keep').textContent = done || !c.some && recordings.talk ? `${c.some ? `${about.host} has your whole recording. ` : ''}You can close this page.` : recordings.refused ? recordings.refused : across && !across.open ? `Waiting for ${about.host}’s call screen, which takes your recording. Keep this page open.` : recordings.away ? 'The connection has gone. Keep this page open, and it carries on when it’s back.' : 'Please keep this page open while the last part is sent.';
+  $('keep').textContent = done || !c.some && recordings.talk ? `${c.some ? `✓ ${about.host} has your whole recording. There’s nothing for you to save or send. ` : ''}You can close this tab now.` : recordings.refused ? recordings.refused : across && !across.open ? `Waiting for ${about.host}’s call screen, which takes your recording. Keep this page open.` : recordings.away ? 'The connection has gone. Keep this page open, and it carries on when it’s back.' : 'Please keep this page open while the last part is sent.';
 }
 
 addEventListener('beforeunload', (e) => { if (making || $('bar') && !$('bar').hidden) e.preventDefault(); });

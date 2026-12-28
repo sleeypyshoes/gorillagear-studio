@@ -24,26 +24,29 @@ function meeting(data, ui) {
 <div class="iv-acts"><button class="b p"${making ? ' disabled' : ''}>${making ? 'Setting it up' : 'Set it up'}</button>${making ? '' : button('ivmeetback', 'Back', 'q')}</div><p class="m" role="status">${making ? 'This can take a minute or two the first time.' : ''}</p></form></li></ol></section>`;
 }
 
-const anywhere = (data, ui) => data.meeting.set && (ui.away ?? !data.home);
+const anywhere = (data, ui) => data.meeting.set && (ui.away ?? true);
+
+// A home address can't have a certificate that browsers trust. A web address of the person's own can, and works from anywhere.
+const first = `<section class="panel iv-new"><h2>Get a link that simply opens</h2><p>For now Studio can only make a link for your own Wi-Fi, and your guest’s browser says “Your connection is not private” first. Set this up once and your guests get an ordinary web address that opens on any network, with no warning. It’s free.</p><div class="iv-acts">${button('ivmeet', 'Set it up', 'p')}</div></section>`;
 
 function invite(data, ui) {
   const head = title('A guest by link', 'Send someone a link and talk to them on the prompter. Each of you is recorded on your own device, so a bad connection doesn’t spoil it.');
   if (!data.ready) return `${head}<section class="panel iv-new"><h2>Where do your shoots go?</h2><p>The interview is saved beside them. Choose the folder in Settings first.</p><div class="iv-acts">${button('page', 'Go to Settings', 'p', ' data-to="settings" data-at="storage"')}</div></section>`;
-  return `${head}<form class="panel iv-new" data-ask="interview" id="iv-new">
+  return `${head}${data.meeting.set ? '' : first}<form class="panel iv-new" data-ask="interview" id="iv-new">
 <div class="iv-f"><label for="iv-name">What’s it about?</label><input class="field" id="iv-name" maxlength="80" autocomplete="off" placeholder="Winter rides"><span class="m">Your guest sees this.</span></div>
-${data.meeting.set ? `<div class="iv-f"><span id="iv-where">Where’s your guest?</span><div class="seg" style="align-self:flex-start" role="group" aria-labelledby="iv-where"><button type="button" class="b" data-do="ivaway" data-on="true" aria-pressed="${anywhere(data, ui)}">Anywhere</button><button type="button" class="b" data-do="ivaway" data-on="false" aria-pressed="${!anywhere(data, ui)}">On my Wi-Fi</button></div></div>` : ''}
+${data.meeting.set ? `<div class="iv-f"><span id="iv-where">Which link?</span><div class="seg" style="align-self:flex-start" role="group" aria-labelledby="iv-where"><button type="button" class="b" data-do="ivaway" data-on="true" aria-pressed="${anywhere(data, ui)}">For anywhere</button><button type="button" class="b" data-do="ivaway" data-on="false" aria-pressed="${!anywhere(data, ui)}">My Wi-Fi only</button></div></div>` : ''}
 <div class="iv-f"><label for="iv-host">Your name</label><input class="field" id="iv-host" maxlength="60" autocomplete="off" value="${esc(data.host)}"></div>
 <div class="iv-f"><label for="iv-questions">Your questions, one on each line</label><textarea class="field" id="iv-questions" placeholder="How did it start?"></textarea><span class="m">They show under your guest’s picture. Your guest never sees them. You can leave this empty.</span></div>
-<div class="iv-acts"><button class="b p">Make the link</button>${button('podwho', 'Back', 'q')}</div>
-${data.meeting.set ? `<p class="m" style="font-size:14px">${anywhere(data, ui) ? 'The call goes straight between you, so each of your devices can see the other’s internet address.' : 'Your guest has to be on this Wi-Fi too. Nothing goes over the internet.'}</p>` : ''}</form>
-${data.meeting.set ? `<div class="iv-new iv-acts">${button('ivmeet', 'Set up the meeting point again', 'q')}</div>` : `<section class="panel iv-new"><h2>Is your guest somewhere else?</h2><p>This link works on your own Wi-Fi. For guests on any network, set up a meeting point once. It’s free.</p><div class="iv-acts">${button('ivmeet', 'Set it up')}</div></section>`}`;
+<div class="iv-acts"><button class="b${data.meeting.set ? ' p' : ''}">${data.meeting.set ? 'Make the link' : 'Make a Wi-Fi link'}</button>${button('podwho', 'Back', 'q')}</div>
+${data.meeting.set ? `<p class="m" style="font-size:14px">${anywhere(data, ui) ? 'It opens on any network, yours too, with no warning. The call goes straight between you, so each of your devices can see the other’s internet address.' : 'Your guest has to be on this Wi-Fi, and their browser warns them first that the connection isn’t private. Nothing goes over the internet.'}</p>` : ''}</form>
+${data.meeting.set ? `<div class="iv-new iv-acts">${button('ivmeet', 'Set up the meeting point again', 'q')}</div>` : ''}`;
 }
 
 function link(v, data) {
   if (data.problem && (!v.away || !data.link)) return `<section class="panel"><h2>The link isn’t working</h2><p>${esc(data.problem)}</p></section>`;
   return `<section class="panel"><h2>Send this to your guest</h2><div class="iv-link">${data.qr ? `<svg viewBox="-4 -4 ${data.qr_size + 8} ${data.qr_size + 8}" role="img" aria-label="QR code of the link" shape-rendering="crispEdges"><path d="${esc(data.qr)}" fill="#000"/></svg>` : ''}<div><code id="iv-link">${esc(data.link)}</code>${button('copytext', 'Copy the link', 'p', ` data-text="${esc(data.link)}"`)}</div></div>
-${v.away ? `${data.problem ? dot('warn', esc(data.problem)) : ''}<p>It opens on any network, in Chrome, Edge or Safari. Keep Studio open here: the link needs it.</p>
-<p>${data.meeting.relay ? '' : 'There’s no relay, so a few strict networks, such as some offices, may not let the call through. '}Keep your call screen open afterwards too, until your guest’s recording is in.</p>` : `<p>They need to be on your Wi-Fi. Their browser says first that the connection isn’t private. That is expected here: your home address can’t have a public certificate. They press <strong>Advanced</strong> or <strong>Show details</strong>, then go on to the page.</p>`}
+${v.away ? `${data.problem ? dot('warn', esc(data.problem)) : data.checked === 'ok' ? dot('ok', 'Checked: it opens from the internet, with no warning') : data.checked ? dot('warn', esc(data.checked)) : dot('', 'Checking that it opens')}<p>It opens on any network, in Chrome, Edge or Safari. Keep Studio open here: the link needs it.</p>
+<p>${data.meeting.relay ? '' : 'There’s no relay, so a few strict networks, such as some offices, may not let the call through. '}Keep your call screen open afterwards too, until your guest’s recording is in.</p>` : `<p>They need to be on your Wi-Fi. Their browser says first that the connection isn’t private. That is expected here: your home address can’t have a public certificate. They press <strong>Advanced</strong> or <strong>Show details</strong>, then go on to the page.</p><p class="m">${data.meeting.set ? 'To be rid of that, cancel this one and make a link for anywhere. It works on your Wi-Fi too.' : 'To be rid of that, cancel this one, then choose Set it up.'}</p>`}
 <p class="m">It works for one person, for a day.</p></section>`;
 }
 
@@ -76,36 +79,68 @@ function screenPart(v, data, here) {
   return `<section class="panel"><h2>Your side</h2>${open}${switchRow('ivmirror', data.mirror, 'Mirrored for the glass', 'On when you read it through a prompter’s glass.')}${data.multicam ? switchRow('ivcameras', data.cameras, 'Record my cameras too', 'Record starts and stops every camera in Multicam.') : ''}</section>`;
 }
 
+// How each end is doing, as its own page says.
+const LOW = 24; // frames a second
+function health(v) {
+  const g = v.guest_health, h = v.host_health, name = esc(v.guest || 'Your guest');
+  const end = (who, x) => `<div class="iv-row"><span>${who}</span><span class="m">${x.camera ? x.frames_a_second ? `${Math.round(x.frames_a_second)} frames a second` : 'Camera on' : x.camera_records_itself ? 'Camera records itself' : 'No camera'}, ${!x.microphone ? 'no microphone' : x.muted ? 'muted' : x.too_quiet ? 'too quiet' : 'microphone on'}</span></div>`;
+  if (!g && !h) return '';
+  return `<section class="panel"><h2>Picture and sound</h2>${h ? end('You', h) : ''}${g ? end(name, g) : ''}
+${g?.camera && g.frames_a_second && g.frames_a_second < LOW ? `<p>${name}’s picture is a bit jerky. Cameras do that in low light: ask them to turn a light on, or face a window.</p>` : ''}${h?.too_quiet ? '<p>You sound quiet. Turn your microphone up, or move closer to it.</p>' : ''}${g?.too_quiet ? `<p>${name} sounds quiet. Ask them to move closer.</p>` : ''}</section>`;
+}
+
 export const minutes = (from, to) => { const s = Math.max(0, Math.floor((to - from) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 
 function during(v, data, ui, here) {
   const name = esc(v.guest || 'Your guest'), rec = v.phase === 'recording', take = v.takes.at(-1);
   if (v.phase === 'invited') return title(esc(v.name), 'Waiting for your guest.') + `<div class="iv"><div>${link(v, data)}</div><div>${screenPart(v, data, here)}${questionList(v, ui)}<div>${button('ivclose', 'Cancel this interview', 'q')}</div></div></div>`;
   const phones = `<p class="m">${v.headphones ? `${name} says they’re wearing headphones.` : `${name} isn’t wearing headphones, so your voice may be in their recording.`}</p>`;
-  const main = v.phase === 'knocking' ? `<section class="panel"><h2>${name} is here</h2><p>They’ve agreed to be recorded.</p>${phones}<div class="iv-acts">${button('ivdo', 'Let them in', 'p', ' data-what="letin"')}${button('ivdo', 'Not now', '', ' data-what="refuse"')}</div></section>`
+  const main = v.phase === 'knocking' ? `<section class="panel"><h2>${name} is ${v.takes.length ? 'waiting outside' : 'here'}</h2>${v.takes.length ? '' : '<p>They’ve agreed to be recorded.</p>'}${phones}<div class="iv-acts">${button('ivdo', 'Let them in', 'p', ' data-what="letin"')}${v.takes.length ? button('ivend', 'End the interview') : button('ivdo', 'Not now', '', ' data-what="refuse"')}</div></section>`
     : `<section class="panel">${rec ? dot('rec', `Recording <span class="iv-time">${minutes(take.start, v.now)}</span>`) : dot(v.guest_here ? 'ok' : 'warn', v.guest_here ? `${name} is in the call` : `${name} has dropped out. The same link brings them back.`)}
 ${rec && !v.guest_here ? `<p>${name}’s page isn’t answering. Their device should still be recording, and it’s sent when they’re back.</p>` : ''}${rec && v.stopped ? `<p>${name} stopped their own recording. You still have the call’s sound.</p>` : ''}${rec ? '' : phones}
-<div class="iv-acts">${rec ? button('ivdo', 'Stop recording', 'p', ' data-what="stop"') : button('ivdo', v.takes.length ? 'Record again' : 'Record', 'r', ' data-what="record"')}${rec ? '' : button('ivend', 'End the interview')}</div></section>`;
-  return title(esc(v.name), `With ${name}.`) + `<div class="iv"><div>${main}${v.phase === 'knocking' ? '' : messages(v)}${questionList(v, ui)}</div><div>${screenPart(v, data, here)}${v.recordings.length ? progress(v) : ''}</div></div>`;
+<div class="iv-acts">${rec ? button('ivdo', 'Stop recording', 'p', ' data-what="stop"') : button('ivdo', v.takes.length ? 'Record again' : 'Record', 'r', ' data-what="record"')}${rec ? '' : button('ivend', 'End the interview') + button('ivdo', 'Send them out', 'q', ' data-what="remove"')}</div></section>`;
+  return title(esc(v.name), `With ${name}.`) + `<div class="iv"><div>${main}${v.phase === 'knocking' ? '' : messages(v)}${questionList(v, ui)}</div><div>${health(v)}${screenPart(v, data, here)}${v.recordings.length ? progress(v, data) : ''}</div></div>`;
 }
 
-const order = ['guest', 'host', 'call'];
-const WHO = { guest: 'Your guest’s', host: 'Yours', call: 'Copy of the call' };
-function progress(v) {
-  return `<section class="panel"><h2>Recordings</h2>${v.recordings.toSorted((a, b) => a.take - b.take || order.indexOf(a.who) - order.indexOf(b.who)).map((r) => {
-    const part = r.done ? 100 : r.made ? Math.min(99, Math.floor(100 * r.have / r.made)) : 0;
-    return `<div><div class="iv-row"><span>${r.who === 'guest' ? `${esc(v.guest)}’s` : WHO[r.who]}${v.takes.length > 1 ? `, ${r.take}` : ''}</span><span class="m">${r.done ? r.cut ? 'Saved, but cut short' : 'Saved' : v.phase === 'recording' && r.take === v.takes.length ? 'Coming in' : `${part}%`}</span></div>${r.done ? '' : `<div class="iv-bar"><i style="width:${part}%"></i></div>`}</div>`;
-  }).join('')}</section>`;
+const WHO = { host: 'Yours', call: 'Copy of the call’s sound' };
+function progress(v, data) {
+  const over = v.phase === 'over', far = (o) => {
+    const of = v.recordings.filter((r) => r.who === o.who && r.take === o.take && !r.replaced && !r.done), made = of.reduce((n, r) => n + r.made, 0);
+    return made ? Math.min(99, Math.floor(100 * of.reduce((n, r) => n + r.have, 0) / made)) : 0;
+  };
+  const rows = data.own.map((o) => {
+    const now = !over && v.phase === 'recording' && o.take === v.takes.length, part = far(o);
+    const said = { arrived: o.by_hand ? 'Added by you' : o.who === 'guest' ? 'Arrived' : 'Saved', 'cut short': o.who === 'guest' ? 'Arrived, but cut short' : 'Saved, but cut short', 'not arrived': 'Nothing came', coming: now ? 'Coming in' : `${part}%` }[o.state];
+    const add = over && o.who === 'guest' && o.state !== 'arrived' ? `<div class="iv-acts">${button('ivadd', 'Add the file from their device', '', ` data-take="${o.take}"`)}</div>` : '';
+    return `<div><div class="iv-row"><span>${o.who === 'guest' ? `${esc(v.guest)}’s own` : WHO[o.who]}${v.takes.length > 1 ? `, ${o.take}` : ''}${o.sound_only && o.who !== 'call' ? ', sound only' : ''}</span><span class="m">${said}</span></div>${o.state === 'coming' ? `<div class="iv-bar"><i style="width:${part}%"></i></div>` : ''}${add}</div>`;
+  }).join('');
+  const lost = over && !v.waiting && data.own.some((o) => o.who === 'guest' && o.state !== 'arrived');
+  return `<section class="panel"><h2>Recordings</h2>${rows}${lost ? `<p>What’s missing of ${esc(v.guest)}’s own recording is only in the copy of the call’s sound, with no picture. If they saved it on their device, have them send you the file and add it here.</p>` : ''}<p class="m" role="status" id="iv-adding"></p></section>`;
 }
 
+const names = (list) => list.length > 1 ? `${list.slice(0, -1).join(', ')} and ${list.at(-1)}` : list[0];
 function after(v, data, ui, here) {
   const again = `<div class="iv-acts">${button('podwho', 'New recording', v.waiting ? '' : 'p')}</div>`;
   if (!v.takes.length) return title(esc(v.name), 'The interview is over. Nothing was recorded.') + again;
   const folder = `<p class="m">In your shoots, in “${esc(data.folder)}”.</p>${here.folders ? `<div class="iv-acts">${button('ivfolder', 'Open the folder')}</div>` : ''}`;
+  const pictures = data.own.some((o) => o.who === 'host' && o.sound_only) ? `<p>Only your voice was recorded here. ${v.filmed?.length ? `Your picture is on ${esc(names(v.filmed))}.` : 'If a camera filmed you, your picture is on it.'}</p>` : '';
   const rest = v.waiting ? `<section class="panel"><h2>Still being sent</h2><p>Ask ${esc(v.guest)} to keep their page open. If they closed it, the same link carries on from where it was.</p>${v.away ? v.screen ? '<p>Keep your call screen open too: it takes their recording.</p>' : `${dot('warn', 'Your call screen is closed, and it’s what takes their recording. Open it again.')}${ways(data, here)}` : ''}<div class="iv-acts">${button('ivfinish', 'Finish without the rest', 'q')}</div></section>`
-    : `<section class="panel"><h2>${data.lined_up ? 'Lined up' : v.synced ? 'Being lined up' : 'Everything is here'}</h2>${data.lined_up ? '<p>AnySync has made the timeline. It’s in SYNCS, in the interview’s folder.</p>' : v.synced ? '<p>AnySync is matching the recordings by their sound. This page says when it’s done.</p>'
-      : `<p>${v.cameras ? 'Your cameras recorded too. Copy their clips into the interview’s folder, each camera in a folder of its own, then line them all up.' : 'AnySync can line the recordings up by their sound.'}</p>${data.sync_problem ? `<p>${esc(data.sync_problem)}</p>` : ''}<div class="iv-acts">${button('ivsync', 'Line them up', 'p')}</div>`}${folder}</section>`;
-  return title(esc(v.name), `With ${esc(v.guest)}. The interview is over.`) + `<div class="iv"><div>${rest}${again}</div><div>${progress(v)}</div></div>`;
+    : `<section class="panel"><h2>${v.synced && data.lined_up ? 'Lined up' : v.synced ? 'Being lined up' : 'Finished'}</h2>${v.synced && data.lined_up ? '<p>AnySync has made the timeline. It’s in the interview’s folder.</p>' : v.synced ? '<p>AnySync is matching the recordings by their sound. This page says when it’s done.</p>'
+      : `<p>${v.cameras ? 'Your cameras recorded too. Copy their clips into the interview’s folder, each camera in a folder of its own, then line them all up.' : 'AnySync can line the recordings up by their sound.'}</p>${data.sync_problem ? `<p>${esc(data.sync_problem)}</p>` : ''}<div class="iv-acts">${button('ivsync', 'Line them up', 'p')}</div>`}${pictures}${folder}</section>`;
+  return title(esc(v.name), `With ${esc(v.guest)}, ${minutes(0, v.seconds * 1000)}. The interview is over.`) + `<div class="iv"><div>${rest}${again}</div><div>${progress(v, data)}</div></div>`;
+}
+
+// A big file, with how far it has got.
+function sendFile(url, file, far) {
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest();
+    x.open('POST', url);
+    x.setRequestHeader('Content-Type', 'application/octet-stream');
+    x.upload.onprogress = (e) => e.lengthComputable && far(Math.floor(100 * e.loaded / e.total));
+    x.onerror = () => no(new Error('The connection went. Try again.'));
+    x.onload = () => { let said = {}; try { said = JSON.parse(x.responseText); } catch { /* no words */ } if (x.status === 200) ok(); else no(new Error(said.error || 'Something went wrong. Try again.')); };
+    x.send(file);
+  });
 }
 
 export function interviewActions({ ui, call, refresh, show, say, data }) {
@@ -127,6 +162,18 @@ export function interviewActions({ ui, call, refresh, show, say, data }) {
       ivmirror: () => post('/settings', { mirror: !data().mirror }),
       ivcameras: () => post('/settings', { cameras: !data().cameras }),
       ivfolder: () => post('/folder', {}),
+      ivadd: (d) => {
+        if (ui.sending) return;
+        const pick = Object.assign(document.createElement('input'), { type: 'file', accept: 'video/*,audio/*,.mp4,.mov,.m4a,.wav,.webm,.mkv' });
+        pick.addEventListener('change', async () => {
+          const file = pick.files[0], tell = (text) => { const p = document.getElementById('iv-adding'); if (p) p.textContent = text; };
+          if (!file) return;
+          ui.sending = true;
+          tell('Adding it');
+          try { await sendFile(`/api/interview/added?${new URLSearchParams({ take: d.take, name: file.name })}`, file, (n) => tell(`Adding it, ${n}%`)); say('Added. It takes the place of what had come before.'); } catch (e) { say(e.message); } finally { ui.sending = false; await refresh(); }
+        });
+        pick.click();
+      },
       ivsync: () => post('/sync', {}),
     },
     sent(id, form) {

@@ -25,6 +25,7 @@ const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
   tab: 'added', plug: null, step: 0, want: '', forApp: 'multicam', copied: false, answer: '', problem: null, tried: null, plays: 0, setPin: false, way: localStorage.getItem('way') || '', more: false,
   set: 'machine', setOpen: false, from: 'home', find: '', look: '', kind: 'claude', addAI: false, adding: false, firstAI: null, models: {}, making: null, said: '',
   newKey: null, which: 'claude', how: 'desktop', connecting: false, keys: false };
+if (location.hash === '#podcast') { ui.page = 'podcast'; history.replaceState(null, '', location.pathname); } // the call screen comes back here
 let plugins = null;
 let projects = null; // the running orders on this machine
 let interview = null; // the one there is now, if any

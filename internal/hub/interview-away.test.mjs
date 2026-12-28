@@ -120,7 +120,7 @@ try {
   await picture(page, '7-screen-closed');
   glass = await openGlass(); // no camera to choose this time: it only takes the rest
   await until('all of the guest’s is here', async () => (await guests()).done, 40000);
-  await g.getByText('You can close this page').waitFor();
+  await g.getByText('You can close this tab now').waitFor();
   await picture(glass, '8-after');
   await picture(g, '9-done');
   const folder = join(shoots, readdirSync(shoots)[0]);

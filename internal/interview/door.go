@@ -279,6 +279,13 @@ func (r *Room) PageRoutes(s Side) map[string]func(*http.Request) (any, error) {
 			}
 			return struct{}{}, r.Post(s, a.Page, a.To, a.Data)
 		},
+		"POST /health": func(q *http.Request) (any, error) {
+			var a Health
+			if err := Body(q, &a); err != nil {
+				return nil, err
+			}
+			return struct{}{}, r.Fare(s, a)
+		},
 		"GET /pieces/{id}": func(q *http.Request) (any, error) { return r.Got(s, q.PathValue("id")) },
 		addPiece:           add(s),
 		"POST /pieces/{id}/end": func(q *http.Request) (any, error) {
