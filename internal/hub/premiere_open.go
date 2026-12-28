@@ -34,6 +34,7 @@ const (
 type bringAsk struct {
 	project  string // Studio's
 	edit     string // the one on the page, when a person pressed the button
+	shoot    string // the Premiere project of a single shoot, which has just been opened: it gets its subtitles
 	video    string // one of that edit's, only to be looked at
 	timeline string // which that is
 	open     bool   // into the project that is open in Premiere, not its own
@@ -191,6 +192,12 @@ func (h *Hub) openPremiere(ctx context.Context, file string) (premiere.Project, 
 	} else if err := h.openFile(file); err != nil {
 		return premiere.Project{}, edits.Problem("Nothing on this computer could open " + named + ". Is Premiere Pro installed?")
 	}
+	return h.onScreen(ctx, file)
+}
+
+// onScreen waits for a project that is being opened to be the one in front in Premiere.
+func (h *Hub) onScreen(ctx context.Context, file string) (premiere.Project, error) {
+	named := "“" + strings.TrimSuffix(filepath.Base(file), ".prproj") + "”"
 	late, heard, there := time.After(waitToOpen), false, 0
 	for {
 		select {
@@ -225,6 +232,9 @@ func (h *Hub) openPremiere(ctx context.Context, file string) (premiere.Project, 
 func (h *Hub) bringIn(ctx context.Context, b *bringing, who *asker) (brought, error) {
 	if !h.premiere.On() {
 		return brought{}, edits.Problem("Editing in Premiere is switched off. It’s in Settings, under Accounts and AI.")
+	}
+	if b.shoot != "" {
+		return h.captionShoot(ctx, b.shoot)
 	}
 	if b.timeline != "" || b.project == "" { // it was started from a project of Premiere's
 		return h.bringBack(ctx, b)
