@@ -656,7 +656,7 @@ func (h *Hub) saveClips(want []int) error {
 				return
 			}
 			s.saved = out
-			if ctx.Err() == nil && last == nil {
+			if ctx.Err() == nil && last == nil && len(clips) == len(s.found.Clips) {
 				s.found = rescue.Found{}
 				s.closeCard()
 			}
