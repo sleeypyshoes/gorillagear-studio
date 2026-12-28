@@ -31,11 +31,31 @@ type Shared struct {
 	Windows    []Window         `json:"windows"`
 	Recordings map[string]Place `json:"recordings"`
 	Changed    map[string]int64 `json:"changed"`
+	// The folders, what is in each, in which order, and the recordings that are in more than one part
+	Folders  []Folder            `json:"folders,omitempty"`
+	In       map[string]string   `json:"in,omitempty"`
+	Arranged map[string][]string `json:"arranged,omitempty"`
+	Also     map[string]Also     `json:"also,omitempty"`
 	// What a part can have, for a Studio that came later: one from before 0.25.0 doesn't say, and gives a part back without its look.
 	Knows []string `json:"knows,omitempty"`
 }
 
-const knowsLooks = "look"
+const (
+	knowsLooks   = "look"
+	knowsFolders = "folders"
+)
+
+// Each of these changes by itself, so that a folder renamed here and a project put in it there are both kept.
+type (
+	insideOf string
+	arranged []string
+)
+
+// ofFolders says whether a thing is one that a Studio from before folders keeps the time of but not the thing.
+func ofFolders(key string) bool {
+	kind, _, _ := strings.Cut(key, "/")
+	return slices.Contains([]string{"folder", "in", "arranged", "also"}, kind)
+}
 
 type sharedPart struct {
 	Project string
@@ -88,6 +108,18 @@ func (b *book) things() map[string]any {
 	for id, p := range b.placed {
 		t["recording/"+id] = p
 	}
+	for _, f := range b.folders {
+		t["folder/"+f.ID] = f
+	}
+	for id, folder := range b.in {
+		t["in/"+id] = insideOf(folder)
+	}
+	for id, order := range b.arranged {
+		t["arranged/"+id] = arranged(order)
+	}
+	for key, a := range b.also {
+		t["also/"+key] = a
+	}
 	return t
 }
 
@@ -129,7 +161,8 @@ func (s Store) Share() (Shared, error) {
 	for i := range b.projects {
 		b.projects[i].Edit = nil
 	}
-	return Shared{1, append([]Project{}, b.projects...), append([]Window{}, b.windows...), b.placed, b.changed, []string{knowsLooks}}, nil
+	return Shared{Version: 1, Projects: append([]Project{}, b.projects...), Windows: append([]Window{}, b.windows...), Recordings: b.placed, Changed: b.changed,
+		Folders: b.folders, In: b.in, Arranged: b.arranged, Also: b.also, Knows: []string{knowsLooks, knowsFolders}}, nil
 }
 
 // Meet takes in what the other machine knows. The file is only written if that changes something.
@@ -144,6 +177,9 @@ func (s Store) Meet(theirs Shared) error {
 	}
 	if !slices.Contains(theirs.Knows, knowsLooks) {
 		other.lendLooks(mine)
+	}
+	if !slices.Contains(theirs.Knows, knowsFolders) {
+		maps.DeleteFunc(other.changed, func(key string, _ int64) bool { return ofFolders(key) })
 	}
 	if both, err := mine.join(other, s.now()); err != nil || same(both, mine) {
 		return err
@@ -182,7 +218,8 @@ func same(a, b book) bool {
 
 // book checks what came from the other machine as if a person had typed it in.
 func (s Shared) book(now time.Time) (book, error) {
-	b := book{projects: s.Projects, windows: s.Windows, placed: s.Recordings, changed: s.Changed}
+	b := book{projects: s.Projects, windows: s.Windows, placed: s.Recordings, changed: s.Changed, folders: s.Folders, in: s.In, arranged: s.Arranged, also: s.Also}
+	b.roomForFolders()
 	if s.Version != 1 {
 		return b, ErrShared
 	}
@@ -195,6 +232,16 @@ func (s Shared) book(now time.Time) (book, error) {
 	ids := map[string]bool{"": true}
 	fresh := func(id string) bool { was := ids[id]; ids[id] = true; return !was }
 	named := func(name string) bool { n, err := named(name); return err == nil && n == name }
+	for _, f := range b.folders {
+		if !fresh(f.ID) || !named(f.Name) {
+			return b, ErrShared
+		}
+	}
+	for key, a := range b.also {
+		if key != a.key() {
+			return b, ErrShared
+		}
+	}
 	for _, p := range b.projects {
 		if !fresh(p.ID) || !named(p.Name) {
 			return b, ErrShared
@@ -221,6 +268,7 @@ func (s Shared) book(now time.Time) (book, error) {
 func (b *book) join(other book, now time.Time) (book, error) {
 	mine, theirs := b.things(), other.things()
 	both := book{placed: map[string]Place{}, changed: maps.Clone(b.changed)}
+	both.roomForFolders()
 	if both.changed == nil {
 		both.changed = map[string]int64{}
 	}
@@ -252,6 +300,14 @@ func (b *book) join(other book, now time.Time) (book, error) {
 			parts[v.Project][id] = v.Part
 		case Window:
 			both.windows = append(both.windows, v)
+		case Folder:
+			both.folders = append(both.folders, v)
+		case insideOf:
+			both.in[id] = string(v)
+		case arranged:
+			both.arranged[id] = v
+		case Also:
+			both.also[id] = v
 		case Place:
 			if kind == "recording" {
 				both.placed[id] = v
@@ -278,6 +334,11 @@ func (b *book) join(other book, now time.Time) (book, error) {
 		}
 		both.projects = append(both.projects, p)
 	}
+	if len(both.folders) > 2*maxFolders {
+		return both, ErrFull
+	}
+	slices.SortFunc(both.folders, func(x, y Folder) int { return cmp.Or(cmp.Compare(x.Created, y.Created), cmp.Compare(x.ID, y.ID)) })
+	both.untangle()
 	// Two full lists can only be put together with the bin counted apart
 	if live := slices.DeleteFunc(slices.Clone(both.projects), func(p Project) bool { return p.Deleted > 0 }); len(live) > maxProjects || len(both.projects) > maxKept {
 		return both, ErrFull
@@ -319,6 +380,8 @@ func away(v any) bool {
 		return v.Archived || v.Deleted > 0
 	case sharedPart:
 		return v.Part.out()
+	case Folder:
+		return v.out()
 	case Place:
 		return v.Archived || v.Deleted > 0
 	}

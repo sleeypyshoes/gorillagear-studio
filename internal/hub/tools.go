@@ -86,6 +86,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 		recording = "The person lets you do this without asking, so only do it when they tell you to."
 	}
 	list = append(list, ask.projectTools()...)
+	list = append(list, ask.organiseTools()...)
 	list = append(list, ask.fetchTools()...)
 	list = append(list, ask.sendTools()...)
 	list = append(list, ask.projectFolderTools()...)

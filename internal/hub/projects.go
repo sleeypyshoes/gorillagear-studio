@@ -114,10 +114,11 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/projects", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
 			Name string `json:"name"`
+			In   string `json:"in"` // the folder it goes in, if any
 		}
 		id, err := "", body(r, &ask)
 		if err == nil {
-			id, err = h.running().Add(ask.Name)
+			id, err = h.running().AddIn(ask.Name, ask.In)
 		}
 		made(w, id, err)
 	})
@@ -165,6 +166,7 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 	})
 
 	h.binRoutes(mux)
+	h.organiseRoutes(mux)
 	h.sceneRoutes(mux)
 	h.prompterRoutes(mux)
 
