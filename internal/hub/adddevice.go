@@ -29,7 +29,7 @@ type AddDevice struct {
 // scan is the address alone, so a photo of it lets nobody in.
 func (h *Hub) addDevice(r *http.Request) (AddDevice, error) {
 	port := strconv.Itoa(h.Port())
-	st := AddDevice{Machine: Machine{h.Machine, h.Kind}, Here: isLocal(r), Open: h.openToNetwork(h.snapshot()), Name: h.Machine + ".local:" + port}
+	st := AddDevice{Machine: Machine{h.Machine, h.Kind, h.form()}, Here: isLocal(r), Open: h.openToNetwork(h.snapshot()), Name: h.Machine + ".local:" + port}
 	if !h.nearby(r) {
 		return st, problem(http.StatusForbidden, "A device can only be added on this machine's own network.")
 	}

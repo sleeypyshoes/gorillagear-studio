@@ -271,7 +271,7 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 		}
 		return object{"machine": m.Name, "kind": m.Kind, "studio": version, "apps": as, "shoots": ss}
 	}
-	out := object{"this_machine": view(Machine{h.Machine, h.Kind}, h.Apps(ctx), h.listed(), Version)}
+	out := object{"this_machine": view(Machine{h.Machine, h.Kind, h.form()}, h.Apps(ctx), h.listed(), Version)}
 	if h.snapshot().Link != "" {
 		if st, err := h.otherState(ctx); err != nil {
 			out["linked_machine"] = object{"machine": h.linkedName(), "problem": err.Error() + " Nothing can be seen or done there until it does."}

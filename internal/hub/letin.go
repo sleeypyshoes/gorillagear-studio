@@ -179,6 +179,7 @@ type Asked struct {
 	State   string `json:"state"`
 	Number  int    `json:"number,omitempty"`
 	Machine string `json:"machine"`
+	Beside  bool   `json:"beside,omitempty"` // connected, but with projects and settings of its own
 }
 
 func (h *Hub) askIn(w http.ResponseWriter, r *http.Request) (Asked, error) {
@@ -328,14 +329,17 @@ func (h *Hub) letInRoutes(mux *http.ServeMux) {
 			Machine string `json:"machine"`
 		}
 		err := body(r, &ask)
-		if err == nil && ask.Machine == "other" {
+		if err == nil && ask.Machine != "" && ask.Machine != "this" {
 			// This machine is in there, so it is only for those who are in here themselves.
 			if !h.mayLetIn(r) {
 				err = problem(http.StatusForbidden, "Press that on the machine itself.")
 			} else {
 				ctx, cancel := context.WithTimeout(r.Context(), linkTimeout)
 				defer cancel()
-				err = h.other(ctx, "POST", "/api/ask/"+r.PathValue("id"), map[string]bool{"yes": ask.Yes}, &struct{}{})
+				var link, token string
+				if link, token, err = h.machineAt(ask.Machine); err == nil {
+					err = askStudio(ctx, link, token, "POST", "/api/ask/"+r.PathValue("id"), map[string]bool{"yes": ask.Yes}, &struct{}{})
+				}
 			}
 		} else if err == nil {
 			err = h.letIn(r, r.PathValue("id"), ask.Yes)
