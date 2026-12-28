@@ -57,9 +57,9 @@ function level(p, name) {
 
 /** For one more person when every input has somebody: what each way of doing it gives. */
 function ways(people, inputs, here) {
-  const way = (does, label, name, under) => `<div class="iv-row way"><div><p style="font-weight:600">${name}</p><p class="m">${under}</p></div>${does ? button(does, label) : ''}</div>`;
+  const way = (does, label, name, under) => `<div class="iv-row"><div><p style="font-weight:600">${name}</p><p class="m">${under}</p></div>${does ? button(does, label) : ''}</div>`;
   const app = ['iphone', 'android'].includes(here.machine.kind);
-  return `<section class="ways" id="pod-ways"><div class="iv-row" style="align-items:center"><h3>Add a person</h3>${button('podways', 'Cancel', 'q')}</div>
+  return `<section class="addone" id="pod-ways"><div class="iv-row"><h3>Add a person</h3>${button('podways', 'Cancel', 'q')}</div>
 ${way('podshare', 'Share', inputs === 1 ? 'Share this mic' : 'Share a mic', `You’re recorded together, in one file. Studio can’t tell who’s talking${inputs === 1 ? '' : ' at that mic'}, so choose a camera that shows ${inputs === 1 && people.length === 1 ? 'you both' : 'everyone who shares it'}.`)}
 ${way('podbylink', 'Use a link', 'Send a link instead', 'For you and one guest, who joins on their own phone or computer. Each of you is recorded separately.')}
 ${way('', '', 'A mic each', app ? 'This needs Studio on a computer or a Raspberry Pi, with an audio interface or a wireless receiver that has an input for each mic.' : 'Plug in an audio interface, or a wireless receiver, that has an input for each mic. Then choose it above.')}</section>`;
