@@ -40,6 +40,11 @@ func nestedIn(c premiere.Clip, on int, all []premiere.Timeline) int {
 	return best
 }
 
+// retimed is a clip that runs backwards, or at a speed of its own.
+func retimed(c premiere.Clip) bool {
+	return bool(c.Reversed) || (c.Speed != 0 && math.Abs(c.Speed-1) > 0.001)
+}
+
 func distance(a, b int) int { return max(a-b, b-a) }
 
 // flatten is every clip with a file, on a timeline's own time.
@@ -68,7 +73,7 @@ func flatten(id string, all []premiere.Timeline, clips func(string) ([]premiere.
 				out = append(out, inside{c, c.Track, strconv.Itoa(c.Track)})
 				continue
 			}
-			if depth == deepest || c.Reversed || (c.Speed != 0 && math.Abs(c.Speed-1) > 0.001) {
+			if depth == deepest || retimed(c) {
 				continue
 			}
 			in, err := look(all[n].ID, depth+1)

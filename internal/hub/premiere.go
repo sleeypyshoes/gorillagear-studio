@@ -50,7 +50,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 		Description: "Work on a copy of a timeline. The project's file is backed up and the timeline is copied. The person's own timeline is never edited.",
 		Input:       object{"timeline": text("The timeline's id, from premiere_project")}, Do: withArgs((asker{h, who}).premiereCopy)})
 	list = append(list, mcp.Tool{Name: "premiere_open_edit", Title: "Open a project's edit in Premiere", Required: []string{"project"}, Risky: true,
-		Description: "Open the finished edit of one of Studio's projects in Premiere Pro, ready to work on. Premiere needn't be open. The edit gets a Premiere project of its own, named after Studio's project and kept with it: made if there isn't one, opened if there is. The edit is brought in unless it's there already, and the timeline with the whole video is put on screen. The edit has to be made first, with make_edit. premiere_project lists the edits there are.",
+		Description: "Open the finished edit of one of Studio's projects in Premiere Pro, ready to work on. Premiere needn't be open. The edit gets a Premiere project of its own, named after Studio's project and kept with it: made if there isn't one, opened if there is. The edit is brought in unless it's there already, with its subtitles on tracks of their own, and the timeline with the whole video is put on screen. The edit has to be made first, with make_edit. premiere_project lists the edits there are.",
 		Input: object{"project": text("The Studio project's id, from premiere_project or list_projects"),
 			"into":          pick("own is the project's own Premiere project, and what is used if this is left out. open is the one open in Premiere now, only when the person asked for that", "own", "open"),
 			"they_said_yes": object{"type": "boolean", "description": "With open, when that project isn't part of this one: true once you have asked the person and they said yes to it by name"},
@@ -84,6 +84,7 @@ func (h *Hub) editsForPremiere() []object {
 type workCopy struct {
 	ai, project, timeline string
 	subtitled             bool
+	within                bool // the subtitles, or some, are in a timeline inside it
 }
 
 func premiereSays(err error) error {
@@ -190,7 +191,9 @@ func (a asker) premiereCopy(ctx context.Context, args struct {
 			return nil, mcp.Refusal("Premiere didn't make a new timeline.")
 		}
 		a.copiesMu.Lock()
-		a.copies = append(a.copies, workCopy{ai: a.who.ID, project: p.Path, timeline: made.ID})
+		c := workCopy{ai: a.who.ID, project: p.Path, timeline: made.ID}
+		c.subtitled, c.within = a.subtitledIn(p.Path, t.ID)
+		a.copies = append(a.copies, c)
 		a.copiesMu.Unlock()
 		a.worked(worked{project: p.Path, what: "Made a copy of “" + short(t.Name, 60) + "” to work on"}, func(e *edits.Edit) error {
 			if v := e.On(t.ID); v != nil && v.Kind == edits.Short { // a new go at a short

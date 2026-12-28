@@ -102,7 +102,7 @@ app.openDocument = (p) => {
     save() { project.saved++; writeFileSync(p, gzipSync(`${xml}<!-- ${project.saved} -->`)); },
     importFiles(files, _, into) {
       const [x] = files;
-      if (into?.all) { for (const f of files) into.all.push(item(`i${++ids}`, f)); return true; }
+      if (into?.all || !/xml$/.test(x)) { for (const f of files) (into?.all || items).push(item(`i${++ids}`, f)); return true; }
       const part_ = add('1. Warm evening', null, inside), whole = add(basename(x, '.xml'), null, inside);
       film(part_);
       for (const t of [whole.v[0], whole.s[0]]) { const c = clip(t, '', 0, 90 * TICKS, 0); c.name = part_.name; c.projectItem = part_.projectItem; t.all.push(c); }
@@ -580,6 +580,13 @@ try {
   assert.deepEqual([newest.state, newest.new_project, newest.timelines.map((t) => [t.name, t.whole_video])], ['done', false, [['1. Warm evening', false], ['The Last Shot', true]]], JSON.stringify(newest));
   assert.equal(its_own.sequences.numSequences, 4, 'the newer one');
   assert.ok(existsSync(newest.backup));
+  // Its subtitles came with it: on the part, where they show through in the whole video
+  const titled = (id) => captions.filter(([on]) => on === id);
+  assert.deepEqual(newest.timelines.map((t) => titled(t.timeline).length), [1, 0], JSON.stringify([captions, newest.subtitles]));
+  assert.match(titled(newest.timelines[0].timeline)[0][1], /right/);
+  assert.match(newest.subtitles, /^\d+ are on already/);
+  assert.equal(readdirSync(join(dirname(newest.file), 'Subtitles')).length, 2, 'and with the one the person brought in');
+  assert.match((await call('premiere_subtitles', { timeline: newest.timelines[1].timeline })).refused, /already added/);
   const same = await yes({ project: mine.id });
   assert.equal(its_own.sequences.numSequences, 4, 'which is there now');
   assert.deepEqual(same.timelines.map((t) => t.timeline), newest.timelines.map((t) => t.timeline));

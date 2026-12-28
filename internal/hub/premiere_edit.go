@@ -207,8 +207,15 @@ func (a asker) premiereCut(ctx context.Context, args struct {
 			}
 			return nil
 		})
-		return a.did("cut a copy of a timeline in Premiere", object{"timeline": t.ID, "cuts": len(out), "seconds_before": round(t.Length), "seconds_now": round(now),
-			"next": "Every time has changed: read the timeline again before doing more."}, nil)
+		answer := object{"timeline": t.ID, "cuts": len(out), "seconds_before": round(t.Length), "seconds_now": round(now), "next": "Every time has changed: read the timeline again before doing more."}
+		a.copiesMu.Lock()
+		if slices.ContainsFunc(a.copies, func(c workCopy) bool {
+			return c.project == at.Project && c.timeline == t.ID && c.subtitled && !c.within
+		}) {
+			answer["check"] = "This timeline has a subtitle track, and Premiere may not have moved it along with the cuts. Ask the person to look. If it's out of step, they delete that track and you add new ones with premiere_subtitles, passing again."
+		}
+		a.copiesMu.Unlock()
+		return a.did("cut a copy of a timeline in Premiere", answer, nil)
 	})
 }
 
@@ -247,7 +254,7 @@ func words(clips []premiere.Clip, said func(string) []shoots.Line) []spoken {
 	}
 	known, on := map[string][]shoots.Line{}, map[track][]spoken{}
 	for _, c := range clips {
-		if c.Media == "" || c.Reversed || (c.Speed != 0 && math.Abs(c.Speed-1) > 0.001) {
+		if c.Media == "" || retimed(c) {
 			continue
 		}
 		lines, ok := known[c.Media]
@@ -564,7 +571,7 @@ func (a asker) premiereSubtitles(ctx context.Context, args struct {
 		done := slices.ContainsFunc(a.copies, func(c workCopy) bool { return mine(c) && c.subtitled })
 		a.copiesMu.Unlock()
 		if done && !args.Again {
-			return nil, mcp.Refusal("Subtitles were already added to this copy, or at least tried. Ask the person to delete any subtitle track there is in Premiere, then pass again.")
+			return nil, mcp.Refusal("Subtitles were already added to this timeline, or at least tried. They come in with an edit from Studio, on each part, and show through in the whole video. Ask the person to delete any subtitle track there is in Premiere, on the parts too if this is the whole video, then pass again.")
 		}
 		lines := []shoots.Line{}
 		for _, l := range args.Lines {
@@ -602,7 +609,7 @@ func (a asker) premiereSubtitles(ctx context.Context, args struct {
 		if design.Name != "" {
 			return a.designed(ctx, at, t, design, cues(lines, designLetters))
 		}
-		file, count, sure, err := a.premiere.Subtitles(ctx, at, srt(cues(lines, cueLetters)), filepath.Dir(at.Project))
+		file, count, sure, err := a.premiere.Subtitles(ctx, at, srt(cues(lines, cueLetters)), subtitlesFolder(at.Project))
 		if err != nil {
 			return a.did("add subtitles in Premiere", nil, premiereSays(err))
 		}
