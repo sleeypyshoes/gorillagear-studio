@@ -171,12 +171,14 @@ def finish(out: Path) -> None:
 def tap(words: str, among: bool = False, below: int = 0, was: int = -1) -> bool:
     """Presses what has these words on it, or `among` others, scrolling down for it up to `below` times. A web page gives its words only once it has been asked, so it is asked again."""
     rest = '[^"]*' if among else ""
+    before = None
     for _ in range(5):
         said = shell("rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml 2>&1", check=False)
         found = re.search(rf'(?:text|content-desc)="{rest}{re.escape(words)}{rest}"[^>]*?bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', shell("cat /sdcard/screen.xml", check=False))
-        if found:
+        if found and (not below or found.groups() == before):       # on a page that scrolls, once it has stopped moving
             break
-        time.sleep(2)
+        before = found and found.groups()
+        time.sleep(0.5 if found else 2)
     else:
         print(said, re.findall(r'(?:text|content-desc)="([^"]+)"', shell("cat /sdcard/screen.xml 2>&1", check=False))[:40])
         return False
