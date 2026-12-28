@@ -203,7 +203,8 @@ jobs:
           (cd files && for f in *.sha256; do tr -d '\r' < "$f" | sha256sum -c; done)
           test "$(ls files/*.exe files/*-pi.tar.gz | wc -l)" = 2
           python3 packaging/fetch.py source --into files
-          gh release create "v$v" files/* --latest=false --target "$GITHUB_SHA" --title "GORILLAGEAR Studio $v" --notes-file packaging/release-notes.md
+          { printf '**On a Mac?** The Mac files for %s are added here once they have passed their tests. Until then, stay on the version you have.\n\n' "$v"; cat packaging/release-notes.md; } > notes.md
+          gh release create "v$v" files/* --latest=false --target "$GITHUB_SHA" --title "GORILLAGEAR Studio $v" --notes-file notes.md
 
   mac-release:
     needs: [release, mac]
@@ -227,5 +228,6 @@ jobs:
           (cd files && for f in *.sha256; do tr -d '\r' < "$f" | sha256sum -c; done)
           test "$(ls files/*.pkg | wc -l)" = 2
           gh release upload "v$v" files/* --clobber
+          gh release edit "v$v" --notes-file packaging/release-notes.md
           now=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
           if [ "$(printf '%s\n' "$now" "v$v" | sort -V | tail -1)" = "v$v" ]; then gh release edit "v$v" --latest; fi
