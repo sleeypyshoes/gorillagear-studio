@@ -56,6 +56,14 @@ async function call(path, send, signal) {
   return data;
 }
 
+// This window's name for itself, and whether it is the one Studio opened or a page in a browser. The address says that at first (hub.go).
+const me = Math.random().toString(36).slice(2);
+let own = matchMedia('(display-mode: standalone)').matches;
+try {
+  if (new URLSearchParams(location.search).has('own')) { sessionStorage.setItem('own', '1'); history.replaceState(null, '', location.pathname + location.hash); }
+  own ||= !!sessionStorage.getItem('own');
+} catch { /* a browser that keeps nothing */ }
+
 // What can be seen of this window, in the hub's words for it (screens.go): nothing while it is hidden, or its section isn't open yet.
 function onScreen() {
   if (document.hidden) return '';
@@ -73,7 +81,7 @@ function turnTo(go) {
 
 async function refresh() {
   try {
-    const now = await call(`/api/state${here?.here ? `?on=${onScreen()}` : ''}`);
+    const now = await call(`/api/state${here?.here ? `?on=${onScreen()}&window=${me}${own ? '&own=1' : ''}` : ''}`);
     if (here && here.version !== now.version) { location.reload(); return; } // Studio was updated, and this page with it
     here = now;
     lost = false;
@@ -137,6 +145,11 @@ async function watch() {
   timer = setTimeout(watch, practising ? 500 : 2000);
 }
 document.addEventListener('visibilitychange', watch);
+
+// Out of sight, a window asks nothing, so it says that it is still there, and when it closes. An AI then uses it and opens no other.
+const gone = (is) => { if (here?.here && !practising) fetch('/api/window', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ window: me, own, is }), keepalive: true }).catch(() => {}); };
+document.addEventListener('visibilitychange', () => { if (document.hidden) gone('hidden'); });
+addEventListener('pagehide', () => gone('closed'));
 
 let noteTimer;
 function say(text, undo = null) {
@@ -547,17 +560,22 @@ async function addAI(form) {
 
 // One press at a time. Another button pressed meanwhile gets its turn, unless
 // that takes so long that it would come as a surprise. A double press counts once.
-let pressed = null, waiting = null;
+let pressed = null, waiting = null, since = 0;
 el.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-do]');
   if (!b) return;
   const d = { ...b.dataset }, what = JSON.stringify(d); // the page may have changed by then
-  if (ui.busy) { if (what !== pressed) waiting = { d, what, at: Date.now() }; return; }
+  if (ui.busy) {
+    if (what !== pressed) waiting = { d, what, at: Date.now() };
+    if (Date.now() - since > 1000) say('Still doing the last thing you pressed. One moment'); // never nothing at all
+    return;
+  }
   ui.busy = true;
   try {
     for (let next = { d, what }; next; next = waiting && Date.now() - waiting.at < 3000 ? waiting : null) {
       waiting = null;
       pressed = next.what;
+      since = Date.now();
       await does[next.d.do](next.d);
     }
   } finally { ui.busy = false; waiting = null; }

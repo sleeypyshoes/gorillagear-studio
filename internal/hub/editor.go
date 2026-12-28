@@ -46,6 +46,9 @@ type editing struct {
 	redraw  atomic.Bool // and have to be once more
 	making  sync.Mutex  // one lot of videos at a time
 
+	bringMu sync.Mutex
+	bring   *bringing // the last edit that was opened in Premiere
+
 	mu     sync.Mutex
 	asking bool
 	at     time.Time
@@ -107,6 +110,7 @@ type editorState struct {
 		Installed bool            `json:"installed"`
 		On        bool            `json:"on"`
 		Open      *openInPremiere `json:"open,omitempty"`
+		Edit      *openState      `json:"edit,omitempty"` // of the edit on the page
 	} `json:"premiere"`
 	Helpers  []editorHelper  `json:"helpers"`
 	Projects []editorProject `json:"projects"`
@@ -142,6 +146,9 @@ func (h *Hub) editorState(r *http.Request) editorState {
 		}
 	}
 	if e, ok := h.edits.Now(); ok {
+		if e.App == edits.Premiere && st.Premiere.On {
+			st.Premiere.Edit = h.openState(e)
+		}
 		// Where things are on this machine is nobody else's business.
 		if e.File != "" {
 			e.File = filepath.Base(e.File)
@@ -273,11 +280,16 @@ func editorProblem(err error) error {
 		return problem(http.StatusConflict, "An earlier change in Premiere went wrong, so nothing more can be done there yet. Ask your AI what happened: it can ask you to carry on.")
 	}
 	var said premiere.Failed
-	if errors.As(err, &said) || errors.Is(err, premiere.ErrStopped) || errors.Is(err, premiere.ErrMissing) || errors.Is(err, premiere.ErrNoNode) || errors.Is(err, context.DeadlineExceeded) {
+	if errors.As(err, &said) && said.Quiet() || errors.Is(err, context.DeadlineExceeded) {
+		return problem(http.StatusBadGateway, "Premiere isn’t answering. Look for a message waiting on its screen, then try again.")
+	}
+	if said != "" || errors.Is(err, premiere.ErrStopped) || errors.Is(err, premiere.ErrMissing) || errors.Is(err, premiere.ErrNoNode) {
 		return problem(http.StatusBadGateway, "%s", premiereSays(err).Error())
 	}
 	return saved(err)
 }
+
+const answerIn = 20 * time.Second // Premiere, when somebody is waiting for a button
 
 const busyNow = "Something is being changed in Premiere right now. Try again in a minute."
 
@@ -290,9 +302,14 @@ func (h *Hub) inPremiereAlone(ctx context.Context, e edits.Edit, do func(context
 		return edits.Problem(busyNow)
 	}
 	defer h.editing.Unlock()
+	if !h.premiere.Running() {
+		return edits.Problem("Premiere isn’t open, or it can’t hear Studio. Open it and wait until it has started.")
+	}
 	h.edit.busy.Store(true)
 	defer h.edit.busy.Store(false)
-	p, err := h.premiere.Project(ctx)
+	soon, cancel := context.WithTimeout(ctx, answerIn)
+	p, err := h.premiere.Project(soon)
+	cancel()
 	if err != nil {
 		return err
 	}
@@ -399,6 +416,12 @@ func (h *Hub) editorDo(r *http.Request, ask editorAsk) (said editorSaid, err err
 			}
 			return nil
 		})
+	case "premiere":
+		if e.App != edits.Premiere {
+			return said, edits.Problem("Studio can’t open that app’s projects.")
+		}
+		_, err := h.bring(bringAsk{project: e.Project, edit: e.ID, again: ask.On}, nil)
+		return said, err
 	case "make":
 		return said, h.makeVideos(e)
 	case "channel":
@@ -420,15 +443,15 @@ func (h *Hub) editorDo(r *http.Request, ask editorAsk) (said editorSaid, err err
 		if v == nil || v.Timeline == "" || e.App != edits.Premiere {
 			return said, edits.Problem("That one isn’t a timeline in Premiere.")
 		}
-		at := premiere.Place{Project: e.File, Timeline: v.Timeline}
+		if ask.Do == "open" { // Premiere may have to start, so the page is told how it goes
+			_, err := h.bring(bringAsk{edit: e.ID, video: v.ID, timeline: v.Timeline}, nil)
+			return said, err
+		}
 		err := h.inPremiereAlone(r.Context(), e, func(ctx context.Context, _ premiere.Project) error {
-			if ask.Do == "open" {
-				return h.premiere.Show(ctx, at)
-			}
 			said.Report, err = h.writeXML(ctx, e, *v)
 			return err
 		})
-		if err == nil && ask.Do == "xml" {
+		if err == nil {
 			said.Say = "It’s in the project’s Finished folder"
 		}
 		return said, err
@@ -453,13 +476,12 @@ func (h *Hub) editorStart(ctx context.Context, ask editorAsk) error {
 		}
 	}
 	if ask.App == edits.Premiere && h.premiere.On() {
-		if p, err := h.premiere.Project(ctx); err == nil {
-			n.File = p.Path
-			if ask.Open {
-				n.Name = strings.TrimSuffix(p.Name, ".prproj")
+		if ask.Open {
+			p, err := h.premiere.Project(ctx)
+			if err != nil {
+				return err
 			}
-		} else if ask.Open {
-			return err
+			n.File, n.Name = p.Path, strings.TrimSuffix(p.Name, ".prproj")
 		}
 	}
 	if ask.Open && n.File == "" {
@@ -601,18 +623,22 @@ func (h *Hub) redraw(id string) {
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 			clips, _, _, err := h.premiere.Clips(ctx, v.Timeline)
+			var p premiere.Project
+			if err == nil {
+				p, err = h.premiere.Project(ctx)
+			}
 			cancel()
 			if err != nil {
 				log.Print("The timeline couldn't be drawn: ", err)
 				return
 			}
-			h.edits.Change(id, func(e *edits.Edit) error { e.Lanes = lanes(clips); return nil })
+			h.edits.Change(id, func(e *edits.Edit) error { e.Lanes = lanes(clips, p.Timelines); return nil })
 		}
 	}()
 }
 
 // lanes draws a timeline's tracks from the top down, as Premiere shows them. Ones with nothing on them are left out.
-func lanes(clips []premiere.Clip) []edits.Lane {
+func lanes(clips []premiere.Clip, all []premiere.Timeline) []edits.Lane {
 	type key struct {
 		video bool
 		n     int
@@ -644,7 +670,7 @@ func lanes(clips []premiere.Clip) []edits.Lane {
 		l := edits.Lane{Name: fmt.Sprintf("Sound %d", k.n+1), Kind: "sound"}
 		if k.video {
 			l.Name, l.Kind = fmt.Sprintf("Video %d", k.n+1), "video"
-			if !slices.ContainsFunc(list, func(c premiere.Clip) bool { return !isGraphic(c.Media) }) {
+			if !slices.ContainsFunc(list, func(c premiere.Clip) bool { return !isGraphic(c.Media) || nestedIn(c, -1, all) >= 0 }) {
 				l.Name, l.Kind = "Graphics", "graphics"
 			}
 		}

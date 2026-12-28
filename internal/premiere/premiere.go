@@ -25,11 +25,13 @@ import (
 // tools is everything Studio may ask it for.
 var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence", "import_fcp_xml",
 	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "list_stock_titles", "add_title", "adjust_audio_levels", "mute_track", "export_frame",
+	"open_project", "save_project", "import_media", "overwrite_clip", "create_bin", "list_project_items", "set_item_in_out", "add_audio_transition_to_clip", "add_transition_to_clip",
 	"auto_reframe_sequence", "delete_sequence", "export_as_fcp_xml", "get_encoder_presets", "export_sequence_job_start", "get_export_job_status",
 	"inspect_operation_recovery", "acknowledge_operation_recovery"}
 
 const (
 	idleFor  = 10 * time.Minute // it is closed after this long with nothing to do
+	silent   = 3 * time.Minute
 	startFor = 15 * time.Second
 	mostSaid = 32 << 20
 	protocol = "2025-06-18"
@@ -47,6 +49,11 @@ type Failed string
 
 func (f Failed) Error() string { return string(f) }
 
+// Quiet says that Premiere never answered: it is closed, or a message on its screen holds everything up.
+func (f Failed) Quiet() bool {
+	return strings.Contains(string(f), "timed out after") || strings.Contains(string(f), "heartbeat")
+}
+
 // Program is that program, started when it is first needed.
 type Program struct {
 	Dir string // the shared Studio folder
@@ -56,6 +63,8 @@ type Program struct {
 	mu   sync.Mutex // held for one question at a time
 	now  *running
 	last time.Time
+
+	heard time.Time // when it last answered, or was started
 }
 
 func (p *Program) folder() string   { return filepath.Join(p.Dir, "premiere") }
@@ -163,8 +172,8 @@ func (p *Program) start(ctx context.Context) error {
 	// do: under an app from the Microsoft Store, Windows hides it from Premiere.
 	cmd.Env = append(surroundings(os.Environ()), "PREMIERE_MCP_TITLE_DIR="+filepath.Join(p.Dir, "premiere titles"))
 	// So are the requests, in a folder that Studio's panel in Premiere works out the same way (premiere-panel/panel.js).
-	if home, err := os.UserHomeDir(); err == nil {
-		cmd.Env = append(cmd.Env, "PREMIERE_TEMP_DIR="+filepath.Join(home, ".gorillagear-premiere"))
+	if dir, err := bridge(); err == nil {
+		cmd.Env = append(cmd.Env, "PREMIERE_TEMP_DIR="+dir)
 	}
 	suite.Quiet(cmd)
 	in, err := cmd.StdinPipe()
@@ -253,24 +262,35 @@ func (r *running) stop() {
 
 // ask puts one question and reads the answer into get.
 func (p *Program) ask(ctx context.Context, tool string, args, get any) error {
-	p.mu.Lock()
+	for !p.mu.TryLock() { // whoever is at it may be waiting for Premiere too
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
 	defer p.mu.Unlock()
 	if p.now == nil {
 		if err := p.start(ctx); err != nil {
 			return err
 		}
+		p.heard = time.Now()
 	}
 	p.last = time.Now()
 	time.AfterFunc(idleFor+time.Second, p.rest)
 	raw, err := p.now.ask(ctx, "tools/call", map[string]any{"name": tool, "arguments": args})
 	if err != nil {
 		var said Failed
-		if !errors.As(err, &said) {
+		// Stopped in the middle of something, it would find Premiere locked when it starts again. When nobody waits
+		// any more it is left to finish, unless it has been silent for too long
+		left := ctx.Err() != nil && time.Since(p.heard) < silent
+		if !errors.As(err, &said) && !left {
 			p.now.stop()
 			p.now = nil
 		}
 		return err
 	}
+	p.heard = time.Now()
 	var got struct {
 		IsError    bool `json:"isError"`
 		Structured struct {
@@ -411,7 +431,8 @@ type Clip struct {
 	In       float64 `json:"inPointSeconds"`
 	Speed    float64 `json:"speed"`
 	Reversed yes     `json:"reversed"`
-	Media    string  `json:"sourceMediaPath"`
+	Media    string  `json:"sourceMediaPath"` // empty for a timeline inside this one, and for graphics
+	Source   string  `json:"sourceName"`      // in the project
 	Video    bool    `json:"-"`
 	Track    int     `json:"-"` // from 0
 }
@@ -543,10 +564,14 @@ func (p *Program) Subtitles(ctx context.Context, at Place, srt, folder string) (
 	return got.File.Path, got.File.Count, got.Outcome == "verified", err
 }
 
-// AddTrack adds an empty video track.
-func (p *Program) AddTrack(ctx context.Context, at Place) error {
+// AddTrack adds an empty track, for pictures or for sound.
+func (p *Program) AddTrack(ctx context.Context, at Place, video bool) error {
+	kind := "audio"
+	if video {
+		kind = "video"
+	}
 	var got any
-	return p.ask(ctx, "add_track", at.with(map[string]any{"track_type": "video", "count": 1}), &got)
+	return p.ask(ctx, "add_track", at.with(map[string]any{"track_type": kind, "count": 1}), &got)
 }
 
 // Template is one of Premiere's graphics templates on this machine, with the

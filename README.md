@@ -109,6 +109,7 @@ A linked machine keeps the same running orders, so either works alone. They are 
 **Editor** follows an edit that is made in the person's own app, from the first cut to what goes out. Studio doesn't edit or upload there itself.
 
 - **Who and where:** Premiere Pro, with an AI or without. Resolve and Final Cut are by hand: Studio can't see into them, so the videos are added by name.
+- **Open in Premiere:** one press opens the project's edit, with Premiere closed or open. Each project has a Premiere project of its own, named after it, at the top of its folder. Studio makes it the first time, with the edit in it. If a newer edit has been made since, the page offers to bring that in too, as new timelines, after a backup. Nothing that is in the project is changed. Not tried in a real Premiere yet.
 - **Edit:** the timeline, the steps and what has been done. **Stop, I'll take over** keeps the AI's hands off until **Carry on**, and then it has to read a timeline again before it may change it. Changes made by hand show once Studio has looked again.
 - **Videos:** the long video and the shorts, each a timeline of its own that can still be edited, and each saved as an XML when asked.
 - **Posts:** the title, description, hashtags and places of each. An AI can write them, but only a person approves, from any screen that is let in. Changing the words, or the AI changing the timeline, takes the approval back. An AI can't write over the person's own words unless they ask it to.
@@ -134,6 +135,8 @@ Cameras, lights, sliders, gimbals and scenes that were set up on one linked mach
 `internal/hub/setup.go` has how it works, and `internal/hub/carried.go` for the settings. `cameras-used.json` in the shared folder says whose turn it is, and Multicam goes by that. How two set-ups become one is in Multicam's `docs/carry.md`, and `tests/e2e_carry.py` there runs two of each. It has been tried with pretend cameras and kit only, both machines on one computer.
 
 The windows of a linked machine, with two Studios and the real PiPrompter and Multicam in a browser: `node internal/hub/enter.test.mjs <the built hub> <the autocue command> <the multicam command>`.
+
+The window that an AI turns to a page (Linux, with Xvfb): `node internal/hub/windows.test.mjs <the built hub>`.
 
 The settings, with two Studios and the real PiPrompter and AnySync in a browser: `node internal/hub/carried.test.mjs <the built hub> <the autocue command> <AnySync's src/main/main.js>`.
 
@@ -257,17 +260,19 @@ This part is early: it works in Premiere Pro 2027 on Windows, tried on a copy of
 
 The Windows installer has a tick for it, off to begin with. It puts [premiere-pro-mcp](https://github.com/leancoderkavy/premiere-pro-mcp) (MIT) in a folder called `premiere` in the shared Studio folder, and Studio's panel (`premiere-panel`) with Premiere's other extensions. Adobe's settings aren't touched. Then Settings, Accounts and AI has a switch, "Editing in Premiere". It is off until someone turns it on. Then a connected AI can look at the open project (`premiere_project`, `premiere_timeline`) and ask to work on a copy of a timeline (`premiere_copy_timeline`). After a yes, the project's file is backed up as last saved, and the timeline is copied. The original isn't edited. On its copy, the AI can then put the edit together without asking each time:
 
-- `premiere_words` reads what is said, on the timeline's own time, from the notes PiPrompter leaves in the shoot folder. Nothing is sent away to be transcribed.
+- `premiere_words` reads what is said, on the timeline's own time, from the notes PiPrompter leaves in the shoot folder. The words are spelt as in the script wherever what was heard is the same (`internal/shoots/spelling.go`), and a timeline with others inside it, such as a whole project's, is read all the way down (`internal/hub/premiere_nested.go`). Nothing is sent away to be transcribed.
 - `premiere_listen` is for footage with no such notes: PiPrompter's speech recogniser listens to one sound track's files on this computer, and what it hears is kept in `heard` in the shared folder. It needs a PiPrompter that can (`hear.file` in its manifest). It hears English only. It uses PiPrompter's accurate engine if that has been downloaded on this computer, and otherwise the quick one, which has no punctuation and gets some words wrong. It never uses the online one.
-- `premiere_open_edit` brings a project's finished edit into the project open in Premiere, after a backup, so nobody has to look for the file. `premiere_project` lists the edits Studio has made.
+- `premiere_open_edit` does what the **Open in Premiere** button does (`internal/hub/premiere_open.go`). It can bring the edit into the project that is open instead, and if that one isn't part of the same Studio project, it has to ask the person first. `premiere_project` lists the edits Studio has made. The empty project files come from AnySync (`internal/premiere/projectfile.go`). The subtitles come in with it (`internal/hub/premiere_captions.go`): each timeline with words gets a subtitle track in its own time, except where those of a timeline inside it show already, as in a whole project's. Their .srt files go in a `Subtitles` folder beside the Premiere project. This hasn't been tried in a real Premiere yet.
+- `premiere_show_timeline` puts a timeline on screen.
 - `premiere_cut` keeps or removes pieces on every track at once and closes the gaps.
 - `premiere_templates` lists the graphics templates with words in them on this computer: the ones that come with Premiere and the ones installed in it (`Adobe/Common/Motion Graphics Templates`). `premiere_template` puts one above the pictures with the AI's words in it.
 - `premiere_look` shows the AI still pictures from its copy, so it can check what a graphic covers. They are made by Premiere, shrunk, sent to the connected AI and deleted. It hasn't been tried in a real Premiere yet.
-- `premiere_title` adds a title above the pictures, `premiere_sound` sets a sound track's level or switches it off, and `premiere_subtitles` adds a subtitle track from what is said.
+- `premiere_title` adds a title above the pictures, `premiere_sound` sets a sound track's level or switches it off, or sets one clip's level and fades, and `premiere_subtitles` adds a subtitle track from what is said, or puts each subtitle on as a graphic in the design of a template. Premiere has no way for a program to set the look of its own subtitle track: the person does that, under Properties.
+- `premiere_add_sounds` puts sounds and music from `find_sounds` on the timeline, each with its own level, length and fades, on sound tracks of their own (`internal/hub/premiere_sounds.go`). `premiere_transition` puts a dissolve, or a dip to black or white, at a cut. Both go through a part of Premiere that Adobe doesn't document for the fades and transitions, and neither has been tried in a real Premiere yet.
 - `premiere_short` makes a short: a copy of the AI's copy, cut to the pieces it chose and reframed to 1080x1920 by Premiere. `premiere_xml` saves a timeline as an XML. `editor_status`, `editor_start`, `editor_progress`, `editor_add_video` and `editor_post` are for the Editor page. None of these can approve a post, make a file or upload one.
 - After a change that fails, nothing more is changed until the person has looked at the timeline and pressed Yes in Studio (`premiere_carry_on`).
 
-Studio tells that program to load the dozen tools it uses and no more, and takes away anything that would let it report on itself or send media away.
+Studio tells that program to load the few dozen tools it uses and no more, and takes away anything that would let it report on itself or send media away.
 
 The AI has to be connected to Studio on the computer Premiere is on. `python packaging/premiere.py` makes both parts for Windows, with Node.js and the panel signed, which `packaging/try_premiere.mjs` tries. The program and the panel pass requests through `.gorillagear-premiere` in the person's home folder. To check it all (needs Node and Playwright): `node internal/hub/premiere.test.mjs /tmp/hub <premiere-pro-mcp, built>`.
 

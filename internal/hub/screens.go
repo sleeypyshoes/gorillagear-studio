@@ -34,6 +34,8 @@ type Go struct {
 	Find string `json:"find,omitempty"` // and a setting in it
 	In   string `json:"in,omitempty"`   // what to show there, such as a project
 	At   int64  `json:"at"`
+
+	waits time.Duration // if longer than usual
 }
 
 // key is how a window says what is on it.
@@ -42,6 +44,8 @@ func (g Go) key() string { return strings.TrimRight(g.Page+"."+g.Way+g.Set, ".")
 const (
 	goFor   = 15 * time.Second // how long a window may take to hear of it
 	turnsIn = 9 * time.Second  // and how long an AI's answer waits for one to have turned
+
+	browserWaits = 2 * time.Minute // for the person to find the browser it is open in
 )
 
 // onScreen is what the windows on this machine last said was on them, and since when a read has been going on.
@@ -49,6 +53,52 @@ type onScreen struct {
 	mu      sync.Mutex
 	seen    map[string]time.Time
 	reading bool
+	open    map[string]window // by the name each gives itself
+}
+
+// window is one that has Studio open on this machine. One that can be seen asks how things are every two seconds. One that
+// can't asks nothing, so it says so once, and once more as it closes.
+type window struct {
+	own    bool // Studio's own window, and not a page in a browser
+	hidden bool
+	at     time.Time
+}
+
+const (
+	heardFrom = 6 * time.Second // a window that can be seen has asked something since then
+	keptFor   = 12 * time.Hour  // a browser that was ended says nothing, so a hidden window isn't believed for ever
+)
+
+// is notes how a window on this machine is: seen, hidden or closed.
+func (o *onScreen) is(id, how string, own bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if how == "closed" || id == "" {
+		delete(o.open, id)
+		return
+	}
+	if o.open == nil || len(o.open) > 50 {
+		o.open = map[string]window{}
+	}
+	o.open[id] = window{own, how == "hidden", time.Now()}
+}
+
+// there says whether a window can be seen, and whether Studio's own or a browser's is open out of sight.
+func (o *onScreen) there() (seen, own, browser bool) {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, w := range o.open {
+		switch age := time.Since(w.at); {
+		case !w.hidden:
+			seen = seen || age < heardFrom
+		case age > keptFor:
+		case w.own:
+			own = true
+		default:
+			browser = true
+		}
+	}
+	return
 }
 
 // anyScreen is for whether a window has said anything at all.
@@ -90,13 +140,22 @@ func (h *Hub) turn(to Go) {
 	h.goTo = &to
 }
 
+// turnFor has the screen that was just asked for wait longer for a window.
+func (h *Hub) turnFor(d time.Duration) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.goTo != nil {
+		h.goTo.waits = d
+	}
+}
+
 func (h *Hub) show(screen string) { h.turn(screens[screen]) }
 
 // going is the screen to turn to, if that was asked for just now.
 func (h *Hub) going() *Go {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.goTo == nil || time.Since(time.UnixMilli(h.goTo.At)) > goFor {
+	if h.goTo == nil || time.Since(time.UnixMilli(h.goTo.At)) > max(goFor, h.goTo.waits) {
 		return nil
 	}
 	return h.goTo
@@ -105,8 +164,12 @@ func (h *Hub) going() *Go {
 // looked is called each time a window on this machine asks how things are. It says what is on it, and if a read has just begun
 // and the script is on no screen, Studio turns to it by itself.
 func (h *Hub) looked(r *http.Request, reading bool) {
-	if on := r.URL.Query().Get("on"); on != "" && len(on) < 60 {
+	q := r.URL.Query()
+	if on := q.Get("on"); on != "" && len(on) < 60 {
 		h.windows.says(on)
+	}
+	if id := q.Get("window"); id != "" && len(id) < 60 {
+		h.windows.is(id, "seen", q.Get("own") != "")
 	}
 	if h.windows.began(reading) {
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 10*time.Second)
@@ -117,6 +180,23 @@ func (h *Hub) looked(r *http.Request, reading bool) {
 			}
 		}()
 	}
+}
+
+// windowIs is how a window on this machine says that it went out of sight or is closing.
+func (h *Hub) windowIs(w http.ResponseWriter, r *http.Request) {
+	var ask struct {
+		Window string `json:"window"`
+		Is     string `json:"is"`
+		Own    bool   `json:"own"`
+	}
+	if err := body(r, &ask); err != nil {
+		answer(w, nil, err)
+		return
+	}
+	if isLocal(r) && len(ask.Window) < 60 && (ask.Is == "hidden" || ask.Is == "closed") {
+		h.windows.is(ask.Window, ask.Is, ask.Own)
+	}
+	answer(w, object{}, nil)
 }
 
 // scriptInView says whether the script can be seen on a screen: this machine's, a tablet's, or a second one's.
@@ -132,6 +212,7 @@ func (a asker) openPageFor(ctx context.Context, args struct {
 	Page    string `json:"page"`
 	Entry   string `json:"settings"`
 	Setting string `json:"setting"`
+	New     bool   `json:"new_window"`
 }) (any, error) {
 	to, ok := screens[args.Page]
 	if !ok {
@@ -143,15 +224,42 @@ func (a asker) openPageFor(ctx context.Context, args struct {
 		}
 		to.Set, to.Find = args.Entry, short(args.Setting, 80)
 	}
+	seen, own, browser := a.windows.there()
 	asked := time.Now()
 	a.turn(to)
 	out := object{"page": args.Page, "showing": false}
-	if !a.hasScreen() {
+	open := func() {
+		out["window"] = "new"
+		if own {
+			out["window"] = "Studio's own, brought back to the front"
+		}
+		if err := a.Show(nil); err != nil {
+			delete(out, "window")
+			out["why"] = "Studio's window couldn't be brought to the front."
+		}
+	}
+	switch {
+	case !a.hasScreen():
+		seen = false
 		out["why"] = a.Machine + " has no screen that Studio can open its window on. A browser that has Studio open there turns to it."
-	} else if err := a.Show(nil); err != nil { // to the front, or open if it wasn't
-		out["why"] = "Studio's window couldn't be brought to the front."
+	case args.New:
+		seen = false
+		open()
+	case seen:
+		out["window"] = "the one that was open already"
+	case browser && !own:
+		out["window"] = "the one that was open already, in a browser"
+		out["why"] = "Studio is open in a browser on " + a.Machine + ", behind something or in another tab, and only the person can bring that to the front. It turns to the page when they do: ask them to go to it. If they can't find it, use open_page again with new_window."
+		a.turnFor(browserWaits)
+		return a.did("Show "+args.Page, out, nil)
+	default:
+		open()
 	}
 	for time.Since(asked) < a.turnsIn {
+		if seen && time.Since(asked) > a.turnsIn/2 && !a.windows.since(anyScreen, asked) { // it was closed just before
+			seen = false
+			open()
+		}
 		if a.windows.since(to.key(), asked) {
 			if args.Page != "prompter" {
 				out["showing"] = true
