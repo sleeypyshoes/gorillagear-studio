@@ -100,7 +100,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, ask.afterTools()...)
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
-			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
+			Description: "Open one of the suite's apps in a window on this machine's own screen. For Premiere and other editing programs, use open_edit. Not while anything is recording or prompting.",
 			Input:       object{"app": text("The app's id, from studio_status, such as piprompter")}, Do: withArgs(ask.openApp)},
 		mcp.Tool{Name: "add_script", Title: "Add a script", Required: []string{"name", "text"},
 			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud, but for camera marks. " + scriptMarks,
@@ -611,6 +611,9 @@ func (a asker) openApp(ctx context.Context, args struct {
 		return nil, err
 	}
 	app, ok := find(a.Apps(ctx), args.App)
+	if e, editor := editorNamed(args.App); editor && !ok {
+		return nil, mcp.Refusal(e.name + " isn't one of the suite's apps, so it isn't opened here. open_edit with in set to " + e.id + " starts it for a project.")
+	}
 	if !ok || !app.Installed {
 		return nil, mcp.Refusal("That app isn't on this machine.")
 	}

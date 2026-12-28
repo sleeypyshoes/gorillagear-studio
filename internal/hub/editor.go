@@ -283,7 +283,8 @@ func editorProblem(err error) error {
 	}
 	var said premiere.Failed
 	if errors.As(err, &said) && said.Quiet() || errors.Is(err, context.DeadlineExceeded) {
-		return problem(http.StatusBadGateway, "Premiere isn’t answering. Look for a message waiting on its screen, then try again.")
+		_, why := silence()
+		return problem(http.StatusBadGateway, "%s", why)
 	}
 	if said != "" || errors.Is(err, premiere.ErrStopped) || errors.Is(err, premiere.ErrMissing) || errors.Is(err, premiere.ErrNoNode) {
 		return problem(http.StatusBadGateway, "%s", premiereSays(err).Error())
@@ -305,7 +306,8 @@ func (h *Hub) inPremiereAlone(ctx context.Context, e edits.Edit, do func(context
 	}
 	defer h.editing.Unlock()
 	if !h.premiere.Running() {
-		return edits.Problem("Premiere isn’t open, or it can’t hear Studio. Open it and wait until it has started.")
+		_, why := silence()
+		return edits.Problem(why)
 	}
 	h.edit.busy.Store(true)
 	defer h.edit.busy.Store(false)

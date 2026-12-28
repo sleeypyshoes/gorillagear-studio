@@ -181,7 +181,10 @@ func bridge() (string, error) {
 }
 
 // Running says whether Premiere is open with Studio's panel in it, without asking it anything.
-func (p *Program) Running() bool {
+func (p *Program) Running() bool { return Heard() }
+
+// Heard is the same, for when there is no Program at hand.
+func Heard() bool {
 	dir, err := bridge()
 	if err != nil {
 		return false
