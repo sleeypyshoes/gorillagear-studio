@@ -116,9 +116,11 @@ A linked machine keeps the same running orders, so either works alone. They are 
 - **Making them:** Premiere makes an MP4 of each approved video, in a `Finished` folder beside the project. Nothing is written over. Then the person uploads them, with the words ready to copy.
 - **Postiz**, optional: for people who use [Postiz](https://postiz.com), or run it themselves, the made videos can go there as drafts. Studio never schedules or publishes one, no AI can send one, and YouTube and TikTok start as private. The key is typed on the machine itself, kept in `ai-keys.json` and sent only to the address it was given for. Postiz takes MP4s up to 1 GB, and no subtitles or thumbnail are sent.
 
+- **Sounds:** sound effects and music to listen to and find by what they are like, each with what it may be used for. 139 effects come with Studio (`internal/library/stock`, all CC0, with the maker and source of each in its `list.json`). The person adds their own as files, which are copied into Studio's `Sounds` folder, or as a folder, which stays where it is and is looked through again about every minute while somebody asks. Nothing in it is changed. A file that is only in OneDrive isn't downloaded just to see how long it is. A pack of sounds with a `list.json` like the stock's shows its own licences. An AI has `find_sounds` and `add_sounds`. When an edit uses one, `soundInto` copies it into the project with a line in `Sounds used.txt`, so that it can't go missing. No music comes with Studio yet.
+
 It is kept in `edits.json` in the shared folder. A Pi without Premiere shows the linked machine's edit.
 
-`node internal/hub/editor.test.mjs /tmp/hub` goes through it by hand at four sizes, and `premiere.test.mjs` (Premiere Pro, below) with an AI and a stand-in for Premiere. Not tried in a real Premiere yet: the shorts, their reframing, the XMLs and making the files, and whether a subtitle track ends up in the picture of the MP4. There is no graphics tab yet. Postiz has only been tried with a stand-in, written from its own code and documents.
+`node internal/hub/editor.test.mjs /tmp/hub` goes through it by hand at four sizes, and `premiere.test.mjs` (Premiere Pro, below) with an AI and a stand-in for Premiere. Not tried in a real Premiere yet: the shorts, their reframing, the XMLs and making the files, and whether a subtitle track ends up in the picture of the MP4. There is no graphics tab yet. `sounds.test.mjs` goes through the Sounds tab. Postiz has only been tried with a stand-in, written from its own code and documents.
 
 ## One set-up on two machines
 
@@ -195,6 +197,7 @@ The links to GORILLAGEAR's hire, where they show and that they can be turned off
 | `internal/shoots` | Reads `shoot.json`, `jobs.json` and take logs. Never writes to a shoot |
 | `internal/projects` | The running orders, which recording goes where, and the guesses |
 | `internal/edits` | The edits on the Editor page: steps, videos, words and approvals |
+| `internal/library` | The sounds and music: the stock, the person's own, finding one and copying it into a project |
 | `internal/postiz` | Puts finished videos in a person's Postiz as drafts |
 | `internal/timeline` | Joins the timelines of a project's recordings into one file |
 | `internal/ai` | The person's AIs, their keys, and asking one of them |
