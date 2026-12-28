@@ -126,7 +126,11 @@ type book struct {
 	projects []Project
 	windows  []Window
 	placed   map[string]Place // by the shoot's id
-	changed  map[string]int64 // when each thing in it last changed, for the other machine
+	folders  []Folder
+	in       map[string]string   // which folder a project or a folder is in, by its id
+	arranged map[string][]string // the order that things in a folder were put in by hand, by the folder's id
+	also     map[string]Also     // the second and later places of a recording
+	changed  map[string]int64    // when each thing in it last changed, for the other machine
 }
 
 // Store is the shared folder's running orders.
@@ -146,7 +150,7 @@ func (s Store) path() string { return filepath.Join(s.Dir, fileName) }
 
 func (b *book) from(f map[string]json.RawMessage) error {
 	b.placed = map[string]Place{}
-	for key, into := range map[string]any{"projects": &b.projects, "windows": &b.windows, "recordings": &b.placed, "changed": &b.changed} {
+	for key, into := range b.fields() {
 		if raw, ok := f[key]; ok && json.Unmarshal(raw, into) != nil {
 			return errors.New(fileName + " can't be read")
 		}
@@ -157,7 +161,26 @@ func (b *book) from(f map[string]json.RawMessage) error {
 	if b.changed == nil {
 		b.changed = map[string]int64{}
 	}
+	b.roomForFolders()
 	return nil
+}
+
+// fields is what the file has, and where each goes.
+func (b *book) fields() map[string]any {
+	return map[string]any{"projects": &b.projects, "windows": &b.windows, "recordings": &b.placed, "changed": &b.changed,
+		"folders": &b.folders, "in": &b.in, "arranged": &b.arranged, "also": &b.also}
+}
+
+func (b *book) roomForFolders() {
+	if b.in == nil {
+		b.in = map[string]string{}
+	}
+	if b.arranged == nil {
+		b.arranged = map[string][]string{}
+	}
+	if b.also == nil {
+		b.also = map[string]Also{}
+	}
 }
 
 func (s Store) read() (book, error) {
@@ -207,7 +230,7 @@ func (s Store) update(do func(*book) error) error {
 		if err := do(&b); err != nil {
 			return err
 		}
-		for key, v := range map[string]any{"projects": b.projects, "windows": b.windows, "recordings": b.placed, "changed": b.changed} {
+		for key, v := range b.fields() {
 			raw, err := json.Marshal(v)
 			if err != nil {
 				return err
@@ -287,7 +310,10 @@ func (p Project) shown() []Part {
 
 // ---- Changing the running order
 
-func (s Store) Add(name string) (id string, err error) {
+func (s Store) Add(name string) (id string, err error) { return s.AddIn(name, "") }
+
+// AddIn is Add for one that is in a folder.
+func (s Store) AddIn(name, folder string) (id string, err error) {
 	if name, err = named(name); err != nil {
 		return "", err
 	}
@@ -296,12 +322,8 @@ func (s Store) Add(name string) (id string, err error) {
 		if b.full() {
 			return ErrFull
 		}
-		at := s.now().UnixMilli()
-		for _, p := range b.projects {
-			at = max(at, p.Created+1) // the newest, even if the other machine's clock is ahead
-		}
-		b.projects = append(b.projects, Project{ID: id, Name: name, Created: at, Parts: []Part{}})
-		return nil
+		b.projects = append(b.projects, Project{ID: id, Name: name, Created: b.newest(s.now().UnixMilli()), Parts: []Part{}})
+		return b.into(id, folder)
 	})
 }
 
@@ -346,11 +368,7 @@ func (s Store) Adopt(f shoots.Found) error {
 		if b.full() {
 			return ErrFull
 		}
-		at := s.now().UnixMilli()
-		for _, p := range b.projects {
-			at = max(at, p.Created+1)
-		}
-		p := Project{ID: f.ID, Name: name, Created: at, Parts: []Part{}}
+		p := Project{ID: f.ID, Name: name, Created: b.newest(s.now().UnixMilli()), Parts: []Part{}}
 		for _, part := range f.Parts {
 			pname, err := named(part.Name)
 			taken := slices.ContainsFunc(b.projects, func(o Project) bool {
@@ -428,6 +446,11 @@ func (b *book) forget(gone func(project, part string) bool) {
 	for id, p := range b.placed {
 		if p.Part != "" && gone(p.Project, p.Part) {
 			delete(b.placed, id)
+		}
+	}
+	for key, a := range b.also {
+		if a.Part != "" && gone(a.Project, a.Part) {
+			delete(b.also, key)
 		}
 	}
 }
@@ -628,10 +651,18 @@ func (s Store) Move(id, project, part string) error {
 
 func (b *book) put(id string, p Place) error {
 	if p.Part == "" {
-		p.Project = ""
+		p.Project = "" // with a project and no part, it is PutFrom that is meant
 	} else if _, _, err := b.part(p.Project, p.Part); err != nil {
 		return err
 	}
+	if p.Part == "" {
+		for key, a := range b.also { // it belongs nowhere then
+			if a.Recording == id {
+				delete(b.also, key)
+			}
+		}
+	}
+	delete(b.also, Also{id, p.Project, p.Part}.key())
 	b.placed[id] = p
 	return nil
 }

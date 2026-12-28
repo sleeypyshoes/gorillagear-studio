@@ -148,9 +148,10 @@ type Edit struct {
 	Paused  bool            `json:"paused,omitempty"`
 	Ready   bool            `json:"ready,omitempty"`
 	Steps   map[string]Step `json:"steps"`
-	Log     []Line          `json:"log"`    // newest first
-	Lanes   []Lane          `json:"lanes"`  // of the long video, when it was last looked at
-	Videos  []Video         `json:"videos"` // the long one first
+	Log     []Line          `json:"log"`           // newest first
+	Lanes   []Lane          `json:"lanes"`         // of the long video, when it was last looked at
+	Videos  []Video         `json:"videos"`        // the long one first
+	Off     []Video         `json:"off,omitempty"` // taken off the list, newest last, so that it can be put back
 	Brought *Brought        `json:"brought,omitempty"`
 }
 
@@ -215,6 +216,7 @@ func (e Edit) copy() Edit {
 	}
 	e.Steps = steps
 	e.Log, e.Lanes, e.Videos = append([]Line{}, e.Log...), append([]Lane{}, e.Lanes...), append([]Video{}, e.Videos...)
+	e.Off = slices.Clone(e.Off)
 	for i := range e.Videos {
 		e.Videos[i].Post.Places = append([]string{}, e.Videos[i].Post.Places...)
 	}
@@ -495,12 +497,80 @@ func (e *Edit) Add(kind, name, timeline string, seconds float64) (*Video, error)
 
 // Drop takes a video off the list. Its timeline and files stay.
 func (e *Edit) Drop(id string) error {
-	n := len(e.Videos)
-	e.Videos = slices.DeleteFunc(e.Videos, func(v Video) bool { return v.ID == id })
-	if len(e.Videos) == n {
+	i := slices.IndexFunc(e.Videos, func(v Video) bool { return v.ID == id })
+	if i < 0 {
 		return errGone
 	}
+	e.Off = append(e.Off, e.Videos[i])
+	e.Off = e.Off[max(0, len(e.Off)-mostOff):]
+	e.Videos = slices.Delete(e.Videos, i, i+1)
 	return nil
+}
+
+const mostOff = 20
+
+// Back puts a video that was taken off on the list again, with its words, before another one or last.
+func (e *Edit) Back(id, before string) error {
+	i := slices.IndexFunc(e.Off, func(v Video) bool { return v.ID == id })
+	if i < 0 {
+		return errGone
+	}
+	v := e.Off[i]
+	switch {
+	case v.Kind == Long && e.Long() != nil:
+		return Problem("There is another long one on the list now.")
+	case e.On(v.Timeline) != nil:
+		return Problem("That timeline is on the list already.")
+	case len(e.Videos) >= mostVideos:
+		return Problem("There’s no room for another video.")
+	}
+	if v.State == Waiting || v.State == Making { // nobody is making it any more
+		v.State = ""
+	}
+	if v.Sending == Waiting || v.Sending == Making {
+		v.Sending = ""
+	}
+	at := slices.IndexFunc(e.Videos, func(x Video) bool { return x.ID == before })
+	if v.Kind == Long {
+		at = 0
+	} else if at < 0 {
+		at = len(e.Videos)
+	}
+	e.Off, e.Videos = slices.Delete(e.Off, i, i+1), slices.Insert(e.Videos, at, v)
+	return nil
+}
+
+var errInPremiere = Problem("That one is a timeline in Premiere. Change it there, and it follows here.")
+
+// Rename is for a video that was put on the list by hand. The name of a timeline is read from Premiere.
+func (e *Edit) Rename(id, name string) error {
+	v := e.Video(id)
+	if v == nil {
+		return errGone
+	} else if v.Timeline != "" {
+		return errInPremiere
+	} else if name = cut(name, 80); name == "" {
+		return Problem("Give it a name first.")
+	}
+	v.Name = name
+	return nil
+}
+
+// Another is a short with the same words, after the one it is made from. They aren't approved.
+func (e *Edit) Another(of string) (*Video, error) {
+	i := slices.IndexFunc(e.Videos, func(v Video) bool { return v.ID == of })
+	if i < 0 {
+		return nil, errGone
+	} else if e.Videos[i].Timeline != "" {
+		return nil, errInPremiere
+	} else if len(e.Videos) >= mostVideos {
+		return nil, Problem("There’s no room for another video.")
+	}
+	was := e.Videos[i]
+	n := Video{ID: id(), Kind: Short, Name: cut(was.Name, 75) + " copy", Seconds: was.Seconds, Post: was.Post, By: was.By, Hand: was.Hand}
+	n.Post.Places = slices.Clone(was.Post.Places)
+	e.Videos = slices.Insert(e.Videos, i+1, n)
+	return &e.Videos[i+1], nil
 }
 
 // Changed is for when the picture or sound of a video isn't what it was. What

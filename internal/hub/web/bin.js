@@ -100,6 +100,48 @@ export function binActions({ ui, call, refresh, show, say }) {
     return !!said;
   }
 
+  /**
+   * Archives or deletes several things from a list, asking once, and gives back what undoes it. A recording that is in other
+   * parts too, with from, only leaves the one it is in. Nothing, if the person said no or nothing went.
+   */
+  async function awayAll(list, how) {
+    const folder = (x) => `/api/folders/${encodeURIComponent(x.id)}`;
+    if (how === 'delete') {
+      const g = { recordings: 0, seconds: 0, scripts: 0, projects: 0 };
+      try {
+        for (const x of list) {
+          if (x.kind === 'recording' || x.app) continue; // it takes nothing with it
+          const a = await (x.kind === 'folder' ? call(`${folder(x)}/about`) : call('/api/bin/about', { kind: x.kind, id: x.id }));
+          g.recordings += a.recordings; g.seconds += a.seconds || 0; g.scripts += (a.scripts || []).length; g.projects += a.projects || 0;
+        }
+      } catch (e) { say(e.message); return undefined; }
+      const its = and([g.projects && count(g.projects, 'project'), inside(g)].filter(Boolean)), several = g.projects + g.recordings + g.scripts > 1;
+      const files = g.recordings && list.some((x) => x.kind === 'folder' || x.kind === 'project') ? ' Files you put in its folder yourself stay where they are.' : '';
+      if (its && !confirm(`Delete ${list.length > 1 ? `${list.length} things` : list[0].name}? ${list.length > 1 ? 'Their' : 'Its'} ${its} ${several ? 'go' : 'goes'} with ${list.length > 1 ? 'them' : 'it'}. You can restore ${several || list.length > 1 ? 'them' : 'it'} from the recycle bin.${files}`)) return undefined;
+    }
+    const back = [];
+    try {
+      for (const x of list) {
+        if (x.kind === 'folder') {
+          const { projects } = await call(`${folder(x)}/bin`, { do: how });
+          back.push([`${folder(x)}/bin`, { do: 'restore', projects }]);
+        } else if (x.from) {
+          await call('/api/move', { items: [{ kind: x.kind, id: x.id, from: x.from }], to: { kind: '', id: '' }, before: '' });
+          back.push(['/api/copy', { items: [{ kind: x.kind, id: x.id }], to: x.to, before: '' }]);
+        } else {
+          const said = await call('/api/bin', { do: how, kind: x.kind, id: x.id, ...(x.app ? { app: x.app } : {}) });
+          back.push(['/api/bin', { do: 'restore', ...(said.back || { kind: x.kind, id: x.id }) }]);
+        }
+      }
+    } catch (e) { say(e.message); }
+    await refresh();
+    return back.length && (async () => {
+      try { for (const [path, send] of back.reverse()) await call(path, send); } catch (e) { say(e.message); await refresh(); return false; }
+      await refresh();
+      return true;
+    });
+  }
+
   // What came of deleting for good: what it freed, and what was left as it wasn't the apps' own
   function told(v, name) {
     const left = v.left?.length ? ` Files that aren’t Studio’s were left in ${v.left.join(', ')}.` : '';
@@ -117,6 +159,7 @@ export function binActions({ ui, call, refresh, show, say }) {
 
   return {
     away,
+    awayAll,
     does: {
       bnopen: (d) => { Object.assign(ui, { kept: d.what, bin: null, binError: '' }); top(); return look(); },
       bnclose: () => { ui.kept = ''; top(); },

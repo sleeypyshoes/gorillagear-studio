@@ -314,20 +314,6 @@ func (a asker) theirs(ctx context.Context, id string) (theirProject, bool) {
 	return list[i], true
 }
 
-type listedScript struct {
-	Filename string `json:"filename"`
-	Source   string `json:"source"`
-	Project  string `json:"project"`
-}
-
-func (h *Hub) scripts(ctx context.Context) ([]listedScript, error) {
-	var got struct {
-		Scripts []listedScript `json:"scripts"`
-	}
-	err := h.app(ctx, thePrompter, "GET", "/scripts", nil, &got)
-	return got.Scripts, err
-}
-
 // lost says which parts' scripts aren't on this machine. Nothing is said when PiPrompter isn't open to ask.
 func (h *Hub) lost(ctx context.Context) func(filename, source string) string {
 	list, err := h.scripts(ctx)

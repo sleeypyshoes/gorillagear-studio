@@ -139,19 +139,10 @@ func pretend(studio, root, id, machine string, busy bool) func() {
 		}
 	}
 	if id == "piprompter" {
-		mux.HandleFunc("GET /scripts", func(w http.ResponseWriter, r *http.Request) {
-			scripts := []m{}
-			for _, name := range []string{"Intro", "Why I bought it", "Verdict"} {
-				scripts = append(scripts, m{"title": name, "filename": name + ".md", "source": "saved"})
-			}
-			json.NewEncoder(w).Encode(m{"scripts": scripts})
-		})
-		mux.HandleFunc("POST /scripts/open", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "{}") })
+		scripts(mux)
 	}
 	if id == "multicam" {
-		mux.HandleFunc("GET /api/lights", func(w http.ResponseWriter, r *http.Request) {
-			json.NewEncoder(w).Encode(m{"lights": []m{}, "looks": []m{{"id": "evening", "name": "Evening glow", "project": "Bike review"}, {"id": "day", "name": "Daylight", "project": ""}}})
-		})
+		looks(mux)
 		mux.HandleFunc("GET /api/scenes", func(w http.ResponseWriter, r *http.Request) {
 			scenes := []m{}
 			for _, name := range []string{"At the desk", "Bike on the stand", "Close shots"} {

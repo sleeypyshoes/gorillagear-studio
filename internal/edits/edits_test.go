@@ -108,6 +108,56 @@ func TestAnAIDoesntWriteOverThePersonAndCantKeepAnApproval(t *testing.T) {
 	}
 }
 
+func TestAVideoTakenOffComesBack(t *testing.T) {
+	e := Edit{}
+	long, _ := e.Add(Long, "All of it", "", 0)
+	whole := long.ID
+	for _, name := range []string{"One", "Two"} {
+		if _, err := e.Add(Short, name, "", 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	one, two := e.Videos[1].ID, e.Videos[2].ID
+	e.Videos[1].Post.Title, e.Videos[1].Approved, e.Videos[1].State = "Its words", 5, Making
+	if err := e.Drop(one); err != nil || len(e.Videos) != 2 {
+		t.Fatal(err, e.Videos)
+	}
+	if err := e.Back(one, two); err != nil {
+		t.Fatal(err)
+	}
+	if v := e.Videos[1]; v.ID != one || v.Post.Title != "Its words" || v.Approved != 5 || v.State != "" || len(e.Off) != 0 {
+		t.Errorf("%+v", v)
+	}
+	if e.Back(one, "") == nil {
+		t.Error("it is there already")
+	}
+
+	n, err := e.Another(one)
+	if err != nil || n.Name != "One copy" || n.Post.Title != "Its words" || n.Approved != 0 || e.Videos[2].ID != n.ID {
+		t.Fatal(err, e.Videos)
+	}
+	if err := e.Rename(n.ID, " Three "); err != nil || e.Videos[2].Name != "Three" || e.Rename(n.ID, " ") == nil {
+		t.Error(err, e.Videos)
+	}
+
+	// Another long one has taken its place. One in Premiere has its name from there
+	e.Drop(whole)
+	e.Add(Long, "New", "t1", 9)
+	if e.Back(whole, "") == nil {
+		t.Error("two long ones")
+	}
+	if _, err := e.Another(e.Videos[0].ID); err == nil || e.Rename(e.Videos[0].ID, "Mine") == nil {
+		t.Error("it is a timeline")
+	}
+	for range mostOff + 5 {
+		v, _ := e.Add(Short, "More", "", 0)
+		e.Drop(v.ID)
+	}
+	if len(e.Off) != mostOff {
+		t.Error(len(e.Off))
+	}
+}
+
 func TestWhatAPostMayHold(t *testing.T) {
 	_, e := begun(t)
 	v, _ := e.Add(Short, "One", "s1", 30)

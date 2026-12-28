@@ -60,6 +60,7 @@ type Sizes struct {
 // Goes is what goes with something, said before it does.
 type Goes struct {
 	Name       string   `json:"name"`
+	Projects   int      `json:"projects,omitempty"` // a folder's
 	Recordings int      `json:"recordings"`
 	Scripts    []string `json:"scripts"`
 	Sizes

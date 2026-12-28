@@ -19,7 +19,7 @@ const clock = (at) => { const d = new Date(at), today = new Date().toDateString(
 const picks = (list, label) => `<div class="iv-qs" role="group" aria-label="${label}">${list.map(([what, name, under, on, more = '']) => `<button class="iv-q wq" data-do="${what}"${more} aria-pressed="${!!on}"><span>${name}<small>${under}</small></span></button>`).join('')}</div>`;
 const sayIt = (words) => `<div class="iv-row iv-on"><p>“${esc(words)}”</p>${button('copytext', 'Copy', '', ` data-text="${esc(words)}"`)}</div>`;
 
-export function editorPage({ data, ui, here }) {
+export function editorPage({ data, ui, here, org }) {
   if (!data) return '';
   if (data.error) return title('Editor') + `<p>${esc(data.error)}</p>`;
   if (!data.now && ui.edTab === 'sounds') return `<button class="b q pj-back" data-do="edtab" data-to="edit">${icon.back}<span>Editor</span></button>${soundsPage({ ui, here })}`;
@@ -30,7 +30,7 @@ export function editorPage({ data, ui, here }) {
   const one = (id, name, n = '') => `<button class="b" data-do="edtab" data-to="${id}" aria-pressed="${tab === id}">${name}${n && `<span class="tn">${n}</span>`}</button>`;
   const head = `<div class="pj-head">${title(esc(e.name), `In ${APPS[e.app]}${e.named ? `, with ${esc(e.named)}` : ''}${data.other ? `, on ${esc(data.machine)}` : ''}`)}<div class="pj-buttons">${button('edsetup', 'Change app or AI', 'q')}${button('edother', 'Another project', 'q')}</div></div>
 <div class="seg ed-tabs" role="group" aria-label="Editor">${one('edit', 'Edit')}${one('videos', 'Videos', e.videos.length || '')}${one('posts', 'Posts', e.videos.length ? `${good} of ${e.videos.length}` : '')}${one('sounds', 'Sounds')}</div>`;
-  return head + (tab === 'videos' ? videos(data, e, ui) : tab === 'posts' ? posts(data, e, ui) : tab === 'sounds' ? soundsPage({ ui, here, other: data.other && data.machine, within: true }) : edit(data, e));
+  return head + (tab === 'videos' ? videos(data, e, ui, org) : tab === 'posts' ? posts(data, e, ui) : tab === 'sounds' ? soundsPage({ ui, here, other: data.other && data.machine, within: true }) : edit(data, e));
 }
 
 // ---- Where, and who
@@ -126,7 +126,13 @@ function state(v) {
   return v.approved ? ok('Post approved') : plain(v.post.title ? 'Post not approved yet' : 'No post yet');
 }
 
-function videos(data, e, ui) {
+/** What can be done with a video now: the buttons on its card, and its menu. */
+function can(data, e, v) {
+  const made = !!v.timeline && e.app === 'premiere' && data.premiere.on && !v.gone;
+  return { made, drop: !(v.timeline && !v.gone && helped(e)), own: !v.timeline, play: !!v.file && data.folder };
+}
+
+function videos(data, e, ui, org) {
   const mine = e.app === 'premiere' && data.premiere.on, long = e.videos.find((v) => v.kind === 'long'), shorts = e.videos.filter((v) => v.kind === 'short');
   // What a button here is waiting for, or why it couldn't, stays beside it: Premiere can take a while to answer
   const how = (v) => {
@@ -134,14 +140,14 @@ function videos(data, e, ui) {
     return asked.now ? doing(asked.now) : its.say ? doing(its.say) : asked.wrong || its.problem ? warn(esc(asked.wrong || its.problem)) : its.done ? ok('It’s on the screen in Premiere') : '';
   };
   const acts = (v) => {
-    const by = ` data-video="${v.id}"`, made = v.timeline && mine && !v.gone;
-    return `${button('edpost', v.approved ? 'See the post' : v.post.title ? 'Check the post' : 'Write the post', 'p', by)}${made ? button('edopen', 'Open it', '', by) + button('edxml', 'Get the XML', '', by) : ''}${v.timeline && !v.gone && helped(e) ? '' : button('eddrop', 'Take it off', 'q', by)}`;
+    const by = ` data-video="${v.id}"`, { made, drop } = can(data, e, v);
+    return `${button('edpost', v.approved ? 'See the post' : v.post.title ? 'Check the post' : 'Write the post', 'p', by)}${made ? button('edopen', 'Open it', '', by) + button('edxml', 'Get the XML', '', by) : ''}${drop ? button('eddrop', 'Take it off', 'q', by) : ''}`;
   };
-  const top = long ? `<section class="panel pj-bar" id="v-${long.id}">${picture(data, long, 'mini')}<div class="pj-words"><h2>${esc(long.name)}</h2><p class="m">The long one. ${length(long.seconds)}</p>${state(long)}${how(long)}</div><div class="pj-buttons">${acts(long)}</div></section>` : '';
+  const top = long ? `<section class="panel pj-bar" id="v-${long.id}" data-row="${long.id}">${picture(data, long, 'mini')}<div class="pj-words">${org.naming(long.id, long.name, 'h2')}<p class="m">The long one. ${length(long.seconds)}</p>${state(long)}${how(long)}</div><div class="pj-buttons">${acts(long)}${org.dots(long.id, long.name)}</div></section>` : '';
   const wait = helped(e) && !e.videos.length ? `<section class="panel pj-bar"><div class="pj-words"><h2>Not made yet</h2><p class="m">The long video, the shorts and their words show up here as ${esc(e.named)} makes them.</p></div>${button('edtab', 'See how it’s going', '', ' data-to="edit"')}</section>` : '';
   const list = shorts.length || long ? `<div class="pj-head"><div><h2 class="h2">${shorts.length ? `${shorts.length} short${shorts.length === 1 ? '' : 's'}` : 'No shorts yet'}</h2>${shorts.some((v) => v.timeline) ? '<p class="m">Each is its own timeline, so you can still move, trim or change anything in it.</p>' : ''}</div>${mine && e.videos.some((v) => v.timeline) ? button('edlook', 'Look again for my changes') : ''}</div>
 ${ui.edAsked && !ui.edAsked.video ? (ui.edAsked.now ? doing(ui.edAsked.now) : warn(esc(ui.edAsked.wrong))) : ''}
-<div class="shorts">${shorts.map((v) => `<section class="panel sh" id="v-${v.id}">${picture(data, v, 'tall')}<div class="shw"><h3>${esc(v.name)}</h3><p class="m iv-time">${length(v.seconds)}</p>${state(v)}${how(v)}</div><div class="shb">${acts(v)}</div></section>`).join('')}</div>` : '';
+<div class="shorts">${shorts.map((v) => `<section class="panel sh" id="v-${v.id}" data-row="${v.id}">${picture(data, v, 'tall')}<div class="shw"><div class="shn">${org.naming(v.id, v.name, 'h3')}${org.dots(v.id, v.name)}</div><p class="m iv-time">${length(v.seconds)}</p>${state(v)}${how(v)}</div><div class="shb">${acts(v)}</div></section>`).join('')}</div>` : '';
   return top + wait + list + add(data, e, ui, mine, !!long);
 }
 
@@ -242,7 +248,7 @@ export function editorDrawn({ ui }) {
   }
 }
 
-export function editorActions({ ui, call, refresh, show, say, data }) {
+export function editorActions({ ui, call, refresh, show, say, data, org }) {
   // One after another: leaving a field and pressing a button both save, and the button has to come last. What a button sends is
   // worked out once what was before it is in.
   let before = Promise.resolve();
@@ -272,46 +278,72 @@ export function editorActions({ ui, call, refresh, show, say, data }) {
   const typed = (v) => { const f = (id, or) => document.getElementById(`ed-${id}-${v.id}`)?.value ?? or; return { ...v.post, title: f('title', v.post.title), words: f('words', v.post.words), tags: f('tags', v.post.tags) }; };
   const sounds = soundsActions({ ui, call, show, say, open: () => ui.page === 'editor' && ui.edTab === 'sounds' });
   const go = (tab) => { if (tab === 'sounds') sounds.load(); else sounds.leave(); ui.edTab = tab; if (!ui.edAsked?.now) ui.edAsked = null; ui.edAdd = false; show(); scrollTo(0, 0); };
-  return {
-    does: {
-      ...sounds.does,
-      edapp: (d) => { ui.edApp = d.to; show(); },
-      edhelper: (d) => { ui.edHelper = d.to; show(); },
-      edsetup: () => { ui.edSetup = !ui.edSetup; ui.edApp = ''; ui.edHelper = undefined; show(); scrollTo(0, 0); },
-      edother: async () => { ui.edSetup = false; ui.edApp = ''; ui.edHelper = ui.edProject = undefined; if (await post('show', { edit: '' })) scrollTo(0, 0); },
-      edshow: async (d) => { ui.edTab = 'edit'; if (await post('show', { edit: d.to })) scrollTo(0, 0); },
-      edstart: async () => {
-        const { e, app, helper, project } = chosen(data(), ui);
-        const what = e ? (e.project ? { project: e.project } : e.file ? { open: true } : {}) : project === 'open' ? { open: true } : { project };
-        if (await post('start', { app, helper, ...what })) { ui.edSetup = false; go('edit'); }
-      },
-      edtab: (d) => go(d.to),
-      edpause: () => post('pause'),
-      edresume: () => post('resume'),
-      edstep: (d) => post('step', { step: d.step, on: d.on === 'true' }),
-      edready: (d) => post('ready', { on: d.on === 'true' }),
-      edlook: () => asks('look', 'Looking at the timelines in Premiere'),
-      edopen: (d) => { ui.edAsked = ui.edAsked?.now ? ui.edAsked : null; return post('open', { video: d.video }); },
-      edpremiere: (d) => post('premiere', { on: d.on === 'true' }),
-      edxml: (d) => asks('xml', 'Saving the XML', { video: d.video }),
-      eddrop: (d) => { if (confirm('Take it off this list? Its timeline and files stay where they are.')) return post('drop', { video: d.video }); },
-      edadd: () => { ui.edAdd = true; show(); },
-      edkind: (d) => { ui.edKind = d.to; show(); },
-      edpost: (d) => { ui.edVideo = d.video; go('posts'); },
-      edapprove: async (d) => {
-        if (!await post('approve', () => ({ video: d.video, on: !!d.on, post: typed(find(d.video)) })) || !d.on) return;
-        const next = data().now.videos.find((x) => !x.approved);
-        ui.edVideo = next ? next.id : d.video;
-        say(next ? 'Approved. Here’s the next one' : 'That’s all of them');
-      },
-      edplace: (d) => post('write', () => { const p = typed(find(d.video)), on = p.places.includes(d.to); return { video: d.video, post: { ...p, places: on ? p.places.filter((x) => x !== d.to) : [...p.places, d.to] } }; }),
-      edmake: async () => { if (await post('make')) go('out'); },
-      edposted: (d) => post('posted', { video: d.video, on: !!d.on }),
-      edpostiz: () => { ui.edPostiz = !ui.edPostiz; show(); document.getElementById('ed-pkey')?.focus(); },
-      edforget: async () => { if (!confirm('Disconnect Postiz? What’s there already stays there.')) return; try { await call('/api/editor/postiz', { forget: true }); } catch (e) { say(e.message); } return refresh(); },
-      edsend: () => post('send'),
-      edfolder: async () => { const said = await post('folder'); if (said?.url) location.assign(said.url); },
+  // The videos as a list that has the menu, and the keys that go with it (organise.js)
+  const page = {
+    name: 'Videos', item: 'video',
+    at: () => null,
+    nodes: () => data().now.videos.map((v, at) => ({ key: v.id, id: v.id, kind: 'video', parent: null, name: v.name, at, of: v })),
+    renames: (x) => can(data(), data().now, x.of).own,
+    copies: (x) => can(data(), data().now, x.of).own,
+    drops: (x) => can(data(), data().now, x.of).drop,
+    entries([x]) {
+      const d = { video: x.id }, may = can(data(), data().now, x.of);
+      return [[may.play && ['Play', () => does.edplay(d)], may.made && ['Open in Premiere', () => does.edopen(d)], [x.of.post.title ? 'Check its post' : 'Write its post', () => does.edpost(d)], may.made && ['Get its XML', () => does.edxml(d)], data().folder && ['Open its folder', () => does.edfolder()]],
+        may.own ? [['Rename', () => org().rename(x.key), 'F2'], ['Duplicate', () => org().duplicate([x.key]), 'Ctrl D']] : [],
+        [may.drop && ['Take it off', () => org().away([x.key], 'delete'), 'Delete', 'bad']]];
     },
+    gone: (name) => `${name} is off the list. Its timeline and files stay where they are`,
+    rename: (x, name) => post('rename', { video: x.id, name }),
+    async copy([x]) { const said = await post('another', { video: x.id }); return said && (() => post('drop', { video: said.video }).then((ok_) => !!ok_)); },
+    async away([x]) {
+      const all = data().now.videos, next = all[all.findIndex((v) => v.id === x.id) + 1]?.id || '';
+      return await post('drop', { video: x.id }) && (() => post('back', { video: x.id, before: next }).then((ok_) => !!ok_));
+    },
+  };
+  const does = {
+    ...sounds.does,
+    edapp: (d) => { ui.edApp = d.to; show(); },
+    edhelper: (d) => { ui.edHelper = d.to; show(); },
+    edsetup: () => { ui.edSetup = !ui.edSetup; ui.edApp = ''; ui.edHelper = undefined; show(); scrollTo(0, 0); },
+    edother: async () => { ui.edSetup = false; ui.edApp = ''; ui.edHelper = ui.edProject = undefined; if (await post('show', { edit: '' })) scrollTo(0, 0); },
+    edshow: async (d) => { ui.edTab = 'edit'; if (await post('show', { edit: d.to })) scrollTo(0, 0); },
+    edstart: async () => {
+      const { e, app, helper, project } = chosen(data(), ui);
+      const what = e ? (e.project ? { project: e.project } : e.file ? { open: true } : {}) : project === 'open' ? { open: true } : { project };
+      if (await post('start', { app, helper, ...what })) { ui.edSetup = false; go('edit'); }
+    },
+    edtab: (d) => go(d.to),
+    edpause: () => post('pause'),
+    edresume: () => post('resume'),
+    edstep: (d) => post('step', { step: d.step, on: d.on === 'true' }),
+    edready: (d) => post('ready', { on: d.on === 'true' }),
+    edlook: () => asks('look', 'Looking at the timelines in Premiere'),
+    edopen: (d) => { ui.edAsked = ui.edAsked?.now ? ui.edAsked : null; return post('open', { video: d.video }); },
+    edpremiere: (d) => post('premiere', { on: d.on === 'true' }),
+    edxml: (d) => asks('xml', 'Saving the XML', { video: d.video }),
+    eddrop: (d) => org().away([d.video], 'delete'),
+    edadd: () => { ui.edAdd = true; show(); },
+    edkind: (d) => { ui.edKind = d.to; show(); },
+    edpost: (d) => { ui.edVideo = d.video; go('posts'); },
+    edapprove: async (d) => {
+      if (!await post('approve', () => ({ video: d.video, on: !!d.on, post: typed(find(d.video)) })) || !d.on) return;
+      const next = data().now.videos.find((x) => !x.approved);
+      ui.edVideo = next ? next.id : d.video;
+      say(next ? 'Approved. Here’s the next one' : 'That’s all of them');
+    },
+    edplace: (d) => post('write', () => { const p = typed(find(d.video)), on = p.places.includes(d.to); return { video: d.video, post: { ...p, places: on ? p.places.filter((x) => x !== d.to) : [...p.places, d.to] } }; }),
+    edmake: async () => { if (await post('make')) go('out'); },
+    edposted: (d) => post('posted', { video: d.video, on: !!d.on }),
+    edpostiz: () => { ui.edPostiz = !ui.edPostiz; show(); document.getElementById('ed-pkey')?.focus(); },
+    edforget: async () => { if (!confirm('Disconnect Postiz? What’s there already stays there.')) return; try { await call('/api/editor/postiz', { forget: true }); } catch (e) { say(e.message); } return refresh(); },
+    edsend: () => post('send'),
+    edfolder: async () => { const said = await post('folder'); if (said?.url) location.assign(said.url); },
+    edplay: async (d) => { const said = await post('play', { video: d.video }); if (said?.url) location.assign(said.url); },
+  };
+  return {
+    does,
+    /** The list, while it is on the page. */
+    page: () => (data()?.now && !ui.edSetup && ui.edTab === 'videos' ? page : null),
     changed(field) {
       sounds.changed(field);
       if (field.id === 'ed-project') { ui.edProject = field.value; show(); }
