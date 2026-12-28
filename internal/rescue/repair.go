@@ -534,12 +534,10 @@ func (w *way) share(f io.ReaderAt, from, to int64, others map[*track][]sample) {
 				n = min(n, max(0, rest)/size)
 			}
 		}
-		for range n {
-			if from+size > to {
-				break
-			}
-			others[t] = append(others[t], sample{at: from, size: size, lasts: t.samples[0].lasts, key: true})
-			from += size
+		if n = min(n, (to-from)/size); n > 0 {
+			one := t.samples[0].some(0, 1)
+			others[t] = append(others[t], sample{at: from, size: n * size, lasts: uint32(n) * one.lasts, run: uint32(n), key: true})
+			from += n * size
 		}
 		if w.gapEvery >= 4 {
 			from = (from + w.gapEvery - 1) / w.gapEvery * w.gapEvery
@@ -549,10 +547,10 @@ func (w *way) share(f io.ReaderAt, from, to int64, others map[*track][]sample) {
 
 // evenly is the size of each of a track's samples, if they are all the same.
 func (t *track) evenly() int64 {
-	if len(t.samples) == 0 || slices.ContainsFunc(t.samples, func(s sample) bool { return s.size != t.samples[0].size }) {
+	if len(t.samples) == 0 || slices.ContainsFunc(t.samples, func(s sample) bool { return s.size/s.many() != t.samples[0].size/t.samples[0].many() }) {
 		return 0
 	}
-	return t.samples[0].size
+	return t.samples[0].size / t.samples[0].many()
 }
 
 // timed gives each frame its time, by the same frame in a group of the good video.

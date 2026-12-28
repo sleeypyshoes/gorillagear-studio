@@ -73,6 +73,21 @@ func readVolume(r io.ReaderAt, size int64) volume {
 			return v
 		}
 	}
+	// or it is all of a card, with a list of the parts of it at the start
+	if _, err := r.ReadAt(b, 0); err == nil && b[510] == 0x55 && b[511] == 0xAA {
+		for e := b[446:510]; len(e) > 0; e = e[16:] {
+			part := make([]byte, sector)
+			at := int64(binary.LittleEndian.Uint32(e[8:])) * sector
+			if _, err := r.ReadAt(part, at); at == 0 || err != nil {
+				continue
+			}
+			if v, ok := bootOf(part); ok && at+v.heap < size {
+				v.heap, v.fat = v.heap+at, v.fat+at
+				v.count = min(v.count, (size-v.heap)/v.block)
+				return v
+			}
+		}
+	}
 	return volume{heap: 0, block: anyBlock, count: size / anyBlock}
 }
 

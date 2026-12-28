@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"io"
+	"math"
 	"regexp"
 	"slices"
 	"strings"
@@ -460,52 +461,87 @@ func (l *look) partly(s stream, parts []extent) *Clip {
 	if c.film == nil {
 		return nil
 	}
-	c.From = c.Seconds - secondsAfter(s.film.video(), c.lost)
+	first := c.film.video().samples[0].at
+	i := slices.IndexFunc(s.film.video().samples, func(x sample) bool { return x.at == first })
+	c.From = (&track{scale: s.film.video().scale, samples: s.film.video().samples[:i]}).seconds()
 	c.Bytes = c.last - c.lost
 	return c
 }
 
-func secondsAfter(t *track, at int64) float64 {
-	i := slices.IndexFunc(t.samples, func(s sample) bool { return s.key && s.at >= at })
-	if i < 0 {
-		return 0
-	}
-	return (&track{scale: t.scale, samples: t.samples[i:]}).seconds()
-}
-
-// cut keeps what lies between two places in the file, from the first frame that can be shown by itself. Nil if there is none.
+// cut keeps what lies between two places in the file, from the first frame that can be shown by itself and still has its
+// sound. Nil if there is none.
 func cut(m *movie, from, to int64) *movie {
 	v := m.video()
 	in := func(s sample) bool { return s.at >= from && s.at+s.size <= to }
-	first := slices.IndexFunc(v.samples, func(s sample) bool { return s.key && in(s) })
-	if first < 0 {
-		return nil
+	var silent *movie
+	for first, s := range v.samples {
+		if !s.key || !in(s) {
+			continue
+		}
+		last := first
+		for last < len(v.samples) && in(v.samples[last]) {
+			last++
+		}
+		begin := float64((&track{samples: v.samples[:first]}).lasts()) / float64(max(1, v.scale))
+		end := float64((&track{samples: v.samples[:last]}).lasts()) / float64(max(1, v.scale))
+		out, late := &movie{raw: m.raw, wide: m.wide, high: m.high}, false
+		for _, t := range m.tracks {
+			n := *t
+			n.chunks = nil
+			if t == v {
+				n.samples = v.samples[first:last]
+			} else {
+				var missed bool
+				n.samples, missed = t.between(begin, end, from, to)
+				late = late || missed && t.kind == "soun"
+			}
+			out.tracks = append(out.tracks, &n)
+		}
+		if !late {
+			return out
+		}
+		if silent == nil {
+			silent = out
+		}
 	}
-	last := first
-	for last < len(v.samples) && in(v.samples[last]) {
-		last++
-	}
-	begin := float64((&track{samples: v.samples[:first]}).lasts()) / float64(max(1, v.scale))
-	end := float64((&track{samples: v.samples[:last]}).lasts()) / float64(max(1, v.scale))
-	out := &movie{raw: m.raw, wide: m.wide, high: m.high}
-	for _, t := range m.tracks {
-		n := *t
-		n.chunks = nil
-		if t == v {
-			n.samples = v.samples[first:last]
-		} else {
-			n.samples = nil
-			var ticks uint64
-			for _, s := range t.samples {
-				if at := float64(ticks) / float64(max(1, t.scale)); at >= begin && at < end && in(s) {
-					n.samples = append(n.samples, s)
-				}
-				ticks += uint64(s.lasts)
+	if silent != nil { // no sound that begins with the picture: better none than out of step
+		for _, t := range silent.tracks {
+			if t.kind == "soun" {
+				t.samples = nil
 			}
 		}
-		out.tracks = append(out.tracks, &n)
 	}
-	return out
+	return silent
+}
+
+// between is what a track has from one second to another and between two places in the file. Missed says that it should have
+// begun sooner than it does.
+func (t *track) between(begin, end float64, from, to int64) (out []sample, missed bool) {
+	scale, ticks := float64(max(1, t.scale)), int64(0)
+	a, z := int64(math.Ceil(begin*scale)), int64(math.Ceil(end*scale))
+	for _, s := range t.samples {
+		n := s.many()
+		size, lasts := max(1, s.size/n), max(1, int64(s.lasts)/n)
+		first, last := max(0, (a-ticks+lasts-1)/lasts), min(n, (z-ticks+lasts-1)/lasts)
+		ticks += int64(s.lasts)
+		if first >= last {
+			continue
+		}
+		there, gone := max(first, (from-s.at+size-1)/size), min(last, (to-s.at)/size)
+		if there > first && len(out) == 0 || there >= gone {
+			if len(out) == 0 {
+				return nil, true
+			}
+			return out, false // what comes after a hole would be heard too soon
+		}
+		if n > 1 {
+			s = s.some(there, gone)
+		}
+		if out = append(out, s); gone < last {
+			break
+		}
+	}
+	return out, false
 }
 
 var (

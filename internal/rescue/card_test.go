@@ -3,8 +3,10 @@ package rescue
 import (
 	"context"
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -105,6 +107,24 @@ func TestCardThatSaysNothingOfItself(t *testing.T) {
 	same(t, "the clip", found.Clips[0], found.Clips[0].size, p.big)
 }
 
+func TestAllOfACardWithAListOfItsParts(t *testing.T) {
+	c := exfat(1 << 30)
+	p := record(c, madeHeap+8*madeBlock, 10, 70, "2026-12-26T09:10:11")
+	const begins = 16 << 20
+	whole := &fakeCard{size: c.size + begins}
+	list := make([]byte, sector)
+	list[446+4], list[446+8+1], list[510], list[511] = 7, 0x80, 0x55, 0xAA // 32,768 sectors in
+	whole.put(0, list)
+	for _, x := range c.pages {
+		whole.put(x.at+begins, x.b)
+	}
+	found := find(t, whole)
+	if len(found.Clips) != 1 {
+		t.Fatalf("found %+v", found)
+	}
+	same(t, "the clip", found.Clips[0], found.Clips[0].size, p.big)
+}
+
 func TestStartOfAClipWrittenOver(t *testing.T) {
 	c := exfat(2 << 30)
 	p := record(c, madeHeap+8*madeBlock, 5, 110, "2026-12-26T09:10:11")
@@ -121,6 +141,21 @@ func TestStartOfAClipWrittenOver(t *testing.T) {
 	saved, err := k.Save(context.Background(), dir, func(int64) {})
 	if err != nil || saved.Wrong != 0 || saved.Of == 0 || filepath.Dir(saved.File) != filepath.Join(dir, "Partly saved") {
 		t.Fatalf("%+v %v", saved, err)
+	}
+	f, n, err := open(saved.File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	x, err := opened(f, n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	was, _ := readMovie(p.big.tail[8:be32(p.big.tail, 0)])
+	seen := was.video().samples
+	skip := slices.IndexFunc(seen, func(s sample) bool { return s.size == x.film.video().samples[0].size })
+	if pic, sound := x.film.video().seconds(), x.film.tracks[1].seconds(); sound == 0 || math.Abs(pic-sound) > 0.21 || skip%10 != 0 || math.Abs(float64(skip)/madeRate-k.From) > 0.01 {
+		t.Errorf("picture %v, sound %v, from frame %d, said %v", pic, sound, skip, k.From)
 	}
 	if s, err := State(saved.File); s != Fine {
 		t.Error("what was saved is", s, err)

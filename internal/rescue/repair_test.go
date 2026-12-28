@@ -58,8 +58,12 @@ func TestVideoWithNoEndPlaysAgain(t *testing.T) {
 	for k, track := range got.film.tracks {
 		for i, s := range track.samples {
 			s.at -= move
-			if s != was.film.tracks[k].samples[i] {
-				t.Fatalf("track %d, %d: %+v was %+v", k, i, s, was.film.tracks[k].samples[i])
+			want := was.film.tracks[k].samples[i]
+			if i == len(track.samples)-1 && s.run > 0 {
+				want = want.some(0, s.many()) // the recording stopped in the middle of it
+			}
+			if s != want {
+				t.Fatalf("track %d, %d: %+v was %+v", k, i, s, want)
 			}
 		}
 	}

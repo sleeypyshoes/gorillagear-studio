@@ -88,8 +88,19 @@ type sample struct {
 	at    int64 // in the file
 	size  int64
 	lasts uint32
-	later int32 // how much later it is shown than its turn
-	key   bool  // it can be shown without the ones before it
+	run   uint32 // more than 1: this many of the same size in a row. A second of sound as Sony writes it is 48,000 samples
+	later int32  // how much later it is shown than its turn
+	key   bool   // it can be shown without the ones before it
+}
+
+func (s sample) many() int64 { return max(1, int64(s.run)) }
+
+// some is part of a run: from one of its samples up to another.
+func (s sample) some(from, to int64) sample {
+	n := s.many()
+	size, lasts := s.size/n, int64(s.lasts)/n
+	s.at, s.size, s.lasts, s.run = s.at+from*size, (to-from)*size, uint32((to-from)*lasts), uint32(to-from)
+	return s
 }
 
 type track struct {
@@ -191,7 +202,11 @@ func readTrack(raw []byte) (*track, error) {
 		return nil, errIndex
 	}
 	same, n := be32(sizes, 4), int(be32(sizes, 8))
-	if n > 1<<28 || same == 0 && len(sizes) < 12+4*n {
+	times := child(stbl, "stts")
+	if n > 0 && same != 0 && be32(times, 4) == 1 && child(stbl, "ctts") == nil && child(stbl, "stss") == nil {
+		return t, t.place(stbl, sample{size: int64(same), lasts: be32(times, 12), key: true}, int64(n))
+	}
+	if n > 1<<24 || same == 0 && len(sizes) < 12+4*n {
 		return nil, errIndex
 	}
 	t.samples = make([]sample, n)
@@ -201,7 +216,7 @@ func readTrack(raw []byte) (*track, error) {
 			t.samples[i].size = int64(be32(sizes, 12+4*i))
 		}
 	}
-	if err := t.place(stbl); err != nil {
+	if err := t.place(stbl, sample{}, 0); err != nil {
 		return nil, err
 	}
 	runs := func(name string, set func(s *sample, v uint32)) {
@@ -228,8 +243,8 @@ func readTrack(raw []byte) (*track, error) {
 	return t, nil
 }
 
-// place works out where in the file each sample is.
-func (t *track) place(stbl []byte) error {
+// place works out where in the file each sample is. If all of them are alike, each run of them is made here as one.
+func (t *track) place(stbl []byte, alike sample, left int64) error {
 	var where []int64
 	if d := child(stbl, "co64"); d != nil {
 		for i := 0; i < int(be32(d, 4)) && 16+8*i <= len(d); i++ {
@@ -247,6 +262,19 @@ func (t *track) place(stbl []byte) error {
 			run++
 		}
 		c := chunk{at: at}
+		if k := min(left, int64(be32(runs, 12+12*run))); k > 0 {
+			if k*int64(alike.lasts) > math.MaxUint32 {
+				return errIndex
+			}
+			c.n, c.size = int(k), k*alike.size
+			t.samples = append(t.samples, sample{at: at, size: c.size, lasts: uint32(k) * alike.lasts, run: uint32(k), key: true})
+			t.chunks = append(t.chunks, c)
+			left -= k
+			continue
+		}
+		if alike.size > 0 {
+			break
+		}
 		for k := be32(runs, 12+12*run); k > 0 && next < len(t.samples); k-- {
 			t.samples[next].at = at + c.size
 			c.size += t.samples[next].size
@@ -257,7 +285,7 @@ func (t *track) place(stbl []byte) error {
 			t.chunks = append(t.chunks, c)
 		}
 	}
-	if next < len(t.samples) {
+	if left > 0 || alike.size == 0 && next < len(t.samples) {
 		return errIndex
 	}
 	return nil
@@ -292,9 +320,9 @@ func runsOf(kind string, version uint32, s []sample, of func(sample) uint32) []b
 	var rows []uint32
 	for _, x := range s {
 		if v := of(x); len(rows) > 0 && rows[len(rows)-1] == v {
-			rows[len(rows)-2]++
+			rows[len(rows)-2] += uint32(x.many())
 		} else {
-			rows = append(rows, 1, v)
+			rows = append(rows, uint32(x.many()), v)
 		}
 	}
 	return boxOf(kind, words(version<<24, uint32(len(rows)/2)), words(rows...))
@@ -304,7 +332,7 @@ func runsOf(kind string, version uint32, s []sample, of func(sample) uint32) []b
 func (t *track) tables() []byte {
 	s := t.samples
 	var out []byte
-	out = append(out, runsOf("stts", 0, s, func(x sample) uint32 { return x.lasts })...)
+	out = append(out, runsOf("stts", 0, s, func(x sample) uint32 { return x.lasts / uint32(x.many()) })...)
 	if slices.ContainsFunc(s, func(x sample) bool { return x.later != 0 }) {
 		version := uint32(0)
 		if slices.ContainsFunc(s, func(x sample) bool { return x.later < 0 }) {
@@ -322,9 +350,13 @@ func (t *track) tables() []byte {
 		keys[1] = uint32(len(keys) - 2)
 		out = append(out, boxOf("stss", words(keys...))...)
 	}
-	same := len(s) > 0 && !slices.ContainsFunc(s, func(x sample) bool { return x.size != s[0].size })
+	same := len(s) > 0 && !slices.ContainsFunc(s, func(x sample) bool { return x.size/x.many() != s[0].size/s[0].many() })
+	all := int64(0)
+	for _, x := range s {
+		all += x.many()
+	}
 	if same {
-		out = append(out, boxOf("stsz", words(0, uint32(s[0].size), uint32(len(s))))...)
+		out = append(out, boxOf("stsz", words(0, uint32(s[0].size/s[0].many()), uint32(all)))...)
 	} else {
 		sizes := []uint32{0, 0, uint32(len(s))}
 		for _, x := range s {
@@ -335,17 +367,18 @@ func (t *track) tables() []byte {
 	// a chunk is the samples that lie one after another
 	var in []uint32
 	var where []byte
-	chunks, first := uint32(0), 0
+	chunks, first, n := uint32(0), 0, uint32(0)
 	for i := 1; i <= len(s); i++ {
+		n += uint32(s[i-1].many())
 		if i < len(s) && s[i].at == s[i-1].at+s[i-1].size {
 			continue
 		}
 		chunks++
 		where = binary.BigEndian.AppendUint64(where, uint64(s[first].at))
-		if n := uint32(i - first); len(in) == 0 || in[len(in)-2] != n {
+		if len(in) == 0 || in[len(in)-2] != n {
 			in = append(in, chunks, n, 1)
 		}
-		first = i
+		first, n = i, 0
 	}
 	out = append(out, boxOf("stsc", words(0, uint32(len(in)/3)), words(in...))...)
 	return append(out, boxOf("co64", words(0, chunks), where)...)
