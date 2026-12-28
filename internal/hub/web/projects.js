@@ -82,6 +82,16 @@ function strip(project, data) {
 const filmed = (p) => p.parts.filter((x) => x.recordings.length).length;
 const summary = (p) => (!p.parts.length ? 'No parts yet' : filmed(p) === p.parts.length ? (p.parts.length === 1 ? 'Its one part is filmed' : `All ${p.parts.length} parts filmed`) : `${filmed(p)} of ${count(p.parts.length, 'part')} filmed`);
 
+// Files that haven't followed the folders on the page yet: something has them open, or one couldn't be moved
+function followBar(data) {
+  const f = data.following || {}, by = f.waiting, failed = f.failed || [];
+  if (!by && !failed.length) return '';
+  const head = by ? `Moved here. Its files follow when ${esc(by)} is closed` : `${failed.length === 1 ? 'One folder’s files' : 'Some files'} are still where they were`;
+  const words = by ? `Nothing is lost, and you can carry on. Studio moves the files by itself once ${esc(by)} has let go of them.`
+    : `Nothing is lost. ${failed.map((x) => esc(x)).join(' ')}`;
+  return `<section class="panel pj-bar" aria-label="Files that haven’t moved yet"><span style="color:var(--warn);display:flex">${icon.warn}</span><div class="pj-words"><h2>${head}</h2><p class="m" aria-live="polite">${words}</p></div><button class="b" data-do="pjfollow">Try now</button></section>`;
+}
+
 function sortBar(data) {
   const n = toSort(data).length;
   return n ? `<section class="panel pj-bar" aria-label="Recordings with no part"><span style="color:var(--warn);display:flex">${icon.warn}</span><div class="pj-words"><h2>${n === 1 ? '1 recording has no part yet' : `${n} recordings have no part yet`}</h2><p class="m">${n === 1 ? 'It’s safe. It just needs' : 'They’re safe. They just need'} a place in a video.</p></div><button class="b" data-do="pjsort">Sort ${n === 1 ? 'it' : 'them'}</button></section>` : '';
@@ -150,7 +160,7 @@ function allPage(data, linked, ui, here, org) {
       + fetchBar({ id: DEVICE }, ui) + foundBar(data) + add('pjnew', 'Name of the new project', 'Name of the video', 'Start a project', true) + rest;
   }
   return org.crumbs() + org.head(at ? 'folder' : 'project', at ? at.name : 'Projects', at ? esc(at.sub) : '')
-    + (top ? fetchBar({ id: DEVICE }, ui) + foundBar(data) + sortBar(data) : '') + org.tools(FIND, { adds: ['New project', 'project'] }) + rows + rest;
+    + followBar(data) + (top ? fetchBar({ id: DEVICE }, ui) + foundBar(data) + sortBar(data) : '') + org.tools(FIND, { adds: ['New project', 'project'] }) + rows + rest;
 }
 
 function filmingBar(project, data, here) {
@@ -491,6 +501,7 @@ export function projectActions({ ui, call, refresh, show, say, data, el, here, a
       const o = await act(`${post(ui.project)}/edit/open`, { editor: d.in });
       if (o) { ui.opened = { ...o, file: o.file.split(/[\\/]/).pop() }; show(); }
     },
+    pjfollow: async () => { await call('/api/folders/follow', {}).catch((e) => say(e.message)); setTimeout(refresh, 1500); },
     pjfolderof: (d) => call(`/api/folders/${encodeURIComponent(d.id)}/folder`, {}).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
     pjfolder: (d) => call(`${post(d.id || ui.project)}/folder`, {}).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
     pjshow: () => call(`${post(ui.project)}/edit/show`, {}).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),

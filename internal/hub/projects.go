@@ -64,7 +64,9 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 			Cloud  *Cloud              `json:"cloud"` // null when the projects aren't kept in the cloud
 			Edits  map[string]editWork `json:"edits"` // the ones that wait for their parts' own edits, by project
 			Kept   map[string]string   `json:"kept"`  // each project's own folder on this machine, for the machine itself
-		}{v, h.meet(), found, h.cloud(), h.editsNow(), h.projectFoldersFor(r)}, projectProblem(err))
+			// The files that haven't followed the folders on the page yet, and why
+			Following Following `json:"following"`
+		}{v, h.meet(), found, h.cloud(), h.editsNow(), h.projectFoldersFor(r), h.followingNow()}, projectProblem(err))
 	})
 	mux.HandleFunc("POST /api/projects/found", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {

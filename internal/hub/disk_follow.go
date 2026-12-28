@@ -77,11 +77,16 @@ func (h *Hub) followSoon() {
 	}()
 }
 
-// Following is what the page can say of files that haven't followed yet: what has them open, and what went wrong.
-func (h *Hub) Following() (waiting string, failed []string) {
+// Following is what the page says of files that haven't followed yet.
+type Following struct {
+	Waiting string   `json:"waiting"` // what has them open: "Premiere", or the app's name. "" when nothing waits
+	Failed  []string `json:"failed"`  // each project or folder that couldn't be moved and is still where it was, and why
+}
+
+func (h *Hub) followingNow() Following {
 	h.follow.mu.Lock()
 	defer h.follow.mu.Unlock()
-	return h.follow.waiting, slices.Clone(h.follow.failed)
+	return Following{h.follow.waiting, append([]string{}, h.follow.failed...)}
 }
 
 // onDisk is where the page's folders and the projects are on disk now.
@@ -315,6 +320,11 @@ func (h *Hub) folderOnDisk(id string) (string, error) {
 }
 
 func (h *Hub) folderOnDiskRoutes(mux *http.ServeMux) {
+	// Try now: have the files follow at once, for whoever has just closed Premiere
+	mux.HandleFunc("POST /api/folders/follow", func(w http.ResponseWriter, r *http.Request) {
+		h.followSoon()
+		answer(w, struct{}{}, nil)
+	})
 	// Show a folder's folder, on the machine it is on
 	mux.HandleFunc("POST /api/folders/{id}/folder", func(w http.ResponseWriter, r *http.Request) {
 		if !h.showsFolders(r) {
