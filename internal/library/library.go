@@ -126,6 +126,7 @@ type Folder struct {
 
 type saved struct {
 	Folders  []Folder          `json:"folders"`
+	Given    string            `json:"given,omitempty"`    // the licence of all that was handed over
 	Licences map[string]string `json:"licences,omitempty"` // of one file that was handed over
 }
 
@@ -234,6 +235,10 @@ func (l *Library) DropFolder(folder string) error {
 // Note keeps what the person says about a folder's licence.
 func (l *Library) Note(folder, licence string) error {
 	return l.change(func(s *saved) error {
+		if folder == l.Given() {
+			s.Given = strings.TrimSpace(licence)
+			return nil
+		}
 		for i := range s.Folders {
 			if same(s.Folders[i].Path, folder) {
 				s.Folders[i].Licence = strings.TrimSpace(licence)
@@ -414,7 +419,7 @@ func (l *Library) look(done chan struct{}) {
 	if data, err := os.ReadFile(keep); err == nil {
 		_ = json.Unmarshal(data, &known)
 	}
-	folders := append([]Folder{{Path: l.Given(), Given: true}}, s.Folders...)
+	folders := append([]Folder{{Path: l.Given(), Licence: s.Given, Given: true}}, s.Folders...)
 	var all []Sound
 	infos := map[string]fs.FileInfo{}
 	for i := range folders {

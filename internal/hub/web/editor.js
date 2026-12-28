@@ -3,6 +3,7 @@
 import { icon, px } from './art.js';
 import { button, minutes, title } from './interview.js';
 import { esc } from './page.js';
+import { soundsActions, soundsPage } from './sounds.js';
 
 const APPS = { premiere: 'Premiere Pro', resolve: 'DaVinci Resolve', finalcut: 'Final Cut Pro' };
 const STEPS = [['cut', 'Cut it down', 'cutting it down'], ['graphics', 'Graphics', 'adding the graphics'], ['sound', 'Sound', 'setting the sound'], ['subtitles', 'Subtitles', 'adding the subtitles'], ['shorts', 'Shorts', 'making the shorts']];
@@ -20,14 +21,15 @@ const sayIt = (words) => `<div class="iv-row iv-on"><p>“${esc(words)}”</p>${
 export function editorPage({ data, ui, here }) {
   if (!data) return '';
   if (data.error) return title('Editor') + `<p>${esc(data.error)}</p>`;
+  if (!data.now && ui.edTab === 'sounds') return `<button class="b q pj-back" data-do="edtab" data-to="edit">${icon.back}<span>Editor</span></button>${soundsPage({ ui, here })}`;
   if (!data.now || ui.edSetup) return connect(data, ui, here);
   const e = data.now, tab = ui.edTab || 'edit';
   if (tab === 'out') return `<button class="b q pj-back" data-do="edtab" data-to="posts">${icon.back}<span>Posts</span></button>${out(data, e, ui)}`;
   const good = e.videos.filter((v) => v.approved).length;
   const one = (id, name, n = '') => `<button class="b" data-do="edtab" data-to="${id}" aria-pressed="${tab === id}">${name}${n && `<span class="tn">${n}</span>`}</button>`;
   const head = `<div class="pj-head">${title(esc(e.name), `In ${APPS[e.app]}${e.named ? `, with ${esc(e.named)}` : ''}${data.other ? `, on ${esc(data.machine)}` : ''}`)}<div class="pj-buttons">${button('edsetup', 'Change app or AI', 'q')}${button('edother', 'Another project', 'q')}</div></div>
-<div class="seg ed-tabs" role="group" aria-label="Editor">${one('edit', 'Edit')}${one('videos', 'Videos', e.videos.length || '')}${one('posts', 'Posts', e.videos.length ? `${good} of ${e.videos.length}` : '')}</div>`;
-  return head + (tab === 'videos' ? videos(data, e, ui) : tab === 'posts' ? posts(data, e, ui) : edit(data, e));
+<div class="seg ed-tabs" role="group" aria-label="Editor">${one('edit', 'Edit')}${one('videos', 'Videos', e.videos.length || '')}${one('posts', 'Posts', e.videos.length ? `${good} of ${e.videos.length}` : '')}${one('sounds', 'Sounds')}</div>`;
+  return head + (tab === 'videos' ? videos(data, e, ui) : tab === 'posts' ? posts(data, e, ui) : tab === 'sounds' ? soundsPage({ ui, here, other: data.other && data.machine, within: true }) : edit(data, e));
 }
 
 // ---- Where, and who
@@ -63,7 +65,7 @@ ${now ? (now.synced ? ok(`Synced, ${now.parts} part${now.parts === 1 ? '' : 's'}
   return `<div class="titled">${px('edit', 4)}${title('Editor', 'Edit in your own app. Studio shows how it’s going and gets the posts ready.')}</div>
 <div class="iv"><div><section class="panel" id="ed-app"><h2>Where do you edit?</h2>${picks(apps, 'Editing app')}${about}</section>
 <section class="panel" id="ed-who"><h2>Who’s helping? <span class="m opt">Optional</span></h2>${picks([...people, ['edhelper', 'Nobody, I’ll do it myself', 'Studio still keeps the list, and you write the posts.', !helper, ' data-to=""']], 'Who helps')}${none}</section></div>
-<div><section class="panel" id="ed-what">${what}</section>${earlier}</div></div>`;
+<div><section class="panel" id="ed-what">${what}</section>${earlier}<section class="panel" id="ed-sounds"><h2>Sounds and music</h2><p class="m">Listen to what comes with Studio, and add your own.</p><div class="iv-acts">${button('edtab', 'Open the sounds', '', ' data-to="sounds"')}</div></section></div></div>`;
 }
 
 // ---- The edit
@@ -242,9 +244,11 @@ export function editorActions({ ui, call, refresh, show, say, data }) {
   const find = (id) => data().now?.videos.find((v) => v.id === id);
   /** The post as the page has it now, saved or not. */
   const typed = (v) => { const f = (id, or) => document.getElementById(`ed-${id}-${v.id}`)?.value ?? or; return { ...v.post, title: f('title', v.post.title), words: f('words', v.post.words), tags: f('tags', v.post.tags) }; };
-  const go = (tab) => { ui.edTab = tab; ui.edAdd = false; show(); scrollTo(0, 0); };
+  const sounds = soundsActions({ ui, call, show, say, open: () => ui.page === 'editor' && ui.edTab === 'sounds' });
+  const go = (tab) => { if (tab === 'sounds') sounds.load(); else sounds.leave(); ui.edTab = tab; ui.edAdd = false; show(); scrollTo(0, 0); };
   return {
     does: {
+      ...sounds.does,
       edapp: (d) => { ui.edApp = d.to; show(); },
       edhelper: (d) => { ui.edHelper = d.to; show(); },
       edsetup: () => { ui.edSetup = !ui.edSetup; ui.edApp = ''; ui.edHelper = undefined; show(); scrollTo(0, 0); },
@@ -282,12 +286,14 @@ export function editorActions({ ui, call, refresh, show, say, data }) {
       edfolder: async () => { const said = await post('folder'); if (said?.url) location.assign(said.url); },
     },
     changed(field) {
+      sounds.changed(field);
       if (field.id === 'ed-project') { ui.edProject = field.value; show(); }
       if (field.dataset.edch) post('channel', { place: field.dataset.edch, channel: field.value });
       if (field.dataset.ed) { const v = find(field.dataset.video); if (v) { ui.edVideo = v.id; post('write', () => ({ video: v.id, post: typed(find(v.id)) })); } }
     },
-    typing(field) { if (field.dataset.ed === 'title') { const n = document.getElementById('ed-count'); if (n) n.textContent = `${[...field.value].length} of 100`; } },
+    typing(field) { sounds.typing(field); if (field.dataset.ed === 'title') { const n = document.getElementById('ed-count'); if (n) n.textContent = `${[...field.value].length} of 100`; } },
     sent(id, form) {
+      if (sounds.sent(id, form)) return true;
       if (id === 'edpostiz') {
         say('Trying the key');
         call('/api/editor/postiz', { key: form.elements['ed-pkey'].value, url: form.elements['ed-purl'].value }).then(() => { ui.edPostiz = false; say('Postiz is connected'); return refresh(); }).catch((e) => say(e.message));

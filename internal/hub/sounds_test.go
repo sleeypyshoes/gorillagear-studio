@@ -81,7 +81,7 @@ func TestSoundsOnThePage(t *testing.T) {
 		}
 	}
 	data, _ := os.ReadFile(filepath.Join(mine, "Doors", "Old door creak.wav"))
-	if code, body := ask(h, here, "POST", "/api/sounds/add?name=..%2F..%2FMine.wav&licence=Mine", string(data)); code != http.StatusOK || !strings.Contains(body, `"title":"Mine"`) {
+	if code, body := ask(h, here, "POST", "/api/sounds/add?name=..%2F..%2FMine.wav&licence=Mine", string(data), "Content-Type", "application/octet-stream"); code != http.StatusOK || !strings.Contains(body, `"title":"Mine"`) {
 		t.Error(code, body)
 	}
 	if code, body := ask(h, here, "POST", "/api/sounds/add?name=Mine.wav", "not a sound"); code != http.StatusConflict {

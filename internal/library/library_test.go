@@ -237,6 +237,14 @@ func TestOneThatIsHandedOver(t *testing.T) {
 	if len(list) != 2 || !strings.Contains(titles(list), "My- whoosh 2") || folders[0].Count != 2 {
 		t.Error(titles(list), list, folders)
 	}
+	if err := l.Note(l.Given(), "From a friend"); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range func() []Sound { list, _ := all(t, l); return list }() {
+		if want := map[bool]string{true: "I made it", false: "From a friend"}[s.ID == a.ID]; s.Licence != want {
+			t.Error(s.Title, s.Licence, "not", want)
+		}
+	}
 	if s, ok := l.Get(context.Background(), other.ID); !ok || s.Seconds != 2 {
 		t.Error(s, ok)
 	}
