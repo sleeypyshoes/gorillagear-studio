@@ -60,10 +60,12 @@ func Run(name string, args ...string) error {
 	return cmd.Run()
 }
 
+var errNoScreen = errors.New("no screen")
+
 // File opens a file or folder with whatever the system uses for it.
 func File(path string) error {
 	if !HasScreen() {
-		return errors.New("no screen")
+		return errNoScreen
 	}
 	return openWithSystem(path)
 }

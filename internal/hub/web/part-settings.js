@@ -1,5 +1,6 @@
 // A part's own settings, shown inside Studio's Settings. Each part draws its own, in a frame that is as tall as they are, so that
 // they look like the rest of the page. What Studio and a part say to each other is in README.md, "One Settings".
+import { linksOut } from './links.js';
 import { esc } from './page.js';
 import { practising } from './practice.js';
 
@@ -68,7 +69,7 @@ function tell(again) {
   const now = JSON.stringify([entry, find, wanted]);
   if (!again && now === told) return;
   told = now;
-  for (const [app, f] of frames) post(f, wanted.includes(app) ? { type: 'studio', shown: true, settings: entry, find } : { type: 'studio', shown: false });
+  for (const [app, f] of frames) post(f, wanted.includes(app) ? { type: 'studio', shown: true, settings: entry, find, links: linksOut() } : { type: 'studio', shown: false });
   seen();
 }
 

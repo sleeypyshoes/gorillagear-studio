@@ -34,7 +34,7 @@ const (
 // scriptMarks is what PiPrompter 0.31.0 and newer know.
 const scriptMarks = "To cut to a camera at a word, put a mark straight before it: [camera: Wide] by its name in camera_status, [camera: 2] by its number, or [camera: auto] to let Multicam choose again. It works while Multicam's Auto is on and is never read aloud. Leave the marks out unless the person wants them. " +
 	"For words in another language, put [language: Spanish] before them, with the language's English name: it counts to the end of the paragraph, or to [language: English]. That needs PiPrompter 0.37.0 or newer. " +
-	"To change the lights at a word: [lights: Dawn] brings on a saved look by its name in studio_kit, [lights: Dawn, 4 seconds] fades it in, and [flash] is one burst of light. A look counts for all the words after its mark, so put one at the very start too, and a line read again gets the right light. Lights need PiPrompter 0.38.0 and Multicam 0.39.0 or newer; an older PiPrompter shows these marks as words to read."
+	"To change the lights at a word: [lights: Dawn] brings on a saved look by its name in studio_kit, [lights: Dawn, 4 seconds] fades it in, and [flash] is one burst of light. A look counts for all the words after its mark, so put one at the very start too, and a line read again gets the right light. light_cues puts them in a script that is there. Lights need PiPrompter 0.38.0 and Multicam 0.39.0 or newer; an older PiPrompter shows these marks as words to read."
 
 func text(what string) object { return object{"type": "string", "description": what} }
 
@@ -100,8 +100,8 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 	list = append(list, ask.afterTools()...)
 	return append(list,
 		mcp.Tool{Name: "open_app", Title: "Open an app", Required: []string{"app"},
-			Description: "Open one of the apps in a window on this machine's own screen. Not while anything is recording or prompting.",
-			Input:       object{"app": text("The app's id, from studio_status, such as piprompter")}, Do: withArgs(ask.openApp)},
+			Description: "Start one of the suite's apps and show it to the person, on its page in the Studio window that is open. The answer is open_page's: window says which window it was, and only say that it is showing when the answer does. For Premiere and other editing programs, use open_edit. Not while anything is recording or prompting.",
+			Input:       object{"app": text("The app's id, from studio_status, such as piprompter"), "own_window": yesNo("Open it in a window of its own instead, beside Studio's. Only when the person asks for that")}, Do: withArgs(ask.openApp)},
 		mcp.Tool{Name: "add_script", Title: "Add a script", Required: []string{"name", "text"},
 			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud, but for camera marks. " + scriptMarks,
 			Input:       object{"name": text("What to call it"), "text": text("The whole script"), "project": text("A project's id. Leave it out for none")}, Do: withArgs(ask.addScript)},
@@ -608,6 +608,7 @@ func (a asker) check(ctx context.Context, args struct {
 
 func (a asker) openApp(ctx context.Context, args struct {
 	App string `json:"app"`
+	Own bool   `json:"own_window"`
 }) (any, error) {
 	if !a.hasScreen() {
 		return nil, mcp.Refusal("This machine has no screen to open it on.")
@@ -616,8 +617,20 @@ func (a asker) openApp(ctx context.Context, args struct {
 		return nil, err
 	}
 	app, ok := find(a.Apps(ctx), args.App)
+	if e, editor := editorNamed(args.App); editor && !ok {
+		return nil, mcp.Refusal(e.name + " isn't one of the suite's apps, so it isn't opened here. open_edit with in set to " + e.id + " starts it for a project.")
+	}
 	if !ok || !app.Installed {
 		return nil, mcp.Refusal("That app isn't on this machine.")
+	}
+	if page := appScreens[app.ID]; page != "" && app.Framed && !args.Own {
+		a.starting.Lock()
+		_, err := a.startQuietly(ctx, app)
+		a.starting.Unlock()
+		if err != nil {
+			return nil, mcp.Refusal(err.Error())
+		}
+		return a.turnToPage(ctx, screens[page], page, false)
 	}
 	var err error
 	window := false

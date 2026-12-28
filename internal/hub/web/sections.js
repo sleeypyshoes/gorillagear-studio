@@ -2,6 +2,7 @@
 // here in a frame: one that stops takes nothing else with it. The frames stay where they are when another section is looked at.
 import { icon, px } from './art.js';
 import { lightsBar } from './looks.js';
+import { linksOut } from './links.js';
 import { esc, visit } from './page.js';
 import { practising } from './practice.js';
 
@@ -97,7 +98,7 @@ function arrange(ui, loaded = false) {
   if (once || !s) ui.go = '';
   for (const [n, f] of frames) if (f.el) f.el.hidden = n !== name || f.state !== 'open';
   if (loaded || shown !== name || went !== go) {
-    for (const [n, f] of frames) tellFrame(f, n === name ? { shown: true, go, settings: true } : { shown: false });
+    for (const [n, f] of frames) tellFrame(f, n === name ? { shown: true, go, settings: true, links: linksOut() } : { shown: false });
     if (!loaded && name) frames.get(name)?.el?.focus();
   }
   shown = name;

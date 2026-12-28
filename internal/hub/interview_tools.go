@@ -69,8 +69,11 @@ func (h *Hub) toolInterview(ctx context.Context) (any, error) {
 	if v == nil {
 		return object{"interview": nil, "links_open_anywhere": h.meetingState().Set, "earlier": h.interviews()}, nil
 	}
-	out := object{"name": v.Name, "phase": phases[v.Phase], "host": v.Host, "guest": v.Guest, "guest_connected": v.Here, "call_screen_open": v.Screen,
+	out := object{"name": v.Name, "phase": phases[v.Phase], "host": v.Host, "guest": v.Guest, "guest_connected": v.Here, "call_screen_open": v.Screen || h.readying(), "call_screen_ready": v.Screen,
 		"from_anywhere": v.Away, "seconds_recorded": v.Seconds, "recordings_taken": len(v.Takes), "cameras_recorded_too": v.Filmed}
+	if h.readying() {
+		out["next"] = "The call screen is open, and waits for the person to press Ready on it."
+	}
 	if v.GuestIs != nil {
 		out["guest_end"] = v.GuestIs
 	}
@@ -143,7 +146,7 @@ func (a asker) openCall(ctx context.Context, args struct {
 		return nil, mcp.Refusal("There's no interview yet. Make its link first, with invite_guest.")
 	}
 	_, err := a.callScreen(!args.Window, false)
-	return a.did("open the call screen", object{"opened": true, "next": "The person chooses their camera and microphone there and presses Ready."}, asTold(err))
+	return a.did("open the call screen", object{"opened": true, "ready": false, "next": "The person chooses their camera and microphone there and presses Ready. Until then interview_status says call_screen_ready: false. They can close it with Esc or its Close button."}, asTold(err))
 }
 
 // call does one thing to the interview and says how it is after it.

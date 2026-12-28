@@ -4,6 +4,7 @@ import { tryKit } from './kit.js';
 import { addButton, addDevice } from './add-device.js';
 import { editorActions, editorDrawn, editorPage } from './editor.js';
 import { devices, door, hello, isPhone, kindOfMachine, lettingIn, oldOnes, sent, studiosIn, typeOf, whichStudio, waitingOnes } from './letin.js';
+import { sendLinksOut } from './links.js';
 import { hireHint, hireItem, hirePage, mayHire } from './hire.js';
 import { interviewActions } from './interview.js';
 import { podcastActions, podcastDrawn, podcastPage } from './podcast.js';
@@ -88,6 +89,7 @@ async function refresh() {
     if (here && here.version !== now.version) { location.reload(); return; } // Studio was updated, and this page with it
     here = now;
     lost = false;
+    if (own && now.here && now.windows && !practising) sendLinksOut(call);
     if (now.go && now.go.at !== went) { // an AI turned to a page, for the person to see
       if (!practising) setTimeout(() => turnTo(now.go)); // also a window that has only just been opened for it
       went = now.go.at;

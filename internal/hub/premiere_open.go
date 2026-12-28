@@ -204,8 +204,10 @@ func (h *Hub) onScreen(ctx context.Context, file string) (premiere.Project, erro
 		case <-ctx.Done():
 			return premiere.Project{}, ctx.Err()
 		case <-late:
-			if !heard {
-				return premiere.Project{}, edits.Problem(named + " was opened, but Studio can’t see into Premiere. Check that Premiere has started, with no message waiting on its screen, then try again.")
+			if !heard && !premiereRuns() {
+				return premiere.Project{}, edits.Problem("Premiere was asked to open " + named + ", but it hasn’t started. Try opening Premiere yourself, then try again.")
+			} else if !heard {
+				return premiere.Project{}, edits.Problem(named + " was opened, but Studio can’t see into Premiere. Look for a message waiting on its screen, then try again.")
 			}
 			return premiere.Project{}, edits.Problem("Premiere is open, but " + named + " isn’t on its screen. Look for a message there, then try again.")
 		case <-time.After(h.eachOpen):
@@ -527,12 +529,14 @@ func (h *Hub) openState(e edits.Edit) *openState {
 
 // ---- For an AI
 
-func (a asker) premiereOpenEdit(ctx context.Context, args struct {
+type premiereAsk struct {
 	Project string `json:"project"`
 	Into    string `json:"into"`
 	Sure    bool   `json:"they_said_yes"`
 	Again   bool   `json:"again"`
-}) (any, error) {
+}
+
+func (a asker) premiereOpenEdit(ctx context.Context, args premiereAsk) (any, error) {
 	id := a.studioID(ctx, args.Project)
 	a.edit.bringMu.Lock()
 	b := a.edit.bring

@@ -23,6 +23,9 @@ var screens = map[string]Go{
 
 var screenNames = []string{"home", "projects", "scripts", "prompter", "remote", "cameras", "lights", "looks", "podcast", "sync", "editor", "clips", "settings"}
 
+// appScreens are where each app is in Studio's own window.
+var appScreens = map[string]string{thePrompter: "prompter", "multicam": "cameras", "anysync": "sync"}
+
 // entries of Settings, by what the page calls them (web/settings.js).
 var settingsEntries = []string{"machine", "devices", "storage", "after", "accounts", "plugins", "prompter", "sound", "cameras", "sync"}
 
@@ -99,6 +102,39 @@ func (o *onScreen) there() (seen, own, browser bool) {
 		}
 	}
 	return
+}
+
+const (
+	pageTitle   = "GORILLAGEAR Studio" // web/index.html
+	comesBackIn = 3 * time.Second      // a window that was brought to the front asks how things are by then
+)
+
+// windowBack brings a window that has Studio open to the front, as the person left it, and says whether one is there. With
+// browsers, a browser's will do. Only the window itself knows: it is there once it asks how things are.
+func (h *Hub) windowBack(browsers bool) bool {
+	asked := time.Now()
+	if !h.bringPage(h.ownPage(), pageTitle, browsers) {
+		return false
+	}
+	for time.Since(asked) < min(comesBackIn, h.turnsIn) {
+		if h.windows.heard(asked) {
+			return true
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	return false
+}
+
+// heard says whether a window that can be seen has asked anything since then.
+func (o *onScreen) heard(t time.Time) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	for _, w := range o.open {
+		if !w.hidden && w.at.After(t) {
+			return true
+		}
+	}
+	return false
 }
 
 // anyScreen is for whether a window has said anything at all.
@@ -224,16 +260,21 @@ func (a asker) openPageFor(ctx context.Context, args struct {
 		}
 		to.Set, to.Find = args.Entry, short(args.Setting, 80)
 	}
+	return a.turnToPage(ctx, to, args.Page, args.New)
+}
+
+// turnToPage turns the window that is open to a screen, or opens one if there is none, and says what the person then has.
+func (a asker) turnToPage(ctx context.Context, to Go, page string, fresh bool) (any, error) {
 	seen, own, browser := a.windows.there()
 	asked := time.Now()
 	a.turn(to)
-	out := object{"page": args.Page, "showing": false}
+	out := object{"page": page, "showing": false}
 	open := func() {
 		out["window"] = "new"
 		if own {
-			out["window"] = "Studio's own, brought back to the front"
+			out["window"] = "Studio's own, closed and opened again"
 		}
-		if err := a.Show(nil); err != nil {
+		if err := a.openOwn(nil); err != nil {
 			delete(out, "window")
 			out["why"] = "Studio's window couldn't be brought to the front."
 		}
@@ -242,16 +283,19 @@ func (a asker) openPageFor(ctx context.Context, args struct {
 	case !a.hasScreen():
 		seen = false
 		out["why"] = a.Machine + " has no screen that Studio can open its window on. A browser that has Studio open there turns to it."
-	case args.New:
+	case fresh:
 		seen = false
 		open()
 	case seen:
 		out["window"] = "the one that was open already"
+	case a.windowBack(browser && !own): // also one from before this hub was started, which has said nothing to it
+		seen = true
+		out["window"] = "the one that was open already, brought to the front"
 	case browser && !own:
 		out["window"] = "the one that was open already, in a browser"
 		out["why"] = "Studio is open in a browser on " + a.Machine + ", behind something or in another tab, and only the person can bring that to the front. It turns to the page when they do: ask them to go to it. If they can't find it, use open_page again with new_window."
 		a.turnFor(browserWaits)
-		return a.did("Show "+args.Page, out, nil)
+		return a.did("Show "+page, out, nil)
 	default:
 		open()
 	}
@@ -261,7 +305,7 @@ func (a asker) openPageFor(ctx context.Context, args struct {
 			open()
 		}
 		if a.windows.since(to.key(), asked) {
-			if args.Page != "prompter" {
+			if page != "prompter" {
 				out["showing"] = true
 				break
 			}
@@ -290,5 +334,5 @@ func (a asker) openPageFor(ctx context.Context, args struct {
 	} else if out["why"] == nil {
 		out["why"] = "No window of Studio on " + a.Machine + " has said that it is showing. It may still be opening, or be behind another window. Don't tell the person that it is there: ask what they see, or look again with open_page."
 	}
-	return a.did("Show "+args.Page, out, nil)
+	return a.did("Show "+page, out, nil)
 }
