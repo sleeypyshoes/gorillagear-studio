@@ -63,7 +63,8 @@ func (h *Hub) projectRoutes(mux *http.ServeMux) {
 			Found  []shoots.Found      `json:"found"`
 			Cloud  *Cloud              `json:"cloud"` // null when the projects aren't kept in the cloud
 			Edits  map[string]editWork `json:"edits"` // the ones that wait for their parts' own edits, by project
-		}{v, h.meet(), found, h.cloud(), h.editsNow()}, projectProblem(err))
+			Kept   map[string]string   `json:"kept"`  // each project's own folder on this machine, for the machine itself
+		}{v, h.meet(), found, h.cloud(), h.editsNow(), h.projectFoldersFor(r)}, projectProblem(err))
 	})
 	mux.HandleFunc("POST /api/projects/found", func(w http.ResponseWriter, r *http.Request) {
 		var in struct {
