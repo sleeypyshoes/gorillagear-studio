@@ -197,7 +197,7 @@ func (h *Hub) snapshot() Settings {
 
 // Show opens the hub's own window, or brings it back as asked if it is open.
 func (h *Hub) Show(full *bool) error {
-	return h.openPage(suite.LocalURL(h.Port())+"/", "", full)
+	return h.openPage(suite.LocalURL(h.Port())+"/?own=1", "", full)
 }
 
 // openToNetwork says whether other devices may use this hub.
