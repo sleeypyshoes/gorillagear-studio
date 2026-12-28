@@ -47,6 +47,10 @@ try {
   await page.keyboard.press('Escape');
   await page.click('.rail [data-to=podcast]');
   await page.click('[data-do=podlink]');
+  await post('/invite', { name: 'Made by Claude', host: 'Sam', questions: [] }); // one made elsewhere: its link shows here, whatever this page was in the middle of
+  await page.waitForSelector('#iv-link');
+  await post('/do', { do: 'close' });
+  await page.click('[data-do=podlink]');
   await page.fill('#iv-name', 'Winter rides');
   await page.fill('#iv-host', 'Sam');
   await page.fill('#iv-questions', 'How did it start?\n\nWhat made you ride across Wales in January?\nWhat would you pack differently?');
@@ -59,10 +63,19 @@ try {
 
   // the host's end
   const glass = watch(await mine.newPage({ viewport: { width: 1280, height: 800 } }), 'glass');
-  glass.on('dialog', (d) => d.accept());
+  const asked = [];
+  glass.on('dialog', (d) => { asked.push(d.message()); d.accept(); });
   await glass.goto(`${home}/interview.html`);
   await glass.waitForSelector('#go:not([disabled])');
   await picture(glass, '3-setup');
+  await until('it is known to be open, though not ready', async () => { const s = await get(); return s.getting_ready && !s.interview.screen; });
+  await page.getByText('Press Ready on it').waitFor();
+  assert.ok(await glass.isVisible('#setup [data-do=close]'));
+  await glass.keyboard.press('Escape'); // out of it before the call. A tab that no page opened can't close itself, so it goes to Studio
+  await glass.waitForURL(/#podcast/);
+  await until('it is known to be closed', async () => !(await get()).getting_ready);
+  await glass.goto(`${home}/interview.html`);
+  await glass.waitForSelector('#go:not([disabled])');
   await glass.check('#phones');
   await glass.waitForSelector('#go:not([disabled])');
   await glass.click('#go');
@@ -96,6 +109,14 @@ try {
   const moving = (p) => p.waitForFunction(() => { const v = document.getElementById('them'); return v.videoWidth > 0 && !v.paused && v.currentTime > 0.5 && getComputedStyle(v).visibility === 'visible' && !v.hidden; });
   await Promise.all([moving(glass), moving(g)]);
   assert.equal(await glass.textContent('#now'), 'How did it start?');
+  await glass.mouse.move(310, 310);
+  await glass.click('#bar [data-do=close]'); // and out of it during the call, where it asks first
+  await glass.waitForURL(/#podcast/);
+  assert.match(asked.at(-1), /Alex can’t see or hear you/);
+  await glass.goto(`${home}/interview.html`);
+  await glass.waitForSelector('#go:not([disabled])');
+  await glass.click('#go');
+  await Promise.all([moving(glass), moving(g)]);
   await glass.keyboard.press('PageDown');
   await glass.waitForFunction(() => document.getElementById('now').textContent.startsWith('What made you'));
   assert.equal(await glass.textContent('#next'), 'Next: What would you pack differently?');

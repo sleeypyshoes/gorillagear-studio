@@ -19,7 +19,7 @@ function meeting(data, ui) {
   return `${title('Guests from anywhere', 'Set this up once. Your guest then gets an ordinary link that opens on any network.')}
 <section class="panel iv-new"><p>Studio puts a small meeting point on the internet, in a free Cloudflare account of your own. It only introduces the two of you. The call and the recordings go straight between you and your guest, and nothing on your network is opened.</p>
 <ol class="iv-steps"><li><p><strong>Make a free Cloudflare account</strong>, or use the one you have.</p><a class="b" href="https://dash.cloudflare.com/sign-up" target="_blank" rel="noopener">Open Cloudflare</a></li>
-<li><p><strong>Make a key for Studio.</strong> What it may do is filled in already. To let calls through strict networks too, press <strong>Add more</strong> and pick <strong>Account</strong>, <strong>Realtime</strong>, <strong>Edit</strong>. Then press <strong>Continue to summary</strong> and <strong>Create Token</strong>.</p><a class="b" href="${esc(m.key_page)}" target="_blank" rel="noopener">Make the key</a></li>
+<li><p><strong>Make a key for Studio.</strong> Cloudflare calls it an API token. It needs these, which the button fills in:</p><ul><li>Account, <strong>Workers Scripts</strong>, Edit</li><li>Account, <strong>Account Settings</strong>, Read</li></ul><p>For strict networks, such as some offices, press <strong>Add more</strong> and add a third: Account, <strong>Realtime</strong>, Edit. Under Account Resources, pick your own account by name. Then press <strong>Continue to summary</strong> and <strong>Create Token</strong>, and copy it straight away, as Cloudflare shows it only once.</p><a class="b" href="${esc(m.key_page)}" target="_blank" rel="noopener">Make the key</a></li>
 <li><form data-ask="ivmeeting" class="iv-f"><label for="iv-key"><strong>Paste the key here.</strong></label><input class="field" id="iv-key" type="password" autocomplete="off" spellcheck="false" maxlength="400"${making ? ' disabled' : ''}><span class="m">Studio uses it now and doesn’t keep it.</span>
 <div class="iv-acts"><button class="b p"${making ? ' disabled' : ''}>${making ? 'Setting it up' : 'Set it up'}</button>${making ? '' : button('ivmeetback', 'Back', 'q')}</div><p class="m" role="status">${making ? 'This can take a minute or two the first time.' : ''}</p></form></li></ol></section>`;
 }
@@ -75,7 +75,7 @@ function ways(data, here) {
 }
 
 function screenPart(v, data, here) {
-  const open = v.screen ? dot('ok', 'The call screen is open') : `${dot('warn', 'The call screen isn’t open')}<p class="m">It shows your guest and your questions, and it’s what records your side.</p>${ways(data, here)}`;
+  const open = v.screen ? dot('ok', 'The call screen is open') : data.getting_ready ? dot('warn', 'The call screen is open. Press Ready on it.') : `${dot('warn', 'The call screen isn’t open')}<p class="m">It shows your guest and your questions, and it’s what records your side.</p>${ways(data, here)}`;
   return `<section class="panel"><h2>Your side</h2>${open}${switchRow('ivmirror', data.mirror, 'Mirrored for the glass', 'On when you read it through a prompter’s glass.')}${data.multicam ? switchRow('ivcameras', data.cameras, 'Record my cameras too', 'Record starts and stops every camera in Multicam.') : ''}</section>`;
 }
 
@@ -99,7 +99,7 @@ function during(v, data, ui, here) {
     : `<section class="panel">${rec ? dot('rec', `Recording <span class="iv-time">${minutes(take.start, v.now)}</span>`) : dot(v.guest_here ? 'ok' : 'warn', v.guest_here ? `${name} is in the call` : `${name} has dropped out. The same link brings them back.`)}
 ${rec && !v.guest_here ? `<p>${name}’s page isn’t answering. Their device should still be recording, and it’s sent when they’re back.</p>` : ''}${rec && v.stopped ? `<p>${name} stopped their own recording. You still have the call’s sound.</p>` : ''}${rec ? '' : phones}
 <div class="iv-acts">${rec ? button('ivdo', 'Stop recording', 'p', ' data-what="stop"') : button('ivdo', v.takes.length ? 'Record again' : 'Record', 'r', ' data-what="record"')}${rec ? '' : button('ivend', 'End the interview') + button('ivdo', 'Send them out', 'q', ' data-what="remove"')}</div></section>`;
-  return title(esc(v.name), `With ${name}.`) + `<div class="iv"><div>${main}${v.phase === 'knocking' ? '' : messages(v)}${questionList(v, ui)}</div><div>${health(v)}${screenPart(v, data, here)}${v.recordings.length ? progress(v, data) : ''}</div></div>`;
+  return title(esc(v.name), `With ${name}.`) + `<div class="iv"><div>${main}${v.phase === 'knocking' || v.guest_here ? '' : link(v, data)}${v.phase === 'knocking' ? '' : messages(v)}${questionList(v, ui)}</div><div>${health(v)}${screenPart(v, data, here)}${v.recordings.length ? progress(v, data) : ''}</div></div>`;
 }
 
 const WHO = { host: 'Yours', call: 'Copy of the call’s sound' };

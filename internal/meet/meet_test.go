@@ -19,6 +19,8 @@ import (
 
 // cloudflare stands in for the real one, with what an account holds.
 type cloudflare struct {
+	blind   bool   // the key can't see the account
+	lacks   string // the key may not do what is under this path
 	t       *testing.T
 	home    string // its part of workers.dev
 	scripts map[string]map[string]any
@@ -43,8 +45,14 @@ func (c *cloudflare) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		say(403, nil, "Authentication error")
 		return
 	}
+	if c.lacks != "" && strings.HasPrefix(path, c.lacks) {
+		say(403, nil, "Authentication error")
+		return
+	}
 	name := strings.TrimPrefix(path, "/workers/scripts/")
 	switch {
+	case path == "/accounts" && c.blind:
+		say(200, []any{}, "")
 	case path == "/accounts":
 		say(200, []any{map[string]string{"id": "acc", "name": "Sam’s account"}}, "")
 	case r.Method == "GET" && path == "/workers/subdomain":
@@ -108,6 +116,16 @@ func TestSetUp(t *testing.T) {
 			t.Errorf("%q: %v", key, err)
 		}
 	}
+	// Two keys that lack something: what's missing is named, and the same key will do
+	c.blind = true
+	if _, err := set("good", Point{}); err == nil || !strings.Contains(err.Error(), "Account Settings, Read") || !strings.Contains(err.Error(), "don’t need a new key") {
+		t.Error(err)
+	}
+	c.blind, c.lacks = false, "/workers"
+	if _, err := set("good", Point{}); err == nil || !strings.Contains(err.Error(), "Workers Scripts, Edit") || !strings.Contains(err.Error(), "don’t need a new key") {
+		t.Error(err)
+	}
+	c.lacks = ""
 	one, err := set(" good\n", Point{})
 	if err != nil {
 		t.Fatal(err)
