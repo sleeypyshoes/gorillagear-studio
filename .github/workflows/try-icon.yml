@@ -9,6 +9,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with: {go-version: stable, cache: false}
-      - run: go test ./internal/desktop -run TestTryIcon -v
+      - run: go build -ldflags "-H windowsgui" -o studio.exe .
+      - run: go test ./internal/desktop -run 'TestTryIcon|Taskbar|ComesBack' -v
         env:
           STUDIO_WINDOWS: "1"
+          STUDIO_EXE: ${{ github.workspace }}\studio.exe

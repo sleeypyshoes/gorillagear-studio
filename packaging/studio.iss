@@ -35,6 +35,8 @@ WizardStyle=modern
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 CloseApplications=no
+; has Windows draw icons again, or it goes on showing the ones of the version before
+ChangesAssociations=yes
 VersionInfoVersion={#HubVersion}
 VersionInfoProductName={#AppName}
 
@@ -82,8 +84,9 @@ Type: filesandordirs; Name: "{#Premiere}"; Components: premiere
 Type: filesandordirs; Name: "{#Panel}"; Components: premiere
 
 [Icons]
-Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--installed"
-Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--installed"; Tasks: desktopicon
+; the ID is the one Studio gives its windows (internal/hub/hub.go), so the taskbar shows them as this app and not as the browser
+Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--installed"; AppUserModelID: "GORILLAGEAR.Studio"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Parameters: "--installed"; AppUserModelID: "GORILLAGEAR.Studio"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#AppExe}"; Parameters: "--installed"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent

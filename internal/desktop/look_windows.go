@@ -8,16 +8,13 @@ import (
 )
 
 var (
-	findWindowEx        = user32.NewProc("FindWindowExW")
-	getWindowProcess    = user32.NewProc("GetWindowThreadProcessId")
-	sendMessage         = user32.NewProc("SendMessageTimeoutW")
-	privateExtractIcons = user32.NewProc("PrivateExtractIconsW")
-	getSystemMetrics    = user32.NewProc("GetSystemMetrics")
-	propertiesOf        = syscall.NewLazyDLL("shell32.dll").NewProc("SHGetPropertyStoreForWindow")
-	coInitialize        = syscall.NewLazyDLL("ole32.dll").NewProc("CoInitializeEx")
-	coUninitialize      = syscall.NewLazyDLL("ole32.dll").NewProc("CoUninitialize")
-	appUserModel        = syscall.GUID{Data1: 0x9F4C2855, Data2: 0x9F79, Data3: 0x4B39, Data4: [8]byte{0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}
-	propertyStore       = syscall.GUID{Data1: 0x886D8EEB, Data2: 0x8CF2, Data3: 0x4446, Data4: [8]byte{0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99}}
+	findWindowEx     = user32.NewProc("FindWindowExW")
+	getWindowProcess = user32.NewProc("GetWindowThreadProcessId")
+	propertiesOf     = syscall.NewLazyDLL("shell32.dll").NewProc("SHGetPropertyStoreForWindow")
+	coInitialize     = syscall.NewLazyDLL("ole32.dll").NewProc("CoInitializeEx")
+	coUninitialize   = syscall.NewLazyDLL("ole32.dll").NewProc("CoUninitialize")
+	appUserModel     = syscall.GUID{Data1: 0x9F4C2855, Data2: 0x9F79, Data3: 0x4B39, Data4: [8]byte{0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}
+	propertyStore    = syscall.GUID{Data1: 0x886D8EEB, Data2: 0x8CF2, Data3: 0x4446, Data4: [8]byte{0x8D, 0x02, 0xCD, 0xBA, 0x1D, 0xBD, 0xCF, 0x99}}
 )
 
 const (
@@ -25,9 +22,6 @@ const (
 	relaunchIcon    = 3
 	relaunchName    = 4
 	appID           = 5
-
-	setIcon = 0x80
-	getIcon = 0x7F
 )
 
 type propertyKey struct {
@@ -49,8 +43,7 @@ type properties struct {
 	}
 }
 
-// ownWindows are the windows on this machine's screen of the browser that keeps its things in this folder. It leaves a hidden
-// window with the folder's name, so they are found also after the hub was started again.
+// ownWindows are the windows of the browser that keeps its things in this folder. It has a hidden window with the folder's name, so they are found also after the hub was started again.
 func ownWindows(profile string) (out []uintptr) {
 	class, _ := syscall.UTF16PtrFromString("Chrome_MessageWindow")
 	name, err := syscall.UTF16PtrFromString(profile)
@@ -76,6 +69,18 @@ func ownWindows(profile string) (out []uintptr) {
 func processOf(window uintptr) (id uint32) {
 	getWindowProcess.Call(window, uintptr(unsafe.Pointer(&id)))
 	return id
+}
+
+// dress gives this page's windows their look, also one that is still opening. A browser that is open already for the page may
+// take some time over another window.
+func (l Look) dress(profile string) {
+	done := map[uintptr]bool{}
+	for range 100 {
+		for _, w := range ownWindows(profile) {
+			done[w] = done[w] || l.say(w)
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
 }
 
 // say gives the taskbar the window's name, icon and what opens it again.
@@ -106,5 +111,3 @@ func (l Look) say(window uintptr) bool {
 	r, _, _ := syscall.SyscallN(p.does.commit, uintptr(unsafe.Pointer(p)))
 	return int32(r) >= 0
 }
-
-var _ = time.Second
