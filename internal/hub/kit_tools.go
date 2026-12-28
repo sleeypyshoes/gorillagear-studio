@@ -32,13 +32,15 @@ func (a asker) kitTools() []mcp.Tool {
 				"colours": colourList("The effect's second and third colour. The first is the light's own"), "reverse": yesNo("true: the effect runs the other way"), "mirror": yesNo("true: the same from both ends"), "freeze": yesNo("true: it holds still"),
 				"sound": yesNo("Whether the strip's controller listens to sound, for every strip on it. It needs a microphone there"),
 				"more":  object{"type": "object", "description": "The rest of the effect: c1, c2 and c3 in per cent and o1, o2 and o3 true or false, as light_effects names them; grouping and spacing in LEDs"},
-				"look":  text("Or a saved look's id, by itself")}, Do: withArgs(a.setLights)},
+				"look":  text("Or a saved look's id, by itself"), "seconds": number("With look: how long it takes to come, up to 60. Leave it out for at once"),
+				"flash": yesNo("Or true, by itself: one burst of white on the lights that are on, then back to how they were. Multicam allows one a second, as quick flashing can harm people with epilepsy")}, Do: withArgs(a.setLights)},
 		{Name: "animate_lights", Title: "Move the lights together",
-			Description: "One animation for several lights at once, strips and ordinary lamps alike, along the plan of where they are (places in studio_kit). Give a motion, or your own frames. Keep it slow and gentle unless the person asks otherwise: it is behind somebody on camera. Lamps follow about once a second, so anything quicker only shows on strips. It plays until it is stopped. Show it, ask how it looks, then change it, and save it by name once they like it. Looks and scenes that are saved meanwhile have it in them.",
+			Description: "One animation for several lights at once, strips and ordinary lamps alike, along the plan of where they are (places in studio_kit). Give a motion, or your own frames. Keep it slow and gentle unless the person asks otherwise: it is behind somebody on camera. Lamps follow about once a second, so anything quicker only shows on strips; pictures in studio_kit is how many a second the strips really get. Two glows in opposite directions are motion glow with both, which is smoother than frames. It plays until it is stopped. Show it, ask how it looks, then change it, and save it by name once they like it. Looks and scenes that are saved meanwhile have it in them.",
 			Input: object{"motion": pick("flicker: like candles in one draught; glow: a glow passes from light to light; wave: colours drift along them; swap: they pass their colours on; seesaw: one dims as another brightens; breathe: all up and down; frames: your own", "flicker", "glow", "wave", "swap", "seesaw", "breathe", "frames"),
 				"lights":  object{"type": "array", "items": object{"type": "string"}, "description": "The ids of the lights that take part. Leave it out for every light that is on. Smart plugs can't"},
 				"seconds": number("How long once round takes, 1 to 600. For flicker, higher is calmer"), "depth": number("How much they change, 1 to 100 per cent"), "width": number("How wide a glow is, 5 to 100 per cent of the plan"),
 				"colours": colourList("Up to 8. Leave it out for each light's own"), "direction": pick("Along the plan", "across", "down", "out"), "back": yesNo("glow only. true: there and back, false: round and round"),
+				"both": yesNo("glow only. true: a second glow goes the other way. colours are then the first glow's, the second's, and what is between them"),
 				"frames": object{"type": "array", "description": "For motion frames: each fades into the next over its seconds, and the last into the first", "items": object{"type": "object", "properties": object{
 					"seconds": number("How long the fade to the next takes"),
 					"lights":  object{"type": "object", "description": "By light id, or * for the rest: a list of colours such as #ff8800. One for a lamp. On a strip several are spread from its first LED to its last, up to one for each LED"}}}},
@@ -88,6 +90,7 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 		Animation  object   `json:"animation"`
 		Places     object   `json:"places"`
 		Back       int      `json:"back"`
+		Pictures   any      `json:"pictures"` // from 0.39.0
 	}
 	var scenes struct {
 		Scenes []object `json:"scenes"`
@@ -119,13 +122,15 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 		list[i]["moves_kit"] = s["places"] != nil
 	}
 	return object{"lights": only(lights.Lights, "id", "name", "kind", "state", "status", "problem", "kelvin_range", "strip"),
-		"animation": lights.Animation, "animations": only(lights.Animations, "id", "name", "motion"), "places": lights.Places, "can_put_back": lights.Back,
+		"animation": lights.Animation, "animations": only(lights.Animations, "id", "name", "motion"), "places": lights.Places, "can_put_back": lights.Back, "pictures": lights.Pictures,
 		"looks": only(lights.Looks, "id", "name"), "scenes": list, "moves": only(kit.Moves, "id", "name", "playing", "problem"), "moving_kit": only(kit.Devices, "id", "name", "device", "status", "problem")}, nil
 }
 
 func (a asker) setLights(ctx context.Context, args struct {
 	Light      string   `json:"light"`
 	Look       string   `json:"look"`
+	Seconds    *float64 `json:"seconds"`
+	Flash      bool     `json:"flash"`
 	On         *bool    `json:"on"`
 	Brightness *float64 `json:"brightness"`
 	Kelvin     *float64 `json:"kelvin"`
@@ -170,11 +175,19 @@ func (a asker) setLights(ctx context.Context, args struct {
 	}
 	path, what := "", "Set a light"
 	switch {
+	case args.Flash:
+		if args.Light != "" || args.Look != "" || args.Seconds != nil || args.On != nil || len(send) > 0 {
+			return nil, mcp.Refusal("Flash by itself: it goes to all the lights that are on.")
+		}
+		send["flash"], path, what = true, "/api/lights/cue", "Flash the lights once"
+	case args.Seconds != nil && args.Look == "":
+		return nil, mcp.Refusal("seconds goes with a look.")
 	case args.Look != "":
 		if args.Light != "" || args.On != nil || len(send) > 0 {
 			return nil, mcp.Refusal("Use a look by itself.")
 		}
 		path, what = "/api/looks/"+url.PathEscape(args.Look)+"/use", "Use a look for the lights"
+		give(send, "seconds", args.Seconds)
 	case args.Light != "":
 		if args.Hue != nil || args.Saturation != nil {
 			send["mode"] = "colour"
@@ -228,6 +241,7 @@ func (a asker) animateLights(ctx context.Context, args struct {
 	Colours   []string `json:"colours"`
 	Direction *string  `json:"direction"`
 	Back      *bool    `json:"back"`
+	Both      *bool    `json:"both"`
 	Frames    []object `json:"frames"`
 	Change    bool     `json:"change"`
 	Saved     string   `json:"saved"`
@@ -240,6 +254,7 @@ func (a asker) animateLights(ctx context.Context, args struct {
 	give(send, "width", args.Width)
 	give(send, "direction", args.Direction)
 	give(send, "back", args.Back)
+	give(send, "both", args.Both)
 	if args.Lights != nil {
 		send["lights"] = args.Lights
 	}

@@ -219,7 +219,11 @@ func (a asker) filmPart(ctx context.Context, args struct {
 	if args.Part == "" {
 		return a.did("Finish filming", object{"filming": false}, asRefusal(err))
 	}
-	return a.did("Film a part of "+a.projectName(args.Project), object{"filming": err == nil, "script": said.Script, "why_not": said.Why, "scene": said.Scene, "scene_why_not": said.Unset,
+	lights := object{"has": said.Set, "result": map[string]string{"ready": "set now", "not": "not set", "asks": "not yet: Multicam asks the person first, as the live camera would have to move"}[said.Scene], "why_not": said.Unset}
+	if said.Set == "" {
+		lights = object{"has": "nothing", "result": "left as they were", "why_not": "This part has no look or scene. update_part gives it one."}
+	}
+	return a.did("Film a part of "+a.projectName(args.Project), object{"filming": err == nil, "script": said.Script, "why_not": said.Why, "look_or_scene": lights,
 		"next": "Nothing is recording. Start the read with control_prompter when the person is ready."}, asRefusal(err))
 }
 
