@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/moving"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
@@ -402,6 +403,22 @@ func (s Store) Started(id string, m Made, fresh bool) error {
 		}
 		m.At = s.now().UnixMilli()
 		p.Edit = &m
+		return nil
+	})
+}
+
+// Moved has each project's last edit point into the folder to where it pointed into the folder from.
+func (s Store) Moved(from, to string) error {
+	return s.change(func(b *book) error {
+		for i := range b.projects {
+			if e := b.projects[i].Edit; e != nil {
+				m := *e
+				m.Folder, _ = moving.Under(m.Folder, from, to)
+				m.File, _ = moving.Under(m.File, from, to)
+				m.Session, _ = moving.Under(m.Session, from, to)
+				b.projects[i].Edit = &m
+			}
+		}
 		return nil
 	})
 }
