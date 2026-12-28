@@ -136,6 +136,8 @@ Cameras, lights, sliders, gimbals and scenes that were set up on one linked mach
 
 The windows of a linked machine, with two Studios and the real PiPrompter and Multicam in a browser: `node internal/hub/enter.test.mjs <the built hub> <the autocue command> <the multicam command>`.
 
+The window that an AI turns to a page (Linux, with Xvfb): `node internal/hub/windows.test.mjs <the built hub>`.
+
 The settings, with two Studios and the real PiPrompter and AnySync in a browser: `node internal/hub/carried.test.mjs <the built hub> <the autocue command> <AnySync's src/main/main.js>`.
 
 ## One Settings
