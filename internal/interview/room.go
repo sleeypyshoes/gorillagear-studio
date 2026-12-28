@@ -58,6 +58,15 @@ const (
 	ErrNotYours = Problem("This link isn’t letting you in at the moment.")
 )
 
+// Way is how the guest gets here.
+type Way string
+
+const (
+	ByWiFi  Way = "wifi" // on the same network
+	ByPoint Way = "own"  // from anywhere, by the person's own meeting point (internal/meet)
+	ByLink  Way = "link" // from anywhere, by VDO.Ninja, which introduces their page to the call screen (web/interview-far.js)
+)
+
 type Take struct {
 	Start int64 `json:"start"`
 	End   int64 `json:"end,omitempty"`
@@ -94,7 +103,9 @@ type Talk struct {
 	Cameras    bool     `json:"cameras,omitempty"` // Multicam's cameras recorded as well
 	Filmed     []string `json:"filmed,omitempty"`  // what those cameras are called
 	Synced     bool     `json:"synced,omitempty"`  // AnySync was asked to line it up
-	Away       bool     `json:"away,omitempty"`    // the guest can be anywhere, and comes by the meeting point
+	Away       bool     `json:"away,omitempty"`    // the guest can be anywhere
+	Way        Way      `json:"way,omitempty"`     // and which way they come. "" is from before there were three
+	For        string   `json:"for,omitempty"`     // who the link is for, as the host calls them
 }
 
 type letter struct {
@@ -211,7 +222,7 @@ func questions(from []string) []string {
 
 // Invite starts a new interview. One that still waits for something is only
 // let go of if the person says so.
-func (r *Room) Invite(name, host string, ask []string, port int, letGo, away bool) error {
+func (r *Room) Invite(name, host, guest string, ask []string, port int, letGo bool, way Way) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	name, host = tidy(name, 80), tidy(host, 60)
@@ -235,7 +246,7 @@ func (r *Room) Invite(name, host string, ask []string, port int, letGo, away boo
 	r.finishAll()
 	r.index()
 	r.host, r.guest = seat{page: r.host.page, asking: r.host.asking, seen: r.host.seen}, seat{}
-	r.talk = &Talk{Version: 1, Key: rand.Text()[:20], HostKey: rand.Text(), Name: name, Host: host, Port: port, Used: r.now().UnixMilli(), Phase: Invited, Away: away,
+	r.talk = &Talk{Version: 1, Key: rand.Text()[:20], HostKey: rand.Text(), Name: name, Host: host, Port: port, Used: r.now().UnixMilli(), Phase: Invited, Away: way != ByWiFi, Way: way, For: tidy(guest, 60),
 		Takes: []Take{}, Questions: questions(ask), Pieces: []*Piece{}}
 	return r.changed()
 }
@@ -458,11 +469,23 @@ func (r *Room) Live() (port int, open bool) {
 	return t.Port, r.now().Sub(time.UnixMilli(t.Used)) < lasts
 }
 
-// Away says whether the guest comes by the meeting point.
-func (r *Room) Away() bool {
+// Comes says which way the guest comes, "" when there is no interview.
+func (r *Room) Comes() Way {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.talk != nil && r.talk.Away
+	if r.talk == nil {
+		return ""
+	}
+	return r.talk.way()
+}
+
+func (t *Talk) way() Way {
+	if t.Way == "" && t.Away {
+		return ByPoint
+	} else if t.Way == "" {
+		return ByWiFi
+	}
+	return t.Way
 }
 
 // Knows says whether a link is this interview's.
@@ -486,7 +509,7 @@ type Welcome struct {
 	Mine  bool   `json:"mine"`  // by this one
 	Over  bool   `json:"over"`
 	Guest string `json:"guest,omitempty"` // only to the one who gave it
-	Away  bool   `json:"away"`            // by the meeting point: recordings go straight across to the call screen
+	Away  bool   `json:"away"`            // not on the same network: recordings go straight across to the call screen
 }
 
 func (r *Room) Welcome(key, token string) (Welcome, error) {
@@ -747,6 +770,9 @@ type View struct {
 	Port    int    `json:"-"`
 	Folder  string `json:"-"`
 	Away    bool   `json:"away"`
+	Way     Way    `json:"way"`
+	For     string `json:"for"`
+	Until   int64  `json:"until"` // when the link stops working, if nobody uses it
 }
 
 // Look is nil when there is no interview.
@@ -760,7 +786,7 @@ func (r *Room) Look() *View {
 	return &View{ID: t.id(), Phase: t.Phase, Name: t.Name, Host: t.Host, Guest: t.Guest, Headphones: t.Headphones, Here: r.guest.here(now), Screen: r.host.here(now),
 		Takes: slices.Clone(t.Takes), Stopped: t.Stopped, Questions: slices.Clone(t.Questions), At: t.At, Message: t.Message, Sending: copies(t.Pieces), Waiting: r.waiting(),
 		Cameras: t.Cameras, Filmed: t.Filmed, Synced: t.Synced, Now: now.UnixMilli(), Key: t.Key, HostKey: t.HostKey, Port: t.Port, Folder: t.Folder, Away: t.Away,
-		Seconds: t.seconds(), GuestIs: r.guest.faring(now), HostIs: r.host.faring(now)}
+		Way: t.way(), For: t.For, Until: t.Used + linkFor.Milliseconds(), Seconds: t.seconds(), GuestIs: r.guest.faring(now), HostIs: r.host.faring(now)}
 }
 
 // About is who is in the interview and what has come of each recording.

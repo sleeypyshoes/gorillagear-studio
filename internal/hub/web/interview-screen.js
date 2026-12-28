@@ -2,14 +2,17 @@
 // host's end of the call, and records the host and a copy of the call's sound. The copy is what the two recordings are lined up by.
 import { Across } from './interview-across.js';
 import { asker, Call, clock, Ear, stayAwake } from './interview-call.js';
+import { FarHost } from './interview-far.js';
 import { canRecord, Recordings } from './interview-record.js';
 import { esc } from './page.js';
 
 const $ = (id) => document.getElementById(id);
 // On another device than Studio's own it comes by the guest's door, as a browser needs https for the camera. The key is only in this page's address.
-const key = location.hash.slice(1), base = key ? '/host' : '/api/interview', ask = asker(base, key ? { 'X-Host': key } : {});
+const key = location.hash.slice(1), base = key ? '/host' : '/api/interview', hub = asker(base, key ? { 'X-Host': key } : {});
+let far = null; // the line to a guest with an ordinary link
+const ask = (path, more) => (path === '/find' && far ? Promise.resolve({ servers: far.servers }) : hub(path, more));
 const kept = { get: (k) => localStorage.getItem(`interview ${k}`) || '', set: (k, v) => localStorage.setItem(`interview ${k}`, v) };
-let now = {}, mirror = false, mine = null, call = null, recordings = null, sound = null, making = null, stopping = null, picture = null, said = '', done = false, leaving = false;
+let now = {}, mirror = false, mine = null, call = null, recordings = null, sound = null, making = null, stopping = null, picture = null, said = '', done = false, moved = false, leaving = false;
 const ears = {}; // how loud each end is
 
 // In the app on a phone or tablet this page is in Studio's own place, so it has the way back, and buttons for what a clicker does.
@@ -38,11 +41,19 @@ const leave = inApp ? '<button class="b shut" type="button" data-do="leave">Back
 // Until Ready is pressed the call hasn't begun, so Studio is told in another way that this is open.
 const here = () => { if (!$('setup').hidden && !call) ask('/getting-ready', { json: {} }).catch(() => {}); };
 setInterval(here, 2000);
+// A guest with an ordinary link finds this page, not Studio, so it listens for them from the moment it opens until it closes.
+async function beFound() {
+  if (done || moved) { far?.stop(); far = null; return; }
+  const got = await hub('/line', { json: { up: !!far?.up } }).catch(() => null);
+  if (got && got.key !== (far?.key || '')) { far?.stop(); far = got.key ? new FarHost(got.key, hub) : null; }
+  setTimeout(beFound, 3000);
+}
+beFound();
 
 // ---- Choosing the camera and microphone
 
 const raw = () => { const clean = !$('phones')?.checked; return { echoCancellation: clean, noiseSuppression: false, autoGainControl: false }; };
-const NOTHING = 'none', LIVE = 'live:';
+const NOTHING = 'none', LIVE = 'live'; // the last is whichever camera in Multicam is live
 let trying = 0;
 
 async function setup(problem = '') {
@@ -56,12 +67,13 @@ async function setup(problem = '') {
     return;
   }
   $('setup').hidden = false;
-  $('setup').innerHTML = `<form><h1 class="j">Your side of the call</h1><p class="m" id="by"></p><video id="see" muted playsinline autoplay></video>
+  $('setup').innerHTML = `<form class="two"><h1 class="j">Your side of the call</h1><div><p class="m" id="by"></p><video id="see" muted playsinline autoplay></video><div class="strip" id="pick" role="group" aria-label="Your cameras" hidden></div>
+<label class="f">What your guest sees<select id="cam"></select></label><p class="m" id="about"></p></div><div><section id="invite" hidden></section>
 <label class="f">Microphone<select id="mic"></select></label><div class="meter" role="img" aria-label="How loud your microphone is"><i id="loud"></i></div><p id="hush" role="status"></p>
-<label class="f">What your guest sees<select id="cam"></select></label><p class="m" id="about"></p>
 <label class="t"><input type="checkbox" id="phones"${kept.get('phones') ? ' checked' : ''}><span>I’m wearing headphones or an earpiece<br><span class="m">Or your guest’s voice is in your recording too.</span></span></label>
-<p class="wrong" role="alert" id="wrong">${esc(problem)}</p><button class="b p" id="go" disabled>Ready</button>${leave}</form>`;
+<p class="wrong" role="alert" id="wrong">${esc(problem)}</p><button class="b p" id="go" disabled>Ready</button></div>${leave}</form>`;
   here();
+  invite();
   const form = $('setup').firstElementChild;
   form.addEventListener('change', (e) => { if (e.target.id === 'phones') kept.set('phones', e.target.checked ? '1' : ''); if (e.target.id === 'mic') kept.set('mic', e.target.value); if (e.target.id === 'cam') kept.set('cam', e.target.value); choose(); });
   form.addEventListener('submit', (e) => { e.preventDefault(); if (mine) begin(); });
@@ -87,22 +99,23 @@ async function choose() {
   release();
   try {
     let stream = await navigator.mediaDevices.getUserMedia({ audio: { ...raw(), ...(kept.get('mic') && { deviceId: { ideal: kept.get('mic') } }) } });
-    const [devices, live] = await Promise.all([navigator.mediaDevices.enumerateDevices(), ask('/cameras').catch(() => [])]);
+    const [devices] = await Promise.all([navigator.mediaDevices.enumerateDevices(), lookAtCameras()]);
     const cams = devices.filter((d) => d.kind === 'videoinput'), mics = devices.filter((d) => d.kind === 'audioinput');
-    const pictures = [...live.map((c) => [LIVE + c.id, `${c.name}, from Multicam`]), ...cams.map((d, i) => [d.deviceId, d.label || `Camera ${i + 1}`]), [NOTHING, 'Nothing, only my voice']];
+    const pictures = [...(cameras.list.length ? [[LIVE, cameras.list.length > 1 ? 'My cameras, whichever is live' : `${cameras.list[0].name}, from Multicam`]] : []), ...cams.map((d, i) => [d.deviceId, d.label || `Camera ${i + 1}`]), [NOTHING, 'Nothing, only my voice']];
     const cam = pictures.some(([id]) => id === kept.get('cam')) ? kept.get('cam') : pictures[0][0];
     const fill = (el, list, on) => { el.innerHTML = list.map(([id, name]) => `<option value="${esc(id)}"${id === on ? ' selected' : ''}>${esc(name)}</option>`).join(''); };
     fill($('mic'), mics.map((d, i) => [d.deviceId, d.label || `Microphone ${i + 1}`]), stream.getAudioTracks()[0].getSettings().deviceId);
     fill($('cam'), pictures, cam);
     let show = null;
-    if (cam.startsWith(LIVE)) show = await fromMulticam(cam.slice(LIVE.length));
+    if (cam === LIVE) show = await fromMulticam();
     else if (cam !== NOTHING) show = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { ideal: cam }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } });
     if (turn !== trying) { [stream, show].forEach((s) => s?.getTracks().forEach((t) => t.stop())); return; }
     mine = new MediaStream([...stream.getAudioTracks(), ...(show?.getVideoTracks() || [])]);
-    mine.own = !!show && !cam.startsWith(LIVE); // its picture is only recorded here if nothing else does
+    mine.own = !!show && cam !== LIVE; // its picture is only recorded here if nothing else does
     $('see').srcObject = show;
     $('see').hidden = !show;
-    $('about').textContent = cam.startsWith(LIVE) ? 'That camera records itself, so your picture will be on the camera. Only your voice is recorded here.' : show ? 'Your picture is recorded here too.' : 'Only your voice is recorded here. If you want a picture of yourself, film it with a camera of your own.';
+    $('about').textContent = cam === LIVE ? cameras.list.length > 1 ? 'Press a picture to change it, now or during the call. Each camera records its own full-quality file.' : 'That camera records itself, so your picture will be on the camera. Only your voice is recorded here.' : show ? 'Your picture is recorded here too.' : 'Only your voice is recorded here. If you want a picture of yourself, film it with a camera of your own.';
+    drawCameras();
     $('go').disabled = false;
     meter(turn);
     byItself();
@@ -116,19 +129,94 @@ async function choose() {
 
 function release() { mine?.getTracks().forEach((t) => t.stop()); picture?.stop(); mine = picture = null; }
 
-// Multicam's cameras come as one photo after another. They are drawn here, and the drawing is what is sent.
-async function fromMulticam(id) {
-  const img = new Image(), canvas = document.createElement('canvas');
-  await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(Object.assign(new Error('That camera has no live picture now.'), { said: true })); img.src = `${base}/camera/${encodeURIComponent(id)}${key && `?${new URLSearchParams({ key })}`}`; setTimeout(img.onerror, 8000); });
-  const fit = Math.min(1, 1280 / img.naturalWidth);
-  Object.assign(canvas, { width: Math.round(img.naturalWidth * fit / 2) * 2, height: Math.round(img.naturalHeight * fit / 2) * 2 });
-  const pen = canvas.getContext('2d', { alpha: false });
-  const drawing = setInterval(() => { try { pen.drawImage(img, 0, 0, canvas.width, canvas.height); } catch { /* between two cameras */ } }, 33);
-  img.hidden = true;
-  document.body.append(img); // one that isn't on the page may stop moving
-  picture = { stop: () => { clearInterval(drawing); img.src = ''; img.remove(); } };
+// ---- The host's cameras in Multicam. The guest sees whichever is live: chosen here, on the Podcast page, by Multicam or by an AI.
+
+const cameras = { list: [], live: '', at: 0 };
+const stripOn = () => !!picture && cameras.list.length > 1 && (kept.get('strip') || (onPrompter ? 'off' : 'on')) === 'on';
+async function lookAtCameras() {
+  const began = Date.now(), got = await ask('/cameras').catch(() => null);
+  if (!got || began < cameras.at) return; // from before one was pressed
+  const was = JSON.stringify(cameras.list);
+  Object.assign(cameras, { list: got.cameras, live: got.live || got.cameras[0]?.id || '' });
+  if (picture) picture.show(cameras.live);
+  if (was !== JSON.stringify(cameras.list)) $('pick') && ($('pick').was = ''), $('cams').was = '';
+  drawCameras();
+}
+function goLive(id) {
+  Object.assign(cameras, { live: id, at: Date.now() + 1500 });
+  picture?.show(id);
+  drawCameras();
+  ask('/live', { json: { camera: id } }).then(() => { said = ''; }, (e) => { cameras.at = 0; said = e.message; draw(); });
+}
+function drawCameras() {
+  for (const el of [$('pick'), $('cams')]) {
+    if (!el) continue;
+    const on = !!picture && cameras.list.length > 1 && (el.id === 'pick' || stripOn());
+    el.hidden = !on;
+    if (el.id === 'cams') $('glass').classList.toggle('with-cams', on);
+    if (!on) continue;
+    if (!el.was) {
+      el.was = 'drawn';
+      el.innerHTML = (el.id === 'cams' ? `<p>What ${esc(now.guest || 'your guest')} sees</p>` : '') + cameras.list.map((c) => `<button type="button" data-do="camera" data-id="${esc(c.id)}" aria-label="Show ${esc(c.name)}"><img alt=""><b>Live</b><span>${esc(c.name)}</span></button>`).join('');
+    }
+    for (const b of el.querySelectorAll('button')) b.setAttribute('aria-pressed', b.dataset.id === cameras.live);
+  }
+}
+const pictureOf = (what, id, more = {}) => `${base}/${what}/${encodeURIComponent(id)}?${new URLSearchParams({ ...(key && { key }), ...more })}`;
+// Small pictures one after another: a page may only have six connections open, too few for every camera's moving one.
+(async () => {
+  for (let n = 0; !done; n++) {
+    const shown = [...document.querySelectorAll('#pick:not([hidden]) button, #cams:not([hidden]) button')].filter((b) => b.offsetParent);
+    for (const b of shown) await new Promise((ok) => { const next = new Image(); next.onload = () => { b.querySelector('img').src = next.src; ok(); }; next.onerror = ok; setTimeout(ok, 3000); next.src = pictureOf('still', b.dataset.id, { n }); });
+    await new Promise((ok) => setTimeout(ok, 700));
+  }
+})();
+setInterval(() => { if (picture && !done) lookAtCameras(); }, 1000);
+
+// Multicam's pictures come as one photo after another. They are drawn here, and the drawing is what is sent, so that a change of
+// camera is only another thing to draw: the old one stays until the new one has come.
+async function fromMulticam() {
+  const canvas = Object.assign(document.createElement('canvas'), { width: 1280, height: 720 }), pen = canvas.getContext('2d', { alpha: false });
+  let img = null, wanted = '', over = false;
+  const drop = (x) => { if (x) { x.src = ''; x.remove(); } };
+  const load = (id) => new Promise((ok, no) => {
+    const next = new Image();
+    const fail = () => { drop(next); no(Object.assign(new Error('That camera has no live picture now.'), { said: true })); }, late = setTimeout(fail, 8000);
+    next.onload = () => { clearTimeout(late); next.onload = null; ok(next); };
+    next.onerror = () => { clearTimeout(late); fail(); };
+    next.hidden = true;
+    document.body.append(next); // one that isn't on the page may stop moving
+    next.src = pictureOf('camera', id);
+  });
+  const show = async (id) => {
+    if (!id || id === wanted || over) return;
+    wanted = id;
+    let next;
+    try { next = await load(id); } catch (e) { if (wanted === id) wanted = ''; throw e; }
+    if (wanted !== id || over) { drop(next); return; }
+    drop(img);
+    img = next;
+  };
+  await show(cameras.live);
+  const drawing = setInterval(() => {
+    const w = img.naturalWidth, h = img.naturalHeight, fit = Math.min(canvas.width / w, canvas.height / h);
+    try { if (fit * Math.max(w, h) < 1279) { pen.fillStyle = '#000'; pen.fillRect(0, 0, 1280, 720); } pen.drawImage(img, (1280 - w * fit) / 2, (720 - h * fit) / 2, w * fit, h * fit); } catch { /* between two pictures */ }
+  }, 33);
+  picture = { show: (id) => show(id).catch(() => {}), stop: () => { over = true; clearInterval(drawing); drop(img); } };
   return canvas.captureStream(30);
 }
+
+// The link, for as long as the guest hasn't come by it.
+async function invite() {
+  if (!$('invite') || $('setup').hidden) return;
+  const s = await ask(key ? '/state' : '').catch(() => null), v = s?.interview, el = $('invite');
+  if (!el) return;
+  const who = v?.for || 'Your guest';
+  const html = !v || v.phase === 'over' ? '' : v.phase !== 'invited' ? `<p class="here">${esc(v.guest || who)} is here</p>` : s.link ? `${s.qr ? `<svg viewBox="-4 -4 ${s.qr_size + 8} ${s.qr_size + 8}" role="img" aria-label="QR code of the link" shape-rendering="crispEdges"><path d="${esc(s.qr)}" fill="#000"/></svg>` : ''}<div><p class="here">${esc(who)} hasn’t come in yet</p><p class="m">Point a phone at this, or copy it.</p><code id="link" class="m">${esc(s.link)}</code><button class="b" type="button" data-do="copy" data-text="${esc(s.link)}">Copy the link</button></div>` : '';
+  if (html !== el.was) { el.was = html; el.innerHTML = html; el.hidden = !html; }
+  setTimeout(invite, 3000);
+}
+
 
 const HUSHED = { quiet: 'You sound quiet. Turn your microphone up, or move closer to it.', silent: 'Nothing is coming from your microphone. Check that it’s on.' };
 const hushed = (ear) => (ear?.silent ? HUSHED.silent : ear?.quiet ? HUSHED.quiet : '');
@@ -200,6 +288,7 @@ function begin() {
     call.use(mine);
     if ($('them').srcObject) guest($('them').srcObject);
   }
+  if (picture) ask('/live', { json: {} }).catch(() => {}); // live switching is on from here, and cuts are in the cameras' own log
   mine.getTracks().forEach((t) => t.addEventListener('ended', () => { said = t.kind === 'audio' ? 'Your microphone has gone. Check its cable.' : 'Your camera has gone. Your voice is still recorded.'; draw(); }));
   awake();
 }
@@ -232,7 +321,7 @@ function hear(n) {
     return;
   }
   if (n.lost) { now.lost = true; draw(); return; }
-  if (n.moved) { halt(); release(); $('bar').hidden = true; $('glass').hidden = true; $('setup').hidden = false; $('setup').innerHTML = '<form><h1 class="j">The call is open in another window.</h1><p>Carry on there. You can close this one.</p></form>'; return; }
+  if (n.moved) { moved = true; halt(); release(); $('bar').hidden = true; $('glass').hidden = true; $('setup').hidden = false; $('setup').innerHTML = '<form><h1 class="j">The call is open in another window.</h1><p>Carry on there. You can close this one.</p></form>'; return; }
   now = n;
   if (n.phase === 'over' && !mine) $('setup').hidden = true;
   if (onPrompter && !n.phase) closeSoon(0);
@@ -281,6 +370,9 @@ const doing = {
   end: () => { if (confirm('End the interview? Your guest’s recording carries on being sent.')) act({ do: 'end' }); },
   mirror: async () => { await ask('/settings', { json: { mirror: !mirror } }).catch(() => {}); look(); },
   devices: () => { setup(); },
+  camera: (el) => goLive(el.dataset.id),
+  strip: () => { kept.set('strip', stripOn() ? 'off' : 'on'); drawCameras(); draw(); },
+  copy: async (el) => { const text = el.dataset.text; try { await navigator.clipboard.writeText(text); el.textContent = 'Copied'; } catch { getSelection().selectAllChildren($('link')); el.textContent = 'Copy it from here'; } setTimeout(() => { el.textContent = 'Copy the link'; }, 2500); },
   full: () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {}),
   leave: () => {
     const left = recordings?.count();
@@ -336,7 +428,7 @@ function draw() {
   $('alert').textContent = warn;
   const b = (what, text, more = '') => `<button class="b" data-do="${what}"${more}>${text}</button>`, main = (what, text, c = 'p') => `<button class="b ${c}" data-do="${what}">${text}</button>`;
   const html = (now.phase === 'knocking' ? main('letin', 'Let them in') + b('refuse', 'Not now') : now.phase === 'talking' ? main('record', 'Record', 'r') + b('end', 'End') : rec ? main('stop', 'Stop recording') : '')
-    + (rec ? '' : b('mirror', 'Mirror', ` aria-pressed="${mirror}"`) + (now.phase === 'over' ? '' : b('devices', 'Camera and mic'))) + (!inApp ? b('full', 'Full screen') + b('close', 'Close') : (talk && now.at > 0 ? b('before', 'Previous question') : '') + (talk && q[now.at + 1] ? b('after', 'Next question') : '') + (rec ? '' : b('leave', 'Back to Studio')));
+    + (rec ? '' : b('mirror', 'Mirror', ` aria-pressed="${mirror}"`) + (now.phase === 'over' ? '' : b('devices', 'Camera and mic'))) + (picture && cameras.list.length > 1 ? b('strip', stripOn() ? 'Hide my cameras' : 'Show my cameras') : '') + (!inApp ? b('full', 'Full screen') + b('close', 'Close') : (talk && now.at > 0 ? b('before', 'Previous question') : '') + (talk && q[now.at + 1] ? b('after', 'Next question') : '') + (rec ? '' : b('leave', 'Back to Studio')));
   if (html !== $('bar').was) { $('bar').was = html; $('bar').innerHTML = html; if (now.phase === 'knocking') awake(); }
 }
 
@@ -346,7 +438,8 @@ function awake() { $('bar').classList.remove('away'); document.body.style.cursor
 // The questions are never under the buttons, whether they show or not: the picture gives up the room.
 new ResizeObserver(() => document.body.style.setProperty('--bar', onPrompter || !$('bar').offsetHeight ? '0px' : `${$('bar').offsetHeight + 34}px`)).observe($('bar'));
 for (const e of ['mousemove', 'touchstart', 'focusin']) addEventListener(e, awake);
-$('setup').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) doing[b.dataset.do](); });
+$('setup').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) doing[b.dataset.do](b); });
+$('cams').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { doing[b.dataset.do](b); b.blur(); } });
 $('bar').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { doing[b.dataset.do](); b.blur(); } });
 $('end').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) doing[b.dataset.do](); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat && !document.fullscreenElement) { e.preventDefault(); if (inApp) doing.leave(); else if (!leaving) doing.close(); } });

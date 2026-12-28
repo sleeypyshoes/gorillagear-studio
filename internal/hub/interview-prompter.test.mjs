@@ -60,6 +60,7 @@ try {
   await page.fill('#iv-name', 'On the glass');
   await page.fill('#iv-host', 'Sam');
   await page.fill('#iv-questions', 'How did it start?');
+  await page.click('[data-do=ivmeet]');
   await page.click('text=Make a Wi-Fi link');
   const link = (await page.textContent('#iv-link')).replace(address, '127.0.0.1');
   shot('1-the-script.png');

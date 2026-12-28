@@ -156,9 +156,12 @@ func (h *Hub) interviewState(r *http.Request) interviewState {
 
 // guestLink is what the guest is sent, why it won't work, and for one that opens anywhere what came of trying it.
 func (h *Hub) guestLink(v *interview.View) (link, why, checked string) {
-	if v.Away {
+	switch v.Way {
+	case interview.ByPoint:
 		link, why = h.awayLink(v.Key)
 		return link, why, h.linkChecked()
+	case interview.ByLink:
+		return h.farLink(v)
 	}
 	h.guests.mu.Lock()
 	defer h.guests.mu.Unlock()
@@ -178,11 +181,12 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 			Host      string   `json:"host"`
 			Questions []string `json:"questions"`
 			LetGo     bool     `json:"let_go"`
-			Away      bool     `json:"away"` // the guest can be anywhere
+			Guest     string   `json:"guest"`
+			Way       string   `json:"way"` // how the guest gets here: "" is by an ordinary link that opens anywhere
 		}
 		err := body(r, &ask)
 		if err == nil {
-			err = h.invite(ask.Name, ask.Host, ask.Questions, ask.LetGo, ask.Away)
+			err = h.invite(ask.Name, ask.Host, ask.Guest, ask.Questions, ask.LetGo, interview.Way(ask.Way))
 		}
 		answer(w, struct{}{}, err)
 	})
@@ -231,10 +235,15 @@ func (h *Hub) interviewRoutes(mux *http.ServeMux) {
 		answer(w, struct{}{}, h.addGuestFile(r.Context(), take, r.URL.Query().Get("name"), r.Body))
 	})
 	mux.HandleFunc("POST "+at+"/sync", func(w http.ResponseWriter, r *http.Request) { answer(w, struct{}{}, h.syncInterview(r.Context())) })
-	mux.HandleFunc("GET "+at+"/cameras", func(w http.ResponseWriter, r *http.Request) {
-		answer(w, h.pictures(r.Context()), nil)
-	})
+	for path, do := range h.callRoutes() {
+		method, rest, _ := strings.Cut(path, " ")
+		mux.HandleFunc(method+" "+at+rest, func(w http.ResponseWriter, r *http.Request) {
+			v, err := do(r)
+			answer(w, v, err)
+		})
+	}
 	mux.HandleFunc("GET "+at+"/camera/{id}", h.picture)
+	mux.HandleFunc("GET "+at+"/still/{id}", h.still)
 	// The call on the prompter's screen asks for the prompter's microphone every few seconds: it opens for one program only.
 	mux.HandleFunc("POST "+at+"/microphone", func(w http.ResponseWriter, r *http.Request) {
 		if !isLocal(r) {
@@ -273,12 +282,20 @@ func (h *Hub) readying() bool {
 	return time.Since(h.guests.readying) < 6*time.Second && !h.guests.room.ScreenOpen()
 }
 
-func (h *Hub) invite(name, host string, questions []string, letGo, away bool) error {
-	if _, ok := h.point(); away && !ok {
-		return problem(http.StatusConflict, "Set up the meeting point first.")
+func (h *Hub) invite(name, host, guest string, questions []string, letGo bool, way interview.Way) error {
+	switch way {
+	case "":
+		way = interview.ByLink
+	case interview.ByPoint:
+		if _, ok := h.point(); !ok {
+			return problem(http.StatusConflict, "Set up the meeting point first.")
+		}
+	case interview.ByLink, interview.ByWiFi:
+	default:
+		return problem(http.StatusBadRequest, "That wasn't understood.")
 	}
 	room := h.guests.room
-	if err := room.Invite(name, host, questions, 0, letGo, away); err != nil {
+	if err := room.Invite(name, host, guest, questions, 0, letGo, way); err != nil {
 		return inWords(err)
 	}
 	h.setCall(func(s *callSettings) { s.Host = room.Look().Host })
@@ -316,13 +333,18 @@ func (h *Hub) hostRoutes() map[string]func(*http.Request) (any, error) {
 		}
 		return err
 	}
-	return map[string]func(*http.Request) (any, error){
+	list := map[string]func(*http.Request) (any, error){
 		"GET /state": func(*http.Request) (any, error) {
-			return object{"mirror": h.callSettings().Mirror, "interview": h.guests.room.Look()}, nil
+			v, out := h.guests.room.Look(), object{"mirror": h.callSettings().Mirror}
+			if out["interview"] = v; v != nil {
+				link, _, _ := h.guestLink(v)
+				out["link"] = link
+				out["qr"], out["qr_size"], _ = interview.QR(link)
+			}
+			return out, nil
 		},
 		"POST /getting-ready": func(*http.Request) (any, error) { h.getReady(); return struct{}{}, nil },
 		"GET /find":           h.findEachOther,
-		"GET /cameras":        func(r *http.Request) (any, error) { return h.pictures(r.Context()), nil },
 		"POST /settings":      func(r *http.Request) (any, error) { return struct{}{}, said(h.changeCall(r)) },
 		"POST /do": func(r *http.Request) (any, error) {
 			var ask interview.Do
@@ -332,6 +354,10 @@ func (h *Hub) hostRoutes() map[string]func(*http.Request) (any, error) {
 			return struct{}{}, said(h.interviewDo(ask))
 		},
 	}
+	for path, do := range h.callRoutes() {
+		list[path] = func(r *http.Request) (any, error) { v, err := do(r); return v, said(err) }
+	}
+	return list
 }
 
 // isPiece is what pages send that isn't JSON: recordings, the podcast's music and the person's sounds. As a kind of its own, another website can't send it unasked either.
@@ -602,7 +628,7 @@ func (h *Hub) openDoor(addr string, port int) error {
 	}
 	files, _ := fs.Sub(webFiles, "web")
 	g.addr = addr
-	g.server = &http.Server{Handler: &interview.Door{Room: g.room, Files: files, Nearby: h.nearby, Host: h.hostRoutes(), Camera: h.picture, Find: h.findEachOther}, ReadHeaderTimeout: 5 * time.Second,
+	g.server = &http.Server{Handler: &interview.Door{Room: g.room, Files: files, Nearby: h.nearby, Host: h.hostRoutes(), Camera: h.picture, Still: h.still, Find: h.findEachOther}, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 10 * time.Minute, IdleTimeout: time.Minute, ErrorLog: log.New(io.Discard, "", 0), // each browser says no to the certificate first
 		TLSConfig: &tls.Config{Certificates: []tls.Certificate{cert}, MinVersion: tls.VersionTLS12}}
 	go g.server.ServeTLS(l, "", "")

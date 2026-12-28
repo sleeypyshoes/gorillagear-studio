@@ -23,7 +23,7 @@ func TestInterviewDoor(t *testing.T) {
 	if h.settleInterview(); h.guests.server != nil {
 		t.Error("the door is open with no interview")
 	}
-	if code, text := ask(h, here, "POST", "/api/interview/invite", `{"name":"Rides","host":"Sam","questions":["Why?"]}`); code != 200 {
+	if code, text := ask(h, here, "POST", "/api/interview/invite", `{"name":"Rides","host":"Sam","questions":["Why?"],"way":"wifi"}`); code != 200 {
 		t.Fatal(code, text)
 	}
 	if h.homeAddress() != "" {
@@ -69,7 +69,7 @@ func TestInterviewIsLinedUpOnce(t *testing.T) {
 	launch, _ := json.Marshal([]string{program})
 	write(t, filepath.Join(h.Dir, "apps", "anysync.json"), `{"id":"anysync","name":"AnySync","kind":"app","launch":`+string(launch)+`}`)
 	room := h.guests.room
-	if err := room.Invite("Rides", "Sam", nil, 0, false, false); err != nil {
+	if err := room.Invite("Rides", "Sam", "", nil, 0, false, interview.ByWiFi); err != nil {
 		t.Fatal(err)
 	}
 	room.Join(room.Look().Key, "Alex", true, true)
@@ -105,7 +105,7 @@ func TestTheCallOnTheDeviceInHand(t *testing.T) {
 	h.guests.first = 18463
 	h.hasScreen = func() bool { return false }
 	suite.ChangeShootFolders(h.Dir, t.TempDir(), "")
-	if err := h.guests.room.Invite("Rides", "Sam", nil, 0, false, false); err != nil {
+	if err := h.guests.room.Invite("Rides", "Sam", "", nil, 0, false, interview.ByWiFi); err != nil {
 		t.Fatal(err)
 	}
 	key := h.guests.room.Look().HostKey
@@ -126,7 +126,7 @@ func TestTheCallOnThePromptersScreen(t *testing.T) {
 	opened := ""
 	h.openPage = func(address, first string, full *bool) error { opened = address; return nil }
 	suite.ChangeShootFolders(h.Dir, t.TempDir(), "")
-	if err := h.guests.room.Invite("Rides", "Sam", nil, 0, false, false); err != nil {
+	if err := h.guests.room.Invite("Rides", "Sam", "", nil, 0, false, interview.ByWiFi); err != nil {
 		t.Fatal(err)
 	}
 	if _, text := ask(h, phone, "GET", "/api/interview", ""); !strings.Contains(text, `"on_prompter":true`) || !strings.Contains(text, `"can_open_screen":true`) {

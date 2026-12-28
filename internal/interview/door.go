@@ -39,13 +39,14 @@ type Door struct {
 	Nearby func(*http.Request) bool
 	Host   map[string]func(*http.Request) (any, error) // what else the host's end asks for, by method and path
 	Camera http.HandlerFunc                            // the host's cameras in Multicam, by {id}
+	Still  http.HandlerFunc                            // one picture of such a camera
 	Find   func(*http.Request) (any, error)            // what the two browsers find each other by
 }
 
-// Away is the way in for a guest who is somewhere else, by the meeting point (internal/meet). It has the guest's side only,
+// Away is the way in for a guest who is somewhere else, by that way. It has the guest's side only,
 // and takes no recordings: those go straight across to the call screen, which hands them on.
-func (d *Door) Away() http.Handler {
-	far := &Door{Room: d.Room, Files: d.Files, Find: d.Find, Nearby: func(*http.Request) bool { return d.Room.Away() }}
+func (d *Door) Away(by Way) http.Handler {
+	far := &Door{Room: d.Room, Files: d.Files, Find: d.Find, Nearby: func(*http.Request) bool { return d.Room.Comes() == by }}
 	mux := http.NewServeMux()
 	far.guest(mux, true)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -57,11 +58,12 @@ func (d *Door) Away() http.Handler {
 // What the pages are made of, by the name it has there.
 var guestFiles = map[string]string{
 	"guest.js": "text/javascript", "interview-call.js": "text/javascript", "interview-across.js": "text/javascript", "interview-record.js": "text/javascript",
+	"interview-far.js": "text/javascript", "vdoninja-sdk.min.js": "text/javascript",
 	"interview.html": "text/html; charset=utf-8", "interview-screen.js": "text/javascript", "page.js": "text/javascript", "interview-screen.css": "text/css",
 	"guest.css": "text/css", "theme.css": "text/css", "icon.svg": "image/svg+xml", "fonts/inter.woff2": "font/woff2", "fonts/jost.woff2": "font/woff2",
 }
 
-const guestCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+const guestCSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self'; font-src 'self'; media-src 'self' blob:; connect-src 'self' wss://wss.vdo.ninja https://turnservers.vdo.ninja; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 const tokenHeader, hostHeader = "X-Guest", "X-Host"
 
@@ -95,13 +97,15 @@ func (d *Door) routes() http.Handler {
 			mux.HandleFunc(method+" /host"+rest, d.answer(func(r *http.Request) bool { return d.Room.Hosts(r.Header.Get(hostHeader)) }, do))
 		}
 	}
-	mux.HandleFunc("GET /host/camera/{id}", func(w http.ResponseWriter, r *http.Request) { // a picture can't bring a header
-		if d.Camera == nil || !d.Nearby(r) || !d.Room.Hosts(r.URL.Query().Get("key")) {
-			http.NotFound(w, r)
-			return
-		}
-		d.Camera(w, r)
-	})
+	for what, show := range map[string]http.HandlerFunc{"camera": d.Camera, "still": d.Still} {
+		mux.HandleFunc("GET /host/"+what+"/{id}", func(w http.ResponseWriter, r *http.Request) { // a picture can't bring a header
+			if show == nil || !d.Nearby(r) || !d.Room.Hosts(r.URL.Query().Get("key")) {
+				http.NotFound(w, r)
+				return
+			}
+			show(w, r)
+		})
+	}
 	return mux
 }
 

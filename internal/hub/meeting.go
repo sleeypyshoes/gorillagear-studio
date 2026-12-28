@@ -81,7 +81,7 @@ func (h *Hub) awayLink(key string) (link, why string) {
 // settleMeeting opens or shuts the line to the meeting point as the interview needs.
 func (h *Hub) settleMeeting(open bool) {
 	m, key := &h.calling, ""
-	if v := h.guests.room.Look(); open && v != nil && v.Away {
+	if v := h.guests.room.Look(); open && v != nil && v.Way == interview.ByPoint {
 		key = v.Key
 	}
 	p, ok := h.point()
@@ -104,7 +104,7 @@ func (h *Hub) settleMeeting(open bool) {
 	m.stop = stop
 	files, _ := fs.Sub(webFiles, "web")
 	door := &interview.Door{Room: h.guests.room, Files: files, Find: h.findEachOther}
-	go meet.Line(ctx, p, key, door.Away(), func(up bool, err error) {
+	go meet.Line(ctx, p, key, door.Away(interview.ByPoint), func(up bool, err error) {
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		if m.key != key || ctx.Err() != nil {
@@ -124,12 +124,21 @@ func (h *Hub) settleMeeting(open bool) {
 
 // tryLink opens the guest's link as they will: from the internet, and only if its certificate is one that browsers trust.
 func (h *Hub) tryLink(ctx context.Context, link, key string) {
-	said := ""
+	said := opens(ctx, link)
+	h.calling.mu.Lock()
+	defer h.calling.mu.Unlock()
+	if h.calling.key == key && ctx.Err() == nil {
+		h.calling.checked = said
+	}
+}
+
+// opens tries it a few times, and gives "ok" or what is wrong.
+func opens(ctx context.Context, link string) (said string) {
 	for try := range 3 {
 		if try > 0 {
 			select {
 			case <-ctx.Done():
-				return
+				return said
 			case <-time.After(3 * time.Second):
 			}
 		}
@@ -137,11 +146,7 @@ func (h *Hub) tryLink(ctx context.Context, link, key string) {
 			break
 		}
 	}
-	h.calling.mu.Lock()
-	defer h.calling.mu.Unlock()
-	if h.calling.key == key && ctx.Err() == nil {
-		h.calling.checked = said
-	}
+	return said
 }
 
 func opensFromAway(ctx context.Context, link string) string {
@@ -178,7 +183,7 @@ func (h *Hub) findEachOther(r *http.Request) (any, error) {
 		Servers json.RawMessage `json:"servers"`
 	}
 	p, ok := h.point()
-	if !ok || !h.guests.room.Away() {
+	if !ok || h.guests.room.Comes() != interview.ByPoint {
 		return found{json.RawMessage("[]")}, nil
 	}
 	m := &h.calling
@@ -246,7 +251,7 @@ func (h *Hub) setUpMeeting(r *http.Request) error {
 // awayNow says whether an interview is on, or being sent in, by the meeting point.
 func (h *Hub) awayNow() bool {
 	_, open := h.guests.room.Live()
-	return open && h.guests.room.Away()
+	return open && h.guests.room.Comes() == interview.ByPoint
 }
 
 func (h *Hub) forgetMeeting() error {

@@ -73,6 +73,7 @@ type Hub struct {
 	asking  sync.Mutex // the same, for PiPrompter and what an AI wants a yes for
 	goTo    *Go        // the screen Studio's windows were turned to last (screens.go)
 	windows onScreen
+	far     farLine // to a guest who comes by an ordinary link (far.go)
 	heard   heardNote
 	turnsIn time.Duration
 
