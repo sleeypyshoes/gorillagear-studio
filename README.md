@@ -186,6 +186,8 @@ Studios find each other (`finder.go`): `GET /api/found` tries port 8070 on the n
 
 The batteries, Wi-Fi and time along the top, at every width: `node internal/hub/status.test.mjs /tmp/hub /tmp/standins`.
 
+A shoot's timeline on Home, with every camera on it: `node internal/hub/timeline.test.mjs /tmp/hub /tmp/standins`.
+
 The links to GORILLAGEAR's hire, where they show and that they can be turned off: `node internal/hub/hire.test.mjs /tmp/hub /tmp/standins`. The address and its QR code are in `web/hire.js`.
 
 ## Where things are

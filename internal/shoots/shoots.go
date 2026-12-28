@@ -51,8 +51,9 @@ type Shoot struct {
 	Devices []Device `json:"devices"`
 	Takes   []Take   `json:"takes"`
 	HasEdit bool     `json:"has_edit"`
-	Clips   int      `json:"clips,omitempty"` // only for footage nobody made a shoot.json for
-	For     For      `json:"-"`               // the part of a running order it was filmed for, if it says
+	Import  string   `json:"import,omitempty"` // the edit is a Premiere project with nothing in it yet: the timeline to bring in
+	Clips   int      `json:"clips,omitempty"`  // only for footage nobody made a shoot.json for
+	For     For      `json:"-"`                // the part of a running order it was filmed for, if it says
 
 	Dir  string `json:"-"`
 	Edit string `json:"-"`
@@ -115,6 +116,7 @@ func (l *Lister) now() time.Time {
 
 type cached struct {
 	stamp string
+	edit  string // the editor project, as it was
 	shoot Shoot
 	ok    bool
 }
@@ -138,10 +140,11 @@ func (l *Lister) All(roots []string) []Shoot {
 				continue
 			}
 			c := cached{stamp: changed(filepath.Join(dir, "shoot.json")) + changed(filepath.Join(dir, "jobs.json"))}
-			if old, ok := l.seen[dir]; ok && old.stamp == c.stamp {
+			if old, ok := l.seen[dir]; ok && old.stamp == c.stamp && old.edit == changed(old.shoot.Edit) {
 				c = old
 			} else {
 				c.shoot, c.ok = read(dir)
+				c.edit = changed(c.shoot.Edit)
 			}
 			seen[dir] = c
 			if c.ok {
@@ -216,14 +219,17 @@ func read(dir string) (Shoot, bool) {
 		return s, true
 	}
 	s.Devices = append(s.Devices, file.Devices...)
+	names := map[string]string{} // what the takes call their cameras
 	for _, t := range file.Takes {
-		if take, ok := readTake(root, t.ID, t.Log); ok {
+		if take, ok := readTake(root, t.ID, t.Log, names); ok {
 			s.Takes = append(s.Takes, take)
 		}
 	}
+	pair(s.Devices, s.Takes, names)
 	readJobs(root, &s)
 	s.Edit = findEdit(root, dir)
 	s.HasEdit = s.Edit != ""
+	s.Import = toImport(s.Edit, Timelines(dir))
 	return s, true
 }
 
@@ -256,7 +262,7 @@ type watched struct {
 	moved bool // it has changed since the hub started watching
 }
 
-func readTake(root *os.Root, id, log string) (Take, bool) {
+func readTake(root *os.Root, id, log string, names map[string]string) (Take, bool) {
 	t := Take{ID: id, Cameras: []string{}, Cuts: []Cut{}}
 	if log == "" {
 		return t, false
@@ -267,7 +273,8 @@ func readTake(root *os.Root, id, log string) (Take, bool) {
 		Started stamp  `json:"started"`
 		Ended   stamp  `json:"ended"`
 		Cameras []struct {
-			ID string `json:"id"`
+			ID   string `json:"id"`
+			Name string `json:"name"`
 		} `json:"cameras"`
 		Events []struct {
 			Kind   string `json:"kind"`
@@ -284,6 +291,7 @@ func readTake(root *os.Root, id, log string) (Take, bool) {
 	}
 	for _, c := range file.Cameras {
 		t.Cameras = append(t.Cameras, c.ID)
+		names[c.ID] = c.Name
 	}
 	for _, e := range file.Events {
 		if e.Kind == "switch" && e.TS >= t.Start && e.TS < t.End {
