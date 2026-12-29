@@ -112,6 +112,7 @@ type Hub struct {
 	joining    joining
 	users      users      // the AIs that do things here now (using.go)
 	usedThere  sync.Map   // and those that did on each other machine when it was last heard: []InUse
+	lastStates sync.Map   // and how each of them was doing then: lastState
 	compared   sync.Map   // when each machine beside this one was last held against the linked one
 	saidHello  sync.Map   // the sign-ins this machine told other ones its name with
 	lookingFor sync.Mutex // held while one of the machines beside this one is looked for
