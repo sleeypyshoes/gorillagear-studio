@@ -462,7 +462,7 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         _ = await press("[data-do=shoot][data-what=folder]")       // HANDED says how that went
         for _ in 0..<30 where handed == before { await pause(1) }   // a busy Mac took longer than the three seconds it had (28 December)
         await pause(3)
-        _ = await press(".switch a[href='gorillagear://studios']")        // the way over to the Pi, from this iPad's own Home
+        _ = await press(".switch a[href=\"gorillagear://studios\"]")        // the way over to the Pi, from this iPad's own Home
         await pause(2)
         print("TOUR List \(page.isHidden && !stack.isHidden ? "ok" : "didn't open")")
         await pause(4)
