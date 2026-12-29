@@ -1,10 +1,20 @@
-## What's new in 0.34.0
+## What's new in 0.35.0
 
-**Aputure lights in Room**, beside your SmallRig ones: on and off, brightness, warmth and colour, in looks, scenes, animations and light marks in a script. A light works with one app at a time, so it has to leave Sidus Link first. On an MT Pro, press **MENU**, **BT Setting**, **BT Reset**, and keep Sidus Link closed. Then in Room press **Add a device**, **Nearby**, **Add a light**, and choose **White and colour**.
+**On a computer, your projects are all in the side panel.** Search and sort them there, drag folders and projects into your own order, and see how far each one is. Click a project to see its parts beside it. New projects go at the bottom, so nothing moves. The Pi and phones keep the full list.
 
-Tried on a real Aputure MT Pro from a Windows laptop. Other Aputure and amaran lights should work the same way, but haven't been tried, and neither has a Raspberry Pi.
+**See how every device is doing.** On Home, pick a machine to see its battery, heat and free space, and open it for Wi-Fi, what it's doing and who is using it. Studio warns you on every page when one runs low, gets too hot or gets too little power. If one goes quiet, you see how it was when last heard.
 
-It has PiPrompter 0.46.0, Multicam 0.47.0 and AnySync 0.28.0 inside.
+**Empty the Archive in one step.** A recording can be deleted whatever is being done with it, and deleting permanently leaves no empty folders. A Premiere project you have saved is always kept.
+
+**Open the edit opens the new one.** After a sync, it opens the new Premiere project straight away. Before, it could go on opening the old empty one until Studio was restarted.
+
+On a Raspberry Pi, **Go back** offers the version that is still on it. A slider or gimbal that arrived while the computer was busy isn't called late.
+
+All of this was tried with automatic tests and made-up devices and recordings. It hasn't been tried yet on a real Raspberry Pi, with real footage, or in Premiere.
+
+It has PiPrompter 0.47.0, Multicam 0.48.0 and AnySync 0.28.0 inside.
+
+**New since 0.33.0:** **Aputure lights in Room**, beside your SmallRig ones. A light has to leave Sidus Link first: on an MT Pro, press MENU, BT Setting, BT Reset. Then press **Add a device**, **Nearby**, **Add a light**. Tried on one real MT Pro from a Windows laptop.
 
 **New since 0.32.0:** **Studio's Home on the prompter's own screen**, with your projects and parts, all on the controller, in place of a page you couldn't leave. Hold ☰ to flip the screen. **A new remote for the prompter**, with the script first and your live cameras beside it. **Your lights go back after a read** that has light marks in it. **Choose how Claude behaves** in Settings, Accounts and AI. Clips coming in is now in Projects. A one-camera shoot whose empty Premiere project was saved gets a finished one beside it. Tried with automatic tests, a pretend controller and made-up cameras and lights only.
 
@@ -64,11 +74,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.34.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.35.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.34.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.34.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.35.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.35.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.34.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.34.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.34.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.35.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.35.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.35.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
