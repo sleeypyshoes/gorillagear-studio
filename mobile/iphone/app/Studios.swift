@@ -41,6 +41,9 @@ enum Studios {
         return URLSession(configuration: c)
     }()
 
+    /// Sends something that needs no answer.
+    static func send(_ ask: URLRequest) async { _ = try? await session.data(for: ask) }
+
     /// The Studio at an address, or nil.
     static func ask(_ base: URL) async -> Found? {
         guard let (data, _) = try? await session.data(from: base.appendingPathComponent("api/ping")),

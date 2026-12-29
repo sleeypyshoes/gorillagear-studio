@@ -82,6 +82,12 @@ class StudioService : Service() {
             sound = SoundDoor(this, runtime.soundDoor).also { it.open() }
             stayAwake()
             for (program in runtime.apps) scope.launch { keep(program) }
+            scope.launch {
+                while (isActive) {
+                    Condition.keep(this@StudioService, runtime.studio)
+                    delay(30_000)
+                }
+            }
             while (scope.isActive && !answers()) delay(300)
             state.value = State.On
         } catch (e: Exception) {

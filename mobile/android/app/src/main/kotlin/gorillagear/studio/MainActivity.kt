@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
     /** HERE, another Studio's address, or "" while it is being chosen. */
     private var where = ""
     private var wantedPage: String? = null
+    private var called = ""
 
     /** This phone's own camera, for the Multicam that runs here. */
     private var camera: OwnCamera? = null
@@ -120,6 +121,15 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { (application as App).state.collect(::show) }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    delay(10_000)
+                    sayHow()
+                    delay(50_000)
+                }
+            }
         }
     }
 
@@ -187,6 +197,7 @@ class MainActivity : ComponentActivity() {
     /** Goes over to a Studio: to its front page, or the page of it that was [asked] for. */
     private fun go(to: String, name: String = Studios.joined(kept.getString("joined", null)).find { it.address.base == to }?.name.orEmpty(), asked: String? = null) {
         search?.cancel()
+        if (where != to) called = ""
         where = to
         wantedPage = asked
         loaded = false
@@ -212,6 +223,17 @@ class MainActivity : ComponentActivity() {
             if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
         }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (wanted.isEmpty()) begin() else ask.launch(wanted.toTypedArray())
+    }
+
+    /** Tells the Studio this app has joined how this phone is, whichever of its pages is open: as a prompter screen it shows PiPrompter's. */
+    private suspend fun sayHow() {
+        val to = where
+        if (to.isEmpty() || to == HERE || !loaded) return
+        // What Studio's own page calls this phone, where there is no PIN and so no cookie to know it by
+        val at = page?.url.orEmpty()
+        if (at == to || at.startsWith("$to/")) page?.evaluateJavascript("localStorage.getItem('deviceId') || ''") { if (where == to) called = it.orEmpty().trim('"') }
+        delay(1000)
+        if (where == to) Condition.tell(this, to, CookieManager.getInstance().getCookie(to), called)
     }
 
     /** Remembers the Studio at [to]. If nothing answers there, its address may have changed: the same machine is looked for by its [name]. */

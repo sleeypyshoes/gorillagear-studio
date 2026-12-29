@@ -12,7 +12,7 @@ import (
 
 func TestConditionInWords(t *testing.T) {
 	n := func(n int) *int { return &n }
-	yes, no := true, false
+	yes, no, hot := true, false, 83.0
 	for _, c := range []struct {
 		name string
 		st   Status
@@ -21,7 +21,7 @@ func TestConditionInWords(t *testing.T) {
 		{"nothing known", Status{}, `{"power":{"battery_percent":"not known","power_coming_in":"not known"},"space":"not known","temperature_c":"not known","wifi":"not known"}`},
 		{"a desktop", Status{Power: &suite.Power{Mains: &yes}, Space: &Space{812e9, 2e12}},
 			`{"power":{"battery_percent":"none, it runs on the mains","power_coming_in":true},"space":{"free_gb":812,"total_gb":2000},"temperature_c":"not known","wifi":"not known"}`},
-		{"a Pi that is low and hot", Status{Power: &suite.Power{Battery: n(14), Mains: &no, Minutes: n(20)}, Heat: &suite.Heat{Celsius: 83, Slowed: true, Level: "hot"},
+		{"a Pi that is low and hot", Status{Power: &suite.Power{Battery: n(14), Mains: &no, Minutes: n(20)}, Heat: &suite.Heat{Celsius: &hot, Slowed: true, Level: "hot"},
 			Batteries: []Battery{{Name: "V-lock", Percent: n(70)}, {Name: "Pi", Percent: n(14), Level: "low"}}, Wifi: &Wifi{Connected: true, Band: "5", Signal: n(34), Note: "No internet"}},
 			`{"other_batteries":[{"name":"V-lock","percent":70}],"power":{"battery_percent":14,"minutes_left":20,"power_coming_in":false},"space":"not known","temperature_c":83,"warnings":["It is too hot.","It has slowed itself down, for the heat.","Its own battery is low."],"wifi":{"band_ghz":"5","connected":true,"hotspot":false,"note":"No internet","signal_percent":34}}`},
 		{"a Pi with an older Studio", Status{Batteries: []Battery{{Name: "Pi", Percent: n(62), Charging: true}}},
