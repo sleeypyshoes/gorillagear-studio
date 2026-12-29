@@ -80,6 +80,7 @@ func (h *Hub) shown(who connect.AI) []mcp.Tool {
 			list[i].Do = func(ctx context.Context, args json.RawMessage) (any, error) {
 				said, err := t.Do(ctx, args)
 				if o, ok := said.(object); ok && err == nil {
+					o[howKey] = h.howTo()
 					came := object{}
 					for name, title := range fresh {
 						if _, may := find(name); may {
@@ -93,6 +94,15 @@ func (h *Hub) shown(who connect.AI) []mcp.Tool {
 				}
 				return said, err
 			}
+		}
+	}
+	for i, t := range list {
+		list[i].Do = func(ctx context.Context, args json.RawMessage) (any, error) {
+			said, err := t.Do(ctx, args)
+			if err == nil {
+				said = h.tellHow(who, said)
+			}
+			return said, err
 		}
 	}
 	return append(list, mcp.Tool{Name: anyTool, Title: "Use any tool of Studio", Required: []string{"tool"}, Risky: true,
