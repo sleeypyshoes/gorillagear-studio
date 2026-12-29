@@ -64,7 +64,8 @@ type Goes struct {
 	Recordings int      `json:"recordings"`
 	Scripts    []string `json:"scripts"`
 	Sizes
-	Busy string `json:"busy,omitempty"` // a recording that is still being worked on
+	Doing []string `json:"doing,omitempty"` // what is being done for its recordings now: "Pizza Facts: its edit is being made (40% done)"
+	Busy  string   `json:"busy,omitempty"`  // why it can't be deleted at all just now, in a sentence
 }
 
 type clip struct {
@@ -73,7 +74,21 @@ type clip struct {
 	Bytes   int64  `json:"bytes"`
 	Seconds int64  `json:"seconds"`
 	Drive   bool   `json:"drive"`
-	Busy    bool   `json:"busy"`
+	Now     bool   `json:"recording"` // it is being recorded this moment
+	Doing   string `json:"doing"`     // "Its edit is being made (40% done)"
+	Busy    bool   `json:"busy"`      // either of them, or in a PiPrompter that doesn't say which, any work queued for it
+}
+
+// hold says what is being done for a recording, and why that stops it being deleted, if it does.
+func (g *Goes) hold(c clip) {
+	switch {
+	case c.Now:
+		g.Busy = "“" + c.Name + "” is being recorded now. Stop the recording first."
+	case c.Doing != "":
+		g.Doing = append(g.Doing, c.Name+": "+strings.ToLower(c.Doing[:1])+c.Doing[1:])
+	case c.Busy:
+		g.Busy = cmp.Or(g.Busy, "“"+c.Name+"” still has work waiting in PiPrompter, and this version of it can't say what. Update PiPrompter, then try again.")
+	}
 }
 
 func (s *Sizes) add(c clip) {
@@ -99,7 +114,8 @@ func (h *Hub) binRoutes(mux *http.ServeMux) {
 		}
 		answer(w, v, plainRefusal(projectProblem(err)))
 	})
-	// {do: "archive", "delete", "restore", "forever" or "empty", kind, app, id}. The page has asked the person first
+	// {do: "archive", "delete", "restore", "forever", "empty" or "clear", kind, app, id}: "empty" is the recycle bin and
+	// "clear" the Archive, both for good. The page has asked the person first
 	mux.HandleFunc("POST /api/bin", func(w http.ResponseWriter, r *http.Request) {
 		var ask struct {
 			Do string `json:"do"`
@@ -287,7 +303,15 @@ func (h *Hub) binned(ctx context.Context) (Bin, error) {
 			if p.Archived {
 				state = projects.Archived
 			}
-			v.Items = append(v.Items, Kept{thing: thing{"project", thePrompter, p.ID}, Name: p.Name, State: state})
+			k := Kept{thing: thing{"project", thePrompter, p.ID}, Name: p.Name, State: state}
+			if p.Archived { // it can be deleted from here, so what is in it is said
+				its, _ := h.clips(ctx, object{"projects": []string{p.ID}})
+				k.Recordings, k.Scripts = len(its.Recordings), len(its.Scripts)
+				for _, c := range its.Recordings {
+					k.add(c)
+				}
+			}
+			v.Items = append(v.Items, k)
 		}
 	}
 	if a, _ := find(apps, cameras); a.Installed {
@@ -369,9 +393,7 @@ func (h *Hub) goes(ctx context.Context, t thing) (Goes, error) {
 	}
 	for _, c := range about.Recordings {
 		v.add(c)
-		if c.Busy {
-			v.Busy = c.Name
-		}
+		v.hold(c)
 		if t.Kind == "recording" {
 			v.Name = cmp.Or(v.Name, c.Name)
 		}
@@ -451,7 +473,9 @@ func (h *Hub) binDo(ctx context.Context, do string, t thing) (any, error) {
 	case "forever":
 		return h.forever(ctx, t)
 	case "empty":
-		return h.emptyBin(ctx)
+		return h.emptyOut(ctx, projects.Deleted)
+	case "clear":
+		return h.emptyOut(ctx, projects.Archived)
 	}
 	back, err := h.put(ctx, do, t)
 	return struct {
@@ -486,7 +510,7 @@ func (h *Hub) put(ctx context.Context, do string, t thing) (thing, error) {
 		shoot = &s
 	}
 	if to != "" {
-		if err := h.inUse(ctx, t); err != nil {
+		if err := h.inUse(ctx, do, t); err != nil {
 			return t, err
 		}
 	}
@@ -495,8 +519,10 @@ func (h *Hub) put(ctx context.Context, do string, t thing) (thing, error) {
 	return t, err
 }
 
-// inUse refuses for something that is being recorded, or has a recording that is still being worked on.
-func (h *Hub) inUse(ctx context.Context, t thing) error {
+// inUse refuses for something that is being recorded. Work on a recording never stops it being deleted: PiPrompter stops
+// that, and carries on with it if the recording is restored. It does stop it being archived, as it would then never be done:
+// those of an archived project are, as they are still listed in PiPrompter.
+func (h *Hub) inUse(ctx context.Context, do string, t thing) error {
 	v, err := h.running().Look(nil)
 	if err != nil {
 		return err
@@ -506,8 +532,14 @@ func (h *Hub) inUse(ctx context.Context, t thing) error {
 			return problem(http.StatusConflict, "It's being recorded now. Stop the recording first.")
 		}
 	}
-	if g, err := h.goes(ctx, t); err == nil && g.Busy != "" {
-		return problem(http.StatusConflict, "“%s” is still being worked on. Wait until that's over.", g.Busy)
+	g, err := h.goes(ctx, t)
+	switch {
+	case err != nil:
+		return nil
+	case g.Busy != "":
+		return problem(http.StatusConflict, "%s", g.Busy)
+	case do == "archive" && t.Kind != "project" && len(g.Doing) > 0:
+		return problem(http.StatusConflict, "%s. Archive it when that's done.", strings.Join(g.Doing, ". "))
 	}
 	return nil
 }
@@ -554,7 +586,7 @@ type removedSetup struct {
 type Gone struct {
 	Deleted int      `json:"deleted"` // how many things
 	Freed   int64    `json:"freed"`
-	Left    []string `json:"left"` // folders that something was left in, as it wasn't the apps' own
+	Left    []string `json:"left"` // folders that something was left in, as it wasn't the apps' own, and what: "D:/Bikes (Premiere/Mine.prproj)"
 	Not     []string `json:"not"`  // what couldn't be deleted, and why
 }
 
@@ -569,7 +601,7 @@ func (h *Hub) forever(ctx context.Context, t thing) (Gone, error) {
 		}
 		err := h.app(ctx, thePrompter, "POST", "/bin", object{"do": "forever", "kind": kind, "id": id}, &got)
 		if v.Freed += got.Freed; err == nil && got.Folder != "" {
-			v.Left = append(v.Left, got.Folder)
+			v.Left = append(v.Left, got.Folder+some(got.Left))
 		}
 		return err
 	}
@@ -632,18 +664,42 @@ func (h *Hub) studioForever(ctx context.Context, t thing, v *Gone, took func(kin
 	return h.changeOwnBin(func(b *ownBin) { b.Gone[t.key()] = max(a.At, time.Now().UnixMilli()) })
 }
 
-// emptyBin deletes everything in the recycle bin permanently, and goes on past what can't be.
-func (h *Hub) emptyBin(ctx context.Context) (Gone, error) {
+// some is the first few files that were left in a folder: " (Premiere/Mine.prproj, notes.txt and 3 more)".
+func some(files []string) string {
+	const say = 3
+	switch n := len(files); {
+	case n == 0:
+		return ""
+	case n > say:
+		return fmt.Sprintf(" (%s and %d more)", strings.Join(files[:say], ", "), n-say)
+	}
+	return " (" + strings.Join(files, ", ") + ")"
+}
+
+// clearOut removes something from this machine for good, from the recycle bin or straight from the Archive.
+func (h *Hub) clearOut(ctx context.Context, k Kept) (Gone, error) {
+	t := k.thing
+	if k.State == projects.Archived {
+		var err error
+		if t, err = h.put(ctx, "delete", t); err != nil {
+			return Gone{Left: []string{}, Not: []string{}}, err
+		}
+	}
+	return h.forever(ctx, t)
+}
+
+// emptyOut deletes everything in the recycle bin or the Archive permanently, and goes on past what can't be.
+func (h *Hub) emptyOut(ctx context.Context, state string) (Gone, error) {
 	all := Gone{Left: []string{}, Not: []string{}}
 	list, err := h.binned(ctx)
 	if err != nil {
 		return all, err
 	}
 	for _, k := range slices.Backward(list.Items) { // the oldest first
-		if k.State != projects.Deleted {
+		if k.State != state {
 			continue
 		}
-		v, err := h.forever(ctx, k.thing)
+		v, err := h.clearOut(ctx, k)
 		all.add(k, v, err)
 	}
 	return all, nil
