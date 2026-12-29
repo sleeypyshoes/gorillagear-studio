@@ -1,12 +1,16 @@
-## What's new in 0.36.0
+## What's new in 0.37.0
 
-**The Aputure MT Pro's own effects are on the Room page**: all 16 in the tube's menu, such as Fire, Lightning, Cop car, Rainbow and the pixel chases, with their colours, speed and direction, also in looks and script cues. Claude can use them too, and tells you before one that flashes. A light that joined but never reached your list can now be finished there.
+**Camera controls beside the script, on the remote.** Switch cameras live and change their settings there, drag the line between the script and the cameras, and size the script with **A−** and **A+**. The microphone's level now always shows, on the Cameras page too.
 
-**Adding devices in Room is easier.** The **Add a device** sheet stays inside the window, and its Home Assistant list scrolls. The page no longer flashes and jumps at every change. A blind that Home Assistant doesn't describe is now listed, and asks what it is before it's added.
+**Add a device is the one place to add anything** in Room. It looks for nearby lights by itself, says what each one is, and shows each step while a light is added.
 
-The effects were tried on a real Aputure MT Pro. The rest was tried with automatic tests and a made-up Home Assistant. Other Aputure lights, and finishing a half-joined one, haven't been tried.
+A recording stays the same one when its project is moved into a folder, and Claude is told while a moved project's files are still on their way.
 
-It has PiPrompter 0.47.0, Multicam 0.50.0 and AnySync 0.28.0 inside.
+Tried with automatic tests, and with made-up cameras, lights and sound levels. It hasn't been tried yet on real ones, or on a real Raspberry Pi.
+
+It has PiPrompter 0.48.0, Multicam 0.51.0 and AnySync 0.28.0 inside.
+
+**New since 0.35.0:** **the Aputure MT Pro's own effects are on the Room page**, all 16, also in looks and script cues and for Claude. The **Add a device** list scrolls, the page no longer jumps, and a blind that Home Assistant doesn't describe can be added. The effects were tried on a real MT Pro, the rest with a made-up Home Assistant.
 
 **New since 0.34.0:** **on a computer, your projects are all in the side panel**, to search, sort and drag into your own order. **See how every device is doing** on Home, with a warning on every page when one is low, hot or short of power. **Empty the Archive in one step**: a recording can be deleted whatever is being done with it, and a Premiere project you have saved is always kept. After a sync, **Open the edit** opens the new Premiere project straight away. Tried with automatic tests and made-up devices and recordings only.
 
@@ -70,11 +74,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.36.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.37.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.36.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.36.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.37.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.37.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.36.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.36.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.36.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.37.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.37.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.37.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
