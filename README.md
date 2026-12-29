@@ -154,7 +154,7 @@ Not tried yet: a real card with this code (the same method, as scripts, brought 
 
 ## Copy my setup
 
-Connecting another Studio, with **Add a device**, copies the set-up as well, and keeps the two the same from then on: cameras and lights, After filming, plug-ins, and accounts with their keys. One **Allow** does it all.
+Connecting another Studio, with **Add a device**, copies the set-up as well: cameras and lights, After filming, plug-ins, and accounts with their keys. All but the cameras and lights then stay the same on both. One **Allow** does it all.
 
 - **Which one to go by:** the one that is set up. If both are, Studio asks. Cameras and lights of both are kept.
 - **A device that isn't only yours**, such as one for hire: **Connect without my accounts**. Before hiring out one that has them, **Take my accounts off** in Settings, Copy my setup.
