@@ -177,6 +177,8 @@ Cameras, lights, sliders, gimbals and scenes that were set up on one linked mach
 
 `internal/hub/setup.go` has how it works, and `internal/hub/carried.go` for the settings. `cameras-used.json` in the shared folder says whose turn it is, and Multicam goes by that. How two set-ups become one is in Multicam's `docs/carry.md`, and `tests/e2e_carry.py` there runs two of each. It has been tried with pretend cameras and kit only, both machines on one computer.
 
+A camera of one machine in the Cameras of another (`internal/hub/lend.go`), with two Studios and the real Multicam and PiPrompter in a browser: `node internal/hub/lend.test.mjs <the built hub> <the multicam command> <Multicam's folder> <its python> <the autocue command>`. The iPad and its camera in it are made up. How it works is in Multicam's `docs/lending.md`.
+
 The windows of a linked machine, with two Studios and the real PiPrompter and Multicam in a browser: `node internal/hub/enter.test.mjs <the built hub> <the autocue command> <the multicam command>`.
 
 The window that an AI turns to a page (Linux, with Xvfb): `node internal/hub/windows.test.mjs <the built hub> <a part's in-studio.js>`. It also checks that web links open in the person's own browser (`web/links.js`), from the parts too. Bringing a real window forward on Windows: `STUDIO_WINDOWS=1 go test ./internal/desktop`.

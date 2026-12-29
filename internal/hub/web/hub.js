@@ -132,8 +132,9 @@ window.Lent.start({
   look: () => (here && !practising && !document.hidden ? call('/api/lending') : null),
   answer: (what, id) => call('/api/lending', { do: what, id }),
   picture: (camera) => `/api/lending/${encodeURIComponent(camera)}`,
-  shows: () => ({ ask: !recording(machines().find((m) => m.own)), line: false, picture: ui.page === 'prompter' && sectionOpen(ui) }),
-  where: () => { const m = here?.here ? null : machines().find((x) => x.own); return m ? (isPhone(m) ? `the ${m.label}` : m.name) : ''; },
+  shows: () => (!here ? {} : { ask: !recording(machines().find((m) => m.own)), line: false, picture: ui.page === 'prompter' && sectionOpen(ui) }),
+  where: () => { const m = !here || here.here ? null : machines().find((x) => x.own); return m ? (isPhone(m) ? `the ${m.label}` : m.name) : ''; },
+  theme: () => here?.theme || 'midnight',
   changed: () => show(),
 });
 
