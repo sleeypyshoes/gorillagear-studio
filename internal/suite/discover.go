@@ -26,8 +26,9 @@ type Pong struct {
 	TS       int64    `json:"ts"`
 	PID      int      `json:"pid,omitempty"`
 	Busy     []string `json:"busy"`
-	HereOnly bool     `json:"here_only,omitempty"` // it answers this machine only
-	Open     bool     `json:"open"`                // the hub: other devices may use it, so an app can point them to it
+	HereOnly bool     `json:"here_only,omitempty"`      // it answers this machine only
+	Through  bool     `json:"through_studio,omitempty"` // but Studio may let other devices through to it
+	Open     bool     `json:"open"`                     // the hub: other devices may use it, so an app can point them to it
 }
 
 // Client talks to other apps. It never uses a proxy or follows a redirect.
@@ -86,6 +87,7 @@ type App struct {
 	Remote     string   `json:"remote,omitempty"`    // the page that runs it from another device
 	Framed     bool     `json:"framed"`              // its page can be shown inside the hub's
 	HereOnly   bool     `json:"here_only,omitempty"` // but only on the machine itself
+	Through    bool     `json:"-"`                   // though Studio may let other devices through to it
 	Busy       []string `json:"busy"`
 
 	Features []Feature `json:"-"`
@@ -186,7 +188,7 @@ func look(ctx context.Context, dir, kind, id string, e Entry, installed bool) Ap
 			if p.Version != "" {
 				a.Version = p.Version
 			}
-			a.HereOnly = p.HereOnly
+			a.HereOnly, a.Through = p.HereOnly, p.Through
 			a.PID = p.PID
 			for _, b := range p.Busy {
 				if b == "recording" || b == "prompting" {

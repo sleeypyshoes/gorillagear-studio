@@ -18,7 +18,7 @@ export function partSettings() {
 
 const canShow = (app, here) => {
   const a = here.apps.find((x) => x.id === app);
-  return a?.installed && a.framed && (here.here || app !== 'anysync' && !a.here_only);
+  return a?.installed && a.framed;
 };
 
 /** Which parts have settings in an entry, on this machine. */
@@ -32,7 +32,7 @@ export function partsSay(e, here) {
     const line = (text, button = '') => `<section class="panel part-say" role="status"><p>${text}</p>${button}</section>`;
     const open = `<button class="b" data-do="page" data-to="${{ piprompter: 'prompter', multicam: 'cameras', anysync: 'sync' }[app]}">Open ${name}</button>`;
     if (!a?.installed) return e.all ? '' : line(`${name} isn’t on this machine.`);
-    if (!canShow(app, here)) return line(a.framed ? `${name}’s settings are changed on the machine itself.` : `${name} needs an update before its settings can show here.`);
+    if (!canShow(app, here)) return line(`${name} needs an update before its settings can show here.`);
     if (f?.state === 'stopped') return line(esc(f.why || `${name} stopped.`), `<button class="b" data-do="partagain" data-app="${app}">Try again</button>`);
     if (f?.state === 'old') return line(`${name} needs an update before its settings can show here. Until then they are inside ${name}.`, open);
     return f?.height === undefined ? line(`Getting ${name}’s settings`) : '';
