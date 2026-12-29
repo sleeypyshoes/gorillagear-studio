@@ -35,7 +35,7 @@ const (
 )
 
 // Longer than any tool takes, and shorter than Claude's extension waits (extension/server.js).
-var relay = func() *http.Client { c := *suite.Client; c.Timeout = 65 * time.Second; return &c }()
+var relay = func() *http.Client { c := *suite.Client; c.Timeout = 125 * time.Second; return &c }()
 
 // between are the tools that have to do with both machines, so they don't ask for one.
 var between = map[string]bool{"studio_status": true, "fetch_project": true, "send_project": true, "send_script": true, "copy_script": true}
@@ -61,6 +61,9 @@ type relayedAnswer struct {
 // linkedName is what to call the linked machine: its own name once it has answered, and until then its address.
 func (h *Hub) linkedName() string {
 	link := h.snapshot().Link
+	if name := h.snapshot().LinkName; name != "" {
+		return name
+	}
 	h.linkedMu.Lock()
 	defer h.linkedMu.Unlock()
 	if h.linked.at == link && h.linked.name != "" {
@@ -383,7 +386,7 @@ func (h *Hub) runFor(ctx context.Context, ask relayed) (relayedAnswer, error) {
 	if err != nil {
 		return relayedAnswer{}, err
 	}
-	tools := h.tools(who)
+	tools := h.counted(who, h.tools(who))
 	i := slices.IndexFunc(tools, func(t mcp.Tool) bool { return t.Name == ask.Tool })
 	if i < 0 || between[ask.Tool] {
 		return relayedAnswer{Refused: "Studio " + Version + " there has no " + short(ask.Tool, 40) + " to run."}, nil

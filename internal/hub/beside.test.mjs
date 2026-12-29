@@ -123,9 +123,43 @@ try {
   await page.getByRole('button', { name: 'Its cameras' }).waitFor({ timeout: 15000 });
   // the Pi off: it stays in its place
   pi.process.kill();
-  await tile('Raspberry Pi').filter({ hasText: 'Not answering' }).waitFor({ timeout: 15000 });
+  await tile('Raspberry Pi').filter({ hasText: 'Studio closed' }).waitFor({ timeout: 15000 });
   await tile('Raspberry Pi').click();
-  await page.getByText('The Raspberry Pi isn’t answering').waitFor();
+  await page.getByText('Studio isn’t open on the Raspberry Pi').waitFor();
+  await page.screenshot({ path: join(pictures, 'studio-closed.png') });
+
+  // busy with somebody else's work, off, and in use while it answers: each says so, and by whom
+  const pis = (answer) => page.route('**/api/state?machine=other', answer);
+  const since = new Date().setHours(21, 40, 0, 0), using = [{ name: 'Claude on studio-pc', since, last: since + 60e3 }];
+  await pis((r) => r.fulfill({ status: 502, json: { error: 'The other machine is on, but too busy to answer just now.', away: 'busy', using } }));
+  await tile('Raspberry Pi').filter({ hasText: 'Busy' }).waitFor();
+  await page.getByText(/too busy to answer just now\. Claude on studio-pc has been using it since/).waitFor();
+  assert.equal(await page.locator('.link').getAttribute('title'), 'Other machine busy');
+  await page.screenshot({ path: join(pictures, 'busy.png') });
+  await page.unroute('**/api/state?machine=other');
+  await pis((r) => r.fulfill({ status: 502, json: { error: "The other machine isn't answering.", away: 'off', using } }));
+  await tile('Raspberry Pi').filter({ hasText: 'Not answering' }).waitFor();
+  await page.getByText('Claude on studio-pc was using it at').waitFor();
+  await page.unroute('**/api/state?machine=other');
+  start('pi');
+  await tile('Raspberry Pi').filter({ hasText: 'On' }).waitFor({ timeout: 15000 });
+  // its batteries say whose they are, and are at the top of this computer's page only when low
+  const batteries = [{ name: 'V-lock', percent: 82, charging: false }, { name: 'Pi', percent: 9, charging: false, level: 'critical' }];
+  await pis(async (r) => { const response = await r.fetch(), json = await response.json(); json.using = using; json.status.batteries = batteries; await r.fulfill({ response, json }); });
+  await page.locator('.status .st.far').waitFor();
+  assert.deepEqual(await page.locator('.status .cell').locator('..').evaluateAll((all) => all.map((x) => x.title)), ['Pi: own battery: 9%']);
+  await tile('Raspberry Pi').filter({ hasText: 'In use' }).waitFor();
+  await page.getByText('V-lock 82%. Its own battery 9%').waitFor();
+  await page.screenshot({ path: join(pictures, 'in-use.png') });
+  for (const width of [1280, 1024, 800, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await wait(100);
+    const over = await page.evaluate(() => { const all = [...document.querySelectorAll('.top .brand, .status > *, .tools .b')].map((x) => x.getBoundingClientRect()).filter((r) => r.width); return all.some((r) => r.right > innerWidth + 1) || all.some((r, i) => all.slice(i + 1).some((q) => r.left < q.right - 1 && q.left < r.right - 1 && r.top < q.bottom - 1 && q.top < r.bottom - 1)); });
+    await page.screenshot({ path: join(pictures, `far-battery-${width}.png`) });
+    assert.ok(!over, `${width} wide: the top fits`);
+  }
+  await page.setViewportSize({ width: 1360, height: 860 });
+  await page.unroute('**/api/state?machine=other');
 
   // Settings lists them, and takes one off
   await page.locator('[data-do=page][data-to=settings]').locator('visible=true').first().click();

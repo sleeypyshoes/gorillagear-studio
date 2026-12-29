@@ -16,7 +16,11 @@ import (
 // Light cues for an AI to set before a read, so that it needn't watch the lines and switch the lights by hand. They are the light
 // marks a person can write in a script, put before the words they are for.
 
-const longestFade = 60 // seconds, as Multicam has it
+const (
+	longestFade = 60  // seconds, as Multicam has it
+	longestCue  = 120 // letters in a mark, as PiPrompter reads them
+	oldCue      = 60  // ... before it knew colours and animations
+)
 
 var (
 	anyMark   = regexp.MustCompile(`(?i)\[[ \t]*(?:(?:camera|language|lights)[ \t]*:[^\[\]\n]*|flash)[ \t]*\]`)
@@ -88,8 +92,11 @@ func (a asker) lightCues(ctx context.Context, args struct {
 	if len(args.Cues) == 0 && !args.Clear {
 		return nil, mcp.Refusal("Say which cues to set, or clear to take them out.")
 	}
-	if a.app(ctx, thePrompter, "GET", "/light-marks", nil, nil) != nil {
-		return nil, mcp.Refusal("PiPrompter on " + a.Machine + " can't change the lights during a read: it isn't open, or it is older than 0.38.0. The cues would be shown as words to read, so none were set.")
+	var prompter struct {
+		Colours []string `json:"colours"`
+	}
+	if err := a.app(ctx, thePrompter, "GET", "/light-marks", nil, &prompter); err != nil {
+		return nil, notOpenOr(err, "PiPrompter on "+a.Machine+" can't change the lights during a read: it is older than 0.38.0. The cues would be shown as words to read, so none were set.")
 	}
 	read, err := a.toolRead(ctx, scriptArgs{Filename: args.Filename, Source: "saved"})
 	if err != nil {
@@ -107,6 +114,16 @@ func (a asker) lightCues(ctx context.Context, args struct {
 			return nil, err
 		}
 	}
+	saved := func(look string) int {
+		i := slices.IndexFunc(lights.Looks, func(l KnownLook) bool { return l.ID == look })
+		if i < 0 {
+			i = slices.IndexFunc(lights.Looks, func(l KnownLook) bool { return strings.EqualFold(l.Name, look) })
+		}
+		return i
+	}
+	if err := a.sayable(ctx, args.Cues, saved); err != nil {
+		return nil, err
+	}
 	type placed struct {
 		at   int
 		mark string
@@ -115,17 +132,13 @@ func (a asker) lightCues(ctx context.Context, args struct {
 	for _, c := range args.Cues {
 		mark := "[flash]"
 		if c.Flash == (c.Look != "") || c.Flash && c.Seconds != nil {
-			return nil, mcp.Refusal("Each cue is a look, with seconds if it should fade in, or a flash.")
+			return nil, mcp.Refusal("Each cue is a look, a colour or an animation, with seconds if it should fade in, or a flash.")
 		}
 		if !c.Flash {
-			i := slices.IndexFunc(lights.Looks, func(l KnownLook) bool { return l.ID == c.Look })
-			if i < 0 {
-				i = slices.IndexFunc(lights.Looks, func(l KnownLook) bool { return strings.EqualFold(l.Name, strings.TrimSpace(c.Look)) })
+			name := strings.Join(strings.Fields(c.Look), " ")
+			if i := saved(name); i >= 0 {
+				name = lights.Looks[i].Name
 			}
-			if i < 0 {
-				return nil, mcp.Refusal(fmt.Sprintf("There is no saved look “%s”. Set the lights that way with set_lights, or animate_lights, and save it with save_setup first. Nothing was changed.", short(c.Look, 60)))
-			}
-			name := lights.Looks[i].Name
 			if strings.ContainsAny(name, "[]\n") {
 				return nil, mcp.Refusal(fmt.Sprintf("The look “%s” has a bracket in its name, which a cue can't have. Rename it with change_setup. Nothing was changed.", short(name, 60)))
 			}
@@ -136,6 +149,9 @@ func (a asker) lightCues(ctx context.Context, args struct {
 				}
 				mark = "[lights: " + name + ", " + strconv.FormatFloat(*c.Seconds, 'f', -1, 64) + " seconds]"
 			}
+		}
+		if prompter.Colours == nil && len([]rune(mark)) > oldCue {
+			return nil, mcp.Refusal(fmt.Sprintf("“%s” is too long a cue for this PiPrompter, which would show it as words to read. Update it, or say it shorter. Nothing was changed.", short(mark, 60)))
 		}
 		at, times := cuePlace(script, c.Before)
 		switch {
@@ -164,6 +180,34 @@ func (a asker) lightCues(ctx context.Context, args struct {
 		said["undo"] = scriptUndo(got.Before, got.Filename, "")
 	}
 	return a.did("Set light cues in a script", said, nil)
+}
+
+// sayable asks Multicam about the cues that aren't a saved look: a colour, an animation, and on which lights.
+func (a asker) sayable(ctx context.Context, cues []lightCue, saved func(string) int) error {
+	names := []string{}
+	for _, c := range cues {
+		if name := strings.Join(strings.Fields(c.Look), " "); !c.Flash && name != "" && saved(name) < 0 {
+			if len([]rune(name)) > longestCue-20 || strings.ContainsAny(name, "[]") {
+				return mcp.Refusal(fmt.Sprintf("“%s” is too long for a cue, or has a bracket in it. Nothing was changed.", short(name, 60)))
+			}
+			names = append(names, name)
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	var said struct {
+		Unknown map[string]string `json:"unknown"`
+	}
+	if a.app(ctx, cameras, "POST", "/api/lights/cue/check", object{"names": names}, &said) != nil || said.Unknown == nil {
+		return mcp.Refusal(fmt.Sprintf("There is no saved look “%s”, and this Multicam only takes saved looks in a script. Set the lights that way with set_lights, or animate_lights, and save it with save_setup first. Nothing was changed.", short(names[0], 60)))
+	}
+	for _, name := range names {
+		if why := said.Unknown[name]; why != "" {
+			return mcp.Refusal(short(why, 200) + ". Nothing was changed.")
+		}
+	}
+	return nil
 }
 
 // cuesIn is every light cue a script has, with the words it comes at.

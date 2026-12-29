@@ -105,10 +105,11 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 		{Name: "redo_line", Title: "Read lines again", Risky: true,
 			Description: "Have the person read lines again. The prompter shows each in turn, and every new take is saved with the line it belongs to. This records. " + recording + " To only move the script to a line, give go_to, which records nothing by itself. While lines are being read again, go_to goes back to one of them, or adds another. If the words are there and the take was only cut wrong, use correct_recording and read nothing again.",
 			Input: object{"session": text("The recording's id. Leave it out for the one on the prompter"), "lines": object{"type": "array", "items": object{"type": "integer"}, "description": "The lines' numbers, from check_recording. Leave it out for every line that is flagged"},
-				"go_to": whole("Only move the script to this line")}, Do: withArgs(a.redoLine)},
+				"go_to":     whole("Only move the script to this line"),
+				"no_screen": yesNo("true: start even if no screen shows the script. Only when the person says that they don't need to see it")}, Do: withArgs(a.redoLine)},
 		{Name: "open_page", Title: "Show a screen of Studio", Required: []string{"page"},
 			Description: "Turn Studio's window on this machine to any of its screens, for the person to see. It uses the window that is open, also one in a browser, and opens one only if there is none: window in the answer says which it was. prompter is the script as it is read; remote is what runs the prompter, with the takes. It works while recording too. Only say that it is showing when the answer does: showing is true once the screen itself has said so.",
-			Input: object{"page": pick("Which screen. clips is the clips coming in from a card or camera", screenNames...), "settings": pick("With settings: which entry of it", settingsEntries...),
+			Input: object{"page": pick("Which screen. clips is the clips coming in from a card or camera, rescue is getting lost clips back and repairing videos", screenNames...), "settings": pick("With settings: which entry of it", settingsEntries...),
 				"setting": text("With settings: a setting there to go to, by its name, such as Voice control"), "new_window": yesNo("Open Studio's own window afresh. Only when the person can't find the one that is open")}, Do: withArgs(a.openPageFor)},
 	}
 }
@@ -439,7 +440,7 @@ func (a asker) addPart(ctx context.Context, args struct {
 	}
 	id, err := a.running().AddPart(project, args.Name, args.Kind, projects.Edit{Day: &args.Day, Script: script, Scene: scene, Look: look})
 	a.orderChanged(err)
-	return a.did("Add the part “"+short(args.Name, 60)+"” to "+a.projectName(project), object{"part": id, "project": project, "script": script}, asRefusal(err))
+	return a.did("Add the part “"+short(args.Name, 60)+"” to "+a.projectName(project), object{"part": id, "project": project, "script": script, "next": "film_part puts its script on the prompter."}, asRefusal(err))
 }
 
 // sceneOrLook finds what a part is to be filmed with. "none" takes it off, and nothing given leaves it as it is.
@@ -778,9 +779,10 @@ func (a asker) prompterSettings(ctx context.Context, args struct {
 }
 
 func (a asker) redoLine(ctx context.Context, args struct {
-	Session string `json:"session"`
-	Lines   []int  `json:"lines"`
-	GoTo    *int   `json:"go_to"`
+	Session  string `json:"session"`
+	Lines    []int  `json:"lines"`
+	GoTo     *int   `json:"go_to"`
+	NoScreen bool   `json:"no_screen"`
 }) (any, error) {
 	if args.GoTo != nil {
 		var got object
@@ -794,37 +796,22 @@ func (a asker) redoLine(ctx context.Context, args struct {
 		what = fmt.Sprintf("record %d lines again", len(args.Lines))
 	}
 	return a.recording(ctx, fmt.Sprint("redo ", args.Session, args.Lines), what, func(ctx context.Context) (any, error) {
+		if !args.NoScreen {
+			if err := a.canBeRead(ctx); err != nil {
+				return nil, err
+			}
+		}
 		var got object
 		err := a.assistDo(ctx, "redo", object{"recording": args.Session, "lines": args.Lines}, &got)
 		if err == nil {
 			a.show("prompter")
 			quietNow(got)
+			if !args.NoScreen {
+				a.stillThere(ctx, got)
+			}
 		}
 		return got, err
 	})
-}
-
-// ---- What is on the screen
-
-// settled waits a moment for the prompter's screen to say that it shows the script it was given, and says how that went.
-func (a asker) settled(ctx context.Context) object {
-	var got object
-	for range 8 {
-		var err error
-		if got, err = a.now(ctx); err != nil {
-			return nil
-		}
-		screens, _ := got["screens"].([]any)
-		if len(screens) > 0 && !slices.ContainsFunc(screens, func(v any) bool { s, _ := v.(object); right, _ := s["right_script"].(bool); return !right }) {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return got
-		case <-time.After(500 * time.Millisecond):
-		}
-	}
-	return got
 }
 
 // mayAlways is what to tell an AI that has to ask each time.

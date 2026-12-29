@@ -224,6 +224,11 @@ func (h *Hub) film(r *http.Request) (Filmed, error) {
 	if err != nil {
 		return Filmed{}, err
 	}
+	if part.Script != nil && mayOpenIt(r.Context()) {
+		if a, ok := find(h.Apps(r.Context()), thePrompter); ok && a.Installed && !a.Running {
+			h.openFor(r.Context(), a) // if it can't be, putting its script there says why
+		}
+	}
 	h.tellPrompter(r.Context()) // before its script, which it then knows is for this part
 	var v Filmed
 	if part.Script != nil {

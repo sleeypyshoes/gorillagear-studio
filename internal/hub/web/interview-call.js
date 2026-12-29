@@ -8,8 +8,9 @@ export const asker = (base, headers = {}) => async (path, { json, bytes, signal 
   const send = json !== undefined || bytes !== undefined;
   const res = await fetch(base + path, { cache: 'no-store', signal, headers: { ...headers, ...(send && { 'Content-Type': bytes ? 'application/octet-stream' : 'application/json' }) },
     ...(send && { method: 'POST', body: bytes || JSON.stringify(json) }) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { said: !!data.error && res.status < 500, status: res.status, pin: data.needs_pin });
+  const data = await res.json().catch(() => undefined);
+  if (!res.ok) throw Object.assign(new Error(data?.error || 'Something went wrong.'), { said: !!data?.error && res.status < 500, status: res.status, pin: data?.needs_pin });
+  if (data === undefined) throw new Error('The answer was cut off.');
   return data;
 };
 

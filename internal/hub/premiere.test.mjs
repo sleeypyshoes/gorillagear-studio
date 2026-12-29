@@ -59,18 +59,18 @@ const time = (t) => ({ ticks: String(Math.round(t)), seconds: t / TICKS });
 const list = (from, count) => new Proxy({}, { get: (_, k) => (k === count ? from().length : from()[k]), has: (_, k) => k in from() });
 const clip = (track, path, start, end, inside) => {
   const c = { nodeId: `n${++ids}`, name: path.split('/').pop(), a: start, b: end, inside, path, level: 0.177827941, mediaType: 'x',
-    get start() { return time(c.a); }, get end() { return time(c.b); }, set end(t) { c.b = Number(t.ticks); }, get duration() { return time(c.b - c.a); }, get inPoint() { return time(c.inside); }, get outPoint() { return time(c.inside + c.b - c.a); },
-    getSpeed: () => 1, isSpeedReversed: () => 0, isAdjustmentLayer: () => false, isSelected: () => false, setSelected() {}, getLinkedItems: () => null, disabled: false,
+    get start() { return time(c.a); }, set start(t) { c.a = Number(t.ticks ?? t); }, get end() { return time(c.b); }, set end(t) { c.b = Number(t.ticks ?? t); }, get duration() { return time(c.b - c.a); }, get inPoint() { return time(c.inside); }, set inPoint(t) { c.inside = Number(t.ticks ?? t); }, get outPoint() { return time(c.inside + c.b - c.a); }, set outPoint(t) {},
+    getSpeed: () => 1, isSpeedReversed: () => 0, isAdjustmentLayer: () => false, isSelected: () => false, setSelected() {}, mates: null, getLinkedItems: () => (c.mates ? list(() => c.mates, 'numItems') : null), disabled: false,
     projectItem: { nodeId: `p-${path}`, name: path, getMediaPath: () => path, isOffline: () => false },
     remove() { track.all.splice(track.all.indexOf(c), 1); }, move(by) { c.a += Number(by.ticks); c.b += Number(by.ticks); } };
-  const volume = { displayName: 'Volume', matchName: 'Internal Volume Stereo', properties: { numItems: 1, 0: { displayName: 'Level', getValue: () => c.level, setValue: (v) => { c.level = v; return true; } } } };
+  const volume = { displayName: 'Volume', matchName: 'Internal Volume Stereo', properties: { numItems: 1, 0: { displayName: 'Level', isTimeVarying: () => false, getValue: () => c.level, setValue: (v) => { c.level = v; return true; } } } };
   c.components = { numItems: 1, 0: volume };
   return c;
 };
 const mgt = (c) => { c.words ??= ['BIKE NAME', '00 kg'].map((said) => JSON.stringify({ textEditValue: said })); return { properties: { numItems: 2, ...c.words.map((_, i) => ({ displayName: `t${i}`, getValue: () => c.words[i], setValue: (v) => { c.words[i] = v; } })) } }; };
 const track = (name) => { const t = { name, all: [], changes: [], overwriteClip(item, at) { const from = Number(at.ticks), c = clip(t, item.getMediaPath(), from, from + item.b - item.a, item.a); c.projectItem = item; c.level = 0.177827941; for (const o of [...t.all]) { if (o.a >= c.a && o.b <= c.b) t.all.splice(t.all.indexOf(o), 1); else if (o.a < c.a && o.b > c.a) o.b = c.a; } t.all.push(c); }, muted: false, isMuted: () => t.muted, setMute: (m) => { t.muted = !!m; }, isLocked: () => false, isTargeted: () => true }; t.clips = list(() => t.all, 'numItems'); t.transitions = list(() => t.changes, 'numItems'); return t; };
 // A file or a folder in the project's own list
-const item = (id, path) => { const i = { nodeId: id, name: basename(path), type: 1, a: 0, b: 60 * TICKS, isOffline: () => false, getMediaPath: () => path, getInPoint: (kind) => time(kind === 1 ? 0 : i.a), getOutPoint: (kind) => time(kind === 1 ? 0 : i.b), setInPoint(s) { if (s * TICKS >= i.b) throw new Error('after the end'); i.a = s * TICKS; }, setOutPoint(s) { if (s * TICKS <= i.a) throw new Error('before the start'); i.b = s * TICKS; } }; return i; };
+const item = (id, path) => { const film_file = /\.mp4$/i.test(path), frame = (t) => (film_file ? Math.floor(t / FRAME + 1e-6) * FRAME : t), i = { nodeId: id, name: basename(path), type: 1, a: 0, b: 60 * TICKS, isOffline: () => false, getMediaPath: () => path, getInPoint: (kind) => time(kind === 1 && !film_file ? 0 : i.a), getOutPoint: (kind) => time(kind === 1 && !film_file ? 0 : i.b), setInPoint(s) { if (s * TICKS >= i.b) throw new Error('after the end'); i.a = frame(s * TICKS); }, setOutPoint(s) { if (s * TICKS <= i.a) throw new Error('before the start'); i.b = frame(s * TICKS); } }; return i; };
 const folder = (id, name) => { const all = []; return { nodeId: id, name, type: 2, all, children: list(() => all, 'numItems') }; };
 const main = { numSequences: 0 }, sequences = main;
 const captions = [];
@@ -81,7 +81,7 @@ const add = (name, from, sequences = main) => {
     importMGT(p, at, v) { const c = clip(s.v[v], p, Number(at), Number(at) + 10 * TICKS, 0); if (p.includes('Bike')) c.getMGTComponent = () => mgt(c); s.v[v].all.push(c); return c; },
     get end() { return String(Math.max(0, ...[...s.v, ...s.s].flatMap((t) => t.all.map((c) => c.b)))); },
     settings: { videoDisplayFormat: 101, videoFrameRate: time(FRAME), videoFrameWidth: 1920, videoFrameHeight: 1080 }, projectItem: { nodeId: `seq-${sequences.numSequences}-${name}`, name, type: 1 }, getSettings: () => ({ ...s.settings }), setSettings(to) { s.settings = to; s.frameSizeHorizontal = to.videoFrameWidth; s.frameSizeVertical = to.videoFrameHeight; return true; },
-    autoReframeSequence(w, h, preset, called) { const n = add(called, s); n.setSettings({ ...n.settings, videoFrameWidth: Math.floor(1080 * w / h) }); return n; }, exportAsFinalCutProXML(to) { writeFileSync(to, `<xmeml>${s.name}</xmeml>`); return true; }, insertAudioTrackAt(at, n) { for (; n--;) s.s.splice(at, 0, track('new')); }, insertVideoTrackAt(at, n) { for (; n--;) s.v.splice(at, 0, track('new')); }, linkSelection() {},
+    autoReframeSequence(w, h, preset, called) { const n = add(called, s); n.setSettings({ ...n.settings, videoFrameWidth: Math.floor(1080 * w / h) }); return n; }, exportAsFinalCutProXML(to) { writeFileSync(to, `<xmeml>${s.name}</xmeml>`); return true; }, insertAudioTrackAt(at, n) { for (; n--;) s.s.splice(at, 0, track('new')); }, insertVideoTrackAt(at, n) { for (; n--;) s.v.splice(at, 0, track('new')); }, linkSelection() {}, overwriteClip(i, at, v, a) { const both = [s.v[v], s.s[a]]; for (const t of both) t.overwriteClip(i, { ticks: at }); const mates = both.map((t) => t.all.at(-1)); for (const m of mates) m.mates = mates; },
     getCaptionTracks: () => captions.filter(([id]) => id === s.sequenceID), createCaptionTrack(item) { captions.push([s.sequenceID, readFileSync(item.getMediaPath(), 'utf8')]); return true; }, clone: () => { add(`${s.name} Copy`, s); return true; } };
   s.videoTracks = list(() => s.v, 'numTracks'); s.audioTracks = list(() => s.s, 'numTracks');
   for (const kind of ['v', 's']) from?.[kind].forEach((t, i) => t.all.forEach((c) => s[kind][i].all.push(clip(s[kind][i], c.path, c.a, c.b, c.inside))));
@@ -116,7 +116,7 @@ app.openDocument = (p) => {
 const jobs = [], heard_by = {};
 app.encoder = { ENCODE_ENTIRE: 0, ENCODE_IN_TO_OUT: 1, ENCODE_WORKAREA: 2, launchEncoder: () => true, isRunning: () => true, startBatch: () => true, bind: (what, f) => { heard_by[what] = f; }, setEmbeddedXMPEnabled() {}, setSidecarXMPEnabled() {},
   encodeSequence(s, to, preset) { jobs.push({ id: `job-${jobs.length + 1}`, name: s.name, to, preset }); return jobs.at(-1).id; } };
-const razor = (t) => ({ get numItems() { return t.all.length; }, getItemAt: (i) => ({ type: 'Clip', start: time(t.all[i].a), addTransition(what, start, code) {
+const razor = (t, all) => ({ get numItems() { return t.all.length; }, getItemAt: (i) => ({ type: 'Clip', name: t.all[i].name, start: time(t.all[i].a), end: time(t.all[i].b), moveToTrack(v, a) { const [c] = t.all.splice(i, 1), to = all[all.indexOf(t) + v + a]; c.nodeId = `n${++ids}`; c.remove = () => to.all.splice(to.all.indexOf(c), 1); to.all.push(c); }, addTransition(what, start, code) {
   const [h, m, sec, f] = code.split(':').map(Number), long = ((h * 3600 + m * 60 + sec) * 25 + f) * FRAME, c = t.all[i], edge = start ? c.a : c.b;
   const shared = t.all.some((o) => o !== c && (start ? o.b : o.a) === edge), from = shared ? edge - Math.floor(long / FRAME / 2) * FRAME : start ? edge : edge - long;
   t.changes.push({ name: what.name, start: time(from), end: time(from + long), nodeId: `t${++ids}` });
@@ -128,7 +128,8 @@ const razor = (t) => ({ get numItems() { return t.all.length; }, getItemAt: (i) 
 const stills = [];
 let photo;
 const named = (...names) => (name) => (names.includes(name) ? { name } : null);
-const qe = { project: { undoStackIndex: () => 1, getVideoTransitionByName: named('Cross Dissolve', 'Dip to Black', 'Dip to White'), getAudioTransitionByName: named('Constant Power'), getActiveSequence: () => ({ name: app.project.activeSequence.name, exportFrameJPEG(code, to) { stills.push([app.project.activeSequence.sequenceID, code]); writeFileSync(`${to}.jpg`, photo); return true; }, getVideoTrackAt: (i) => razor(app.project.activeSequence.v[i]), getAudioTrackAt: (i) => razor(app.project.activeSequence.s[i]) }) } };
+const qe = { project: { undoStackIndex: () => 1, getVideoTransitionByName: named('Cross Dissolve', 'Dip to Black', 'Dip to White'), getAudioTransitionByName: named('Constant Power'), getActiveSequence: () => ({ name: app.project.activeSequence.name, exportFrameJPEG(code, to) { stills.push([app.project.activeSequence.sequenceID, code]); writeFileSync(`${to}.jpg`, photo); return true; }, getVideoTrackAt: (i) => razor(app.project.activeSequence.v[i], app.project.activeSequence.v), getAudioTrackAt: (i) => razor(app.project.activeSequence.s[i], app.project.activeSequence.s),
+  removeVideoTrack: (i) => app.project.activeSequence.v.splice(i, 1), removeAudioTrack: (i) => app.project.activeSequence.s.splice(i, 1) }) } };
 const $ = { os: 'test', evalFile: (f) => vm.runInContext(readFileSync(f.fsName || f, 'utf8'), engine) };
 class OnDisk {
   static get myDocuments() { return new OnDisk(join(dir, 'documents')); }
@@ -174,6 +175,9 @@ const clicked = join(dir, 'clicked.txt');
 mkdirSync(join(dir, 'bin'));
 writeFileSync(join(dir, 'bin', 'xdg-open'), `#!/bin/sh\necho "$1" >> '${clicked}'\n`, { mode: 0o755 });
 
+// Every file is a minute long, to the program that measures them
+writeFileSync(join(dir, 'bin', 'ffprobe'), `#!/bin/sh\necho '{"streams":[{"codec_type":"video","duration_ts":60000,"time_base":"1/1000"}]}'\n`, { mode: 0o755 });
+
 const service = spawn(hub, ['--service', '--port', String(port), '--dir', dir], { stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, DISPLAY: ':none', PATH: `${join(dir, 'bin')}:${process.env.PATH}`, HOME: own, USERPROFILE: own, TMPDIR: temp, TEMP: temp, TMP: temp, POSTHOG_API_KEY: 'never', PREMIERE_MCP_CAPABILITIES: 'unsafe-script' } });
 const browser = await chromium.launch();
 try {
@@ -197,8 +201,8 @@ try {
   await page.click('[data-do=premiere][data-on=true]');
   await page.waitForSelector('[data-do=premiere][aria-pressed=true]');
   await page.screenshot({ path: join(pictures, '1-switch.png') });
-  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_copy_timeline', 'premiere_open_edit', 'premiere_show_timeline', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_template', 'premiere_look', 'premiere_add_sounds', 'premiere_transition', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on', 'premiere_short', 'premiere_xml']);
-  assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates'], 'one that may only look');
+  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_clips', 'premiere_files', 'premiere_copy_timeline', 'premiere_open_edit', 'premiere_show_timeline', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_template', 'premiere_look', 'premiere_add_sounds', 'premiere_transition', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on', 'premiere_change', 'premiere_add_files', 'premiere_save', 'premiere_short', 'premiere_xml']);
+  assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_clips', 'premiere_files'], 'one that may only look');
 
   const before = await call('premiere_project');
   assert.equal(before.file, file, JSON.stringify(before));
@@ -626,6 +630,70 @@ try {
   assert.equal(on.v[0].changes[0].name, 'Dip to Black');
   assert.match((await call('premiere_transition', { timeline: all_of, at: 40, kind: 'white' })).refused, /already covers/);
   assert.match((await call('premiere_transition', { timeline: all_of, at: 60, kind: 'white' })).refused, /no cut there/);
+
+  // Single clips: files are brought in, placed, moved, levelled and removed, and the project is saved
+  const extra = join(dir, 'extra.mp4'), tune = join(dir, 'tune.wav');
+  writeFileSync(extra, 'a film'); writeFileSync(tune, 'a tune');
+  assert.match((await call('premiere_add_files', { timeline: all_of, files: [join(dir, 'none.mp4')] })).refused, /no file at/);
+  assert.match((await call('premiere_add_files', { timeline: all_of, files: [its] })).refused, /isn't a video/);
+  assert.match((await call('premiere_add_files', { timeline: all_of, files: ['//other/share/a.mp4'] })).refused, /on this computer/);
+  const brought_ = await call('premiere_add_files', { timeline: all_of, files: [extra, tune], folder: 'B-roll' });
+  assert.deepEqual(brought_.items?.map((i) => i.name), ['extra.mp4', 'tune.wav'], JSON.stringify(brought_));
+  assert.equal((await call('premiere_add_files', { timeline: all_of, files: [extra], folder: 'B-roll' })).were_there, 1);
+  assert.deepEqual((await call('premiere_files', { folder: 'B-roll', find: 'tune' })).items.map((i) => i.item), [brought_.items[1].item]);
+  const [broll, tune_] = brought_.items.map((i) => i.item), source = its_own.items.find((i) => i.name === 'B-roll').all[0];
+  source.a = 3 * TICKS; source.b = 8 * TICKS; // the person's own marks on it
+  // A sound begins a quarter of a frame in, as a film's frame is only sure to be the right one from there
+  const heard_ = () => shape({ v: [], s: on.s })[3].map(([a, z, from]) => [a, z, Math.round(from * 10) / 10]);
+  const was_ = shape(on), change = (...changes) => call('premiere_change', { timeline: all_of, changes });
+  assert.match((await change({ do: 'place', item: broll, track: 'V2', at: 10, seconds: 2 }, { do: 'place', item: broll, track: 'V1', at: 10, seconds: 2 })).refused, /^Change 2, place: .* is on V1 there.*Nothing was changed/);
+  assert.deepEqual(shape(on), was_, 'the first of the two neither');
+  const placed_ = await change({ do: 'place', item: broll, track: 'V2', at: 10, from: 20, seconds: 2 }, { do: 'place', item: broll, track: 'V3', sound_track: 'A4', at: 30, seconds: 4 }, { do: 'place', item: tune_, sound_track: 'A4', at: 60, from: 5, seconds: 3 }, { do: 'name', track: 'A4', name: 'Effects' });
+  assert.equal(placed_.done, 4, JSON.stringify(placed_));
+  assert.deepEqual(placed_.new_ids.map((n) => n.clips.length), [1, 2, 1], 'only the halves that were asked for');
+  assert.deepEqual([shape(on)[1], shape(on)[2], on.s[3].name], [[[10, 12, 20]], [[30, 34, 0]], 'Effects']);
+  assert.deepEqual(heard_(), [[30, 34, 0], [60, 63, 5]]);
+  assert.deepEqual([source.a / TICKS, source.b / TICKS].map(Math.round), [3, 8], 'the marks are as they were');
+  const seen_ = (n) => call('premiere_clips', { timeline: all_of, tracks: n });
+  const pair = (await seen_(['V3', 'A4'])).tracks;
+  assert.deepEqual(pair.map((t) => [t.track, t.name, t.clips.map((c) => [c.start, Math.round(c.from * 10) / 10])]), [['V3', 'V3', [[30, 0]]], ['A4', 'Effects', [[30, 0], [60, 5]]]]);
+  assert.deepEqual(pair[0].clips[0].linked, [pair[1].clips[0].clip]);
+  // A graphic keeps its words on another track; a pair moves together; the ids of a moved one still work in the same list
+  const card = await call('premiere_template', { timeline: all_of, template: 'Bike Specs', lines: ['Tarmac', '7 kg'], at: 70, seconds: 2 });
+  assert.match(card.track, /^V\d$/, JSON.stringify(card));
+  const [{ clips: [card_] }] = (await seen_([card.track])).tracks.map((t) => ({ clips: t.clips.filter((c) => c.start === 70) }));
+  const moved = await change({ do: 'move', clip: pair[0].clips[0].clip, at: 40 }, { do: 'move', clip: card_.clip, track: `V${on.v.length + 1}`, at: 50 }, { do: 'switch', clip: card_.clip, on: false }, { do: 'level', clip: pair[1].clips[1].clip, db: -9 });
+  assert.equal(moved.done, 4, JSON.stringify(moved));
+  const top = on.v.at(-1).all[0];
+  assert.deepEqual([top.a / TICKS, top.b / TICKS, top.disabled, top.words.map((w) => JSON.parse(w).textEditValue)], [50, 52, true, ['Tarmac', '7 kg']]);
+  assert.deepEqual(moved.new_ids, [{ change: 2, clip: card_.clip, now: top.nodeId }]);
+  assert.deepEqual([shape(on)[2][0], heard_()], [[40, 44, 0], [[40, 44, 0], [60, 63, 5]]]);
+  const after_ = (await seen_(['A4'])).tracks[0].clips;
+  assert.deepEqual(after_.map((c) => c.db), [0, -9]);
+  assert.match((await change({ do: 'move', clip: again_.added[0].clips[0], at: 80 })).refused, /fade or a transition/);
+  assert.equal((await change({ do: 'remove', clip: after_[0].clip }, { do: 'remove', clip: after_[1].clip })).done, 2);
+  assert.deepEqual([shape(on)[2], on.s[3].all.length, shape(on)[0]], [[], 0, was_[0]], 'its picture went with it, and the gap stayed');
+  assert.match((await call('premiere_change', { timeline: 'id-0', changes: [{ do: 'name', track: 'V1', name: 'x' }] })).refused, /copy you made/);
+  assert.match((await change({ do: 'place', item: broll, track: 'V2', at: 20, from: -1, seconds: 2 })).refused, /less than 0/);
+  // Trimmed at either side, the picture alone too, which is how a hole is filled; and the empty tracks go
+  const [long_, last_] = (await change({ do: 'place', item: broll, track: 'V2', sound_track: 'A4', at: 100, from: 10, seconds: 5 }, { do: 'place', item: broll, track: 'V2', at: 107, from: 30, seconds: 5 })).new_ids.map((n) => n.clips);
+  assert.deepEqual((await seen_(['V2'])).black.at(-1), [105, 107]);
+  const cut_ = await change({ do: 'trim', clip: long_[0], at: 102 }, { do: 'trim', clip: long_[0], end: 107, alone: true });
+  assert.equal(cut_.done, 2, JSON.stringify(cut_));
+  assert.deepEqual([shape(on)[1].slice(-2), heard_()], [[[102, 107, 12], [107, 112, 30]], [[102, 105, 12]]]);
+  assert.equal((await seen_(['V2'])).black.at(-1)[1], 102, 'the hole is filled');
+  assert.match((await change({ do: 'trim', clip: long_[0], end: 108 })).refused, /is on V2 there/);
+  assert.match((await change({ do: 'trim', clip: last_[0], end: 160 })).refused, /change 1, trim/, 'past the end of its source');
+  assert.equal((await change({ do: 'level', clip: long_[1], db: -3 })).done, 1, 'and nothing is locked by that');
+  const full = [on.v, on.s].map((k) => k.filter((t) => t.all.length).length), before_ = [on.v.length, on.s.length];
+  assert.equal((await change({ do: 'tidy' }, { do: 'name', track: 'V1', name: 'Main' })).done, 2);
+  assert.deepEqual([[on.v.length, on.s.length], on.v[0].name], [full, 'Main']);
+  assert.notDeepEqual(before_, full, 'there were some');
+  const saves = its_own.saved, { request: to_save } = await call('premiere_save');
+  assert.equal(its_own.saved, saves, 'not before the yes');
+  const saved_ = await press(to_save, true);
+  assert.deepEqual([saved_.state, its_own.saved, saved_.result.saved], ['done', saves + 1, its], JSON.stringify(saved_));
+  assert.ok(existsSync(saved_.result.backup));
 
   // open_edit opens it in Premiere too, for a yes, with the project's own Premiere project in front
   const { request: asks } = await call('open_edit', { project: mine.id, in: 'premiere' });

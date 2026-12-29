@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Studio's icon. icon_clapper is the 32 by 32 drawing six times over, which stays inside every launcher's shape. -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/gg_midnight_accent" />
-    <foreground android:drawable="@drawable/icon_bars" />
+    <background android:drawable="@color/icon_behind" />
+    <foreground android:drawable="@drawable/icon_clapper" />
 </adaptive-icon>

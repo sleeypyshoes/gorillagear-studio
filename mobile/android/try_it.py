@@ -191,6 +191,25 @@ def tap(words: str, among: bool = False, below: int = 0, was: int = -1) -> bool:
     return True
 
 
+def on_screen() -> str:
+    shell("rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml 2>&1", check=False)
+    return shell("cat /sdcard/screen.xml", check=False)
+
+
+def enter(words: str) -> bool:
+    """Presses the button that says this by going to it with the Tab key. For a page that scrolls as a whole: Android then gives
+    places with the scroll taken off twice, and a tap on Ready opened the list above it."""
+    button = re.compile(rf'text="{re.escape(words)}"[^>]*focused="true"')
+    for _ in range(20):
+        if button.search(on_screen()):
+            shell("input keyevent ENTER")
+            return True
+        shell("input keyevent TAB")
+        time.sleep(0.5)
+    print("Tab never came to it:", re.findall(r'text="([^"]+)"', on_screen())[:40])
+    return False
+
+
 HEAR = """
 import json, time, sounddevice as s
 got = []
@@ -327,9 +346,10 @@ def main() -> None:
     say("the call screen can be opened", tap("Open the call screen", below=8))
     time.sleep(12)
     picture(a.out, "5b-call")
-    say("it can use the camera and the microphone", tap("Ready", below=8))
-    time.sleep(5)
+    pressed = enter("Ready")
+    begun = pressed and bool(wait(lambda: "<node" in (seen := on_screen()) and 'text="Ready"' not in seen, 20))
     picture(a.out, "5c-call")
+    say("it can use the camera and the microphone", begun)
     say("and leads back", tap("Back to Studio", below=8))
 
     own_camera(key)

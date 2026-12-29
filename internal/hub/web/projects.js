@@ -1,4 +1,5 @@
 // Projects: one video each, with its parts in order, and the page for sorting recordings into them.
+import { practising } from './practice.js';
 import { icon, px } from './art.js';
 import { binActions, binPage } from './bin.js';
 import { many, organiser, picture } from './organise.js';
@@ -349,7 +350,7 @@ function sortPage(data, ui) {
 
 // ---- Doing things
 
-export function projectActions({ ui, call, refresh, show, say, data, el, here, apps, openPrompter, openCameras, openSync, openList, others }) {
+export function projectActions({ repair, ui, call, refresh, show, say, data, el, here, apps, openPrompter, openCameras, openSync, openList, others }) {
   // What a device has, asked before anything is copied
   async function lookThere(from) {
     const d = ui.device;
@@ -528,7 +529,7 @@ export function projectActions({ ui, call, refresh, show, say, data, el, here, a
   };
 
   const org = organiser({ el, show, say, page: () => (ui.page !== 'projects' ? others() : data() && !data().error ? list : null) });
-  const list = projectList({ ui, data, here, call, refresh, say, top, bin, does, openList, org: () => org });
+  const list = projectList({ repair, ui, data, here, call, refresh, say, top, bin, does, openList, org: () => org });
 
   return {
     does,
@@ -569,7 +570,7 @@ export function projectActions({ ui, call, refresh, show, say, data, el, here, a
 
 // ---- The list, for organise.js
 
-function projectList({ ui, data, here, call, refresh, say, top, bin, does, openList, org }) {
+function projectList({ repair, ui, data, here, call, refresh, say, top, bin, does, openList, org }) {
   const LOOSE = 'loose';
   const recording = (r, parent) => ({ key: `${parent}~${r.id}`, kind: 'recording', id: r.id, parent, name: r.name || 'Recording', at: r.started, made: r.started, of: r,
     sub: [when(r), facts(r), r.places > 1 && `in ${r.places} parts`, !r.here && 'not on this machine right now'].filter(Boolean).join(', ') });
@@ -632,7 +633,7 @@ function projectList({ ui, data, here, call, refresh, say, top, bin, does, openL
           ['camera', 'voiceover'].includes(x.of.kind) && ['Choose its script', () => to('script')], ['Choose its lights', () => to('scene')]];
       }
       const shoot = (what) => () => call(`/api/shoots/${x.of.key}/open`, { what }).then(({ url }) => url && visit(url)).catch((e) => say(e.message));
-      return x.of.here && folders ? [x.of.has_edit && ['Open the edit', shoot('edit')], ['Open its folder', shoot('folder')]] : [];
+      return x.of.here && folders ? [x.of.has_edit && ['Open the edit', shoot('edit')], ['Open its folder', shoot('folder')], !practising && ['Repair a video in it', () => repair(x.of.key)]] : [];
     },
 
     async move(list, to, before) { return !!await send('/api/move', { items: list.map(wire), to: place(to), before }); },

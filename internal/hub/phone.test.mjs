@@ -39,6 +39,14 @@ try {
   assert.equal(await page.$('[data-do=full]'), null, 'it fills the screen already');
   await page.screenshot({ path: join(pictures, '1-home.png') });
 
+  // On the way to another page, what Studio was just saying is cut off. That isn't a new version: Home would come back in the other page's place
+  await page.evaluate(() => { window.before = true; });
+  let cut = 0;
+  await page.route('**/api/state?*', (r) => (cut++ ? r.continue() : r.fulfill({ contentType: 'application/json', body: '{"vers' })));
+  for (let i = 0; cut < 3; i++) { assert.ok(i < 100, 'it asks again'); await page.waitForTimeout(100); }
+  assert.equal(await page.evaluate(() => window.before), true, 'an answer that was cut off is no reason to start again');
+  await page.unroute('**/api/state?*');
+
   const said = page.waitForResponse((r) => r.url().includes('/api/shoots/'));
   await page.click('[data-what=folder]');
   assert.match((await (await said).json()).url, /^shareddocuments:\/\/\/.*\/Documents\/Shoots\/Bike%20review$/);
@@ -52,6 +60,7 @@ try {
   await page.fill('#iv-name', 'Winter rides');
   await page.fill('#iv-host', 'Sam');
   await page.fill('#iv-questions', 'How did it start?\nWhat would you pack?');
+  await page.click('[data-do=ivmeet]');
   await page.click('text=Make a Wi-Fi link');
   await page.waitForSelector('[data-do=ivscreen]');
   assert.equal(await page.locator('[data-do=ivscreen]').count(), 1, 'no window to choose');

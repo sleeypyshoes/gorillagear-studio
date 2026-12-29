@@ -25,6 +25,7 @@ import (
 	"github.com/sleeypyshoes/gorillagear-studio/internal/library"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/plugins"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/rescue"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
@@ -40,6 +41,9 @@ var (
 type Settings struct {
 	Open *bool  `json:"open_to_network,omitempty"` // nil: a Pi is open, a computer isn't
 	Link string `json:"link,omitempty"`            // the other machine's hub
+	// What that machine is called, so that it is known again at another address.
+	LinkName string `json:"link_name,omitempty"`
+	LinkKind string `json:"link_kind,omitempty"`
 	// What signs this hub in to the other one, if that has a PIN.
 	LinkToken   string   `json:"link_token,omitempty"`
 	Beside      []Beside `json:"beside,omitempty"`       // more machines with Studio on them: beside.go
@@ -76,6 +80,8 @@ type Hub struct {
 	far     farLine // to a guest who comes by an ordinary link (far.go)
 	heard   heardNote
 	turnsIn time.Duration
+	opensIn int                  // how many times an app that was started is looked for
+	tried   map[string]time.Time // when an app was last started for an AI, under starting
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
@@ -103,6 +109,9 @@ type Hub struct {
 	visits     visits
 	finder     finder
 	joining    joining
+	users      users      // the AIs that do things here now (using.go)
+	usedThere  sync.Map   // and those that did on each other machine when it was last heard: []InUse
+	compared   sync.Map   // when each machine beside this one was last held against the linked one
 	saidHello  sync.Map   // the sign-ins this machine told other ones its name with
 	lookingFor sync.Mutex // held while one of the machines beside this one is looked for
 	lookedFor  map[string]time.Time
@@ -157,6 +166,7 @@ type Hub struct {
 	whereIs   func(editor string) string // an editing program
 	editors   editorsHere
 	sounds    *library.Library // stock sounds and music, and the person's own
+	rescue    rescues          // lost clips and broken videos
 	hasScreen func() bool
 	hasKiosk  func() bool // a prompter's screen, on a machine with no desktop
 	installer installer
@@ -170,13 +180,14 @@ func New(dir, kind, machine string) *Hub {
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
 	h.installer = thisInstaller(kind)
-	h.premiere = &premiere.Program{Dir: dir}
+	h.premiere = &premiere.Program{Dir: dir, Tools: h.measures}
 	h.hearing = &shoots.Hearing{Dir: dir}
 	h.sounds = &library.Library{Dir: dir}
+	h.rescue.drives = rescue.Drives
 	h.edits, h.eachLook, h.eachOpen = edits.Open(dir), eachLook, time.Second
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
-	h.turnsIn = turnsIn
+	h.turnsIn, h.opensIn = turnsIn, 75
 	pages := &desktop.Pages{Dir: filepath.Join(dir, "windows")}
 	if exe, err := os.Executable(); err == nil {
 		pages.Look = desktop.Look{ID: "GORILLAGEAR.Studio", Name: "GORILLAGEAR Studio", Program: exe, Args: "--installed"} // the ID is in packaging/studio.iss too
@@ -370,7 +381,12 @@ func answer(w http.ResponseWriter, v any, err error) {
 			p = Problem{http.StatusInternalServerError, "Something went wrong. Try again."}
 		}
 		w.WriteHeader(p.Status)
-		v = map[string]string{"error": p.Text}
+		said := map[string]any{"error": p.Text}
+		var s unanswered
+		if errors.As(err, &s) && s.Why != "" {
+			said["away"], said["using"] = s.Why, append([]InUse{}, s.Using...)
+		}
+		v = said
 	}
 	json.NewEncoder(w).Encode(v)
 }

@@ -1,8 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The same bars, filling the little space a notification gives. -->
+<!-- The same clapperboard in one colour, which is all a notification shows. The G and the stripes are left open. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp" android:height="24dp" android:viewportWidth="36" android:viewportHeight="36">
-    <group android:translateX="-6" android:translateY="-6">
-        <path android:fillColor="#FFFFFF" android:pathData="M11,12h15a2,2 0 0 1 2,2v2a2,2 0 0 1 -2,2h-15a2,2 0 0 1 -2,-2v-2a2,2 0 0 1 2,-2z M17,21h20a2,2 0 0 1 2,2v2a2,2 0 0 1 -2,2h-20a2,2 0 0 1 -2,-2v-2a2,2 0 0 1 2,-2z M11,30h10a2,2 0 0 1 2,2v2a2,2 0 0 1 -2,2h-10a2,2 0 0 1 -2,-2v-2a2,2 0 0 1 2,-2z M28,30h9a2,2 0 0 1 2,2v2a2,2 0 0 1 -2,2h-9a2,2 0 0 1 -2,-2v-2a2,2 0 0 1 2,-2z" />
-    </group>
+    android:width="24dp" android:height="24dp" android:viewportWidth="32" android:viewportHeight="32">
+    <path android:fillColor="#FFFFFF" android:pathData="M29,0h3v1h-3z M25,1h7v1h-7z M20,2h5v1h-5z M27,2h3v1h-3z M31,2h1v1h-1z M16,3h7v1h-7z M26,3h3v1h-3z M31,3h1v1h-1z M12,4h4v1h-4z M19,4h3v1h-3z M25,4h4v1h-4z M31,4h1v1h-1z M7,5h8v1h-8z M18,5h3v1h-3z M25,5h3v1h-3z M29,5h3v1h-3z M3,6h4v1h-4z M11,6h3v1h-3z M17,6h3v1h-3z M24,6h5v1h-5z M0,7h7v1h-7z M10,7h3v1h-3z M16,7h9v1h-9z M0,8h1v1h-1z M3,8h3v1h-3z M9,8h3v1h-3z M16,8h4v1h-4z M0,9h1v1h-1z M2,9h3v1h-3z M8,9h8v1h-8z M0,10h4v1h-4z M7,10h5v1h-5z M0,11h32v1h-32z M0,12h32v1h-32z M0,13h32v1h-32z M0,14h13v1h-13z M19,14h13v1h-13z M0,15h11v1h-11z M21,15h11v1h-11z M0,16h10v1h-10z M22,16h10v1h-10z M0,17h9v1h-9z M14,17h4v1h-4z M22,17h10v1h-10z M0,18h9v1h-9z M13,18h6v1h-6z M21,18h11v1h-11z M0,19h8v1h-8z M12,19h20v1h-20z M0,20h8v1h-8z M12,20h20v1h-20z M0,21h8v1h-8z M12,21h4v1h-4z M23,21h9v1h-9z M0,22h8v1h-8z M12,22h4v1h-4z M23,22h9v1h-9z M0,23h8v1h-8z M12,23h4v1h-4z M23,23h9v1h-9z M0,24h8v1h-8z M13,24h5v1h-5z M22,24h10v1h-10z M0,25h9v1h-9z M14,25h3v1h-3z M22,25h10v1h-10z M0,26h10v1h-10z M21,26h11v1h-11z M0,27h11v1h-11z M20,27h12v1h-12z M0,28h13v1h-13z M18,28h14v1h-14z M0,29h32v1h-32z M0,30h32v1h-32z M1,31h30v1h-30z" />
 </vector>

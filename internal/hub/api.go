@@ -36,6 +36,7 @@ func (h *Hub) routes() http.Handler {
 		files.ServeHTTP(w, r)
 	})
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { answer(w, h.pong(r), nil) })
+	mux.HandleFunc("GET /api/using", func(w http.ResponseWriter, r *http.Request) { answer(w, map[string]any{"using": h.users.list()}, nil) })
 	mux.HandleFunc("GET /api/suite", func(w http.ResponseWriter, r *http.Request) { answer(w, h.Manifest(), nil) })
 	mux.HandleFunc("GET /api/state", func(w http.ResponseWriter, r *http.Request) {
 		if m := r.URL.Query().Get("machine"); m != "" {
@@ -91,6 +92,7 @@ func (h *Hub) routes() http.Handler {
 	h.podcastRoutes(mux)
 	h.editorRoutes(mux)
 	h.soundRoutes(mux)
+	h.rescueRoutes(mux)
 	h.pluginRoutes(mux)
 	h.pinRoutes(mux)
 	h.addDeviceRoutes(mux)
@@ -144,6 +146,7 @@ type State struct {
 	Joined   []Joined       `json:"joined"`       // the phones, tablets and computers that use it
 	SignedIn bool           `json:"signed_in"`    // and they had to sign in, so they can be signed out
 	Status   Status         `json:"status"`
+	Using    []InUse        `json:"using"`            // the AIs that do things here now
 	Update   *Update        `json:"update,omitempty"` // only for a page on this machine, where Studio updates itself
 }
 
@@ -172,7 +175,7 @@ func (h *Hub) state(r *http.Request) State {
 	st := State{Machine: Machine{h.Machine, h.Kind, h.form()}, Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.listed(),
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Editors: h.editorsNow(), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders), Setup: h.setupState()}
 	st.Editors.Sync = isLocal(r) && h.showsInSync(st.Apps) == nil
-	st.Asks, st.Joined = []Asker{}, []Joined{}
+	st.Asks, st.Joined, st.Using = []Asker{}, []Joined{}, h.users.list()
 	st.Beside = h.besides(h.mayLetIn(r))
 	st.SignedIn, _ = suite.PINRequired(h.Dir)
 	if h.mayLetIn(r) {
@@ -352,7 +355,7 @@ func (h *Hub) startQuietly(ctx context.Context, a suite.App) (suite.App, error) 
 	name := a.Name
 	if len(a.Launch) == 0 && h.onPhone() {
 		// They all start with the phone's own app, and this one takes longer than Studio does
-		a, ok := h.waitFor(ctx, a.ID, 75)
+		a, ok := h.waitFor(ctx, a.ID, h.opensIn)
 		if !ok {
 			return a, problem(http.StatusBadGateway, "%s isn't answering. Closing Studio and opening it again usually fixes that.", name)
 		}
@@ -367,7 +370,7 @@ func (h *Hub) startQuietly(ctx context.Context, a suite.App) (suite.App, error) 
 	if h.Kind != suite.Pi {
 		h.seen.started(a.ID)
 	}
-	a, ok := h.waitFor(ctx, a.ID, 75)
+	a, ok := h.waitFor(ctx, a.ID, h.opensIn)
 	if !ok {
 		return a, problem(http.StatusGatewayTimeout, "%s is taking a while to start.", name)
 	}
@@ -602,12 +605,14 @@ func (h *Hub) change(r *http.Request) error {
 		}
 	}
 	if ask.Link != nil {
-		link, _, err := h.checkLink(r.Context(), *ask.Link)
+		link, p, err := h.checkLink(r.Context(), *ask.Link)
 		if err != nil {
 			return err
 		}
 		if link != next.Link {
 			next.Link, next.LinkToken = link, ""
+			next.LinkName, next.LinkKind = p.Machine, p.Kind
+			next.Beside = without(next.Beside, link) // it is one or the other
 		}
 		if ask.PIN != "" && link != "" {
 			if next.LinkToken, err = h.signInTo(r, link, ask.PIN); err != nil {
