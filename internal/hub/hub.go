@@ -177,7 +177,7 @@ func New(dir, kind, machine string) *Hub {
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
 	h.installer = thisInstaller(kind)
-	h.premiere = &premiere.Program{Dir: dir}
+	h.premiere = &premiere.Program{Dir: dir, Tools: h.measures}
 	h.hearing = &shoots.Hearing{Dir: dir}
 	h.sounds = &library.Library{Dir: dir}
 	h.rescue.drives = rescue.Drives

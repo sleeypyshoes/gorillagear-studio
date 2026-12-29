@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -35,7 +36,7 @@ func (a asker) premiereEdits() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "premiere_listen", Title: "Listen to what is said", Required: []string{"timeline", "track"},
 			Description: "For footage with no words in premiere_words: listen to the files on one sound track, on this computer. Nothing is uploaded and nothing in Premiere changes. Pick the track with the clearest voice. It takes about a minute for every twenty of sound: call it again until its state is done, then read premiere_words. It hears English only and has no punctuation.",
-			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "track": object{"type": "integer", "minimum": 0, "description": "The sound track's index, from premiere_timeline"}},
+			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "track": object{"type": "integer", "minimum": 0, "description": "The sound track, counted from 0: 0 is A1 in Premiere"}},
 			Do:          withArgs(a.premiereListen)},
 		{Name: "premiere_cut", Title: "Cut a copy down", Required: []string{"timeline", "length", "what", "pieces"},
 			Description: "Cut your copy of a timeline down, on every track at once so it stays in sync, and close the gaps. Give every piece in one call: the times are those before any cut, and all of them change afterwards. Leave a little air around speech. A long cut takes minutes, and the person should leave Premiere alone until it ends.",
@@ -48,7 +49,7 @@ func (a asker) premiereEdits() []mcp.Tool {
 				"design": pick("title is large and in the middle, name sits at the bottom. title if left out", "title", "name"), "at": seconds("When it comes on"), "seconds": seconds("How long it stays. 5 if left out")},
 			Do: withArgs(a.premiereTitle)},
 		{Name: "premiere_template", Title: "Add a graphic", Required: []string{"timeline", "template", "lines", "at"},
-			Description: "Put one of the person's Premiere graphics templates on your copy, above the pictures, with your words in it. Read premiere_templates first. Do this after cutting, and in order of time: each one before another needs a track more. Then look at it with premiere_look.",
+			Description: "Put one of the person's Premiere graphics templates on your copy, above the pictures, with your words in it. Read premiere_templates first. Do this after cutting, and in order of time: each one before another needs a track more. Then look at it with premiere_look. premiere_change moves it to another time or track, with its words.",
 			Input: object{"timeline": text(ownCopy), "template": text("Its name, from premiere_templates"),
 				"lines": object{"type": "array", "minItems": 1, "maxItems": 40, "items": object{"type": "string", "maxLength": 1000}, "description": "What to write in each of its places for words, in their order. Give one for each: any left out keep the template's example words"},
 				"at":    seconds("When it comes on"), "seconds": seconds("How long it stays. 5 if left out")},
@@ -61,8 +62,8 @@ func (a asker) premiereEdits() []mcp.Tool {
 		a.addSoundsTool(), a.transitionTool(),
 		{Name: "premiere_sound", Title: "Set the sound", Required: []string{"timeline"},
 			Description: "On your copy, set how loud every clip on one sound track is, or switch the track off or on. Or name one clip instead, to set how loud that one is and to fade it. You can't hear it: say what you set and ask the person to listen.",
-			Input: object{"timeline": text(ownCopy), "track": object{"type": "integer", "minimum": 0, "description": "The sound track's index, from premiere_timeline"},
-				"clip": text("Or one sound clip: its nodeId, from premiere_timeline"), "fade_in": seconds("With clip: how long it takes to come up"), "fade_out": seconds("With clip: how long it takes to go"),
+			Input: object{"timeline": text(ownCopy), "track": object{"type": "integer", "minimum": 0, "description": "The sound track, counted from 0: 0 is A1 in Premiere"},
+				"clip": text("Or one sound clip: its id, from premiere_clips"), "fade_in": seconds("With clip: how long it takes to come up"), "fade_out": seconds("With clip: how long it takes to go"),
 				"db": object{"type": "number", "minimum": -60, "maximum": 12, "description": "Decibels. 0 is as recorded"}, "heard": object{"type": "boolean", "description": "false switches the track off, true on"}},
 			Do: withArgs(a.premiereSound)},
 		{Name: "premiere_subtitles", Title: "Add subtitles", Required: []string{"timeline"},
@@ -375,6 +376,23 @@ func (h *Hub) hears(ctx context.Context) ([]string, error) {
 		return nil, mcp.Refusal("This PiPrompter is too old to listen to a file. Ask the person to update it.")
 	}
 	return append(slices.Clone(app.Launch), "-m", "autocue.hear"), nil
+}
+
+// measures is the folder with ffprobe that came with PiPrompter, for how long a file is.
+func (h *Hub) measures(ctx context.Context) string {
+	app, _ := find(h.Apps(ctx), "piprompter")
+	if !app.Installed || len(app.Launch) == 0 {
+		return ""
+	}
+	beside := filepath.Dir(app.Launch[0])
+	for _, dir := range []string{"_internal/tools", "../Frameworks/tools", "../Resources/tools"} {
+		for _, name := range []string{"ffprobe.exe", "ffprobe"} {
+			if st, err := os.Stat(filepath.Join(beside, dir, name)); err == nil && st.Mode().IsRegular() {
+				return filepath.Join(beside, dir)
+			}
+		}
+	}
+	return ""
 }
 
 const listenFor = 20 * time.Second // how long one call holds on
@@ -708,7 +726,7 @@ func (a asker) graphic(ctx context.Context, timeline, template string, lines []s
 		if err != nil {
 			return a.did("add a graphic in Premiere", nil, premiereSays(err))
 		}
-		out := object{"timeline": t.ID, "at": round(from), "seconds": round(long), "video_track": track}
+		out := object{"timeline": t.ID, "at": round(from), "seconds": round(long), "video_track": track, "track": premiere.Label(true, track)}
 		check := []string{}
 		if !got.Worded() {
 			check = append(check, "Premiere can't confirm the words in it.")
