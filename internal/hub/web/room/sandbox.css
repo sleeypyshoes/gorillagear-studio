@@ -349,11 +349,14 @@ a.button.main:hover { background:var(--accent-hover); }
 #badges .lvcard > * { flex:none; }
 
 /* The view cube: click a face to see the room from that side. */
-#cube-box { position:absolute; right:12px; top:12px; z-index:4; display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 10px 8px; border-radius:16px; background:var(--veil); user-select:none; }
+#cube-box { position:absolute; right:12px; top:12px; z-index:4; display:flex; flex-direction:column; align-items:center; gap:8px; padding:12px 6px 8px; border-radius:16px; background:var(--veil); user-select:none; }
 #cube-stage { width:86px; height:86px; display:grid; place-items:center; cursor:grab; touch-action:none; }
 #cube-stage.spinning { cursor:grabbing; }
-#cube { position:relative; width:58px; height:58px; transform-style:preserve-3d; transition:transform .38s cubic-bezier(.3,.9,.3,1); pointer-events:none; }
-#cube .face, #cube .corner { pointer-events:auto; }
+#cube { position:relative; width:58px; height:58px; transform-style:preserve-3d; pointer-events:none; }
+#cube .face, #cube .corner, #cube .edge { pointer-events:auto; }
+.cube-row { display:flex; align-items:center; gap:2px; }
+.cube-row .round { width:28px; height:28px; min-height:0; padding:0; border-radius:50%; background:transparent; color:var(--muted); font-size:16px; line-height:1; }
+.cube-row .round:hover { background:var(--raised-2); color:var(--text); }
 #cube-stage.spinning #cube { transition:none; }
 #cube .face { position:absolute; inset:0; min-height:0; padding:0; border-radius:4px; border:1.5px solid var(--line); background:var(--raised-2); color:var(--muted); font-size:12.5px; font-weight:700; letter-spacing:.02em; display:grid; place-items:center; backface-visibility:hidden; cursor:pointer; }
 #cube .face:hover { background:var(--line); color:var(--text); }
@@ -365,6 +368,10 @@ a.button.main:hover { background:var(--accent-hover); }
 #cube .f-top { transform:rotateX(90deg) translateZ(29px); }
 #cube .corner { position:absolute; width:17px; height:17px; border-radius:50%; background:var(--muted); border:2px solid var(--raised-2); cursor:pointer; }
 #cube .corner:hover, #cube .corner.on { background:var(--accent); }
+#cube .edge { position:absolute; border-radius:4px; background:var(--line); cursor:pointer; }
+#cube .edge:hover, #cube .edge.on { background:var(--accent); }
+#cube .e-f { left:14px; right:14px; bottom:1px; height:8px; } #cube .e-b { left:14px; right:14px; top:1px; height:8px; }
+#cube .e-r { top:14px; bottom:14px; right:1px; width:8px; } #cube .e-l { top:14px; bottom:14px; left:1px; width:8px; }
 #cube .c-fr { right:-8px; bottom:-8px; } #cube .c-br { right:-8px; top:-8px; } #cube .c-bl { left:-8px; top:-8px; } #cube .c-fl { left:-8px; bottom:-8px; }
 #cube-home { min-height:26px; padding:0 10px; font-size:12px; border-radius:13px; background:transparent; color:var(--muted); }
 #cube-home:hover { background:var(--raised-2); color:var(--text); }

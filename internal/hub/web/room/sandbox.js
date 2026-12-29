@@ -145,7 +145,7 @@ const lockedSays = (p, to) => { const [, what, be, it] = lockOf(p); return `The 
 
 const state = {
   room: { w: 10, d: 5, h: 4 }, pieces: [], sel: -1,
-  view: "angle", back: "angle", angle: Math.PI / 4, side: 0, zoom: 1, pan: { x: 0, y: 0 },
+  view: "angle", back: "angle", angle: Math.PI / 4, tilt: Math.atan2(42.4, 60), side: 0, zoom: 1, pan: { x: 0, y: 0 },
   carry: false, held: 0, live: 0, lock: false, lockLights: false, lockCams: false, dim: 45, naming: false, runs: new Map(),
   hand: 0,     // the piece the pointer has hold of, moved yet or not
   framing: 0,  // the camera whose framing grid is up
@@ -496,6 +496,7 @@ function start3d() {
   size();
   renderer.setAnimationLoop((now) => {
     cast(now);
+    glide(now);
     for (const p of state.pieces) {
       const g = three.nodes.get(p.id);
       if (!g) continue;
@@ -562,29 +563,17 @@ function size() {
 // The room view: from above, from the front, or at an angle. At an angle the room spins left and right, always at the same height.
 function frame() {
   if (!three) return;
-  const { w, d, h } = state.room, c = three.camera, v = $("view"), aspect = (v.clientWidth || 600) / (v.clientHeight || 400);
-  const mid = new THREE.Vector3(w / 2, 0, d / 2), view = state.view === "cam" ? state.back : state.view;
-  let half;
-  if (view === "top") {
-    half = Math.max(d, w / aspect) / 2 * 1.12;
-    c.up.set(0, 0, -1); c.position.set(w / 2, 60, d / 2);
-  } else if (view === "front") {
-    // From one of the four sides: 0 front, 1 right, 2 back, 3 left.
-    const a = state.side * Math.PI / 2;
-    mid.y = h / 2; half = Math.max(h, (state.side % 2 ? d : w) / aspect) / 2 * 1.15;
-    c.up.set(0, 1, 0); c.position.set(w / 2 + Math.sin(a) * 60, h / 2, d / 2 + Math.cos(a) * 60);
-  } else {
-    const a = state.angle, across = Math.hypot(w, d);
-    mid.y = h * 0.4; half = Math.max(across / aspect, across * 0.58 + h * 0.82) / 2 * 1.08;
-    c.up.set(0, 1, 0); c.position.set(w / 2 + Math.sin(a) * 60, mid.y + 42.4, d / 2 + Math.cos(a) * 60);
+  const { w, d, h } = state.room, v = $("view"), aspect = (v.clientWidth || 600) / (v.clientHeight || 400);
+  const view = state.view === "cam" ? state.back : state.view;
+  // Which way round (0 is the front), how steeply down, how high the middle of the picture is, and how much it takes in.
+  if (view === "top") EYE.want = { az: 0, el: Math.PI / 2, y: 0, half: Math.max(d, w / aspect) / 2 * 1.12 };
+  else if (view === "front") EYE.want = { az: state.side * Math.PI / 2, el: 0, y: h / 2, half: Math.max(h, (state.side % 2 ? d : w) / aspect) / 2 * 1.15 };
+  else {
+    const across = Math.hypot(w, d), el = state.tilt;
+    EYE.want = { az: state.angle, el, y: h * 0.4, half: Math.max(across / aspect, across * Math.sin(el) + h * Math.cos(el)) / 2 * 1.08 };
   }
-  // The view slides only as far as zooming in has cut off, so the room never leaves the screen.
-  const pan = state.pan, most = half * Math.max(0, 1 - 1 / state.zoom);
-  pan.x = num(pan.x, -most * aspect, most * aspect, 0); pan.y = num(pan.y, -most, most, 0);
-  half /= state.zoom;
-  c.left = -half * aspect + pan.x; c.right = half * aspect + pan.x; c.top = half + pan.y; c.bottom = -half + pan.y;
-  c.lookAt(mid);
-  c.updateProjectionMatrix();
+  if (EYE.az === null || !EYE.glide || CALM.matches) arrive();
+  seeFrom();
   // The small map that shows while you look through a camera: the whole room from above.
   const m = three.mini, mh = Math.max(d, w / (16 / 9)) / 2 * 1.1;
   m.left = -mh * 16 / 9; m.right = mh * 16 / 9; m.top = mh; m.bottom = -mh;
@@ -592,23 +581,56 @@ function frame() {
   fade();
   cube();
 }
+// Where the room is seen from just now. It goes straight to where the view says while you drag, and glides there after a click on
+// the cube or a turn, so that the room moves as the cube does.
+const EYE = { az: null, el: 0, y: 0, half: 1, want: null, glide: false, at: 0 }, FAR_OFF = 73.5, STEEP = Math.atan2(42.4, 60);
+const CALM = matchMedia("(prefers-reduced-motion: reduce)");
+const shortWay = (to, from) => from + ((((to - from) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
+function arrive() {
+  const t = EYE.want;
+  EYE.az = shortWay(t.az, EYE.az ?? t.az); EYE.el = t.el; EYE.y = t.y; EYE.half = t.half; EYE.glide = false;
+}
+function seeFrom() {
+  const { w, d } = state.room, c = three.camera, v = $("view"), aspect = (v.clientWidth || 600) / (v.clientHeight || 400);
+  const sa = Math.sin(EYE.az), ca = Math.cos(EYE.az), se = Math.sin(EYE.el), ce = Math.cos(EYE.el), mid = new THREE.Vector3(w / 2, EYE.y, d / 2);
+  c.up.set(-sa * se, ce, -ca * se);
+  c.position.set(mid.x + sa * ce * FAR_OFF, mid.y + se * FAR_OFF, mid.z + ca * ce * FAR_OFF);
+  // The view slides only as far as zooming in has cut off, so the room never leaves the screen.
+  let half = EYE.half;
+  const pan = state.pan, most = half * Math.max(0, 1 - 1 / state.zoom);
+  pan.x = num(pan.x, -most * aspect, most * aspect, 0); pan.y = num(pan.y, -most, most, 0);
+  half /= state.zoom;
+  c.left = -half * aspect + pan.x; c.right = half * aspect + pan.x; c.top = half + pan.y; c.bottom = -half + pan.y;
+  c.lookAt(mid);
+  c.updateProjectionMatrix();
+}
+// One step of the glide, each time the picture is drawn.
+function glide(now) {
+  if (!EYE.glide || !EYE.want || !three) return;
+  const dt = Math.min(now - (EYE.at || now), 50), k = 1 - Math.exp(-dt / 95), t = EYE.want, az = shortWay(t.az, EYE.az);
+  EYE.at = now;
+  EYE.az += (az - EYE.az) * k; EYE.el += (t.el - EYE.el) * k; EYE.y += (t.y - EYE.y) * k; EYE.half += (t.half - EYE.half) * k;
+  if (Math.abs(az - EYE.az) < 0.003 && Math.abs(t.el - EYE.el) < 0.003) arrive();
+  seeFrom();
+  cube();
+}
 
 // ---------- the view cube ----------
 // A little cube in the corner that sits the way the room does. Click a face to look from that side, a corner
 // of its top for the angled view from there. There is no looking from underneath.
-const SIDES = ["front", "right", "back", "left"], TILT = { angle: deg(Math.atan2(42.4, 60)), top: 90, front: 0 };
-let cubeTurn = 0;   // degrees, never wrapped, so the cube always turns the short way round
+const SIDES = ["front", "right", "back", "left"];
 function cube() {
   const el = $("cube");
   if (!el) return;
   const view = state.view === "cam" ? state.back : state.view;
-  const want = -deg(view === "angle" ? state.angle : view === "front" ? state.side * Math.PI / 2 : 0);
-  cubeTurn += (((want - cubeTurn) % 360) + 540) % 360 - 180;
-  el.style.transform = `rotateX(${-TILT[view]}deg) rotateY(${cubeTurn}deg)`;
+  if (EYE.az === null) return;
+  el.style.transform = `rotateX(${(-deg(EYE.el)).toFixed(2)}deg) rotateY(${(-deg(EYE.az)).toFixed(2)}deg)`;
   for (const f of el.querySelectorAll(".face")) f.setAttribute("aria-pressed", String(f.dataset.face === "top" ? view === "top" : view === "front" && +f.dataset.face === state.side));
-  const corner = view === "angle" ? ((Math.round((state.angle - Math.PI / 4) / (Math.PI / 2)) % 4) + 4) % 4 : -1;
+  const quarters = (state.angle - Math.PI / 4) / (Math.PI / 2), sides = state.angle / (Math.PI / 2), on = (n) => Math.abs(n - Math.round(n)) < 0.01, which = (n) => ((Math.round(n) % 4) + 4) % 4;
+  const corner = view === "angle" && on(quarters) && Math.abs(state.tilt - STEEP) < 0.01 ? which(quarters) : -1;
+  const edge = view === "angle" && on(sides) && Math.abs(state.tilt - Math.PI / 4) < 0.01 ? which(sides) : -1;
   for (const k of el.querySelectorAll(".corner")) k.classList.toggle("on", +k.dataset.corner === corner);
-  $("cube-home").setAttribute("aria-pressed", String(view === "angle"));
+  for (const k of el.querySelectorAll(".edge")) k.classList.toggle("on", +k.dataset.edge === edge);
 }
 function cubeStarts() {
   const stage = $("cube-stage");
@@ -620,6 +642,7 @@ function cubeStarts() {
     if (!from.moved && Math.abs(dx) < 5) return;
     // Dragging the cube spins the room, as dragging the floor does.
     if (!from.moved) { from.moved = true; stage.setPointerCapture(e.pointerId); stage.classList.add("spinning"); if (state.view !== "angle") { if (state.view === "front") state.angle = state.side * Math.PI / 2; setView("angle"); } }
+    EYE.glide = false;
     state.angle -= dx * 0.012; from.x = e.clientX;
     frame();
   });
@@ -633,27 +656,40 @@ function cubeStarts() {
   stage.addEventListener("pointercancel", done);
   stage.addEventListener("click", (e) => {
     if (stage.dataset.dragged) return;
-    const corner = e.target.closest(".corner"), face = e.target.closest(".face");
-    if (corner) { state.angle = (+corner.dataset.corner * 2 + 1) * Math.PI / 4; setView("angle"); }
+    const corner = e.target.closest(".corner"), edge = e.target.closest(".edge"), face = e.target.closest(".face");
+    if (corner) { state.angle = (+corner.dataset.corner * 2 + 1) * Math.PI / 4; state.tilt = STEEP; setView("angle"); }
+    // An edge of the top: from that side, looking down at 45 degrees.
+    else if (edge) { state.angle = +edge.dataset.edge * Math.PI / 2; state.tilt = Math.PI / 4; setView("angle"); }
     else if (face && face.dataset.face === "top") setView("top");
     else if (face) { state.side = +face.dataset.face; setView("front"); }
     else return;
     sfx("quick-air-whoosh", 0.35);
   });
-  $("cube-home").addEventListener("click", () => { setView("angle"); sfx("quick-air-whoosh", 0.35); });
+  // Reset: the view the room opens in, with nothing zoomed or slid.
+  $("cube-home").addEventListener("click", () => { state.angle = Math.PI / 4; state.tilt = STEEP; state.zoom = 1; setView("angle"); sfx("quick-air-whoosh", 0.35); });
+  $("cube-left").addEventListener("click", () => { setView("turnback"); sfx("quick-air-whoosh", 0.35); });
+  $("cube-right").addEventListener("click", () => { setView("turn"); sfx("quick-air-whoosh", 0.35); });
 }
 
 const HINTS = {
   top: "Drag a piece to move it. Scroll zooms, and when zoomed in you can drag the floor to slide the view.",
-  front: "Looking only, from one side. Click the cube's Top or ⌂ Angle to move things.",
+  front: "Looking only, from one side. Click the cube's Top, or Reset, to move things.",
   angle: "Drag a piece to move it. Drag the floor to spin the room, or click a face of the cube. Scroll zooms, and right-drag slides the view when zoomed in.",
   cam: "This is the camera's shot. Drag to pan and tilt the camera, scroll to change its lens. 1 to 9 cut between cameras. Esc goes back to the room.",
 };
 function setView(view) {
   const quarter = Math.PI / 2;
   if (view === "cam" && !onAir()) { tell("Put a camera in the room first. It's the first thing on the shelf."); view = state.view; }
-  if (view === "turn" && state.view === "front") state.side = (state.side + 1) % 4;   // Turn walks round the four sides
-  else if (view === "turn") { state.view = "angle"; state.angle = (Math.floor((state.angle - quarter / 2) / quarter + 1e-6) + 1) * quarter + quarter / 2; }
+  const turning = view === "turn" ? 1 : view === "turnback" ? -1 : 0;
+  EYE.glide = true; EYE.at = 0;
+  if (turning && state.view === "front") state.side = (state.side + turning + 4) % 4;   // Turn walks round the four sides
+  else if (turning) {
+    // A quarter on from a corner or a side. From anywhere between, to the next corner that way.
+    const eighths = state.angle / (quarter / 2), corners = (state.angle - quarter / 2) / quarter;
+    state.view = "angle";
+    state.angle = Math.abs(eighths - Math.round(eighths)) < 1e-3 ? state.angle + turning * quarter
+      : (turning > 0 ? Math.floor(corners + 1e-6) + 1 : Math.ceil(corners - 1e-6) - 1) * quarter + quarter / 2;
+  }
   else {
     if (view === "cam" && state.view !== "cam") state.back = state.view;
     state.view = view;
@@ -1608,7 +1644,7 @@ function drag(canvas) {
       if (!grab.moved && Math.abs(dx) + Math.abs(dy) < 4) return;
       grab.moved = true; grab.x = e.clientX; grab.y = e.clientY;
       if (grab.mode === "work") work(dx, dy);
-      else if (grab.mode === "spin") { state.angle -= dx * 0.008; frame(); } else slide(dx, dy);
+      else if (grab.mode === "spin") { EYE.glide = false; state.angle -= dx * 0.008; frame(); } else slide(dx, dy);
       return;
     }
     const p = held ? held.p : state.carry ? chosen() : null;
@@ -3090,7 +3126,8 @@ async function studio() {
   const b = $("studio");
   b.disabled = true;
   $("unsure").replaceChildren();
-  say("Loading your studio model.");
+  const name = HAS.studio || "Your studio";
+  say(`Loading ${name}.`);
   try {
     const got = await (await fetch(asset("studio/studio.json"))).json();
     await need(got.pieces);
@@ -3098,10 +3135,10 @@ async function studio() {
     // The furniture is where the model has it, so it starts locked.
     state.lock = true; $("lock").checked = true;
     fill(got.room, got.pieces, true);
-    say(`Your studio, from your own 3D model: ${state.pieces.length} pieces, each where the model has it.`);
-    tell("Your studio. The furniture is locked where your model has it. Now add cameras, lights and people from the shelf.", 8000);
+    say(`${name}, from its own 3D model: ${state.pieces.length} pieces, each where the model has it.`);
+    tell(`${name}. The furniture is locked where the model has it. Now add cameras, lights and people from the shelf.`, 8000);
   } catch (e) {
-    say("The studio model couldn't be loaded. Try again.", true);
+    say(`${name} couldn't be loaded. Try again.`, true);
   } finally {
     b.disabled = false;
   }

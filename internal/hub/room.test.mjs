@@ -75,7 +75,7 @@ try {
   assert.match(answer.headers()['content-security-policy'], /script-src 'self'/, 'the page is under the rules');
   await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
   assert.equal(await seen(page, '#back'), 1, 'a way back');
-  assert.equal(await seen(page, '#mute') + await seen(page, '#skip') + await seen(page, '#studio') + await seen(page, '#build'), 0, 'no music, no model of anyone’s studio, no Claude');
+  assert.equal(await seen(page, '#mute') + await seen(page, '#skip') + await seen(page, '#build'), 0, 'no music, and no Claude');
   assert.equal(await seen(page, '#hire-open'), 1);
   assert.ok(await page.locator('#shelf').getByText('GORILLAGEAR kit').count());
   await page.click('#example');
@@ -88,6 +88,15 @@ try {
   assert.ok(asked.some((u) => u.pathname.endsWith('.glb')) && asked.some((u) => u.pathname.endsWith('.mp3') || u.pathname.includes('/room/sounds/')) || asked.some((u) => u.pathname.endsWith('.glb')), 'the models came');
   await page.reload();
   await page.waitForFunction((n) => document.querySelectorAll('#pieces li').length === n, pieces, { timeout: 30000 });
+  // GORILLAGEAR's own studio, from its model, and the view cube beside it
+  await page.click('#studio');
+  await page.waitForFunction(() => document.querySelectorAll('#pieces li').length > 15, null, { timeout: 30000 });
+  await page.waitForTimeout(2500);
+  await picture(page, '4b-studio-001');
+  await page.click('#cube .f-top', { position: { x: 29, y: 29 } });
+  await page.click('#cube-right');
+  await page.click('#cube-home');
+  await page.waitForTimeout(900);
   await Promise.all([page.waitForURL(home), page.click('#back')]);
   await page.waitForSelector('.rail');
   await page.close();

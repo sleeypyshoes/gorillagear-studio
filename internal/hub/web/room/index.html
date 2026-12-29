@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-tunes="" data-back="/">
+<html lang="en" data-tunes="" data-studio="GORILLAGEAR Studio 001" data-back="/">
 <head>
 <meta charset="utf-8">
 <title>Room builder</title>
@@ -196,7 +196,7 @@
     <div class="buttons"><button id="add-door" type="button">Add a door</button><button id="add-window" type="button">Add a window</button></div>
     <p class="hint">Doors and windows snap flat onto the nearest wall. Slide one along it, or drag it over to another wall.</p>
     <div class="buttons">
-      <button id="studio" type="button">Load my studio model</button>
+      <button id="studio" type="button">Load GORILLAGEAR Studio 001</button>
       <button id="example" type="button">Try an example room</button>
     </div>
     </div>
@@ -221,7 +221,7 @@
     <ul id="unsure" class="unsure"></ul>
     </div>
   </details>
-  <p class="credit">Furniture models are from Kenney's Furniture Kit and the jointed figure is from KayKit, both free for anyone to use (CC0). The sounds are from Studio's own free sound effects (CC0). People, cameras, lights, doors and windows are drawn here. The 3D drawing is done by three.js (MIT).</p>
+  <p class="credit">Furniture models are from Kenney's Furniture Kit and the jointed figure is from KayKit, both free for anyone to use (CC0). The sounds are from Studio's own free sound effects (CC0). People, cameras, lights, doors and windows are drawn here. "Load GORILLAGEAR Studio 001" shows GORILLAGEAR's own studio, from its 3D model. The 3D drawing is done by three.js (MIT).</p>
 </aside>
 <main>
   <div class="bar">
@@ -243,17 +243,23 @@
   <div id="view">
     <div id="labels"></div>
     <div id="cube-box" role="group" aria-label="Which side you see the room from">
+      <div class="cube-row">
+      <button id="cube-left" class="round" type="button" aria-label="Turn the room to the left" title="Turn the room to the left">⟲</button>
       <div id="cube-stage"><div id="cube">
         <button type="button" class="face f-top" data-face="top" title="From above">Top
           <i class="corner c-fr" data-corner="0" title="At an angle, from this corner"></i><i class="corner c-br" data-corner="1" title="At an angle, from this corner"></i>
           <i class="corner c-bl" data-corner="2" title="At an angle, from this corner"></i><i class="corner c-fl" data-corner="3" title="At an angle, from this corner"></i>
+          <i class="edge e-f" data-edge="0" title="From the front, looking down"></i><i class="edge e-r" data-edge="1" title="From the right, looking down"></i>
+          <i class="edge e-b" data-edge="2" title="From the back, looking down"></i><i class="edge e-l" data-edge="3" title="From the left, looking down"></i>
         </button>
         <button type="button" class="face f-front" data-face="0" title="From the front">Front</button>
         <button type="button" class="face f-right" data-face="1" title="From the right">Right</button>
         <button type="button" class="face f-back" data-face="2" title="From the back">Back</button>
         <button type="button" class="face f-left" data-face="3" title="From the left">Left</button>
       </div></div>
-      <button id="cube-home" type="button" aria-pressed="true" title="At an angle: the view for placing things. Drag the cube to spin the room.">⌂ Angle</button>
+      <button id="cube-right" class="round" type="button" aria-label="Turn the room to the right" title="Turn the room to the right">⟳</button>
+      </div>
+      <button id="cube-home" type="button" title="Back to the view the room opens in. Drag the cube to spin the room.">↺ Reset</button>
     </div>
     <div id="shot" hidden><span id="shot-says"></span></div>
     <button id="finder" type="button" hidden><span id="finder-says"></span></button>

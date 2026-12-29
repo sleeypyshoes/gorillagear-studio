@@ -26,6 +26,7 @@ On Windows it can also hold what works with Premiere Pro: [premiere-pro-mcp](htt
 - `models`: Kenney's [Furniture Kit](https://kenney.nl/assets/furniture-kit), CC0.
 - `people`: the mannequin and its animations from KayKit Character Animations by Kay Lousberg, CC0.
 - `sounds`: from Studio's own free sound effects, CC0.
+- `studio`: GORILLAGEAR Studio 001, a 3D model of GORILLAGEAR's own studio. Copyright GORILLAGEAR, all rights reserved: it is here for the room builder to show, and is not under the MIT licence.
 
 ## In the program itself
 
