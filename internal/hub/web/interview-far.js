@@ -6,6 +6,7 @@ const later = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const QUIET = 9000; // with nothing heard for this long the other end has gone
 const EARLY = 45000; // how long to wait to be introduced before asking again
 const MOST = 16; // questions of one page at a time
+const LONGEST = 20000; // to get to VDO.Ninja itself
 const gone = () => new Error('The other end isn’t there.');
 
 let toolkit;
@@ -23,7 +24,10 @@ const hash = async (text) => [...new Uint8Array(await crypto.subtle.digest('SHA-
 class Line {
   constructor(key) { Object.assign(this, { key, on: true, up: false, sdk: null, pc: null, begun: 0 }); }
 
-  async begin() {
+  /** Gets to VDO.Ninja, or gives up in time to try again. */
+  begin() { return Promise.race([this.#begin(), later(LONGEST).then(() => { throw gone(); })]); }
+
+  async #begin() {
     this.begun = Date.now();
     this.end();
     const SDK = await ninja();
@@ -45,7 +49,7 @@ class Line {
 export class FarGuest extends Line {
   constructor(key, told = () => {}) {
     super(key);
-    Object.assign(this, { told, line: null, n: 0, asked: new Map(), heard: 0, reached: false });
+    Object.assign(this, { told, line: null, n: 0, asked: new Map(), heard: 0, reached: 0, failed: false });
     this.#keep();
   }
 
@@ -86,10 +90,10 @@ export class FarGuest extends Line {
           if (Date.now() - this.heard > QUIET) this.#drop(this.line); else if (this.up) this.line.send('{"ping":1}');
         } else if (Date.now() - this.begun > EARLY) {
           const { sdk, id } = await this.begin();
-          this.reached = true;
+          Object.assign(this, { reached: this.reached || Date.now(), failed: false });
           sdk.view(id, { dataOnly: true }).catch(() => {}); // it waits for a call screen that isn't open yet
         }
-      } catch { this.reached = false; this.begun = Date.now() - EARLY + 4000; this.told(); }
+      } catch { Object.assign(this, { reached: 0, failed: true }); this.begun = Date.now() - EARLY + 4000; this.told(); }
     }
   }
 
@@ -99,7 +103,7 @@ export class FarGuest extends Line {
   asker(token = '') {
     return async (path, { json, signal } = {}) => {
       if (path === '/find') return { servers: this.servers };
-      if (!this.up) throw gone();
+      if (!this.up) throw Object.assign(gone(), { unsent: true });
       const n = ++this.n;
       const got = await new Promise((ok) => {
         this.asked.set(n, ok);
