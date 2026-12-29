@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -17,6 +18,7 @@ import (
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/timeline"
 )
 
 // Opening an edit in Premiere, for the button on the Editor page and for an AI alike. Each of Studio's projects has a Premiere
@@ -328,6 +330,42 @@ func (h *Hub) bringIn(ctx context.Context, b *bringing, who *asker) (brought, er
 			return out, err
 		}
 	}
+	name := short(filepath.Base(xml), 60)
+	note := func(by string) func(e *edits.Edit) error {
+		return func(e *edits.Edit) error {
+			e.Brought = &edits.Brought{File: filepath.Base(xml), Made: p.Edit.At, By: by}
+			for _, t := range out.timelines {
+				e.Brought.Timelines = append(e.Brought.Timelines, t.ID)
+			}
+			_, err := e.Add(edits.Long, out.main.Name, out.main.ID, out.main.Length)
+			return err
+		}
+	}
+	keep := func(did, by string) error {
+		if who != nil {
+			who.worked(worked{project: open.Path, studio: p.ID, what: did}, note(by))
+			return nil
+		}
+		err := h.edits.Change(b.edit, func(e *edits.Edit) error {
+			e.File = open.Path
+			e.Did("", did, time.Now())
+			return note(by)(e)
+		})
+		if err == nil {
+			h.redraw(b.edit)
+		}
+		return err
+	}
+	if e.Brought == nil && !b.again {
+		if list := importedAlready(open.Timelines, xml); list != nil { // the person used File, Import
+			out.was, out.by, out.timelines, out.main = true, "", list, mainOf(list, p.Name)
+			if err := keep("Found “"+name+"” in Premiere already", ""); err != nil {
+				return out, err
+			}
+			b.saying("Opening the timeline")
+			return out, h.premiere.Show(ctx, premiere.Place{Project: open.Path, Timeline: out.main.ID})
+		}
+	}
 	out.was, out.by = false, b.by
 	if !out.new {
 		b.saying("Backing up the project")
@@ -337,33 +375,18 @@ func (h *Hub) bringIn(ctx context.Context, b *bringing, who *asker) (brought, er
 	}
 	b.saying("Bringing the edit in")
 	if out.timelines, err = h.premiere.Import(ctx, open.Path, xml); err != nil {
-		return out, err
+		return out, notIn(err, open.Name, xml, len(open.Timelines) == 0, who != nil)
 	}
 	out.main = mainOf(out.timelines, p.Name)
-	name := short(filepath.Base(xml), 60)
-	put := func(e *edits.Edit) error {
-		e.Brought = &edits.Brought{File: filepath.Base(xml), Made: p.Edit.At, By: b.by}
-		for _, t := range out.timelines {
-			e.Brought.Timelines = append(e.Brought.Timelines, t.ID)
-		}
-		_, err := e.Add(edits.Long, out.main.Name, out.main.ID, out.main.Length)
-		return err
-	}
 	if who != nil {
 		who.copiesMu.Lock()
 		for _, t := range out.timelines {
 			who.copies = append(who.copies, workCopy{ai: who.who.ID, project: open.Path, timeline: t.ID})
 		}
 		who.copiesMu.Unlock()
-		who.worked(worked{project: open.Path, studio: p.ID, what: "Brought “" + name + "” into Premiere"}, put)
-	} else if err := h.edits.Change(b.edit, func(e *edits.Edit) error {
-		e.File = open.Path
-		e.Did("", "Brought “"+name+"” into Premiere", time.Now())
-		return put(e)
-	}); err != nil {
+	}
+	if err := keep("Brought “"+name+"” into Premiere", b.by); err != nil {
 		return out, err
-	} else {
-		h.redraw(b.edit)
 	}
 	b.saying("Adding the subtitles")
 	h.captionBrought(ctx, open.Path, &out, who)
@@ -377,6 +400,49 @@ func (h *Hub) bringIn(ctx context.Context, b *bringing, who *asker) (brought, er
 		}
 	}
 	return out, nil
+}
+
+// importedAlready finds an edit's timelines in a project when the person has brought its file in themselves: every one of them has to be
+// there, by name and as long.
+func importedAlready(open []premiere.Timeline, xml string) []premiere.Timeline {
+	want, err := timeline.Names(xml)
+	if err != nil || len(want) == 0 {
+		return nil
+	}
+	list := []premiere.Timeline{}
+	for _, w := range want {
+		i := slices.IndexFunc(open, func(t premiere.Timeline) bool {
+			return t.ID != "" && t.Name == w.Name && math.Abs(t.Length-w.Seconds) < 1 && !slices.ContainsFunc(list, func(had premiere.Timeline) bool { return had.ID == t.ID })
+		})
+		if i < 0 {
+			return nil
+		}
+		list = append(list, open[i])
+	}
+	return list
+}
+
+// notIn is what to say when Premiere wouldn't take an edit. The project is on its screen, and mustn't pass for the result.
+func notIn(err error, project, xml string, empty, ai bool) error {
+	var said premiere.Failed
+	if !errors.As(err, &said) || said.Quiet() {
+		return err
+	}
+	log.Print("Premiere didn't bring “", xml, "” in: ", err)
+	project = "“" + strings.TrimSuffix(project, ".prproj") + "”"
+	say := project + " is open in Premiere, but the edit isn’t in it"
+	if empty {
+		say = project + " is open in Premiere, but it’s empty: the edit isn’t in it"
+	}
+	again := "press the button here again"
+	if ai {
+		again = "call premiere_open_edit again"
+	}
+	say += ". Premiere didn’t bring the file in. In Premiere, choose File, Import, and pick " + xml + ". Then " + again + ", and Studio goes on from there."
+	if ai {
+		say += " Tell the person this. Premiere said: " + clean(said.Error())
+	}
+	return edits.Problem(say)
 }
 
 // captionBrought gives an edit that was just brought in its subtitles, and notes which timelines have them. An edit without
@@ -483,7 +549,7 @@ func mainOf(list []premiere.Timeline, project string) premiere.Timeline {
 // editFile is a project's finished edit, as a file to bring in.
 func (h *Hub) editFile(p projects.Shown) (string, error) {
 	if p.Edit == nil {
-		return "", edits.Problem("This project has no edit yet. Make it on the Projects page first.")
+		return "", edits.Problem("This project’s parts haven’t been put together as one edit yet. Make it on the Projects page first.")
 	}
 	if file := filepath.Join(p.Edit.Folder, p.Edit.File); isThere(file) {
 		return file, nil
@@ -669,8 +735,12 @@ func (a asker) premiereShow(ctx context.Context, args struct {
 	if p.Path == "" {
 		return nil, mcp.Refusal("The project hasn't been saved yet. Ask the person to save it first.")
 	}
-	if err := a.premiere.Show(ctx, premiere.Place{Project: p.Path, Timeline: args.Timeline}); err != nil {
+	sure, err := a.premiere.Tab(ctx, premiere.Place{Project: p.Path, Timeline: args.Timeline})
+	if err != nil {
 		return nil, premiereSays(err)
+	}
+	if !sure {
+		return object{"name": p.Timelines[i].Name, "on_screen": "not confirmed", "next": "It was the active timeline already, and Premiere didn't confirm that it's open. Ask the person if they can see it. If not, they can double-click it in Premiere's Project panel."}, nil
 	}
 	return object{"on_screen": args.Timeline, "name": p.Timelines[i].Name}, nil
 }
