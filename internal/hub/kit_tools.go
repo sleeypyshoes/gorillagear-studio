@@ -3,6 +3,7 @@ package hub
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"net/url"
 	"slices"
 	"strings"
@@ -24,6 +25,9 @@ func (h *Hub) kitReads() []mcp.Tool {
 		{Name: "studio_room", Title: "See the room", Reads: true,
 			Description: "The map of the room on the Room page: each room's size, and every light, LED strip, camera and person in it, with where it is, where it points, how wide it reaches, its group, and for a light what it does there in words. Also the areas people work in, such as the desk, with the lights that light each and the cameras that see it, and which one the presenter is at. " + roomWords + " A thing whose placed is false hasn't been put where it really is, so ask the person or change it with arrange_room.",
 			Do:          plainTool(h.theRoom)},
+		{Name: "room_photos", Title: "Look at the photos of the room", Reads: true,
+			Description: "The photos of a room that the person added on the Room page, so that its map can be worked out from them. When they ask you to set up their room: read studio_room, whose about is what they said in words about that room, look at these, then place everything with arrange_room. Say what you had to guess, as a photo doesn't give sizes, and ask for the width, depth and height of the room if they aren't set.",
+			Input:       object{"room": text("The room's id, from studio_room. Leave it out for the one shown now")}, Do: withArgs(h.roomPhotos)},
 	}
 }
 
@@ -80,7 +84,7 @@ func (a asker) kitTools() []mcp.Tool {
 					"drawn_as": pick("What a light looks like", "light", "softbox", "lamp", "ceiling"), "on_the_map": yesNo("false hides it on the map. It keeps its card")}}},
 				"add":       object{"type": "object", "description": "Something new, by its name. Its id comes back as made", "properties": object{"room": text("A room's name"), "person": text("A person's name"), "camera": text("The name of a camera that isn't connected"), "group": text("A group's name"), "area": text("A place in the room shown now, such as Desk. Then give it its place with area")}},
 				"area":      object{"type": "object", "description": "Change an area, with only what changes. x and y are its corner nearest the left and the back wall", "required": []string{"id"}, "properties": object{"id": text("Its id"), "name": text("Its name"), "x": number("Metres from the left wall"), "y": number("Metres from the back wall"), "w": number("Width in metres"), "d": number("Depth in metres"), "look": text("The id of a look that comes on there. Empty: the lights that light it"), "scene": text("Or the id of a scene")}},
-				"room":      object{"type": "object", "description": "Name or measure a room, with only what changes", "properties": object{"id": text("Its id. Left out: the one shown now"), "name": text("Its name"), "w": number("Width in metres"), "d": number("Depth in metres"), "h": number("Height in metres")}},
+				"room":      object{"type": "object", "description": "Name or measure a room, with only what changes", "properties": object{"id": text("Its id. Left out: the one shown now"), "name": text("Its name"), "about": text("Where things are, in the person's own words. Only what they said"), "w": number("Width in metres"), "d": number("Depth in metres"), "h": number("Height in metres")}},
 				"show_room": text("The id of the room to show"),
 				"group":     object{"type": "object", "description": "Another name for a group", "required": []string{"id", "name"}, "properties": object{"id": text("Its id"), "name": text("Its new name")}},
 				"order":     object{"type": "array", "items": object{"type": "string"}, "description": "The ids of things in the order their cards go"},
@@ -382,6 +386,44 @@ func (h *Hub) theRoom(ctx context.Context) (any, error) {
 		return nil, err
 	}
 	return object{"rooms": room.Rooms, "shown_now": room.Now, "groups": room.Groups, "things": room.Things, "areas": room.Areas, "at": room.At, "can_put_back": room.Back}, nil
+}
+
+func (h *Hub) roomPhotos(ctx context.Context, args struct {
+	Room string `json:"room"`
+}) (any, error) {
+	var got struct {
+		Now   string `json:"now"`
+		Rooms []struct {
+			ID     string   `json:"id"`
+			Name   string   `json:"name"`
+			About  string   `json:"about"`
+			Photos []string `json:"photos"`
+		} `json:"rooms"`
+	}
+	if err := h.app(ctx, cameras, "GET", "/api/room", nil, &got); err != nil {
+		return nil, err
+	}
+	for _, r := range got.Rooms {
+		if r.ID != cmp.Or(args.Room, got.Now) {
+			continue
+		}
+		out, size, left := mcp.Pictures{}, 0, 0
+		for i, id := range r.Photos {
+			var picture string
+			if err := h.app(ctx, cameras, "GET", "/api/room/photos/"+url.PathEscape(id)+".jpg", nil, &picture); err != nil || !strings.HasPrefix(picture, "\xff\xd8") || len(picture) > mostPicture || size+len(picture) > mostSeen || len(out.Images) == mostPictures {
+				left++
+				continue
+			}
+			size += len(picture)
+			out.Images = append(out.Images, mcp.Image{Name: fmt.Sprintf("%s, photo %d", r.Name, i+1), Type: "image/jpeg", Data: []byte(picture)})
+		}
+		if len(r.Photos) == 0 {
+			return nil, mcp.Refusal("There are no photos of " + r.Name + ". The person can add some on the Room page: the button with the room's name, then Add a photo of the room.")
+		}
+		out.Text = object{"room": r.ID, "name": r.Name, "about": r.About, "photos": len(out.Images), "couldnt_be_sent": left}
+		return out, nil
+	}
+	return nil, mcp.Refusal("There is no such room. studio_room gives their ids.")
 }
 
 func (a asker) arrangeRoom(ctx context.Context, args struct {

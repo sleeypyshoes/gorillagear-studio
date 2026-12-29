@@ -199,3 +199,19 @@ func TestTheMapOfTheRoomNeedsANewerMulticam(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAIAndThePhotosOfTheRoom(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Look)
+	pretendApp(t, h, "multicam", map[string]string{
+		"/api/room":               `{"now":"r","rooms":[{"id":"r","name":"Studio","about":"The window is on the left","photos":["p1","p2"]},{"id":"g","name":"Garage","photos":[]}]}`,
+		"/api/room/photos/p1.jpg": "\xff\xd8a picture",
+	})
+	_, body := ask(h, here, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"room_photos","arguments":{}}}`, "Authorization", "Bearer "+key)
+	contains(t, "the photo that is there", body, `"type":"image"`, `"data":"/9hhIHBpY3R1cmU="`, "Studio, photo 1", "The window is on the left", "couldnt_be_sent")
+	for args, why := range map[string]string{`{"room":"g"}`: "no photos of Garage", `{"room":"x"}`: "no such room"} {
+		if said, ok := use(t, h, key, "room_photos", args); ok || !strings.Contains(said, why) {
+			t.Error(args, said)
+		}
+	}
+}
