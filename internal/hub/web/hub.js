@@ -627,7 +627,7 @@ async function addAI(form) {
 // that takes so long that it would come as a surprise. A double press counts once.
 let pressed = null, waiting = null, since = 0;
 // A press in a menu down the side leaves the page of how Claude behaves
-el.addEventListener('click', (e) => { if (e.target.closest('.tree button:not([data-org=turn]):not([data-org=folder]), .set-list button')) ui.behave = null; }, true);
+el.addEventListener('click', (e) => { if (e.target.closest('.tree button:not([data-org=turn],[data-org=folder],[data-org=fresh],[data-org=dots]), .set-list button')) ui.behave = null; }, true);
 el.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-do]');
   if (!b) return;

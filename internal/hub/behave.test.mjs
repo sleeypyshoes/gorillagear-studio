@@ -87,7 +87,9 @@ async function at(name, width, height, port) {
     // From a project's own menu
     await page.locator('.nav [data-to=projects]:visible').click();
     for (const [project, words] of [['The Last Shot', 'The guest is called Sam.'], ['Potato history', '']]) {
-      await page.locator('.fr', { hasText: project }).getByRole('button', { name: /more|menu/i }).last().click();
+      const its = page.locator('.fr:visible, .tree .t:visible', { hasText: project }).first(); // in the list, or with room, at the side
+      await its.hover();
+      await its.getByRole('button', { name: /more|menu/i }).last().click();
       if (words) await shot('5-menu');
       await page.getByRole('menuitem', { name: 'How Claude behaves' }).click();
       await page.locator('#behave h2', { hasText: project }).waitFor();
@@ -105,7 +107,7 @@ async function at(name, width, height, port) {
         await until((b) => b.projects[0]?.words === 'Say potato.' && b.projects[0].take === 'silent', 'kept on the way out');
       }
       if (words) await page.click('[data-do=bhback]');
-      await page.waitForSelector('.fr');
+      await page.waitForSelector('.fr:visible, .tree .t:visible');
     }
     // Another page, and back: it isn't in the way
     await page.locator('.nav [data-to=home]:visible').click();
