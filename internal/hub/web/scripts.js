@@ -1,4 +1,4 @@
-// Scripts: every script the prompter has, in the same folders and projects as the other pages, and a page to write one on.
+// Scripts: a page to write one on, and the place in Projects for the ones that are in no project. The others are listed in their project.
 import { icon } from './art.js';
 import { thingList, thingPage } from './lists.js';
 import { esc } from './page.js';
@@ -12,12 +12,21 @@ const count = (text) => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w))
 const idOf = (s) => `${s.source}/${s.filename}`;
 const refOf = (id) => { const i = id.indexOf('/'); return { source: id.slice(0, i), filename: id.slice(i + 1) }; };
 
-export function scriptActions({ ui, call, refresh, show, say, projects, here, org, bin, openPrompter, openProject }) {
+export function scriptActions({ ui, call, refresh, show, say, projects, here, org, bin, openPrompter, openProject, turnTo, turnBack }) {
   Object.assign(ui, { script: null });
   ui.at ||= {};
   let list = [], problem = '', looked = 0, finding = 0;
   const lines = { q: '', of: new Map() }; // the line of each script that has the words that are looked for
   const top = () => { show(); scrollTo(0, 0); };
+  const loose = () => list.filter((x) => !x.of.project);
+
+  /** Starts a new one. after(made) is told of it once it is saved. */
+  function write(to, name = '', after = null) {
+    turnTo();
+    ui.script = { fresh: true, to, name, text: '', was: '', after };
+    top();
+    document.getElementById(name ? 'scwords' : 'scname')?.focus();
+  }
 
   async function look() {
     looked = Date.now();
@@ -34,12 +43,14 @@ export function scriptActions({ ui, call, refresh, show, say, projects, here, or
   }
 
   const page = thingList({ ui, projects, call, refresh, say, top, bin, org, openProject, of: {
-    id: 'scripts', name: 'Scripts', item: 'script', all: 'All scripts',
+    id: 'scripts', name: 'Scripts with no project', item: 'script', all: 'Scripts with no project',
+    up: ['Projects', 'All projects', 'data-do="page" data-to="projects"'],
+    loose: () => loose().length,
     things: () => list,
     again: look,
     mine: (x) => x.of.source === 'saved', // the others are files of the person's own, in a folder that they chose
     gone: (id) => ({ app: 'piprompter', id: refOf(id).filename }),
-    fresh: { name: 'New script', start: (to) => { ui.script = { fresh: true, to, name: '', text: '', was: '' }; top(); document.getElementById('scname')?.focus(); } },
+    fresh: { name: 'New script', start: write },
     first: (x) => ['Open to edit', () => open(x)],
     own: (x) => [['Read it on the prompter', () => does.scread({ id: x.id })], here()?.linked && page.renames(x) && ['Send to the other machine', () => does.scsend({ id: x.id, name: x.name })]],
     async rename(id, name) {
@@ -64,6 +75,7 @@ export function scriptActions({ ui, call, refresh, show, say, projects, here, or
     const s = x.of;
     try {
       const { text } = await call(`/api/scripts/words?${new URLSearchParams({ filename: s.filename, source: s.source })}`);
+      turnTo();
       ui.script = { id: x.id, filename: s.filename, source: s.source, name: s.title, text, was: text };
       top();
       document.getElementById('scwords').value = text; // a box that was typed in keeps what was typed
@@ -83,7 +95,8 @@ export function scriptActions({ ui, call, refresh, show, say, projects, here, or
 
   const does = {
     scopen: (d) => { const x = page.nodes().find((y) => y.key === d.key); return x && open(x); },
-    scback: () => { if (mayGo()) { ui.script = null; top(); } },
+    scback: () => { if (mayGo()) { ui.script = null; if (!turnBack()) top(); } },
+    scmove: (d) => org().pick([d.key]),
     async scsave() {
       const s = typed();
       if (!s.now.trim()) { say('Write some words first'); document.getElementById('scwords').focus(); return false; }
@@ -93,6 +106,7 @@ export function scriptActions({ ui, call, refresh, show, say, projects, here, or
           const made = await call('/api/scripts', { name, text: s.now, project: s.to.kind === 'project' ? s.to.id : '', folder: s.to.kind === 'folder' ? s.to.id : '' });
           ui.script = { id: idOf(made), filename: made.filename, source: made.source, name: made.title, text: s.now, was: s.now };
           say(`${made.title} is saved`);
+          await s.after?.(made);
         } else {
           const words_ = !same(s.now, s.was), got = await call('/api/scripts/change', { filename: s.filename, ...(words_ ? { text: s.now, was: s.was } : {}), ...(name !== s.name ? { name } : {}) });
           ui.script = { id: idOf(got), filename: got.filename, source: got.source, name: got.title, text: s.now, was: s.now };
@@ -131,7 +145,7 @@ export function scriptActions({ ui, call, refresh, show, say, projects, here, or
   function writePage(s) {
     const mine = s.fresh || s.source === 'saved', at = s.fresh && s.to.id ? page.nodes().find((x) => x.key === s.to.id)?.name : '';
     const n = count(s.now ?? s.text);
-    return `<div><button class="b q pj-back" data-do="scback">${icon.back}Scripts</button></div>
+    return `<div><button class="b q pj-back" data-do="scback">${icon.back}${esc(ui.back || 'Scripts with no project')}</button></div>
 <div class="sc-top"><input class="field" id="scname" aria-label="Name of the script" placeholder="Name of the script" value="${esc(s.name)}" maxlength="80" autocomplete="off"${mine ? '' : ' readonly'}>
 <div class="pj-buttons">${mine ? '<button class="b p" data-do="scsave">Save</button>' : ''}${s.fresh ? '' : `<button class="b" data-do="scread" data-id="${esc(s.id)}">Read it on the prompter</button>`}</div></div>
 <p class="m" id="sccount" aria-live="off">${mine ? n ? words(n) : at ? `It goes in ${esc(at)}.` : 'Type or paste your words.' : 'This one is a file in your own scripts folder, so it is changed there. Duplicate it to have one you can change here.'}</p>
@@ -139,7 +153,12 @@ export function scriptActions({ ui, call, refresh, show, say, projects, here, or
   }
 
   return {
-    does, page, mayGo,
+    does, page, mayGo, write, loose,
+    all: () => list,
+    finds: (q) => page.finds(q),
+    lines: () => lines.of,
+    /** The line of a script that has the words that are looked for, if they are in it. */
+    said: (id, q) => (q && lines.q === q && lines.of.get(id)) || '',
     leave: () => { ui.script = null; },
     /** The hub has just been asked how things are. The scripts are asked for less often than that. */
     looked: async () => { if (Date.now() - looked > 8000) { await look(); show(); } },
@@ -148,8 +167,8 @@ export function scriptActions({ ui, call, refresh, show, say, projects, here, or
     /** Open one to edit, from another page. */
     edit: (s) => open({ id: idOf(s), of: s }),
     html: () => (ui.script && !ui.kept ? writePage(ui.script) : thingPage({ ui, page, org: org(), find: 'Find a script, or words in one', problem: projects()?.error || problem,
-      empty: looked ? 'No scripts yet. Press New script to write your first.' : 'Looking for your scripts',
+      empty: !looked ? 'Looking for your scripts' : list.length ? 'Every script is in a project.' : 'No scripts yet. Press New script to write your first.',
       row: (x) => org().row(x, { press: { attrs: `data-do="scopen" data-key="${esc(x.key)}"` }, ...(org().o.q && lines.of.get(x.id) && lines.q === org().o.q ? { sub: `“${lines.of.get(x.id)}”` } : {}),
-        act: `<button class="b sc-read" data-do="scread" data-id="${esc(x.id)}" aria-label="Read ${esc(x.name)} on the prompter">Read it</button>` }) })),
+        act: `${x.of.project ? '' : `<button class="b sc-put" data-do="scmove" data-key="${esc(x.key)}" aria-label="Put ${esc(x.name)} in a project">Put in a project</button>`}<button class="b sc-read" data-do="scread" data-id="${esc(x.id)}" aria-label="Read ${esc(x.name)} on the prompter">Read it</button>` }) })),
   };
 }
