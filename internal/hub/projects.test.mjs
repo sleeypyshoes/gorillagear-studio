@@ -20,7 +20,8 @@ async function walk(name, width, height, touch, port) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const asked = [];
-  page.on('dialog', (d) => { asked.push(d.message()); return d.accept(); });
+  let no = false; // the next question is answered with Cancel
+  page.on('dialog', (d) => { asked.push(d.message()); if (no) { no = false; return d.dismiss(); } return d.accept(); });
   let shots = 0;
   const shot = async (what) => {
     await page.waitForTimeout(150);
@@ -306,6 +307,9 @@ async function walk(name, width, height, touch, port) {
     await page.click('[data-do=bnopen][data-what=archive]:visible');
     await row('Bike review').locator('[data-do=bnback]').waitFor();
     assert.match(await row('Bike review').textContent(), /Project, with \d+ recordings.*Archived today/, 'and what is in it');
+    no = true;
+    await page.click('[data-do=bnempty]');
+    assert.match(asked.at(-1), /^Delete everything in the Archive permanently\? What is in it goes permanently from this machine, with \d+ recordings.* This can’t be undone\.$/);
     await shot('archive');
     await row('Bike review').locator('[data-do=bnback]').click();
     await says('Bike review is back');

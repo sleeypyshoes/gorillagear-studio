@@ -57,7 +57,7 @@ export function binPage(ui) {
     + (kept.length ? rows(kept) : `<p>${bin ? 'The recycle bin is empty.' : 'Nothing is archived.'}</p>`)
     + (own.length ? `<div class="pj-list"><h2>Only on the prompter</h2><p class="m">Projects in the prompter’s own list that Studio doesn’t have.</p></div>${rows(own)}` : '')
     + b.not.map((t) => `<p class="m">${esc(t)}</p>`).join('')
-    + (bin && kept.length ? `<div class="pj-buttons"><button class="b" data-do="bnempty"${ui.binBusy ? ' disabled' : ''}>Empty the recycle bin</button></div>` : '');
+    + (kept.length ? `<div class="pj-buttons"><button class="b" data-do="bnempty"${ui.binBusy ? ' disabled' : ''}>${bin ? 'Empty the recycle bin' : 'Empty the Archive'}</button></div>` : '');
 }
 
 export function binActions({ ui, call, refresh, show, say }) {
@@ -85,8 +85,8 @@ export function binActions({ ui, call, refresh, show, say }) {
 
   /** Archives or deletes something. It asks first only if other things go with it, and says how to undo it. */
   async function away(action, t, name) {
+    let g;
     if (action === 'delete') {
-      let g;
       try { g = await call('/api/bin/about', t); } catch (e) { say(e.message); return false; }
       const its = inside(g);
       if (t.kind !== 'recording' && its) {
@@ -96,7 +96,7 @@ export function binActions({ ui, call, refresh, show, say }) {
       }
     }
     const said = await put(action, t);
-    if (said) say(action === 'delete' ? `${name} is in the recycle bin` : `${name} is in the Archive`, () => put('restore', said.back));
+    if (said) say(action === 'delete' ? `${name} is in the recycle bin${g.doing?.length ? `. ${g.doing.join('. ')}. That has stopped, and carries on if you restore it` : ''}` : `${name} is in the Archive`, () => put('restore', said.back));
     return !!said;
   }
 
@@ -144,7 +144,7 @@ export function binActions({ ui, call, refresh, show, say }) {
 
   // What came of deleting for good: what it freed, and what was left as it wasn't the apps' own
   function told(v, name) {
-    const left = v.left?.length ? ` Files that aren’t Studio’s were left in ${v.left.join(', ')}.` : '';
+    const left = v.left?.length ? ` Not everything was Studio’s, so this was left: ${v.left.join(', ')}.` : '';
     if (v.not?.length) return `${v.deleted ? `${count(v.deleted, 'thing')} deleted. ` : ''}${v.not.join(' ')}`;
     return `${name} deleted permanently.${v.freed ? ` ${size(v.freed)} freed.` : ''}${left}`;
   }
@@ -171,10 +171,10 @@ export function binActions({ ui, call, refresh, show, say }) {
         return gone('forever', thing(d), k.name);
       },
       bnempty: () => {
-        const list = ui.bin.items.filter((k) => k.state === 'deleted'), sum = (f) => list.reduce((n, k) => n + (k[f] || 0), 0);
+        const bin = ui.kept === 'bin', list = ui.bin.items.filter((k) => k.state === (bin ? 'deleted' : 'archived')), sum = (f) => list.reduce((n, k) => n + (k[f] || 0), 0);
         const recs = sum('recordings'), clips = list.filter((k) => k.kind === 'clip').length, bytes = sum('bytes');
-        if (!confirm(`Empty the recycle bin? ${list.length === 1 ? 'What is in it goes' : `All ${list.length} things in it go`} permanently from this machine${recs || clips ? `, with ${and([recs && count(recs, 'recording'), clips && count(clips, 'camera clip')].filter(Boolean))}${bytes ? ` (${size(bytes)})` : ''}` : ''}.${sum('only') ? ` ${sum('only')} of ${recs + clips} may have no other copy.` : ''} This can’t be undone.`)) return;
-        return gone('empty', {}, 'Everything');
+        if (!confirm(`${bin ? 'Empty the recycle bin' : 'Delete everything in the Archive permanently'}? ${list.length === 1 ? 'What is in it goes' : `All ${list.length} things in it go`} permanently from this machine${recs || clips ? `, with ${and([recs && count(recs, 'recording'), clips && count(clips, 'camera clip')].filter(Boolean))}${bytes ? ` (${size(bytes)})` : ''}` : ''}.${sum('only') ? ` ${sum('only')} of ${recs + clips} may have no other copy.` : ''} This can’t be undone.`)) return;
+        return gone(bin ? 'empty' : 'clear', {}, 'Everything');
       },
     },
   };

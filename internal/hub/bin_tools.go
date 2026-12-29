@@ -48,13 +48,21 @@ func (a asker) binTools() []mcp.Tool {
 			Description: "Bring things back as they were, with what went with them.",
 			Input:       object{"items": list("Each one's item, from list_bin")}, Do: withArgs(a.restore)},
 		{Name: "empty_bin", Title: "Delete permanently", Risky: true,
-			Description: "Delete what is in the recycle bin permanently from this machine, or only some of it. It can't be undone. Google Drive isn't touched, and Premiere projects and what the person put in a folder stay. " + binRule,
-			Input:       object{"items": list("Each one's item, from list_bin. Leave it out for everything in the recycle bin"), "code": code}, Do: withArgs(a.empty)},
+			Description: "Delete permanently, from this machine, everything in the recycle bin, everything in the Archive, both, or only some of it. What is archived goes in one step: it needn't be put in the recycle bin first. It can't be undone. Google Drive isn't touched, and Premiere projects somebody has saved and what the person put in a folder stay. " + binRule,
+			Input: object{"what": pick("Which to empty. Leave it out for the recycle bin alone", binAlone, archiveToo, bothOfThem),
+				"items": list("Each one's item, from list_bin, whether it is in the recycle bin or the Archive. Leave it out for everything"), "code": code}, Do: withArgs(a.empty)},
 		{Name: "dismiss_found_project", Title: "Stop offering a found project", Required: []string{"project"},
 			Description: "Stop offering a project that list_projects found in a folder. Its folder isn't touched.",
 			Input:       object{"project": text("Its id, from found_in_folders in list_projects")}, Do: withArgs(a.dismissFound)},
 	}
 }
+
+// What empty_bin empties.
+const (
+	binAlone   = "recycle_bin"
+	archiveToo = "archive"
+	bothOfThem = "both"
+)
 
 func (t thing) item() string { return strings.Join([]string{"bin", t.App, t.Kind, t.ID}, "|") }
 
@@ -126,6 +134,14 @@ func (g Goes) copies() string {
 	return fmt.Sprintf(" %d of the %d recordings aren't known to be on Google Drive.", g.Only, g.Recordings)
 }
 
+// stops says what is being done for it now, which deleting stops.
+func (g Goes) stops() string {
+	if len(g.Doing) == 0 {
+		return ""
+	}
+	return " Deleting stops what is being done now, and restoring carries on with it. " + strings.Join(g.Doing, ". ") + "."
+}
+
 const canRestore = " It can be restored from the recycle bin."
 
 // deleteWith puts something in the recycle bin, after a yes if there is anything in it.
@@ -134,9 +150,9 @@ func (a asker) deleteWith(ctx context.Context, t thing, what, code string) (any,
 	if err != nil {
 		return nil, asRefusal(err)
 	}
-	inside, note := g.inside(), ""
+	inside, note := g.inside(), g.stops()
 	if inside != "" {
-		note = "With " + inside + "." + g.copies()
+		note = "With " + inside + "." + g.copies() + note
 	}
 	if a.who.Can == connect.All && inside != "" {
 		if ask, ok := a.yes("delete "+t.key(), code, g.Bytes+int64(g.Recordings+len(g.Scripts)), "Delete "+what+". "+note+canRestore); !ok {
@@ -179,10 +195,11 @@ func (a asker) deleteRecordings(ctx context.Context, args struct {
 		all.Only += g.Only
 		all.Bytes += g.Bytes
 		all.Seconds += g.Seconds
+		all.Doing = append(all.Doing, g.Doing...)
 	}
 	slices.Sort(keys)
 	what := strings.Join(names, ", ")
-	note := all.inside() + ", " + gigabytes(all.Bytes) + " here." + all.copies() + " No file is removed yet, and they can be restored from the recycle bin."
+	note := all.inside() + ", " + gigabytes(all.Bytes) + " here." + all.copies() + all.stops() + " No file is removed yet, and they can be restored from the recycle bin."
 	if a.who.Can == connect.All {
 		if ask, ok := a.yes("delete "+strings.Join(keys, " "), args.Code, all.Bytes+int64(all.Recordings), "Delete "+what+". "+note); !ok {
 			return ask, nil
@@ -263,18 +280,29 @@ func (a asker) restore(ctx context.Context, args struct {
 }
 
 func (a asker) empty(ctx context.Context, args struct {
+	What  string   `json:"what"`
 	Items []string `json:"items"`
 	Code  string   `json:"code"`
 }) (any, error) {
+	from := map[string][]string{"": {projects.Deleted}, binAlone: {projects.Deleted}, archiveToo: {projects.Archived}, bothOfThem: {projects.Deleted, projects.Archived}}[args.What]
+	if from == nil {
+		return nil, mcp.Refusal("Pick recycle_bin, archive or both.")
+	}
+	if len(args.Items) > 0 && args.What == "" {
+		from = []string{projects.Deleted, projects.Archived}
+	}
 	list, err := a.binned(ctx)
 	if err != nil {
 		return nil, asRefusal(err)
 	}
 	going := slices.DeleteFunc(list.Items, func(k Kept) bool {
-		return k.State != projects.Deleted || len(args.Items) > 0 && !slices.Contains(args.Items, k.item())
+		return !slices.Contains(from, k.State) || len(args.Items) > 0 && !slices.Contains(args.Items, k.item())
 	})
+	if len(going) == 0 && len(args.Items) == 0 {
+		return nil, mcp.Refusal("There is nothing in there.")
+	}
 	if len(going) == 0 || len(args.Items) > len(going) {
-		return nil, mcp.Refusal("Not all of that is in the recycle bin. list_bin shows what is.")
+		return nil, mcp.Refusal("Not all of that is in the recycle bin or the Archive. list_bin shows what is.")
 	}
 	var all Goes
 	clips, names, keys := 0, []string{}, []string{}
@@ -296,6 +324,9 @@ func (a asker) empty(ctx context.Context, args struct {
 		what = strings.Join(names[:12], ", ") + fmt.Sprintf(" and %d more", len(names)-12)
 	}
 	note := "This can't be undone."
+	if n := len(slices.DeleteFunc(slices.Clone(going), func(k Kept) bool { return k.State != projects.Archived })); n > 0 {
+		note = fmt.Sprintf("%d of the %d from the Archive. ", n, len(going)) + note
+	}
 	if in := all.inside(); in != "" {
 		note = in + ", " + gigabytes(all.Bytes) + "." + all.copies() + " " + note
 	}
@@ -310,7 +341,7 @@ func (a asker) empty(ctx context.Context, args struct {
 	return a.wait("forever "+strings.Join(keys, " "), "delete "+what+" permanently from this machine", note, func(ctx context.Context) (any, error) {
 		out := Gone{Left: []string{}, Not: []string{}}
 		for _, k := range slices.Backward(going) {
-			v, err := a.forever(ctx, k.thing)
+			v, err := a.clearOut(ctx, k)
 			out.add(k, v, err)
 		}
 		if out.Deleted == 0 {

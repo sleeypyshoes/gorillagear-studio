@@ -332,6 +332,7 @@ func (h *Hub) folderGoes(ctx context.Context, id string) (Goes, []string, error)
 		all.Bytes += g.Bytes
 		all.Seconds += g.Seconds
 		all.Scripts = append(all.Scripts, g.Scripts...)
+		all.Doing = append(all.Doing, g.Doing...)
 		all.Busy = cmp.Or(all.Busy, g.Busy)
 	}
 	return all, its, nil
@@ -349,7 +350,7 @@ func (h *Hub) putFolder(ctx context.Context, do, id string, back []string) ([]st
 			return nil, err
 		}
 		for _, p := range its {
-			if err := h.inUse(ctx, thing{Kind: "project", ID: p}); err != nil {
+			if err := h.inUse(ctx, do, thing{Kind: "project", ID: p}); err != nil {
 				return nil, err
 			}
 		}
