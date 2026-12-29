@@ -232,7 +232,7 @@ func TestTheMapOfTheRoomNeedsANewerMulticam(t *testing.T) {
 	key := connectAI(t, h, connect.Do)
 	pretendApp(t, h, "multicam", map[string]string{"/api/lights": `{}`})
 	for tool, args := range map[string]string{"studio_room": `{}`, "set_lights": `{"look":"l1","others_off":true}`} {
-		if said, ok := use(t, h, key, tool, args); ok || !strings.Contains(said, "0.43.0") {
+		if said, ok := use(t, h, key, tool, args); ok || !strings.Contains(said, "0.44.0") {
 			t.Error(tool, said)
 		}
 	}

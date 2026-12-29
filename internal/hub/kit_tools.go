@@ -44,7 +44,7 @@ func (a asker) kitTools() []mcp.Tool {
 				"sound": yesNo("Whether the strip's controller listens to sound, for every strip on it. It needs a microphone there"),
 				"more":  object{"type": "object", "description": "The rest of the effect: c1, c2 and c3 in per cent and o1, o2 and o3 true or false, as light_effects names them; grouping and spacing in LEDs"},
 				"look":  text("Or a saved look's id, by itself"), "seconds": number("With look: how long it takes to come, up to 60. Leave it out for at once"),
-				"others_off": yesNo("With light or look, true: every light that isn't that one, or isn't in the look, goes off. From Multicam 0.43.0"),
+				"others_off": yesNo("With light or look, true: every light that isn't that one, or isn't in the look, goes off. From Multicam 0.44.0"),
 				"flash":      yesNo("Or true, by itself: one burst of white on the lights that are on, then back to how they were. Multicam allows one a second, as quick flashing can harm people with epilepsy")}, Do: withArgs(a.setLights)},
 		{Name: "light_cues", Title: "Set light cues in a script", Required: []string{"filename"},
 			Description: "Before a read, set what the lights do at given words of a saved script: a saved look, a plain colour or an animation, at once or fading in, or one flash. The prompter does each by itself as the reader gets to the words, and again when a line is read again, so you needn't watch. Use it whenever the person wants the lights to change during a script. A look counts for all the words after it, so give the first one with no before. A colour or an animation for one light, such as purple on Shelf strip, stands on the look before it. The cues are marks in the script that are never read aloud, and undo_delete takes them out again. Refused while somebody is reading. It needs PiPrompter 0.38.0 and Multicam 0.39.0 or newer.",
@@ -70,7 +70,7 @@ func (a asker) kitTools() []mcp.Tool {
 			Description: "Save the animation that is on by a name.",
 			Input:       object{"name": text("What to call it"), "replace": yesNo("true: in place of the one of that name, which can't be brought back. Only when the person says so")}, Do: withArgs(a.saveAnimation)},
 		{Name: "arrange_lights", Title: "Say where a light is", Required: []string{"light"},
-			Description: "Put a light on the plan of the room, or correct which LEDs a strip begins and ends at. The plan is as seen from the front: x from 0, left, to 1, right, and y from 0, the top, to 1. Animations move along it. From Multicam 0.43.0, arrange_room does this in metres, with where a light points too.",
+			Description: "Put a light on the plan of the room, or correct which LEDs a strip begins and ends at. The plan is as seen from the front: x from 0, left, to 1, right, and y from 0, the top, to 1. Animations move along it. From Multicam 0.44.0, arrange_room does this in metres, with where a light points too.",
 			Input: object{"light": text("The light's id"), "place": object{"type": "array", "items": object{"type": "number"}, "description": "[x, y], or for a strip [x, y, x, y] from its first LED to its last"},
 				"first_led": whole("With last_led: where the strip begins in the whole row, from 1"), "last_led": whole("Where it ends")}, Do: withArgs(a.arrangeLights)},
 		{Name: "arrange_room", Title: "Change the map of the room",
@@ -94,7 +94,7 @@ func (a asker) kitTools() []mcp.Tool {
 			Description: "For when the person says they are somewhere else in the room now, such as \"we're at the table\". The lights that light that area come on, the ones that were only for the last place go off, and with live switching on, a camera that sees it goes live. An area with a look or a scene of its own gets that. It can be done during a take.",
 			Input:       object{"area": text("The area's id or its name, from studio_room")}, Do: withArgs(a.goToArea)},
 		{Name: "set_blinds_and_air", Title: "Set a blind, a fan or the air conditioning", Required: []string{"device"},
-			Description: "Open or close a blind, or switch a fan or an air conditioner and set it. Only the ones in blinds_and_air of studio_kit, which the person added on the Room page; can there says what each one is able to do. Only when the person asks for it: it moves at once, also while a camera records, when a blind's motor may be heard and the light changes. It can take a blind a minute to get there: studio_kit shows moving and, if it never arrived, problem. lights_back puts it back with the lights. From Multicam 0.43.0.",
+			Description: "Open or close a blind, or switch a fan or an air conditioner and set it. Only the ones in blinds_and_air of studio_kit, which the person added on the Room page; can there says what each one is able to do. Only when the person asks for it: it moves at once, also while a camera records, when a blind's motor may be heard and the light changes. It can take a blind a minute to get there: studio_kit shows moving and, if it never arrived, problem. lights_back puts it back with the lights. From Multicam 0.44.0.",
 			Input: object{"device": text("Its id or its name, from blinds_and_air in studio_kit"),
 				"open": number("A blind: how far open in per cent, 0 closed and 100 open. One that only opens and closes takes 0 or 100"), "stop": yesNo("A blind, true by itself: stop it where it is"),
 				"on": yesNo("A fan or air conditioner: true is on"), "speed": number("A fan: 1 to 100 per cent"),
@@ -111,7 +111,7 @@ func (a asker) kitTools() []mcp.Tool {
 		{Name: "save_setup", Title: "Save the lights or the whole scene", Required: []string{"name", "as"},
 			Description: "Save how the studio is now under a new name: a look is the lights alone; a scene is the lights, where the gimbals and sliders are, and the live camera. It never replaces one that is there. Blinds, fans and air conditioners are only in it when you name them in with, and only name the ones the person asks for.",
 			Input: object{"name": text("What to call it"), "as": pick("What to save", "look", "scene"),
-				"with": object{"type": "array", "items": object{"type": "string"}, "description": "The ids of the blinds, fans and air conditioners to save in it as they are now, from blinds_and_air in studio_kit. From Multicam 0.43.0"}}, Do: withArgs(a.saveSetup)},
+				"with": object{"type": "array", "items": object{"type": "string"}, "description": "The ids of the blinds, fans and air conditioners to save in it as they are now, from blinds_and_air in studio_kit. From Multicam 0.44.0"}}, Do: withArgs(a.saveSetup)},
 		{Name: "stop_moving", Title: "Stop everything that moves",
 			Description: "Stop every gimbal and slider at once.",
 			Do:          withArgs(func(ctx context.Context, _ struct{}) (any, error) { return a.stopMoving(ctx) })},
@@ -139,7 +139,7 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 		Places     object   `json:"places"`
 		Back       int      `json:"back"`
 		Pictures   any      `json:"pictures"` // from 0.39.0
-		Air        []object `json:"air"`      // from 0.43.0
+		Air        []object `json:"air"`      // from 0.44.0
 	}
 	var scenes struct {
 		Scenes []object `json:"scenes"`
