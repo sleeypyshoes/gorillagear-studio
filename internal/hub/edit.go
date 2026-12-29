@@ -21,7 +21,7 @@ import (
 // editsFolder is beside the shoots. It has no shoot.json, so it isn't taken for one.
 const editsFolder = "Projects"
 
-const nothingNew = "Nothing has been filmed since you started the edit."
+const nothingNew = "Nothing has been recorded since you started the edit."
 
 // recordings is every shoot, and every folder of clips that was copied in by hand.
 func (h *Hub) recordings() []shoots.Shoot {
@@ -185,7 +185,7 @@ func leftOut(parts []chosen, dirs map[string]string, used []string, why map[stri
 	out := []LeftOut{}
 	for _, part := range parts {
 		if len(part.Recordings) == 0 {
-			not := "Not filmed yet."
+			not := "Not recorded yet."
 			if part.Kind == projects.Voiceover {
 				not = "Not recorded yet."
 			}

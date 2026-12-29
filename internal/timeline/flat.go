@@ -98,7 +98,7 @@ func Flatten(name string, parts []Part) (Flat, error) {
 			here.Length += long
 		}
 		if here.Length == 0 {
-			here.Gap = "Not filmed yet"
+			here.Gap = "Not recorded yet"
 			if len(p.Folders) > 0 {
 				here.Gap = "Recorded but not edited yet"
 			}

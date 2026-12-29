@@ -34,7 +34,7 @@ function words(s, status, owner) {
     case 'cutoff': return ['Stopped. It will carry on.', `${who} was cut off part way. It carries on when the app doing it opens again.`];
     case 'newer': return ['Made by a newer version.', 'Update the hub to see this shoot.'];
     case 'damaged': return ['Can’t read the progress.', 'The jobs.json file in this shoot is damaged. The footage isn’t affected.'];
-    default: return ['Filmed.', 'Nothing has been done with it yet.'];
+    default: return ['Recorded.', 'Nothing has been done with it yet.'];
   }
 }
 
@@ -129,7 +129,7 @@ ${timeline(s, steps)}<div class="steps">${steps.map((g) => step(g, status)).join
 
 export function emptyPanel(looking, here) {
   const [title, text] = looking
-    ? ['No shoots yet.', 'They show up here once something is filmed.']
+    ? ['No shoots yet.', 'They show up here once something is recorded.']
     : ['Where are your shoots?', here ? 'Pick the folder they’re kept in, and they show up here.' : 'Pick the folder they’re kept in. That’s done on the machine itself.'];
   return `<section class="panel job"><div style="display:flex;flex-direction:column;gap:8px"><h1 class="j h" style="text-wrap:balance">${title}</h1><p class="m" style="font-size:16px">${text}</p></div><div class="cards">${cards}</div>${!looking && here ? '<div class="acts"><button class="b p" data-do="page" data-to="settings">Choose the folder</button></div>' : ''}</section>`;
 }

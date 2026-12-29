@@ -118,6 +118,22 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
   await lists(['Client work', 'Two', 'Uno']);
   await undo();
   await lists(start);
+  // a double click on a name types a new one: in the list, and at the side
+  for (const it of [row('One').locator('.go1'), tree('One').locator('.tn')]) {
+    await it.dblclick();
+    await page.waitForSelector('#rename');
+    assert.equal(await page.inputValue('#rename'), 'One');
+    await page.keyboard.type('Uno');
+    await page.keyboard.press('Enter');
+    await says('Renamed to Uno');
+    await lists(['Client work', 'Two', 'Uno']);
+    await undo();
+    await lists(start);
+  }
+  await row('Client work').locator('.go1').dblclick();
+  assert.equal(await page.inputValue('#rename'), 'Client work');
+  await page.keyboard.press('Escape');
+  await lists(start);
   await row('Two').locator('.go1').focus();
   await page.keyboard.press('Control+d');
   await lists(['Client work', 'Two', 'Two copy', 'One']);
@@ -127,20 +143,30 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
   // parts and recordings
   await open('One');
   await page.waitForSelector('.pj-part');
-  const [first, second] = await page.locator('.fr.in strong').allTextContents();
-  await lists(['Intro', first, second, 'Ride', 'Verdict']);
+  await lists(['Intro', 'Ride', 'Verdict']);
+  await row('Ride').locator('.go1').dblclick(); // which opened the part, and it is named in the list all the same
+  assert.equal(await page.inputValue('#rename'), 'Ride');
+  await page.keyboard.press('Escape');
+  await lists(['Intro', 'Ride', 'Verdict']);
   await drag(row('Verdict'), row('Intro'), 0.1);
+  await lists(['Verdict', 'Intro', 'Ride']);
+  // the arrow opens a part, and its recordings can be taken from it
+  await row('Intro').locator('.pj-turn').click();
+  await page.waitForSelector('.fr.in');
+  const [first, second] = await page.locator('.fr.in strong').allTextContents();
   await lists(['Verdict', 'Intro', first, second, 'Ride']);
   await drag(page.locator('.fr.in').first(), row('Ride'), 0.5);
-  await lists(['Verdict', 'Intro', second, 'Ride', first]);
+  await lists(['Verdict', 'Intro', second, 'Ride']);
   await drag(page.locator('.fr.in').first(), tree('Two'), 0.5);
   await says(`${second} moved to Two`);
-  await lists(['Verdict', 'Intro', 'Ride', first]);
+  await lists(['Verdict', 'Intro', 'Ride']);
   await row('Ride').locator('.go1').focus();
   await page.keyboard.press('Control+x');
   await tree('Two').locator('.tn').click();
   await page.keyboard.press('Control+v');
   await says('Ride moved to Two');
+  await lists(['Intro', 'Ride', 'Verdict', 'Ride', second]);
+  await page.locator('.pj-turn').last().click();
   await lists(['Intro', 'Ride', 'Verdict', 'Ride', first, second]);
 
   // a project copied into a folder has the same recordings, not more of them

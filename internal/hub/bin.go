@@ -503,7 +503,7 @@ func (h *Hub) inUse(ctx context.Context, t thing) error {
 	}
 	if f := v.Filming; f != nil && (t.Kind == "project" && f.Project == t.ID || t.Kind == "part" && f.Part == t.ID) {
 		if err := h.quiet(ctx); err != nil {
-			return problem(http.StatusConflict, "It's being filmed now. Stop the recording first.")
+			return problem(http.StatusConflict, "It's being recorded now. Stop the recording first.")
 		}
 	}
 	if g, err := h.goes(ctx, t); err == nil && g.Busy != "" {

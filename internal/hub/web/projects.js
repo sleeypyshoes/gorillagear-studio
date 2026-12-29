@@ -36,13 +36,13 @@ const isFilming = (data, project, part) => data.filming?.project === project.id 
 
 // How a part is getting on, from the work on its recordings.
 function progress(part, data, project) {
-  if (isFilming(data, project, part)) return { text: part.kind === 'voiceover' ? 'On the prompter now' : 'Filming now', mark: 'var(--accent-text)' };
-  if (!part.recordings.length) return { text: part.kind === 'voiceover' ? 'Still to record' : 'Still to film', quiet: true };
+  if (isFilming(data, project, part)) return { text: 'On the prompter now', mark: 'var(--accent-text)' };
+  if (!part.recordings.length) return { text: part.day ? `Planned for ${dayName(part.day)}` : 'Still to record', quiet: true };
   const some = (...states) => part.recordings.some((r) => states.includes(r.status));
   if (some('stopped', 'cutoff', 'damaged')) return { text: 'Needs a look', warn: true };
   if (some('footage')) return { text: 'Needs a timeline', warn: true };
   if (some('working', 'queued')) return { text: 'Being worked on', mark: 'var(--accent-text)' };
-  return { text: `Filmed ${list([...new Set(part.recordings.map((r) => dayName(dayOf(r.started))))])}`, tick: part.recordings.every((r) => ['ready', 'check', 'upload'].includes(r.status)) };
+  return { text: `Recorded ${list([...new Set(part.recordings.map((r) => dayName(dayOf(r.started))))])}`, tick: true };
 }
 
 function state(p) {
@@ -63,7 +63,8 @@ const add = (id, label, hint, button, main) => `<form class="ask pj-add" data-as
 
 // ---- The pages
 
-export function projectsPage({ data, ui, here, linked, org }) {
+export const projectsPage = (now) => pages(now) + (now.data?.projects ? player(now.data, now.ui) : '');
+function pages({ data, ui, here, linked, org }) {
   if (!data) return '';
   if (data.error) return title('Projects') + `<p>${esc(data.error)}</p>`;
   if (ui.kept) return binPage(ui);
@@ -73,15 +74,8 @@ export function projectsPage({ data, ui, here, linked, org }) {
   return project ? orderPage(project, data, ui, here, org) : allPage(data, linked, ui, here, org);
 }
 
-function strip(project, data) {
-  return `<div class="pj-strip" role="group" aria-label="The video, in order">${project.parts.map((p, i) => {
-    const filmed = p.recordings.length > 0, now = isFilming(data, project, p);
-    return `<button class="${now ? 'now' : filmed ? 'on' : ''}" data-do="pjpart" data-part="${esc(p.id)}" data-open="true" aria-label="${i + 1}. ${esc(p.name)}, ${now ? 'filming now' : filmed ? 'filmed' : 'still to film'}">${i + 1}<span class="lbl">. ${esc(p.name)}</span></button>`;
-  }).join('')}</div>`;
-}
-
 const filmed = (p) => p.parts.filter((x) => x.recordings.length).length;
-const summary = (p) => (!p.parts.length ? 'No parts yet' : filmed(p) === p.parts.length ? (p.parts.length === 1 ? 'Its one part is filmed' : `All ${p.parts.length} parts filmed`) : `${filmed(p)} of ${count(p.parts.length, 'part')} filmed`);
+const summary = (p) => (!p.parts.length ? 'No parts yet' : filmed(p) === p.parts.length ? (p.parts.length === 1 ? 'Its one part is recorded' : `All ${p.parts.length} parts recorded`) : `${filmed(p)} of ${count(p.parts.length, 'part')} recorded`);
 
 // Files that haven't followed the folders on the page yet: something has them open, or one couldn't be moved
 function followBar(data) {
@@ -121,17 +115,27 @@ function cloudBar(c, here, ui) {
     : !c.at ? 'Checking your Google Drive…'
       : others.length ? `Your projects are in your Google Drive, the same here and on ${esc(list(others))}.`
         : 'Your projects are in your Google Drive. Turn this on, on your other devices, with the same Google sign-in, and they appear there.';
-  // What was filmed here and isn't edited yet goes up too, for another device to take over: say when this one can be shut
+  // What was recorded here and isn't edited yet goes up too, for another device to take over: say when this one can be shut
   const s = c.shoots, sent = !s || c.error ? ''
     : s.sending ? `<p class="m" aria-live="polite"><strong>Sending ${esc(s.sending)} to your Google Drive${s.waiting ? `, and ${count(s.waiting, 'more recording')} after it` : ''}.</strong> Keep Studio open until it says it is there.</p>`
-      : s.problem ? `<p class="m" aria-live="polite">What you filmed here couldn’t be sent just now: ${esc(s.problem)} It is tried again by itself.</p>`
-        : s.up ? `<p class="m" aria-live="polite">${s.up === 1 ? 'The recording you filmed here is' : `The ${s.up} recordings you filmed here are`} in your Google Drive, without the cameras’ clips. Another device can take ${s.up === 1 ? 'it' : 'them'} over with Fetch from another device, and this one can be shut.</p>` : '';
+      : s.problem ? `<p class="m" aria-live="polite">What you recorded here couldn’t be sent just now: ${esc(s.problem)} It is tried again by itself.</p>`
+        : s.up ? `<p class="m" aria-live="polite">${s.up === 1 ? 'The recording you made here is' : `The ${s.up} recordings you made here are`} in your Google Drive, without the cameras’ clips. Another device can take ${s.up === 1 ? 'it' : 'them'} over with Fetch from another device, and this one can be shut.</p>` : '';
   return `<section class="panel pj-bar" aria-label="Projects in the cloud"><div class="pj-words"><h2>On every device</h2><p class="m" aria-live="polite">${words}</p>${sent}</div>${own ? '<button class="b q" data-do="pjcloud">Turn off</button>' : ''}</section>`;
 }
 
 // What is beside a project's name: a dot for each of its parts
-const partDots = (p) => (p.parts.length ? `<span class="pj-dots" aria-hidden="true">${p.parts.map((x) => `<i class="${x.recordings.length ? 'on' : ''}"></i>`).join('')}</span>` : '');
+const partDots = (p, more = '') => (p.parts.length ? `<span class="pj-dots${more}" aria-hidden="true">${p.parts.map((x) => `<i class="${x.recordings.length ? 'on' : ''}"></i>`).join('')}</span>` : '');
 const recPress = (r) => ({ attrs: `data-do="pjplay" data-rec="${esc(r.id)}" data-name="${esc(r.name)}"`, cls: 'pj-rec' });
+const newest = (recs) => recs.reduce((a, b) => (b.started > a.started ? b : a));
+// Playing one: a small player at the foot of the page, so nothing in the list moves. Its waveform is to press or drag along
+const time = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function player(data, ui) {
+  const h = ui.heard;
+  if (!h) return '';
+  const of = data.projects.flatMap((p) => p.parts.filter((x) => x.recordings.some((r) => r.id === h.rec)).map((x) => [p.name, x.name]))[0];
+  const w = h.shape.map((v, i) => `<rect x="${i * 4}" y="${50 - Math.max(3, v / 2)}" width="2.6" height="${Math.max(6, v)}" rx="1"/>`).join(''), box = `viewBox="0 0 ${h.shape.length * 4} 100" preserveAspectRatio="none" aria-hidden="true"`;
+  return `<section class="pj-heard" id="pj-heard" aria-label="Playing" style="--at:${(100 * h.at / h.of).toFixed(2)}%"><button class="b" data-do="pjpause" aria-label="${h.on ? 'Pause' : 'Carry on with'} ${esc(h.name)}">${h.on ? 'Pause' : 'Play'}</button><span class="pj-what"><strong>${esc(of ? of[1] : h.name)}</strong>${of ? `<span class="m">${esc(of[0])}</span>` : ''}</span><span class="pj-wave"><svg ${box}>${w}</svg><svg class="done" ${box}>${w}</svg><input type="range" min="0" max="${h.of}" step="0.1" value="${h.at}" data-pj="at" aria-label="Where in ${esc(h.name)}"></span><span class="m" id="pj-time">${time(h.at)} / ${time(h.of)}</span><button class="ic" data-do="pjhush" aria-label="Stop ${esc(h.name)}">${icon.shut}</button></section>`;
+}
 const playButton = (r) => `<button class="b pj-play" ${recPress(r).attrs} aria-label="Play ${esc(r.name)}">Play</button>`;
 
 // A line of the list, whatever it is of
@@ -157,22 +161,22 @@ function allPage(data, linked, ui, here, org) {
     + cloudBar(data.cloud, here, ui)
     + (!first || !data.loose.length ? '' : `<p class="m" style="font-size:14px">You have ${count(data.loose.length, 'recording')} already. Once there’s a project, you can add them to it.</p>`);
   if (first) {
-    return title('Projects', 'One project is one video. List its parts, film them on any day and in any order, and each recording goes to its place.')
+    return title('Projects', 'One project is one video. List its parts, record them on any day and in any order, and each recording goes to its place.')
       + fetchBar({ id: DEVICE }, ui) + foundBar(data) + add('pjnew', 'Name of the new project', 'Name of the video', 'Start a project', true) + rest;
   }
   return org.crumbs() + org.head(at ? 'folder' : 'project', at ? at.name : 'Projects', at ? esc(at.sub) : '')
     + followBar(data) + (top ? fetchBar({ id: DEVICE }, ui) + foundBar(data) + sortBar(data) : '') + org.tools(FIND, { adds: ['New project', 'project'] }) + rows + rest;
 }
 
-function filmingBar(project, data, here) {
-  const prompter = here.apps.find((a) => a.id === 'piprompter' && a.installed);
-  const open = prompter ? '<button class="b p" data-do="pjprompter">Open the prompter</button>' : '';
+// What a part on this page says for itself isn't said again: only one that is up in another project, or one planned for today
+function filmingBar(project, data) {
   const of = data.projects.find((p) => p.id === data.filming?.project), now = of?.parts.find((p) => p.id === data.filming.part);
+  const bar = (head, words, buttons) => `<section class="panel pj-bar" aria-label="Recording today"><div class="pj-words"><h2>${head}</h2><p class="m">${words}</p></div><div class="pj-buttons">${buttons}</div></section>`;
   if (now) {
-    return `<section class="panel pj-bar" aria-label="Filming today"><div class="pj-words"><h2>Filming today: ${esc(now.name)}${of.id === project.id ? '' : `, in ${esc(of.name)}`}</h2><p class="m">Every recording goes into this part until you finish, or until tonight.</p></div><div class="pj-buttons">${open}<button class="b" data-do="pjfinish">Finish filming</button></div></section>`;
+    return of.id === project.id ? '' : bar(`On the prompter: ${esc(now.name)}, in ${esc(of.name)}`, 'Every recording goes into this part until you finish, or until tonight.', '<button class="b" data-do="pjprompter">Open the prompter</button><button class="b" data-do="pjfinish">Finish</button>');
   }
   const next = project.parts.find((p) => p.day && [data.today, dayOf(Date.now())].includes(p.day) && !p.recordings.length);
-  return `<section class="panel pj-bar" aria-label="Filming today"><div class="pj-words"><h2>What are you filming today?</h2><p class="m">${next ? `${esc(next.name)} is planned for today. You can also choose any part below.` : 'Choose any part below, or just record and sort it out later.'}</p></div>${next ? `<button class="b p" data-do="pjfilm" data-part="${esc(next.id)}">Film ${esc(next.name)}</button>` : ''}</section>`;
+  return next ? bar(`${esc(next.name)} is planned for today`, 'Record opens the prompter. Nothing records until you press Start there.', `<button class="b p" data-do="pjfilm" data-part="${esc(next.id)}">Record ${esc(next.name)}</button>`) : '';
 }
 
 // How far the fetching of this project from the linked machine has got, or how it ended
@@ -189,7 +193,7 @@ function fetchBar(project, ui) {
 
 // The way in to fetching, shut: a bar of its own like the others on this page, so it is seen
 function fetchDoor(ui) {
-  return `<section class="panel pj-bar pj-door" aria-label="Fetch from another device">${px('tablet', 3)}<div class="pj-words"><h2>Filmed on another device?</h2><p class="m">Bring a shoot, its scripts and its edit here from a tablet, the Pi or another computer.</p></div><button class="b" data-do="pjdevice"${ui.fetch?.going ? ' disabled' : ''}>Fetch from another device</button></section>`;
+  return `<section class="panel pj-bar pj-door" aria-label="Fetch from another device">${px('tablet', 3)}<div class="pj-words"><h2>Recorded on another device?</h2><p class="m">Bring a shoot, its scripts and its edit here from a tablet, the Pi or another computer.</p></div><button class="b" data-do="pjdevice"${ui.fetch?.going ? ' disabled' : ''}>Fetch from another device</button></section>`;
 }
 
 // A shoot on a device that isn't the linked machine, such as a tablet that was out on location: find it, see what it has, fetch it
@@ -197,7 +201,7 @@ const DEVICE = '\u0000device';
 function deviceBar(ui) {
   const d = ui.device;
   if (!d) return '';
-  const words = '<h2>Fetch from another device</h2><p class="m">A shoot filmed on a tablet or another computer on this Wi-Fi. On that device, open the prompter, press Add a device, then Let them in, and keep Studio on its screen. What isn’t edited yet is carried on with here: afterwards, put the cameras’ cards in this machine.</p>';
+  const words = '<h2>Fetch from another device</h2><p class="m">A shoot recorded on a tablet or another computer on this Wi-Fi. On that device, open the prompter, press Add a device, then Let them in, and keep Studio on its screen. What isn’t edited yet is carried on with here: afterwards, put the cameras’ cards in this machine.</p>';
   const found = d.looking ? '<p class="m" aria-live="polite">Looking for devices…</p>'
     : (d.devices || []).length ? `<div class="pj-buttons">${d.devices.map((x) => `<button class="b${d.from === x.address ? ' p' : ''}" data-do="pjthere" data-from="${esc(x.address)}">${esc(x.name)}</button>`).join('')}</div>`
       : `<p class="m" aria-live="polite">${esc(d.error || 'No other device was found. On it, has Let them in been pressed, under Add a device on the prompter? Is it on this Wi-Fi, with Studio on its screen? You can type the address it shows instead.')}</p>`;
@@ -214,17 +218,17 @@ function deviceBar(ui) {
 
 function orderPage(project, data, ui, here, org) {
   const at = data.kept?.[project.id]; // where its files are, for whoever is at the machine they are on
-  const buttons = `${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to film</button>' : ''}${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}`;
+  const buttons = `${project.parts.some((p) => p.scene) ? '<button class="b" data-do="pjready">Get ready to record</button>' : ''}${project.parts.length ? `<button class="b${filmed(project) === project.parts.length ? ' p' : ''}" data-do="pjedit"${filmed(project) ? '' : ' disabled'}>Ready to edit</button>` : ''}`;
   const head = org.crumbs() + org.head('project', project.name, summary(project), buttons) + (at ? `<p class="m pj-kept">Its files are in ${esc(at)}</p>` : '') + fetchBar(project, ui);
   const found = org.found();
   if (found) return head + org.tools(FIND, { sorts: false }) + foundRows(found, data, org);
-  const recs = (key) => org.inside(key).filter((x) => x.kind === 'recording');
+  const recs = (key) => org.inside(key).filter((x) => x.kind === 'recording'), rec = (x) => org.row(x, { cls: 'in', press: recPress(x.of), act: playButton(x.of) });
   const loose = recs(project.id), unplaced = loose.length ? `<h2>Not in a part yet</h2>${loose.map((x) => line(x, data, org)).join('')}` : '';
   if (!project.parts.length) {
     return head + `<div class="pj-list"><h2>Running order</h2><p class="m">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p></div>` + add('pjadd', 'Name of the part', 'Name of the first part', 'Add it', true) + (unplaced && org.list(unplaced));
   }
-  const part = (p, i) => `<div class="pj-part" id="part-${esc(p.id)}">${partRow(org.get(p.id), p, i, project, data, ui, org)}${ui.part === p.id ? partOpen(p, i, project, data, ui, here) : ''}${recs(p.id).map((x) => org.row(x, { cls: 'in', press: recPress(x.of), act: playButton(x.of) })).join('')}</div>`;
-  return head + strip(project, data) + filmingBar(project, data, here) + sortBar(data) + org.tools(FIND, { sorts: false })
+  const part = (p, i) => `<div class="pj-part" id="part-${esc(p.id)}">${partRow(org.get(p.id), p, i, project, data, ui, org)}${ui.part === p.id ? `${recs(p.id).map(rec).join('')}${partOpen(p, i, project, data, ui, here)}` : ''}</div>`;
+  return head + partDots(project, ' far') + filmingBar(project, data) + sortBar(data) + org.tools(FIND, { sorts: false })
     + org.list(`${project.parts.map(part).join('')}${unplaced}`) + add('pjadd', 'Name of the new part', 'Name of another part', 'Add a part');
 }
 
@@ -258,28 +262,30 @@ function editPage(project, data, ui, here) {
   const wait = making + failed + (busy.length ? `<p class="pj-warn">${icon.warn}<span>${esc(list(busy.map((p) => p.name)))} ${busy.length === 1 ? 'is' : 'are'} still being worked on. It’s best to wait for that.</span></p>` : '');
   const off = going ? ' disabled' : '';
   if (!e) {
-    const missing = gaps.length ? `${count(gaps.length, 'part isn’t', 'parts aren’t')} filmed yet.` : 'Everything is filmed.';
+    const missing = gaps.length ? `${count(gaps.length, 'part isn’t', 'parts aren’t')} recorded yet.` : 'Everything is recorded.';
     return back + title(missing, gaps.length ? esc(list(gaps.map((p) => p.name))) : '')
-      + `<p class="m pj-say">${gaps.length ? 'You can start the edit now. Each missing part gets a marked gap, ready to fill later.' : 'Your parts go on one timeline, in your order, whichever day you filmed them.'}</p>${strip(project, data)}${wait}<div class="pj-buttons"><button class="b p" data-do="pjmake"${off}>${gaps.length ? 'Start the edit now' : 'Make the edit'}</button><button class="b" data-do="pjedited">${gaps.length ? 'Keep filming' : 'Not yet'}</button></div>`;
+      + `<p class="m pj-say">${gaps.length ? 'You can start the edit now. Each missing part gets a marked gap, ready to fill later.' : 'Your parts go on one timeline, in your order, whichever day you recorded them.'}</p>${partDots(project, ' far')}${wait}<div class="pj-buttons"><button class="b p" data-do="pjmake"${off}>${gaps.length ? 'Start the edit now' : 'Make the edit'}</button><button class="b" data-do="pjedited">${gaps.length ? 'Keep recording' : 'Not yet'}</button></div>`;
   }
   const told = just ? [
     ...just.left.filter((l) => !gaps.some((p) => p.name === l.part)).map((l) => `${esc(l.part)} was left out. ${esc(l.why)}`),
     just.missing && `${count(just.missing, 'clip or sound', 'clips and sounds')} couldn’t be found on this machine. Your editing program will ask where ${just.missing === 1 ? 'it is' : 'they are'}.`,
   ].filter(Boolean).map((t) => `<p class="pj-warn">${icon.warn}<span>${t}</span></p>`).join('') : '';
   const where = e.folder ? ` It’s in ${esc(e.folder)}` : ' It’s in the Projects folder, beside your shoots';
-  const more = late.length && !just ? `<section class="panel pj-bar"><div class="pj-words"><h2>Filmed since: ${esc(list(late.map((p) => p.name)))}</h2><p class="m">${late.length === 1 ? 'It comes as its own timeline, to put in its gap.' : 'Each comes as its own timeline, to put in its gap.'} The edit you’ve started isn’t touched.</p></div><button class="b p" data-do="pjmake"${off}>Add to my edit</button></section>` : '';
+  const more = late.length && !just ? `<section class="panel pj-bar"><div class="pj-words"><h2>Recorded since: ${esc(list(late.map((p) => p.name)))}</h2><p class="m">${late.length === 1 ? 'It comes as its own timeline, to put in its gap.' : 'Each comes as its own timeline, to put in its gap.'} The edit you’ve started isn’t touched.</p></div><button class="b p" data-do="pjmake"${off}>Add to my edit</button></section>` : '';
   return back + title('Your edit is ready.', `Made ${esc(dayName(dayOf(e.at)))} at ${clock(e.at)}`) + told + wait + more
     + openBar(e, where, ui, here)
-    + (gaps.length ? `<p class="m pj-say">Still to film: ${esc(list(gaps.map((p) => p.name)))}. Film ${gaps.length === 1 ? 'it' : 'them'} when you like, then come back here.</p>` : '')
+    + (gaps.length ? `<p class="m pj-say">Still to record: ${esc(list(gaps.map((p) => p.name)))}. Record ${gaps.length === 1 ? 'it' : 'them'} when you like, then come back here.</p>` : '')
     + `<div><button class="b q pj-fresh" data-do="pjmake" data-fresh="true"${off}>Make a new edit of the whole video</button></div>`;
 }
 
-const film = (p, has) => (p.kind === 'voiceover' ? has ? 'Record more' : 'Record this' : has ? 'Film more' : 'Film this');
-
+// One line: the arrow opens it, its newest recording plays from here, and a part with none is recorded from here
 function partRow(x, p, i, project, data, ui, org) {
-  const has = p.recordings.length > 0, id = esc(p.id), scene = sceneOf(p, ui);
-  const film_ = isFilming(data, project, p) ? '' : `<button class="b pj-film" data-do="pjfilm" data-part="${id}" aria-label="${p.kind === 'voiceover' ? has ? 'Record more of' : 'Record' : has ? 'Film more of' : 'Film'} ${esc(p.name)}">${film(p, has)}</button>`;
-  return org.row({ ...x, sub: partSub(p, ui) }, { num: String(i + 1), drawing: scene?.picture ? still(scene) : '', extra: state(progress(p, data, project)), act: film_, press: { attrs: `data-do="pjpart" data-part="${id}" aria-expanded="${ui.part === p.id}"`, cls: 'pj-name' } });
+  const has = p.recordings.length > 0, id = esc(p.id), name = esc(p.name), up = isFilming(data, project, p), at = progress(p, data, project), is = ui.part === p.id;
+  const last = has && newest(p.recordings);
+  const lead = `<button class="pj-turn" data-do="pjpart" data-part="${id}" aria-expanded="${is}" aria-label="More about ${name}">${icon.open}</button>`;
+  const play = has && !up ? `<button class="b pj-play1" data-do="pjplay" data-rec="${esc(last.id)}" data-name="${name}" aria-label="Play ${name}">Play</button>` : '';
+  const act = up ? `<button class="b" data-do="pjprompter">Open the prompter</button><button class="b p" data-do="pjfinish">Finish</button>` : has ? '' : `<button class="b pj-film" data-do="pjfilm" data-part="${id}" aria-label="Record ${name}">Record</button>`;
+  return org.row({ ...x, sub: '' }, { cls: [(at.warn || at.mark) && 'told', up && 'up'].filter(Boolean).join(' '), lead, num: String(i + 1), drawing: '', extra: state(at), act: play + act, press: { attrs: `data-do="pjpart" data-part="${id}" aria-expanded="${is}"`, cls: 'pj-name' } });
 }
 const partSub = (p, ui) => [KINDS[p.kind], p.script && 'with a script', p.scene && `scene: ${sceneOf(p, ui).name}`, p.look && `lights: ${lookOf(p, ui).name}`, !p.recordings.length && p.day && `planned for ${dayName(p.day)}`].filter(Boolean).join(', ');
 
@@ -294,12 +300,21 @@ function sceneField(p, project, ui, here) {
   const tile = (s, picture, under = '', is = 'scene') => `<button class="pj-scene" data-do="pjscene" data-is="${is}" data-part="${id}" data-id="${esc(s.id)}" data-name="${esc(s.name)}" aria-pressed="${chosen(is, s)}">${picture}<strong>${esc(s.name)}</strong>${under && `<span class="m">${esc(under)}</span>`}</button>`;
   const light = (l, under) => tile(l, '', ['Lights only', under].filter(Boolean).join(', '), 'look');
   const tiles = known.length || looks.length || p.scene || p.look ? `<div class="pj-scenes">${tile({ id: '', name: 'Leave as it is' }, still())}${gone ? tile(p.scene, still(), elsewhere) : ''}${known.map((s) => tile(s, still(s), own(s) ? '' : s.project)).join('')}${lost ? light(p.look, elsewhere) : ''}${looks.map((l) => light(l, own(l) ? '' : l.project)).join('')}</div>` : '';
-  const said = typeof ui.scenes === 'string' ? esc(ui.scenes) : !ui.scenes ? 'Looking for your scenes' : known.length || looks.length ? 'Filming this part sets it up by itself. A scene has the lights, gimbals and live camera; a look only the lights.' : 'A scene is your lights, gimbals and live camera, saved together. A look is only the lights. Set them how you like in Cameras, then save them there.';
-  return `<div class="pj-field pj-scenefield" role="group" aria-labelledby="scene-${id}"><span class="pj-label" id="scene-${id}">Lights and cameras</span>${tiles}<div class="pj-buttons pj-scenenote"><p class="m pj-note">${said}</p>${known.length || looks.length || !ui.scenes ? '' : '<button class="b" data-do="pjcameras">Open Cameras</button>'}</div></div>`;
+  const said = typeof ui.scenes === 'string' ? esc(ui.scenes) : !ui.scenes ? 'Looking for your scenes' : known.length || looks.length ? 'Recording this part sets it up by itself. A scene has the lights, gimbals and live camera; a look only the lights.' : 'A scene is your lights, gimbals and live camera, saved together. A look is only the lights. Set them how you like in Cameras, then save them there.';
+  const set = sceneOf(p, ui) || lookOf(p, ui), shown = ui.more ?? !!set;
+  return `<div class="pj-more"><button class="b q" id="more-${id}" data-do="pjmore" data-on="${shown ? '' : '1'}" aria-expanded="${shown}">${icon.open}More${set ? `<span class="m">Scene: ${esc(set.name)}</span>` : ''}</button></div>${shown ? `<div class="pj-field pj-scenefield" role="group" aria-labelledby="scene-${id}"><span class="pj-label" id="scene-${id}">Scene</span>${tiles}<div class="pj-buttons pj-scenenote"><p class="m pj-note">${said}</p>${known.length || looks.length || !ui.scenes ? '' : '<button class="b" data-do="pjcameras">Open Cameras</button>'}</div></div>` : ''}`;
 }
 
 // The two choices every recording has, wherever it is
 const putAway = (r) => ['archive', 'delete'].map((to) => `<button class="b q" data-do="pjrec" data-to="${to}" data-rec="${esc(r.id)}" data-name="${esc(r.name)}" aria-label="${capital(to)} the recording from ${esc(when(r))}">${capital(to)}</button>`).join('');
+
+// Its script, to read while its recording plays
+const keyOf = (s) => `${s.source}/${s.filename}`;
+function scriptWords(p, ui) {
+  if (!p.script) return '';
+  const w = ui.words?.of === keyOf(p.script) ? ui.words : null;
+  return `<div class="pj-field pj-script"><span class="pj-label">What it says</span><div class="pj-said" tabindex="0" aria-label="The words of ${esc(p.script.title)}">${esc(w ? w.text ?? w.error : 'Getting its words')}</div><div><button class="b" data-do="pjscript" data-part="${esc(p.id)}">Edit the script</button></div></div>`;
+}
 
 function partOpen(p, i, project, data, ui, here) {
   const id = esc(p.id), last = i === project.parts.length - 1;
@@ -309,7 +324,7 @@ function partOpen(p, i, project, data, ui, here) {
   const script = p.kind !== 'camera' && p.kind !== 'voiceover' ? '' : field(`script-${id}`, 'Script', scripts.length
     ? `<select class="field" id="script-${id}" data-pj="script" data-part="${id}">${option('', 'No script chosen', !p.script)}${scripts.map((s) => option(JSON.stringify([s.title, s.filename, s.source]), s.title, same(s))).join('')}</select>`
     : `<p class="m pj-note" id="script-${id}">${esc(typeof ui.scripts === 'string' ? ui.scripts : ui.scripts ? 'PiPrompter has no scripts yet.' : 'Looking for your scripts')}</p>`);
-  return `<div class="pj-open"><div class="pj-fields">${field(`name-${id}`, 'Name', `<input class="field" id="name-${id}" data-pj="name" data-part="${id}" value="${esc(p.name)}" maxlength="80" autocomplete="off">`)}${field(`kind-${id}`, 'How you’ll film it', `<select class="field" id="kind-${id}" data-pj="kind" data-part="${id}">${Object.entries(KINDS).map(([k, name]) => option(k, name, k === p.kind)).join('')}</select>`)}${field(`day-${id}`, 'Planned for (optional)', `<input class="field" type="date" id="day-${id}" data-pj="day" data-part="${id}" value="${esc(p.day || '')}">`)}${script}</div>${sceneField(p, project, ui, here)}<div class="pj-buttons"><button class="b" data-do="pjmove" data-part="${id}" data-by="-1"${i ? '' : ' disabled'}>${icon.up}Move up</button><button class="b" data-do="pjmove" data-part="${id}" data-by="1"${last ? ' disabled' : ''}>${icon.down}Move down</button></div></div>`;
+  return `<div class="pj-open" id="open-${id}"><div class="pj-fields">${field(`name-${id}`, 'Name', `<input class="field" id="name-${id}" data-pj="name" data-part="${id}" value="${esc(p.name)}" maxlength="80" autocomplete="off">`)}${field(`kind-${id}`, 'Method', `<select class="field" id="kind-${id}" data-pj="kind" data-part="${id}">${Object.entries(KINDS).map(([k, name]) => option(k, name, k === p.kind)).join('')}</select>`)}${field(`day-${id}`, 'Planned for (optional)', `<input class="field" type="date" id="day-${id}" data-pj="day" data-part="${id}" value="${esc(p.day || '')}">`)}${script}</div>${scriptWords(p, ui)}${sceneField(p, project, ui, here)}<div class="pj-buttons">${p.recordings.length && !isFilming(data, project, p) ? `<button class="b" data-do="pjfilm" data-part="${id}">Record more</button>` : ''}<button class="b" data-do="pjmove" data-part="${id}" data-by="-1"${i ? '' : ' disabled'}>${icon.up}Move up</button><button class="b" data-do="pjmove" data-part="${id}" data-by="1"${last ? ' disabled' : ''}>${icon.down}Move down</button></div></div>`;
 }
 
 // ---- Sorting
@@ -344,13 +359,13 @@ function sortPage(data, ui) {
   if (!data.projects.length) return back + title('Where do these go?') + '<p class="m">Start a project first.</p>';
   const now = toSort(data), rest = data.loose.filter((l) => l.older);
   return back + title('Where do these go?', 'Give each one a part. If it isn’t for a video, archive it to keep it, or delete it.')
-    + (now.length ? `<div class="pj-list pj-cards">${now.map((l) => card(l, data, ui)).join('')}</div>` : `<section class="panel pj-bar"><span style="color:var(--ok);display:flex">${icon.tick}</span><div class="pj-words"><h2>${rest.length ? 'Everything filmed since your first project has a place.' : 'Everything has a place.'}</h2></div><button class="b p" data-do="pjsorted">${at ? 'See the running order' : 'See your projects'}</button></section>`)
-    + (rest.length ? `<button class="b" style="align-self:flex-start" data-do="pjolder" aria-expanded="${!!ui.older}">${ui.older ? 'Hide the others' : `Show ${count(rest.length, 'other')}`}</button>${ui.older ? `<p class="m">Filmed before your first project.</p><div class="pj-list pj-cards">${rest.map((l) => card(l, data, ui)).join('')}</div>` : ''}` : '');
+    + (now.length ? `<div class="pj-list pj-cards">${now.map((l) => card(l, data, ui)).join('')}</div>` : `<section class="panel pj-bar"><span style="color:var(--ok);display:flex">${icon.tick}</span><div class="pj-words"><h2>${rest.length ? 'Everything recorded since your first project has a place.' : 'Everything has a place.'}</h2></div><button class="b p" data-do="pjsorted">${at ? 'See the running order' : 'See your projects'}</button></section>`)
+    + (rest.length ? `<button class="b" style="align-self:flex-start" data-do="pjolder" aria-expanded="${!!ui.older}">${ui.older ? 'Hide the others' : `Show ${count(rest.length, 'other')}`}</button>${ui.older ? `<p class="m">Recorded before your first project.</p><div class="pj-list pj-cards">${rest.map((l) => card(l, data, ui)).join('')}</div>` : ''}` : '');
 }
 
 // ---- Doing things
 
-export function projectActions({ repair, ui, call, refresh, show, say, data, el, here, apps, openPrompter, openCameras, openSync, openList, others }) {
+export function projectActions({ repair, ui, call, refresh, show, say, data, el, here, apps, openPrompter, openCameras, openSync, openList, openScript, others }) {
   // What a device has, asked before anything is copied
   async function lookThere(from) {
     const d = ui.device;
@@ -395,6 +410,51 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
     show();
   }
 
+  // The words of the open part's script
+  async function findWords() {
+    const s = project()?.parts.find((p) => p.id === ui.part)?.script;
+    if (!s || ui.words?.of === keyOf(s) && ui.words.text !== undefined) return;
+    const got = ui.words = { of: keyOf(s) };
+    try { got.text = (await call(`/api/scripts/words?${new URLSearchParams({ filename: s.filename, source: s.source })}`)).text; } catch (e) { got.error = e.message; }
+    if (ui.words === got) show();
+  }
+
+  // What the prompter is playing, looked at while it plays. The line moves without the page being drawn again.
+  let looking = 0;
+  async function follow() {
+    const mine = ++looking;
+    while (ui.heard?.on && mine === looking) {
+      await new Promise((r) => setTimeout(r, 400));
+      const h = ui.heard;
+      if (!h || mine !== looking) return;
+      let now;
+      try { now = await call('/api/play'); } catch { now = { playing: false }; }
+      if (h !== ui.heard || mine !== looking) return;
+      if (!now.playing) { ui.heard = null; show(); return; }
+      if (h.dragging) continue;
+      h.at = Math.min(now.at, h.of);
+      moved(h);
+    }
+  }
+  function moved(h) {
+    const bar = document.getElementById('pj-heard');
+    if (!bar) return;
+    bar.style.setProperty('--at', `${(100 * h.at / h.of).toFixed(2)}%`);
+    bar.querySelector('input').value = h.at;
+    document.getElementById('pj-time').textContent = `${time(h.at)} / ${time(h.of)}`;
+  }
+  async function playFrom(rec, name, at) {
+    looking++;
+    await call(`/api/recordings/${encodeURIComponent(rec)}/play`, at ? { at } : {});
+    let now = {};
+    try { now = await call('/api/play?shape=1'); } catch { /* a prompter from before it could say */ }
+    // One that can't show it still plays it
+    if (!now.shape?.length || !now.of) { ui.heard = null; say(`Playing ${name}`, () => call('/api/play/stop', {}).catch((e) => say(e.message)), 'Stop'); return; }
+    ui.heard = { rec, name, at: now.at, of: now.of, shape: now.shape, on: true };
+    show();
+    follow();
+  }
+
   const does = {
     ...bin.does,
     pjopen: (d) => { Object.assign(ui, { kept: '', sorting: false, editing: false, project: d.id, part: null }); top(); if (project()?.parts.some((p) => p.scene || p.look)) findScenes(); },
@@ -402,13 +462,31 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
       ui.part = ui.part === d.part && !d.open ? null : d.part;
       show();
       if (d.open) document.getElementById(`part-${d.part}`)?.scrollIntoView({ block: 'nearest' });
-      if (ui.part) { asked = askable(); findScripts(); findScenes(); }
+      ui.more = undefined;
+      if (ui.part) { asked = askable(); findScripts(); findScenes(); ui.words = null; findWords(); }
     },
     // A part that was found: its project, with the part open
     pjto: (d) => { org.leave(); does.pjopen({ id: d.project }); return does.pjpart({ part: d.part, open: true }); },
     // The prompter reads it out on the machine that Studio is on
     pjplay: async (d) => {
-      try { await call(`/api/recordings/${encodeURIComponent(d.rec)}/play`, {}); say(`Playing ${d.name}`, () => call('/api/play/stop', {}).catch((e) => say(e.message)), 'Stop'); } catch (e) { say(e.message); }
+      try { await playFrom(d.rec, d.name, 0); } catch (e) { ui.heard = null; say(e.message); }
+    },
+    pjpause: async () => {
+      const h = ui.heard;
+      if (!h) return;
+      try {
+        if (!h.on) { await playFrom(h.rec, h.name, h.at); return; }
+        looking++;
+        h.on = false;
+        show();
+        await call('/api/play/stop', {});
+      } catch (e) { say(e.message); }
+    },
+    pjhush: async () => { looking++; ui.heard = null; show(); await call('/api/play/stop', {}).catch((e) => say(e.message)); },
+    pjmore: (d) => { ui.more = !!d.on; show(); },
+    pjscript: async (d) => {
+      const s = project().parts.find((p) => p.id === d.part).script;
+      openScript(s);
     },
     // Its parts come with the ids their folders have, so the recordings in them fall into place
     pjfound: async (d) => {
@@ -474,12 +552,13 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
       const said = await act('/api/filming', { project: ui.project, part: d.part });
       if (!said) return;
       ui.part = null;
-      say([`${part.kind === 'voiceover' ? 'Recording' : 'Filming'} ${part.name}`, said.script === 'ready' && 'Its script is on the prompter', said.script === 'not' && `Its script isn’t up: ${said.why}`, said.scene === 'not' && `Its ${light ? 'lights aren’t' : 'scene isn’t'} set: ${said.unset}`].filter(Boolean).map((t) => t.replace(/\.$/, '')).join('. '));
-      // Where things can be seen moving, and stopped. Multicam asks there if the live camera would have to move.
-      if (part.kind === 'voiceover' && said.scene !== 'asks') openPrompter(); // there are no cameras to look at: the script is what is needed
-      else if (said.scene === 'ready' && !light || said.scene === 'asks') openCameras(said.scene === 'asks' ? 'part' : 'scenes'); else scrollTo(0, 0);
+      const kept = [said.script === 'not' && `Its script isn’t up: ${said.why}`, said.scene === 'not' && `Its ${light ? 'lights aren’t' : 'scene isn’t'} set: ${said.unset}`].filter(Boolean);
+      const words = [`${part.name} is on the prompter`, ...kept].map((t) => t.replace(/\.$/, '')).join('. ');
+      // Multicam asks in Cameras if the live camera would have to move. Kit that is moving can be seen, and stopped, there too.
+      if (said.scene === 'ready' && !light) say(words, () => openCameras('scenes'), 'Show the cameras'); else say(words);
+      if (said.scene === 'asks') openCameras('part'); else openPrompter();
     },
-    pjfinish: async () => { if (await act('/api/filming')) say('Finished. Anything you filmed is in its part'); },
+    pjfinish: async () => { if (await act('/api/filming')) say('Finished. Anything you recorded is in its part'); },
     pjprompter: () => openPrompter(),
     pjcameras: () => openCameras('scenes'),
     pjscene: (d) => edit(d.part, d.id ? { [d.is]: { id: d.id, name: d.name } } : { scene: { id: '' }, look: { id: '' } }),
@@ -550,10 +629,14 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
       if (d.pj === 'project') { ui.picks[d.rec] = { project: value, part: '' }; show(); }
       if (d.pj === 'part') { ui.picks[d.rec] = { project: picked(data().loose.find((l) => l.id === d.rec), data(), ui).project.id, part: value }; show(); }
       if (d.pj === 'name' && value.trim()) edit(d.part, { name: value });
+      if (d.pj === 'at' && ui.heard) { const h = ui.heard; h.dragging = false; h.at = Number(value); if (h.on) playFrom(h.rec, h.name, h.at).catch((e) => { ui.heard = null; say(e.message); }); else show(); return; }
       if (d.pj === 'kind') edit(d.part, { kind: value });
       if (d.pj === 'day') edit(d.part, { day: value });
-      if (d.pj === 'script') { const [title = '', filename = '', source = ''] = value ? JSON.parse(value) : []; edit(d.part, { script: { title, filename, source } }); }
+      if (d.pj === 'script') { const [title = '', filename = '', source = ''] = value ? JSON.parse(value) : []; edit(d.part, { script: { title, filename, source } }).then(findWords); }
     },
+
+    /** The line on a waveform is being dragged: the sound follows once it is let go. */
+    sliding({ value, dataset: d }) { if (d.pj === 'at' && ui.heard) { ui.heard.dragging = true; ui.heard.at = Number(value); moved(ui.heard); } },
 
     /** One of these pages' forms was sent. Says whether it was one of them. */
     sent(id, form) {
@@ -615,6 +698,7 @@ function projectList({ repair, ui, data, here, call, refresh, say, top, bin, doe
     add: (kind) => { const box = kind === 'part' && document.getElementById('pjadd'); if (box) { box.focus(); box.scrollIntoView({ block: 'center' }); } return !!box; }, // its own box, for one after another
     folders: (key) => !ui.kept && key !== LOOSE && nodes().find((x) => x.key === key)?.kind !== 'project',
     renames: (x) => x.kind !== 'recording',
+    shut: () => { ui.part = null; }, // what the first click of a double click opened
 
     first: (x) => (x.kind === 'recording' ? ['Play', () => does.pjplay({ rec: x.id, name: x.name })] : ['Open', () => (x.kind === 'part' ? does.pjto({ project: x.parent, part: x.id }) : self.go(x.key))]),
     own(list) {
@@ -628,9 +712,9 @@ function projectList({ repair, ui, data, here, call, refresh, say, top, bin, doe
           ['Its scripts', () => openList('scripts', x.id)], ['Its looks', () => openList('looks', x.id)], data().shared && !ui.fetch?.going && ['Fetch from the other machine', on(does.pjfetch)], folders && ['Open its folder', () => does.pjfolder({ id: x.id })]];
       }
       if (x.kind === 'part') {
-        const to = async (what) => { await does.pjto({ project: x.parent, part: x.id }); const f = document.getElementById(`${what}-${x.id}`); f?.scrollIntoView({ block: 'center' }); f?.focus(); };
-        return [[film(x.of, x.of.recordings.length > 0), async () => { if (ui.project !== x.parent) does.pjopen({ id: x.parent }); await does.pjfilm({ part: x.id }); }],
-          ['camera', 'voiceover'].includes(x.of.kind) && ['Choose its script', () => to('script')], ['Choose its lights', () => to('scene')]];
+        const to = async (what, more) => { await does.pjto({ project: x.parent, part: x.id }); if (more) { ui.more = true; show(); } const f = document.getElementById(`${what}-${x.id}`); f?.scrollIntoView({ block: 'center' }); f?.focus(); };
+        return [[x.of.recordings.length ? 'Record more' : 'Record', async () => { if (ui.project !== x.parent) does.pjopen({ id: x.parent }); await does.pjfilm({ part: x.id }); }],
+          ['camera', 'voiceover'].includes(x.of.kind) && ['Choose its script', () => to('script')], ['Choose its scene', () => to('scene', true)]];
       }
       const shoot = (what) => () => call(`/api/shoots/${x.of.key}/open`, { what }).then(({ url }) => url && visit(url)).catch((e) => say(e.message));
       return x.of.here && folders ? [x.of.has_edit && ['Open the edit', shoot('edit')], ['Open its folder', shoot('folder')], !practising && ['Repair a video in it', () => repair(x.of.key)]] : [];

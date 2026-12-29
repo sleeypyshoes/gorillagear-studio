@@ -41,7 +41,7 @@ export function openApps({ machines, picked: m, doing, here, found, from }) {
   let rows;
   if (m.own) {
     rows = [has('piprompter') && (here.here ? button('Script full screen', icon.piprompter, 'data-do="script" data-screen="1"', true) : button('Use this as a prompter', icon.piprompter, open('piprompter', 'prompter'), true)),
-      button('Film a part of a project', icon.projects, 'data-do="page" data-to="projects"')];
+      button('Record a part of a project', icon.projects, 'data-do="page" data-to="projects"')];
   } else {
     rows = m.apps.filter((a) => a.installed && a.has_page).flatMap((a) => (a.remote ? [button('Its prompter, from here', icon.piprompter, open(a.id, 'remote'), true), button('Its script, on this screen', icon.full, open(a.id, 'prompter'))]
       : a.id === 'multicam' ? [button('Its cameras', icon.multicam, open(a.id, ''))] : []));

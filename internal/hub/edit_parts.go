@@ -202,7 +202,7 @@ func (h *Hub) makeEdits(ctx context.Context, list []unedited, tell func([]unedit
 		}
 		if u.stamp == "" {
 			if u.shoot.Status == shoots.Working {
-				why[u.id] = "The prompter that filmed it is still working on it."
+				why[u.id] = "The prompter that recorded it is still working on it."
 				return true
 			}
 			// Filmed with a prompter, but not this machine's: AnySync can do it if there are pictures
