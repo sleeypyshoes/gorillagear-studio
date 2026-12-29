@@ -1,4 +1,5 @@
 // Letting an AI the person already uses, such as Claude, see and run the suite; and the questions it leaves for them.
+import { behaveSay } from './behave.js';
 import { esc } from './page.js';
 
 // Each AI, and the places it can be used from. The first place is the easiest one.
@@ -27,6 +28,7 @@ export function connectPage(c, ui) {
   const some = c.ais.length > 0;
   return `<div style="display:flex;flex-direction:column;gap:4px"><h2 style="font-size:21px">Use the AI you already have</h2><p class="m" style="max-width:720px">Connect Claude, ChatGPT, Gemini or an AI on your own computer. Then ask it, in its own app, to start a project, run a read, check a recording or start a sync. There’s no API key to buy. Projects and scripts it deletes can be put back.</p><p class="m" style="max-width:720px">With “Do what I ask”, asking it is enough: it records, uploads, moves your kit and deletes when you tell it to. Before it clears footage it checks with you in the chat. With “Ask me on screen first”, Studio and the prompter ask you before each of those.</p></div>${c.can_change ? '' : `<p>${esc(c.why)}</p>`}`
     + (some ? box(c.ais.map((a) => row(esc(a.name), a.seen ? `Last used ${when(a.seen)}` : 'Not used yet', `<div class="opts" style="align-items:center">${pick(`can-${esc(a.id)}`, a.can, `data-can="${esc(a.id)}"`, !c.can_change)}${c.can_change ? `<button class="b q" data-do="unconnect" data-id="${esc(a.id)}">Remove</button>` : ''}</div>`)).join('')
+      + row('How Claude behaves', behaveSay(c.behave), `<button class="b" data-do="bhhow" aria-label="${c.can_change ? 'Change' : 'See'} how Claude behaves">${c.can_change ? 'Change' : 'See'}</button>`)
       + (c.can_change ? row('Connected AIs', c.on ? 'They can use the suite.' : 'Switched off. None of them can see or do anything.', sw('connector', c.on, 'Connected AIs')) : '')
       + (c.can_change ? row('See through the cameras', c.sees ? 'They can ask for a still picture from each camera, which goes to that AI’s own company.' : 'Switched off. No picture leaves this machine.', sw('sees', c.sees, 'See through the cameras')) : '')
       + (c.can_change && c.premiere !== undefined ? row('Editing in Premiere', c.premiere ? 'They can look at the project open in Premiere Pro. They only ever work on a copy of your timeline.' : 'Switched off. None of them can see Premiere Pro.', sw('premiere', c.premiere, 'Editing in Premiere')) : '')) : '')
