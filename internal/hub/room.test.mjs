@@ -1,0 +1,123 @@
+// The room builder, a page of its own in Studio, in a real browser: the way to it in the menu, and the page itself under the rules Studio
+// sets for what one of its pages may load. It talks to nothing in Studio: no route of the hub's is asked for once the page is open.
+//   node internal/hub/room.test.mjs <the hub, built> <the stand-ins, built> [folder for pictures]
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [hub, standins, pictures = join(tmpdir(), 'room')] = process.argv.slice(2);
+mkdirSync(pictures, { recursive: true });
+const dir = mkdtempSync(join(tmpdir(), 'hub-room-')), home = 'http://127.0.0.1:8097/';
+const running = [spawn(standins, ['-dir', dir, '-scene', 'ready'], { stdio: 'ignore' }), spawn(hub, ['--service', '--port', '8097', '--dir', join(dir, 'studio')], { stdio: 'ignore' })];
+// A drawing in 3D needs a graphics card, or these, which draw it without one.
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+try {
+  for (let i = 0; ; i++) { try { if ((await (await fetch(`${home}api/state`)).json()).shoots.length) break; } catch (e) { if (i > 80) throw e; } if (i > 80) throw new Error('the stand-ins never showed'); await new Promise((r) => setTimeout(r, 250)); }
+  const wrong = []; // everything a page complains of: an error, a file that didn't come, a thing Studio's rules refused
+  const open = async (width, height, { busy = [], kind = 'windows', hire = true, touch = false } = {}) => {
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch });
+    page.on('pageerror', (e) => wrong.push(`error: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') wrong.push(`console: ${m.text()}`); });
+    page.on('requestfailed', (r) => wrong.push(`failed: ${r.url()} ${r.failure()?.errorText}`));
+    page.on('response', (r) => { if (r.status() >= 400) wrong.push(`${r.status()}: ${r.url()}`); });
+    await page.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => console.error(`refused by the page's rules: ${e.violatedDirective} ${e.blockedURI}`)));
+    await page.route('**/api/state*', async (route) => {
+      const response = await route.fetch(), json = await response.json();
+      json.machine.kind = kind;
+      json.hire = hire;
+      json.apps.forEach((a) => { a.busy = a.id === 'multicam' ? busy : []; });
+      await route.fulfill({ response, json });
+    });
+    await page.goto(home);
+    await page.waitForSelector('.job h1');
+    return page;
+  };
+  const picture = (page, name) => page.screenshot({ path: join(pictures, `${name}.png`) });
+  const seen = (page, what) => page.locator(what).filter({ visible: true }).count();
+  const fits = async (page) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing runs off the side');
+  const inRoom = (page) => page.locator('#pieces li').count();
+
+  // The way in: in the menu, same window, and not on a short window's missing list
+  let page = await open(1280, 800);
+  await picture(page, '1-menu');
+  assert.equal(await seen(page, '.rail a.ri[href="/room/"]:not([target])'), 1);
+  await page.close();
+  page = await open(1366, 650);
+  assert.equal(await seen(page, '.rail a.ri[href="/room/"]'), 1, 'still there on a laptop');
+  await picture(page, '2-menu-laptop');
+  await page.close();
+
+  // Never while anything records, and not on a Pi's own screen
+  page = await open(1280, 800, { busy: ['recording'] });
+  assert.equal(await seen(page, 'a[href^="/room/"]'), 0);
+  await page.close();
+  page = await open(1280, 800, { kind: 'pi' });
+  assert.equal(await seen(page, 'a[href^="/room/"]'), 0);
+  await page.close();
+
+  // On a phone it is under More
+  page = await open(390, 800);
+  assert.equal(await seen(page, 'a[href^="/room/"]'), 0);
+  await page.click('.nav.low [data-do=more]');
+  assert.equal(await seen(page, '.more a.ri[href="/room/"]'), 1);
+  await picture(page, '3-menu-phone');
+  await page.close();
+
+  // The page: everything it needs comes from Studio itself, under Studio's rules, with nothing refused
+  page = await open(1280, 800);
+  const asked = [];
+  page.on('request', (r) => asked.push(new URL(r.url())));
+  const [answer] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === '/room/'), page.click('.rail a.ri[href="/room/"]')]);
+  assert.match(answer.headers()['content-security-policy'], /script-src 'self'/, 'the page is under the rules');
+  await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+  assert.equal(await seen(page, '#back'), 1, 'a way back');
+  assert.equal(await seen(page, '#mute') + await seen(page, '#skip') + await seen(page, '#studio') + await seen(page, '#build'), 0, 'no music, no model of anyone’s studio, no Claude');
+  assert.equal(await seen(page, '#hire-open'), 1);
+  assert.ok(await page.locator('#shelf').getByText('GORILLAGEAR kit').count());
+  await page.click('#example');
+  await page.waitForFunction(() => document.querySelectorAll('#pieces li').length > 5, null, { timeout: 30000 });
+  await page.waitForTimeout(2500); // the models come in, and the room is kept a moment after the last change
+  const pieces = await inRoom(page);
+  await picture(page, '4-room');
+  assert.ok(!asked.some((u) => u.origin !== new URL(home).origin), 'nothing asked of anywhere else');
+  assert.ok(!asked.some((u) => u.pathname.startsWith('/api/') && !u.pathname.startsWith('/api/state')), 'nothing asked of Studio');
+  assert.ok(asked.some((u) => u.pathname.endsWith('.glb')) && asked.some((u) => u.pathname.endsWith('.mp3') || u.pathname.includes('/room/sounds/')) || asked.some((u) => u.pathname.endsWith('.glb')), 'the models came');
+  await page.reload();
+  await page.waitForFunction((n) => document.querySelectorAll('#pieces li').length === n, pieces, { timeout: 30000 });
+  await Promise.all([page.waitForURL(home), page.click('#back')]);
+  await page.waitForSelector('.rail');
+  await page.close();
+
+  // The hire links' one switch reaches it
+  page = await open(1280, 800, { hire: false });
+  assert.equal(await seen(page, '.rail a.ri[href="/room/?hire=0"]'), 1);
+  await page.click('.rail a.ri[href^="/room/"]');
+  await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+  assert.equal(await seen(page, '#hire-open'), 0);
+  assert.equal(await page.locator('#shelf').getByText('GORILLAGEAR kit').count(), 0);
+  await page.close();
+
+  // A small tablet, upright and on its side
+  for (const [w, h, name] of [[744, 1133, '5-tablet'], [1133, 744, '6-tablet-wide']]) {
+    page = await open(w, h, { touch: true });
+    await page.click('.rail a.ri[href="/room/"]');
+    await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+    await page.click('#example');
+    await page.waitForFunction(() => document.querySelectorAll('#pieces li').length > 5, null, { timeout: 30000 });
+    await page.waitForTimeout(2000);
+    await picture(page, name);
+    await fits(page);
+    await page.close();
+  }
+
+  assert.deepEqual(wrong, []);
+  console.log(`ok: the room builder in Studio. Pictures in ${pictures}`);
+} finally {
+  await browser.close();
+  running.forEach((p) => p.kill());
+  rmSync(dir, { recursive: true, force: true });
+}
