@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -375,6 +376,23 @@ func (h *Hub) hears(ctx context.Context) ([]string, error) {
 		return nil, mcp.Refusal("This PiPrompter is too old to listen to a file. Ask the person to update it.")
 	}
 	return append(slices.Clone(app.Launch), "-m", "autocue.hear"), nil
+}
+
+// measures is the folder with ffprobe that came with PiPrompter, for how long a file is.
+func (h *Hub) measures(ctx context.Context) string {
+	app, _ := find(h.Apps(ctx), "piprompter")
+	if !app.Installed || len(app.Launch) == 0 {
+		return ""
+	}
+	beside := filepath.Dir(app.Launch[0])
+	for _, dir := range []string{"_internal/tools", "../Frameworks/tools", "../Resources/tools"} {
+		for _, name := range []string{"ffprobe.exe", "ffprobe"} {
+			if st, err := os.Stat(filepath.Join(beside, dir, name)); err == nil && st.Mode().IsRegular() {
+				return filepath.Join(beside, dir)
+			}
+		}
+	}
+	return ""
 }
 
 const listenFor = 20 * time.Second // how long one call holds on

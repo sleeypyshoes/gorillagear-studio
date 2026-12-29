@@ -26,7 +26,7 @@ import (
 // tools is everything Studio may ask it for.
 var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence", "import_fcp_xml",
 	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "list_stock_titles", "add_title", "adjust_audio_levels", "mute_track", "export_frame",
-	"move_clip", "move_clip_to_track", "remove_from_timeline", "enable_disable_clip", "rename_track", "open_project", "save_project", "import_media", "overwrite_clip", "create_bin", "list_project_items", "set_item_in_out", "add_audio_transition_to_clip", "add_transition_to_clip",
+	"move_clip", "move_clip_to_track", "remove_from_timeline", "enable_disable_clip", "rename_track", "trim_clip", "set_clip_duration", "delete_track", "open_project", "save_project", "import_media", "overwrite_clip", "create_bin", "list_project_items", "set_item_in_out", "add_audio_transition_to_clip", "add_transition_to_clip",
 	"auto_reframe_sequence", "delete_sequence", "export_as_fcp_xml", "get_encoder_presets", "export_sequence_job_start", "get_export_job_status",
 	"inspect_operation_recovery", "acknowledge_operation_recovery"}
 
@@ -60,6 +60,8 @@ type Program struct {
 	Dir string // the shared Studio folder
 
 	Command []string // replaced in tests
+
+	Tools func(context.Context) string // the folder ffprobe is in, which measures files before a clip is made longer
 
 	mu   sync.Mutex // held for one question at a time
 	now  *running
@@ -175,6 +177,11 @@ func (p *Program) start(ctx context.Context) error {
 	// So are the requests, in a folder that Studio's panel in Premiere works out the same way (premiere-panel/panel.js).
 	if dir, err := bridge(); err == nil {
 		cmd.Env = append(cmd.Env, "PREMIERE_TEMP_DIR="+dir)
+	}
+	if p.Tools != nil {
+		if dir := p.Tools(ctx); dir != "" {
+			cmd.Env = append(cmd.Env, "PATH="+os.Getenv("PATH")+string(os.PathListSeparator)+dir)
+		}
 	}
 	suite.Quiet(cmd)
 	in, err := cmd.StdinPipe()

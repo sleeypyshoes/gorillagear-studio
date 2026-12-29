@@ -22,6 +22,28 @@ func (p *Program) Move(ctx context.Context, at Place, clip string, start float64
 	return p.ask(ctx, "move_clip", at.with(map[string]any{"node_id": clip, "new_start_seconds": start, "include_linked": !alone}), &got)
 }
 
+// Begin and End make a clip shorter or longer at one side, and what is shown stays at its moment. Begin is told where in the
+// source that is. Unless it goes alone, what it is linked to changes by as much.
+func (p *Program) Begin(ctx context.Context, at Place, clip string, from float64, alone bool) error {
+	var got any
+	return p.ask(ctx, "trim_clip", at.with(map[string]any{"node_id": clip, "new_in_seconds": from, "include_linked": !alone}), &got)
+}
+
+func (p *Program) End(ctx context.Context, at Place, clip string, end float64, alone bool) error {
+	var got any
+	return p.ask(ctx, "set_clip_duration", at.with(map[string]any{"node_id": clip, "end_seconds": end, "include_linked": !alone}), &got)
+}
+
+// DropTrack removes a track with nothing on it. Those above it move down one.
+func (p *Program) DropTrack(ctx context.Context, at Place, video bool, index int) error {
+	kind := "audio"
+	if video {
+		kind = "video"
+	}
+	var got any
+	return p.ask(ctx, "delete_track", at.with(map[string]any{"track_type": kind, "track_index": index}), &got)
+}
+
 // ToTrack puts a clip on another track at the same moment, with everything that was done to it. The answer is its id, which can be a new one.
 func (p *Program) ToTrack(ctx context.Context, at Place, clip string, track int) (string, error) {
 	var got struct {

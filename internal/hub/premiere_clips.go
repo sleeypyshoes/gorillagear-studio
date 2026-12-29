@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"math"
@@ -30,7 +31,7 @@ var bringable = strings.Fields(".mp4 .mov .mxf .m4v .avi .mts .m2ts .mpg .mpeg .
 func (h *Hub) clipTools() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "premiere_clips", Title: "See every clip", Reads: true, Required: []string{"timeline"},
-			Description: "Every clip on a timeline in one go, by track, with Premiere's own track names: V1 is the lowest picture, A1 the first sound. For each: its id, name, start and end on the timeline, where in its source it begins (from), its item in the project, what it is linked to, its level in decibels, and how its picture is scaled and placed when that was changed. off is one that is switched off. Read it again before each round of changes, as the person may be editing too. For a long timeline ask for some tracks or a stretch of time.",
+			Description: "Every clip on a timeline in one go, by track, with Premiere's own track names: V1 is the lowest picture, A1 the first sound. For each: its id, name, start and end on the timeline, where in its source it begins (from), its item in the project, what it is linked to, its level in decibels, and how its picture is scaled and placed when that was changed. off is one that is switched off. black is every stretch with no picture on the V tracks asked for: ask for V1 alone to find holes in the main picture, as a see-through graphic above one counts as picture. Read it again before each round of changes, as the person may be editing too. For a long timeline ask for some tracks or a stretch of time.",
 			Input: object{"timeline": text("The timeline's id, from premiere_project"), "tracks": object{"type": "array", "maxItems": mostTracks, "items": object{"type": "string"}, "description": "Only these, such as V3 or A2. All if left out"},
 				"start": seconds("Only what is there after this moment"), "end": seconds("Only what is there before this moment")}, Do: withArgs(h.premiereClips)},
 		{Name: "premiere_files", Title: "See the project's files", Reads: true,
@@ -42,16 +43,16 @@ func (h *Hub) clipTools() []mcp.Tool {
 func (a asker) clipEdits() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "premiere_change", Title: "Change clips", Required: []string{"timeline", "changes"},
-			Description: "Place, move and remove clips on your copy, set how loud they are, switch them off and on, and name tracks: up to 60 changes in one call, done in order. Read premiere_clips first. The whole list is checked before anything is done, and a clip never goes where another one is: remove or move that one first. Removing leaves the gap, and premiere_cut closes gaps. A clip that is moved keeps its effects, and a graphic its words. What is linked to a clip, such as its sound, moves in time and goes with it unless alone is true; a change of track is for that clip only. Tracks are written as Premiere shows them, V1 or A1. One above the last is made. Look with premiere_look afterwards.",
+			Description: "Place, move, trim and remove clips on your copy, set how loud they are, switch them off and on, name tracks and take the empty ones away: up to 60 changes in one call, done in order. Read premiere_clips first. The whole list is checked before anything is done, and a clip never goes where another one is: remove or move that one first. Removing leaves the gap, and premiere_cut closes gaps. A clip that is moved keeps its effects, and a graphic its words. Trimming changes where a clip begins or ends without moving what it shows, as far as its source goes, so a hole in the picture is filled by trimming the clip beside it with alone. To swap a clip, remove it and place the other in the same list. What is linked to a clip, such as its sound, moves in time, is trimmed and goes with it unless alone is true; a change of track is for that clip only. Tracks are written as Premiere shows them, V1 or A1. One above the last is made. Look with premiere_look afterwards.",
 			Input: object{"timeline": text(ownCopy), "changes": object{"type": "array", "minItems": 1, "maxItems": mostChanges, "description": "In the order they are to be done", "items": object{"type": "object", "additionalProperties": false, "required": []string{"do"},
-				"properties": object{"do": pick("place puts something from the project on the timeline and needs item, at, seconds, and track or sound_track or both. move needs clip, and at or track or both. remove needs clip. level needs clip and db. switch needs clip and on. name needs track and name",
-					"place", "move", "remove", "level", "switch", "name"),
+				"properties": object{"do": pick("place puts something from the project on the timeline and needs item, at, seconds, and track or sound_track or both. move needs clip, and at or track or both. trim needs clip, and either at, its new beginning, or end. A still picture is only trimmed at its end. remove needs clip. level needs clip and db. switch needs clip and on. name needs track and name. tidy takes away every empty track and needs nothing else, and only name can follow it, with the new numbers",
+					"place", "move", "trim", "remove", "level", "switch", "name", "tidy"),
 					"clip": text("Its id, from premiere_clips"), "item": text("Its id, from premiere_files, premiere_add_files or premiere_clips"),
 					"track": text("Such as V3 or A2. To place only the sound of something, use sound_track alone"), "sound_track": text("With place: where its sound goes. If it's left out, only the picture is placed"),
-					"at": seconds("When it begins on the timeline"), "from": seconds("With place: where in the source to begin. The start if left out"), "seconds": seconds("With place: how long it is"),
+					"at": seconds("When it begins on the timeline"), "end": seconds("With trim: when it ends on the timeline"), "from": seconds("With place: where in the source to begin. The start if left out"), "seconds": seconds("With place: how long it is"),
 					"db":    object{"type": "number", "minimum": -60, "maximum": 12, "description": "Decibels. 0 is as recorded"},
 					"on":    object{"type": "boolean", "description": "false switches the clip off, true on"},
-					"alone": object{"type": "boolean", "description": "With move or remove: true leaves what it is linked to where it is"}, "name": text("The track's new name")}}}},
+					"alone": object{"type": "boolean", "description": "With move, trim or remove: true leaves what it is linked to where it is"}, "name": text("The track's new name")}}}},
 			Do: withArgs(a.premiereChange)},
 		{Name: "premiere_add_files", Title: "Bring files into Premiere", Required: []string{"timeline", "files"},
 			Description: "Bring videos, sounds and pictures on this computer into the Premiere project, into a folder in it. The files stay where they are and nothing is put on a timeline: premiere_change places them, by the ids in the answer. One that is in that folder already isn't brought in twice.",
@@ -102,7 +103,7 @@ func (h *Hub) premiereClips(ctx context.Context, args struct {
 		return nil, premiereSays(err)
 	}
 	h.readTimeline(args.Timeline)
-	list, count, end := []object{}, 0, 0.0
+	list, count, end, pictures, seen := []object{}, 0, 0.0, false, [][2]float64{}
 	for _, t := range tracks {
 		label := premiere.Label(t.Video, t.Index)
 		for _, c := range t.Clips {
@@ -111,12 +112,16 @@ func (h *Hub) premiereClips(ctx context.Context, args struct {
 		if len(want) > 0 && !want[label] {
 			continue
 		}
+		pictures = pictures || t.Video
 		clips := []object{}
 		for _, c := range t.Clips {
 			if c.End <= args.Start || args.End > 0 && c.Start >= args.End {
 				continue
 			}
 			clips = append(clips, shownClip(c))
+			if t.Video && !bool(t.Muted) && (c.Enabled == nil || bool(*c.Enabled)) {
+				seen = append(seen, [2]float64{c.Start, c.End})
+			}
 		}
 		count += len(clips)
 		one := object{"track": label, "name": t.Name, "clips": clips}
@@ -139,7 +144,28 @@ func (h *Hub) premiereClips(ctx context.Context, args struct {
 		}
 		list = append(list, one)
 	}
-	return object{"timeline": args.Timeline, "seconds": round(end), "clips": count, "tracks": list}, nil
+	out := object{"timeline": args.Timeline, "seconds": round(end), "clips": count, "tracks": list}
+	if until := end; pictures {
+		if args.End > 0 {
+			until = min(end, args.End)
+		}
+		out["black"] = holes(seen, args.Start, until)
+	}
+	return out, nil
+}
+
+// holes are the stretches that nothing covers.
+func holes(covered [][2]float64, start, end float64) [][2]float64 {
+	slices.SortFunc(covered, func(a, b [2]float64) int { return cmp.Compare(a[0], b[0]) })
+	exact := func(s float64) float64 { return math.Round(s*1000) / 1000 }
+	out := [][2]float64{}
+	for _, c := range append(covered, [2]float64{end, end}) {
+		if to := min(c[0], end); to-start > sameMoment {
+			out = append(out, [2]float64{exact(start), exact(to)})
+		}
+		start = max(start, c[1])
+	}
+	return out
 }
 
 func shownClip(c premiere.Clip) object {
@@ -158,7 +184,7 @@ func shownClip(c premiere.Clip) object {
 		one["linked"] = c.Linked
 	}
 	if c.DB != nil {
-		one["db"] = math.Round(*c.DB*10) / 10
+		one["db"] = math.Round(*c.DB*10)/10 + 0 // never -0
 	}
 	if c.Moves {
 		one["db_changes"] = true
@@ -231,6 +257,7 @@ type clipChange struct {
 	Track      string   `json:"track"`
 	SoundTrack string   `json:"sound_track"`
 	At         *float64 `json:"at"`
+	End        *float64 `json:"end"`
 	From       float64  `json:"from"`
 	Seconds    float64  `json:"seconds"`
 	DB         *float64 `json:"db"`
@@ -246,6 +273,8 @@ type spot struct {
 	video      bool
 	track      int
 	start, end float64
+	from       float64 // where in its source it begins
+	speed      float64
 	linked     []string
 	unsure     bool // Premiere can't say what it is linked to
 }
@@ -257,6 +286,8 @@ type paper struct {
 	locked       map[string]bool
 	changes      map[string][][2]float64 // fades and transitions, by track
 	video, audio int                     // how many there are now
+	most         map[bool]int            // and before the empty ones go
+	tidied       bool
 }
 
 func onPaper(tracks []premiere.Track) *paper {
@@ -269,9 +300,10 @@ func onPaper(tracks []premiere.Track) *paper {
 			p.changes[l] = append(p.changes[l], [2]float64{c.Start, c.End})
 		}
 		for _, c := range t.Clips {
-			p.spots = append(p.spots, &spot{c.ID, c.Name, t.Video, t.Index, c.Start, c.End, c.Linked, c.Linked == nil})
+			p.spots = append(p.spots, &spot{c.ID, c.Name, t.Video, t.Index, c.Start, c.End, c.In, c.Speed, c.Linked, c.Linked == nil})
 		}
 	}
+	p.most = map[bool]int{}
 	p.video, p.audio = p.tracks[true], p.tracks[false]
 	return p
 }
@@ -323,6 +355,8 @@ func (p *paper) onto(label string) (video bool, track int, err error) {
 	switch {
 	case !ok:
 		return false, 0, mcp.Refusal("Tracks are written as V1 or A1.")
+	case p.tidied && track >= p.tracks[video]:
+		return false, 0, mcp.Refusal(fmt.Sprintf("There's no track %s once the empty ones are gone.", premiere.Label(video, track)))
 	case track > p.tracks[video] || track >= mostTracks:
 		return false, 0, mcp.Refusal(fmt.Sprintf("There's no track %s. The next new one would be %s.", premiere.Label(video, track), premiere.Label(video, p.tracks[video])))
 	case p.locked[premiere.Label(video, track)]:
@@ -353,18 +387,23 @@ type step struct {
 	video, audio         int  // tracks to place on
 	picture, sound       bool // which of the two were asked for
 	spot                 *spot
-	to                   int // the track to move to
+	source               float64 // where in its source it is to begin
+	to                   int     // the track to move to
 	trackFirst, retracks bool
 	retimes              bool
+	drop                 []premiere.Track // the empty ones, the highest first
 }
 
 // settle tries a change on paper, and leaves the paper as the timeline will be.
 func (p *paper) settle(c clipChange) (step, error) {
 	s := step{clipChange: c}
-	if c.At != nil && *c.At < 0 || c.From < 0 || c.Seconds < 0 {
+	if p.tidied && c.Do != "name" {
+		return s, mcp.Refusal("Only name can come after tidy, as the tracks have new numbers by then.")
+	}
+	if c.At != nil && *c.At < 0 || c.End != nil && *c.End < 0 || c.From < 0 || c.Seconds < 0 {
 		return s, mcp.Refusal("Times can't be less than 0.")
 	}
-	if slices.Contains([]string{"move", "remove", "level", "switch"}, c.Do) {
+	if slices.Contains([]string{"move", "trim", "remove", "level", "switch"}, c.Do) {
 		if s.spot = p.find(c.Clip); s.spot == nil {
 			return s, mcp.Refusal("There's no clip with that id by then. They are in premiere_clips.")
 		}
@@ -478,6 +517,69 @@ func (p *paper) settle(c clipChange) (step, error) {
 		for _, m := range all {
 			m.start, m.end = m.start+by, m.end+by
 		}
+	case "trim":
+		if (c.At == nil) == (c.End == nil) {
+			return s, mcp.Refusal("Give either at, for a new beginning, or end. The other side is a change of its own.")
+		}
+		all, err := p.group(s.spot, c.Alone)
+		if err != nil {
+			return s, err
+		}
+		if err := free(all...); err != nil {
+			return s, err
+		}
+		var first, last float64 // how far each side goes
+		if c.At != nil {
+			first = *c.At - s.spot.start
+		} else {
+			last = *c.End - s.spot.end
+		}
+		if math.Abs(first+last) < 0.001 {
+			return s, mcp.Refusal("It is like that already.")
+		}
+		for _, m := range all {
+			start, end, name := m.start+first, m.end+last, short(m.name, 60)
+			switch {
+			case m.speed != 0 && m.speed != 1:
+				return s, mcp.Refusal(fmt.Sprintf("“%s” runs at another speed, and Studio can't trim those.", name))
+			case end-start < 0.04:
+				return s, mcp.Refusal(fmt.Sprintf("Nothing would be left of “%s”.", name))
+			case start < 0 || m.from+first < 0:
+				return s, mcp.Refusal(fmt.Sprintf("“%s” has nothing before that: its source, or the timeline, begins later.", name))
+			case p.changing(m.video, m.track, m.start, m.end) || p.changing(m.video, m.track, start, end):
+				return s, mcp.Refusal(fmt.Sprintf("“%s” has a fade or a transition on it, or would touch one, and Studio can't trim those.", name))
+			}
+			if o := p.inWay(m.video, m.track, start, end, all...); o != nil {
+				return s, taken(m.video, m.track, o)
+			}
+		}
+		s.source = s.spot.from + first
+		for _, m := range all {
+			m.start, m.end, m.from = m.start+first, m.end+last, m.from+first
+		}
+	case "tidy":
+		p.most = map[bool]int{true: p.tracks[true], false: p.tracks[false]}
+		for _, video := range []bool{true, false} {
+			for t := p.tracks[video] - 1; t >= 0 && p.tracks[video] > 1; t-- {
+				if l := premiere.Label(video, t); p.locked[l] || slices.ContainsFunc(p.spots, func(o *spot) bool { return o.video == video && o.track == t }) {
+					continue
+				}
+				s.drop = append(s.drop, premiere.Track{Video: video, Index: t})
+				p.tracks[video]--
+				for _, o := range p.spots {
+					if o.video == video && o.track > t {
+						o.track--
+					}
+				}
+				for n := t; n <= p.tracks[video]; n++ {
+					p.locked[premiere.Label(video, n)] = p.locked[premiere.Label(video, n+1)]
+				}
+			}
+		}
+		if len(s.drop) == 0 {
+			return s, mcp.Refusal("No track is empty.")
+		}
+		p.tidied = true
 	case "remove":
 		all, err := p.group(s.spot, c.Alone)
 		if err != nil {
@@ -513,7 +615,7 @@ func (p *paper) settle(c clipChange) (step, error) {
 		}
 		s.picture, s.to = video, track
 	default:
-		return s, mcp.Refusal("The changes are place, move, remove, level, switch and name.")
+		return s, mcp.Refusal("The changes are place, move, trim, remove, level, switch, name and tidy.")
 	}
 	return s, nil
 }
@@ -568,6 +670,23 @@ func (a asker) doStep(ctx context.Context, at premiere.Place, s step) (placed []
 			return nil, retrack()
 		}
 		return nil, nil
+	case "trim":
+		if s.At != nil {
+			err = a.premiere.Begin(ctx, at, s.spot.id, s.source, s.Alone)
+		} else {
+			err = a.premiere.End(ctx, at, s.spot.id, *s.End, s.Alone)
+		}
+		if err != nil && strings.Contains(err.Error(), "ffprobe") {
+			err = premiere.Failed("the file couldn't be measured. Studio does that with PiPrompter's tools, so PiPrompter has to be on this computer, and graphics can't be measured. The clip was left as it is")
+		}
+		return nil, err
+	case "tidy":
+		for _, t := range s.drop {
+			if err := a.premiere.DropTrack(ctx, at, t.Video, t.Index); err != nil {
+				return nil, err
+			}
+		}
+		return nil, nil
 	case "remove":
 		return nil, a.premiere.TakeOff(ctx, at, s.spot.id, s.Alone)
 	case "level":
@@ -599,23 +718,26 @@ func (a asker) premiereChange(ctx context.Context, args struct {
 			}
 			steps = append(steps, s)
 		}
+		if !p.tidied {
+			p.most = p.tracks
+		}
 		for _, kind := range []struct {
 			video bool
 			has   int
 		}{{true, p.video}, {false, p.audio}} {
-			for n := kind.has; n < p.tracks[kind.video]; n++ {
+			for n := kind.has; n < p.most[kind.video]; n++ {
 				if err := a.premiere.AddTrack(ctx, at, kind.video); err != nil {
 					return a.did(what, nil, mcp.Refusal(sentence(premiereSays(err))+" No clip was changed."))
 				}
 			}
 		}
-		if p.tracks[true]+p.tracks[false] > p.video+p.audio { // the new ones have to be above the others
+		if p.most[true]+p.most[false] > p.video+p.audio { // the new ones have to be above the others
 			now, err := a.premiere.Tracks(ctx, t.ID, false)
 			if err != nil {
 				return a.did(what, nil, premiereSays(err))
 			}
 			is := onPaper(now)
-			moved := len(is.spots) != len(onPaper(tracks).spots) || is.tracks[true] < p.tracks[true] || is.tracks[false] < p.tracks[false]
+			moved := len(is.spots) != len(onPaper(tracks).spots) || is.tracks[true] < p.most[true] || is.tracks[false] < p.most[false]
 			for _, was := range onPaper(tracks).spots {
 				s := is.find(was.id)
 				moved = moved || s == nil || s.track != was.track
@@ -653,7 +775,7 @@ func (a asker) premiereChange(ctx context.Context, args struct {
 // summed is a list of changes in a few words, for the person.
 func summed(counts map[string]int) string {
 	list := []string{}
-	for _, k := range [][2]string{{"place", "placed"}, {"move", "moved"}, {"remove", "removed"}, {"level", "set the level of"}, {"switch", "switched off or on"}} {
+	for _, k := range [][2]string{{"place", "placed"}, {"move", "moved"}, {"trim", "trimmed"}, {"remove", "removed"}, {"level", "set the level of"}, {"switch", "switched off or on"}} {
 		if n := counts[k[0]]; n == 1 {
 			list = append(list, k[1]+" 1 clip")
 		} else if n > 1 {
@@ -662,6 +784,9 @@ func summed(counts map[string]int) string {
 	}
 	if counts["name"] > 0 {
 		list = append(list, "named a track")
+	}
+	if counts["tidy"] > 0 {
+		list = append(list, "took away the empty tracks")
 	}
 	all := strings.Join(list, ", ")
 	return strings.ToUpper(all[:1]) + all[1:]
