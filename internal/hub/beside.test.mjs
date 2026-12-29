@@ -1,4 +1,4 @@
-// "Where Studio runs" on Home, in a real browser: a computer with a Pi linked, and an iPad and an Android phone beside it.
+// "Servers" on Home, in a real browser: a computer with a Pi linked, and an iPad and an Android phone beside it.
 //   node internal/hub/beside.test.mjs <the hub, built> [folder for pictures]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -79,7 +79,7 @@ try {
   await page.screenshot({ path: join(pictures, 'joined.png') });
   await page.keyboard.press('Escape');
   await tile('iPad').waitFor();
-  assert.deepEqual(await tiles(), ['Raspberry Pi: On', 'Computer: This one', 'iPad: On']);
+  assert.deepEqual(await tiles(), ['Raspberry Pi: On', 'Computer: This one', 'iPad: Its own Studio']);
   assert.equal(await row.count(), 0, 'no longer offered');
 
   // what opens is the iPad's

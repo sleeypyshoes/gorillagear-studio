@@ -107,6 +107,8 @@ func (h *Hub) routes() http.Handler {
 	h.letInRoutes(mux)
 	h.joinedRoutes(mux)
 	h.besideRoutes(mux)
+	h.nameRoutes(mux)
+	h.deviceRoutes(mux)
 	h.finderRoutes(mux)
 	h.setupRoutes(mux)
 	h.copyRoutes(mux)
@@ -117,7 +119,7 @@ func (h *Hub) routes() http.Handler {
 }
 
 func (h *Hub) pong(r *http.Request) suite.Pong {
-	p := suite.Pong{App: "gorillagear-studio", ID: "hub", Suite: 1, Version: Version, API: 1, Machine: h.Machine, Kind: h.Kind, Form: h.form(),
+	p := suite.Pong{App: "gorillagear-studio", ID: "hub", Suite: 1, Version: Version, API: 1, Machine: h.Machine, Called: h.snapshot().Called, MachineID: h.machineID(), Kind: h.Kind, Form: h.form(),
 		TS: time.Now().UnixMilli(), PID: os.Getpid(), Busy: []string{}, Open: h.openToNetwork(h.snapshot())}
 	if required, _ := suite.PINRequired(h.Dir); (required || !h.nearby(r)) && !isLocal(r) {
 		p.PID = 0
@@ -126,16 +128,19 @@ func (h *Hub) pong(r *http.Request) suite.Pong {
 }
 
 type Machine struct {
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	Form string `json:"form,omitempty"` // "phone" or "tablet", if it is one
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Form   string `json:"form,omitempty"`   // "phone" or "tablet", if it is one
+	Called string `json:"called,omitempty"` // the name a person gave it: names.go
+	ID     string `json:"id,omitempty"`
 }
 
 type State struct {
 	Machine  Machine        `json:"machine"`
-	Here     bool           `json:"here"`    // the page is open on this machine
-	Windows  bool           `json:"windows"` // and Studio can open more windows on it
-	Folders  bool           `json:"folders"` // and show a folder
+	Here     bool           `json:"here"`             // the page is open on this machine
+	Windows  bool           `json:"windows"`          // and Studio can open more windows on it
+	Screen   string         `json:"screen,omitempty"` // it has one of its own: "prompter" while the script's page is on it, else "yes"
+	Folders  bool           `json:"folders"`          // and show a folder
 	Apps     []suite.App    `json:"apps"`
 	Shoots   []shoots.Shoot `json:"shoots"`
 	Looking  bool           `json:"looking"` // it knows where shoots are kept
@@ -183,7 +188,7 @@ func (h *Hub) theme() string {
 func (h *Hub) state(r *http.Request) State {
 	h.seen.page()
 	s, folders := h.snapshot(), suite.ShootFolders(h.Dir)
-	st := State{Machine: Machine{h.Machine, h.Kind, h.form()}, Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.listed(),
+	st := State{Machine: h.thisMachine(), Here: isLocal(r), Windows: isLocal(r) && h.hasScreen(), Folders: h.showsFolders(r), Apps: h.Apps(r.Context()), Shoots: h.listed(),
 		Looking: len(folders) > 0, Theme: h.theme(), Premiere: suite.Premiere(h.Dir), Editors: h.editorsNow(), Version: Version, Linked: s.Link != "", Open: h.openToNetwork(s), Hire: !s.NoHire, Requests: h.asked.waiting(), Status: h.status(r.Context(), folders), Setup: h.setupState()}
 	st.Editors.Sync = isLocal(r) && h.showsInSync(st.Apps) == nil
 	st.Asks, st.Joined, st.Using = []Asker{}, []Joined{}, h.users.list()
@@ -200,6 +205,14 @@ func (h *Hub) state(r *http.Request) State {
 		a, _ := find(st.Apps, thePrompter)
 		h.looked(r, slices.Contains(a.Busy, "prompting"))
 		st.Go = h.going()
+	}
+	if h.hasScreen() {
+		if st.Screen = "yes"; h.windows.since(screens["prompter"].key(), time.Now().Add(-heardFrom)) {
+			st.Screen = "prompter"
+		}
+	}
+	if !st.Here {
+		st.Go = h.deviceLooked(r)
 	}
 	if h.mayUpdate(r) {
 		st.Update = h.updateNow()
@@ -638,7 +651,7 @@ func (h *Hub) change(r *http.Request) error {
 		}
 		if link != next.Link {
 			next.Link, next.LinkToken = link, ""
-			next.LinkName, next.LinkKind = p.Machine, p.Kind
+			next.LinkName, next.LinkKind, next.LinkCalled = p.Machine, p.Kind, chosenName(p.Called)
 			next.Beside = without(next.Beside, link) // it is one or the other
 		}
 		if ask.PIN != "" && link != "" {

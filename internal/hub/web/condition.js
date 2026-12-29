@@ -94,7 +94,7 @@ export function wants(m) {
   return p?.level ? `${p.battery}%, plug it in` : hot(m.status?.heat) ? 'Too hot' : '';
 }
 
-const nameIn = (m) => (m.own ? isPhone(m) || m.kind === 'pi' ? `This ${m.kind === 'pi' ? 'Pi' : m.label}` : 'This computer' : m.label === m.name ? m.name : `The ${m.kind === 'pi' ? 'Pi' : m.label}`);
+const nameIn = (m) => m.called || (m.own ? isPhone(m) || m.kind === 'pi' ? `This ${m.kind === 'pi' ? 'Pi' : m.label}` : 'This computer' : m.label === m.name ? m.name : `The ${m.kind === 'pi' ? 'Pi' : m.label}`);
 
 /** What to tell on every page. key: what it is about, so that "OK" lasts until it gets worse, or is over and starts again. */
 export function troubles(list, devices = []) {

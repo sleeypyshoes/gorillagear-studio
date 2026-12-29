@@ -1,4 +1,4 @@
-// "Remotes and prompter screens" on Home, in a real browser: a long list of sign-ins from testing, one entry for each device, names, and signing the old ones out.
+// "Looking at" on Home, the remotes and prompter screens, in a real browser: a long list of sign-ins from testing, one entry for each device, names, and signing the old ones out.
 //   node internal/hub/devices.test.mjs <the hub, built> [folder for pictures]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

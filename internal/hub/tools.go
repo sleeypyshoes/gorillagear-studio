@@ -124,7 +124,8 @@ func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 			Input:       object{"name": text("What to call it"), "text": text("The whole script"), "project": text("A project's id. Leave it out for none")}, Do: withArgs(ask.addScript)},
 		mcp.Tool{Name: "show_script", Title: "Put a script on the prompter", Required: []string{"filename", "source"},
 			Description: "Put a script on the prompter, ready to read, and see that the screen really shows it: reader_can_see_it says so. Refused while somebody is reading.",
-			Input:       object{"filename": text("From list_scripts"), "source": pick("From list_scripts", "saved", "extras", "samples")}, Do: withArgs(ask.showScript)},
+			Input: object{"filename": text("From list_scripts"), "source": pick("From list_scripts", "saved", "extras", "samples"),
+				"screens": object{"type": "array", "items": object{"type": "string"}, "description": "The screens it is to show on, by the names in devices_joined_in of studio_status, and this machine's name for its own. Left out: this machine's own. When more than one is awake and the person hasn't said which, ask. A screen that is asleep can't be woken from here"}}, Do: withArgs(ask.showScript)},
 		mcp.Tool{Name: "add_project", Title: "Start a new project", Required: []string{"name"},
 			Description: "Make a project, in Studio and in PiPrompter, and switch the prompter to it. It answers with the project's id, which every other tool takes. Then add_part gives it parts.",
 			Input:       object{"name": text("What to call it")}, Do: withArgs(ask.addProject)},
@@ -265,7 +266,7 @@ func (h *Hub) appUpTo(ctx context.Context, most int, id, method, path string, se
 			if v != "" {
 				needs = v + " or newer"
 			}
-			return mcp.Refusal(fmt.Sprintf("%s %s on %s is too old for that: it needs %s. Nothing is wrong with the connection. Tell the person to update %s there.", a.Name, a.Version, h.Machine, needs, a.Name))
+			return mcp.Refusal(fmt.Sprintf("%s %s on %s is too old for that: it needs %s. Nothing is wrong with the connection. Tell the person to update %s there.", a.Name, a.Version, h.name(), needs, a.Name))
 		}
 		return mcp.Refusal(a.Name + " refused that.")
 	}
@@ -304,15 +305,15 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 			as = append(as, object{"id": a.ID, "name": a.Name, "version": a.Version, "installed": a.Installed, "open": a.Running, "busy": a.Busy})
 		}
 		for _, s := range list[:min(len(list), 15)] {
-			o := object{"shoot": s.Key, "name": s.Name, "started": s.Started, "status": told(s.Status), "worked_on_by": s.Machine, "has_edit": s.HasEdit, "notes": len(s.Notes)}
+			o := object{"shoot": s.Key, "name": s.Name, "started": s.Started, "status": told(s.Status), "worked_on_by": h.shownAs(s.Machine), "has_edit": s.HasEdit, "notes": len(s.Notes)}
 			if s.Interview != nil {
 				o["interview"] = s.Interview
 			}
 			ss = append(ss, o)
 		}
-		return object{"machine": m.Name, "kind": m.Kind, "studio": version, "condition": conditionOf(m.Kind, apps, st), "doing_now": doingNow(m.Name, apps, list), "apps": as, "shoots": ss}
+		return object{"machine": cmp.Or(chosenName(m.Called), m.Name), "role": "server", "kind": m.Kind, "studio": version, "condition": conditionOf(m.Kind, apps, st), "doing_now": doingNow(m.Name, apps, list), "apps": as, "shoots": ss}
 	}
-	out := object{"this_machine": view(Machine{h.Machine, h.Kind, h.form()}, h.Apps(ctx), h.listed(), Version, h.status(ctx, suite.ShootFolders(h.Dir)))}
+	out := object{"this_machine": view(h.thisMachine(), h.Apps(ctx), h.listed(), Version, h.status(ctx, suite.ShootFolders(h.Dir)))}
 	if list := h.devicesNow(); len(list) > 0 {
 		out["devices_joined_in"] = list
 	}
@@ -343,7 +344,7 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 			if len(st.Using) > 0 {
 				v["in_use_by"] = inUse(st.Using)
 			}
-			v["note"] = "To see or do things on this one, give its name as the machine to any other tool. Left out, a tool works on " + h.Machine + "."
+			v["note"] = "To see or do things on this one, give its name as the machine to any other tool. Left out, a tool works on " + h.name() + "."
 			out["linked_machine"] = v
 		}
 	}
@@ -381,7 +382,7 @@ func (h *Hub) toolShoot(ctx context.Context, a shootArgs) (any, error) {
 	for _, t := range s.Takes {
 		takes = append(takes, object{"id": t.ID, "start": t.Start, "end": t.End, "cameras": t.Cameras, "switches": len(t.Cuts)})
 	}
-	out := object{"machine": h.Machine, "shoot": s.Key, "name": s.Name, "started": s.Started, "status": told(s.Status), "worked_on_by": s.Machine,
+	out := object{"machine": h.name(), "shoot": s.Key, "name": s.Name, "started": s.Started, "status": told(s.Status), "worked_on_by": h.shownAs(s.Machine),
 		"steps": s.Steps, "notes": s.Notes, "devices": s.Devices, "camera_takes": takes, "prompter_sound": h.soundOf(ctx, s), "folder": s.Dir, "timelines": shoots.Timelines(s.Dir)}
 	if s.Edit != "" {
 		out["edit"], out["edit_is_empty"] = s.Edit, s.Empty()
@@ -653,7 +654,7 @@ func (a asker) wait(key, what, note string, then func(context.Context) (any, err
 		a.asked.offers(r.ID)
 	}
 	go a.tellAsks()
-	where := "in GORILLAGEAR Studio on " + a.Machine + ", or on the prompter or its remote"
+	where := "in GORILLAGEAR Studio on " + a.name() + ", or on the prompter or its remote"
 	if a.openToNetwork(a.snapshot()) {
 		where += fmt.Sprintf(", or from another device at http://%s.local:%d", a.Machine, a.Port())
 	}
@@ -738,9 +739,16 @@ func (a asker) addScript(ctx context.Context, args struct {
 	return a.did("Add the script “"+short(cmp.Or(made.Title, args.Name), 60)+"”", made, err)
 }
 
-func (a asker) showScript(ctx context.Context, args scriptArgs) (any, error) {
+func (a asker) showScript(ctx context.Context, ask struct {
+	scriptArgs
+	Screens []string `json:"screens"`
+}) (any, error) {
+	args := ask.scriptArgs
 	if err := a.quiet(ctx); err != nil {
 		return nil, err
+	}
+	if len(ask.Screens) > 0 {
+		return a.showScriptOn(ctx, args, ask.Screens)
 	}
 	err := a.app(ctx, "piprompter", "POST", "/scripts/open", args, nil)
 	out := object{"on_prompter": args.Filename}

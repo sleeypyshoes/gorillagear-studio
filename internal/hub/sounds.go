@@ -112,7 +112,7 @@ func (h *Hub) soundsPage(r *http.Request) soundsPage {
 	ask := library.Ask{Words: q.Get("find"), Kind: q.Get("kind")}
 	own, stock := library.Find(own, ask), library.Find(library.Stock(), ask)
 	page := soundsPage{OwnTotal: len(own), StockTotal: len(stock), Own: own[:min(most, len(own))], Stock: stock[:min(most, len(stock))],
-		Folders: folders, Looking: looking, Change: isLocal(r) && h.Kind != "iphone", Machine: h.Machine}
+		Folders: folders, Looking: looking, Change: isLocal(r) && h.Kind != "iphone", Machine: h.name()}
 	if page.Folders == nil {
 		page.Folders = []library.Folder{}
 	}

@@ -567,13 +567,13 @@ func (h *Hub) multicam(ctx context.Context, method, path string, send, get any) 
 
 func (h *Hub) openCameras(ctx context.Context) error {
 	if h.updating.busy() {
-		return problem(http.StatusConflict, "Studio on %s is being updated. Try again in a few minutes.", h.Machine)
+		return problem(http.StatusConflict, "Studio on %s is being updated. Try again in a few minutes.", h.name())
 	}
 	h.starting.Lock()
 	defer h.starting.Unlock()
 	a, ok := find(h.Apps(ctx), cameras)
 	if !ok || !a.Installed {
-		return problem(http.StatusConflict, "There is no Multicam on %s.", h.Machine)
+		return problem(http.StatusConflict, "There is no Multicam on %s.", h.name())
 	}
 	_, err := h.startQuietly(ctx, a)
 	return err

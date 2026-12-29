@@ -48,7 +48,7 @@ func (h *Hub) openFor(ctx context.Context, a suite.App) (suite.App, error) {
 		return a, notReady{mcp.Refusal(name + " isn't open. It has to be, for this.")}
 	}
 	if h.updating.busy() {
-		return a, notReady{mcp.Refusal("Studio on " + h.Machine + " is being updated. Try again in a few minutes.")}
+		return a, notReady{mcp.Refusal("Studio on " + h.name() + " is being updated. Try again in a few minutes.")}
 	}
 	h.starting.Lock()
 	h.forgetApps()
@@ -190,7 +190,7 @@ func (a asker) canBeRead(ctx context.Context) error {
 		}
 	}
 	return mcp.Refusal("The read wasn't started, and nothing is recording: the person would have had nothing to read from. " + whyNot(now) +
-		" Studio tried to bring the prompter up on " + a.Machine + " and couldn't. Ask them to open the prompter in Studio, or wake the tablet they read from, then start again. If they don't need to see the script, use no_screen.")
+		" Studio tried to bring the prompter up on " + a.name() + " and couldn't. Ask them to open the prompter in Studio, or wake the tablet they read from, then start again. If they don't need to see the script, use no_screen.")
 }
 
 // stillThere warns, once a read has begun, if the script can't be seen after all.
