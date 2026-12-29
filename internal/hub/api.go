@@ -107,6 +107,7 @@ func (h *Hub) routes() http.Handler {
 	h.letInRoutes(mux)
 	h.joinedRoutes(mux)
 	h.besideRoutes(mux)
+	h.lendRoutes(mux)
 	h.finderRoutes(mux)
 	h.setupRoutes(mux)
 	h.copyRoutes(mux)
