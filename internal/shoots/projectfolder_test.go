@@ -205,3 +205,58 @@ func TestAPartsCutIsFoundInItsProjectsEditorFolders(t *testing.T) {
 		t.Errorf("in a part of another project the timelines are %v, want none", got)
 	}
 }
+
+// A project laid out the newer way keeps its parts' folders in Recordings: they are found there as at the top.
+func TestPartsInAProjectsRecordingsFolder(t *testing.T) {
+	root := t.TempDir()
+	project := filepath.Join(root, "The Last Shot")
+	write(t, filepath.Join(project, "project.json"), `{"format":"project","version":1,"id":"s1","name":"The Last Shot"}`)
+	inside := filepath.Join(project, "Recordings", "1 Warm evening")
+	write(t, filepath.Join(inside, "part.json"), `{"format":"part","version":1,"project":"s1","id":"p1","name":"Warm evening"}`)
+	top := filepath.Join(project, "2 Cold morning")
+	write(t, filepath.Join(top, "part.json"), `{"format":"part","version":1,"project":"s1","id":"p2","name":"Cold morning"}`)
+	loose := filepath.Join(project, "Recordings", "Not in a part yet")
+	recording := filepath.Join(inside, "Take 1")
+	write(t, filepath.Join(recording, "shoot.json"), `{"format":"shoot","version":1,"id":"r1","started":{"ts":1}}`)
+	write(t, filepath.Join(loose, "A recording", "shoot.json"), `{"format":"shoot","version":1,"id":"r2","started":{"ts":2}}`)
+
+	homes := Folders([]string{root})
+	for _, want := range []string{inside, top, loose} {
+		if !slices.Contains(homes, want) {
+			t.Errorf("recordings are not looked for in %s (%v)", want, homes)
+		}
+	}
+	if slices.Contains(homes, filepath.Join(project, "Recordings")) {
+		t.Errorf("Recordings itself is taken for a part's folder: %v", homes)
+	}
+	found := ProjectFolders([]string{root})
+	if len(found) != 1 || len(found[0].Parts) != 2 || found[0].Parts[0].ID != "p1" || found[0].Parts[1].ID != "p2" {
+		t.Errorf("the project's parts are %+v, want p1 then p2", found)
+	}
+	if folder, id := ProjectFolder(recording); folder != project || id != "s1" {
+		t.Errorf("the recording's project is %q %q, want %q s1", folder, id, project)
+	}
+	if folder, _ := ProjectFolder(filepath.Join(top, "Take 1")); folder != project {
+		t.Errorf("a recording in a part at the top has the project %q, want %q", folder, project)
+	}
+	// Its cut is still found in the project's Premiere folder
+	write(t, filepath.Join(recording, "Misc", "AnySync", "cut.json"), `{"format":"cut","version":1,"name":"1 Warm evening"}`)
+	cut := filepath.Join(project, "Premiere", "1 Warm evening.prproj")
+	write(t, cut, "x")
+	if got := Timelines(recording); !slices.Equal(got, []string{cut}) {
+		t.Errorf("its timelines are %v, want %s", got, cut)
+	}
+	// A part that is itself called Recordings is still a part, and what is in it is its recordings
+	other := filepath.Join(root, "Another")
+	write(t, filepath.Join(other, "project.json"), `{"format":"project","version":1,"id":"s2"}`)
+	write(t, filepath.Join(other, "Recordings", "part.json"), `{"format":"part","version":1,"project":"s2","id":"p9"}`)
+	if folder, _ := ProjectFolder(filepath.Join(other, "Recordings", "Take 1")); folder != other {
+		t.Errorf("a recording in a part called Recordings has the project %q, want %q", folder, other)
+	}
+	if !slices.Contains(Folders([]string{root}), filepath.Join(other, "Recordings")) {
+		t.Error("a part called Recordings is not looked in for recordings")
+	}
+	if slices.Contains(Folders([]string{root}), filepath.Join(other, "Recordings", "Take 1")) {
+		t.Error("a recording in a part called Recordings is taken for a part's folder")
+	}
+}
