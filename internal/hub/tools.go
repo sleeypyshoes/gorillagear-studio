@@ -742,7 +742,7 @@ func (a asker) showScript(ctx context.Context, args scriptArgs) (any, error) {
 	if err := a.quiet(ctx); err != nil {
 		return nil, err
 	}
-	err := a.app(ctx, "piprompter", "POST", "/scripts/open", args, nil)
+	err := a.openScript(ctx, args)
 	out := object{"on_prompter": args.Filename}
 	if err == nil {
 		now, can := a.bringUp(ctx)
