@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"cmp"
 	"context"
 	"net/url"
 	"slices"
@@ -19,8 +20,13 @@ func (h *Hub) kitReads() []mcp.Tool {
 		{Name: "light_effects", Title: "See what an LED strip can do", Required: []string{"light"}, Reads: true,
 			Description: "The effects an LED strip offers, with what each of its settings is called there and which of its colours and whether a palette count, and the palettes. Only for a light with a strip in studio_kit.",
 			Input:       object{"light": text("The light's id, from studio_kit")}, Do: withArgs(h.lightEffects)},
+		{Name: "studio_room", Title: "See the room", Reads: true,
+			Description: "The map of the room on the Room page: each room's size, and every light, LED strip, camera and person in it, with where it is, where it points, how wide it reaches, its group, and for a light what it does there in words. " + roomWords + " A thing whose placed is false hasn't been put where it really is, so ask the person or change it with arrange_room.",
+			Do:          plainTool(h.theRoom)},
 	}
 }
+
+const roomWords = "In metres: x from the left wall, y from the back wall towards the front, z up from the floor. yaw is where it points as seen from above: 0 the back wall, 90 the right wall, 180 the front, 270 the left. tilt is up from level, below 0 is down."
 
 func (a asker) kitTools() []mcp.Tool {
 	return []mcp.Tool{
@@ -58,9 +64,25 @@ func (a asker) kitTools() []mcp.Tool {
 			Description: "Save the animation that is on by a name.",
 			Input:       object{"name": text("What to call it"), "replace": yesNo("true: in place of the one of that name, which can't be brought back. Only when the person says so")}, Do: withArgs(a.saveAnimation)},
 		{Name: "arrange_lights", Title: "Say where a light is", Required: []string{"light"},
-			Description: "Put a light on the plan of the room, or correct which LEDs a strip begins and ends at. The plan is as seen from the front: x from 0, left, to 1, right, and y from 0, the top, to 1. Animations move along it.",
+			Description: "Put a light on the plan of the room, or correct which LEDs a strip begins and ends at. The plan is as seen from the front: x from 0, left, to 1, right, and y from 0, the top, to 1. Animations move along it. From Multicam 0.43.0, arrange_room does this in metres, with where a light points too.",
 			Input: object{"light": text("The light's id"), "place": object{"type": "array", "items": object{"type": "number"}, "description": "[x, y], or for a strip [x, y, x, y] from its first LED to its last"},
 				"first_led": whole("With last_led: where the strip begins in the whole row, from 1"), "last_led": whole("Where it ends")}, Do: withArgs(a.arrangeLights)},
+		{Name: "arrange_room", Title: "Change the map of the room",
+			Description: "Change the map on the Room page, in one go: where things are and point, the rooms and their sizes, who and what is in them, and the groups and their order. studio_room gives the ids and how it is now. " + roomWords + " It only changes the map: it never moves or switches the real light or camera, so when the person should move one, say so. If any part is wrong nothing is changed. back undoes the last change to the map.",
+			Input: object{
+				"things": object{"type": "array", "description": "The things to change, each with only what changes", "items": object{"type": "object", "required": []string{"thing"}, "properties": object{
+					"thing": text("Its id, from studio_room"), "x": number("Metres from the left wall"), "y": number("Metres from the back wall"), "z": number("Metres up from the floor"),
+					"yaw": number("0 to 360"), "tilt": number("-90 to 90"), "spread": number("How wide it lights or sees, in degrees"), "length": number("An LED strip's, in metres"),
+					"point_at": text("The id of something to turn it towards, such as a person, in place of yaw and tilt"), "worn_by": text("For a camera: the id of the person who wears it. Empty takes it off"),
+					"room": text("The id of the room it is in"), "group": text("The id of its group"), "name": text("A new name, for a person or a camera that was added here"),
+					"drawn_as": pick("What a light looks like", "light", "softbox", "lamp", "ceiling"), "on_the_map": yesNo("false hides it on the map. It keeps its card")}}},
+				"add":       object{"type": "object", "description": "Something new, by its name. Its id comes back as made", "properties": object{"room": text("A room's name"), "person": text("A person's name"), "camera": text("The name of a camera that isn't connected"), "group": text("A group's name")}},
+				"room":      object{"type": "object", "description": "Name or measure a room, with only what changes", "properties": object{"id": text("Its id. Left out: the one shown now"), "name": text("Its name"), "w": number("Width in metres"), "d": number("Depth in metres"), "h": number("Height in metres")}},
+				"show_room": text("The id of the room to show"),
+				"group":     object{"type": "object", "description": "Another name for a group", "required": []string{"id", "name"}, "properties": object{"id": text("Its id"), "name": text("Its new name")}},
+				"order":     object{"type": "array", "items": object{"type": "string"}, "description": "The ids of things in the order their cards go"},
+				"remove":    text("The id of a room, person, group or camera that was added here. Lights and connected cameras stay"),
+				"back":      yesNo("true, by itself: put the map back as it was before the last change")}, Do: withArgs(a.arrangeRoom)},
 		{Name: "lights_back", Title: "Put the lights back",
 			Description: "Set the lights as they were before the last change to them, whoever made it. Again goes back one more, up to 20.",
 			Do:          withArgs(func(ctx context.Context, _ struct{}) (any, error) { return a.lightsBack(ctx) })},
@@ -319,6 +341,77 @@ func (a asker) arrangeLights(ctx context.Context, args struct {
 	}
 	err := a.app(ctx, cameras, "PUT", "/api/lights/places", object{args.Light: args.Place}, nil)
 	return a.did("Say where a light is", object{"set": err == nil}, err)
+}
+
+// theRoom is the map of the room as it is now.
+func (h *Hub) theRoom(ctx context.Context) (any, error) {
+	var room struct {
+		Rooms  []object `json:"rooms"`
+		Now    string   `json:"now"`
+		Groups []object `json:"groups"`
+		Things []object `json:"things"`
+		Back   any      `json:"back"`
+	}
+	if err := h.app(ctx, cameras, "GET", "/api/room", nil, &room); err != nil {
+		return nil, err
+	}
+	return object{"rooms": room.Rooms, "shown_now": room.Now, "groups": room.Groups, "things": room.Things, "can_put_back": room.Back}, nil
+}
+
+func (a asker) arrangeRoom(ctx context.Context, args struct {
+	Things []object `json:"things"`
+	Add    object   `json:"add"`
+	Room   object   `json:"room"`
+	Show   string   `json:"show_room"`
+	Group  object   `json:"group"`
+	Order  []string `json:"order"`
+	Remove string   `json:"remove"`
+	Back   bool     `json:"back"`
+}) (any, error) {
+	send := object{}
+	if len(args.Things) > 0 {
+		things := object{}
+		for _, given := range args.Things {
+			id, _ := given["thing"].(string)
+			if id == "" || things[id] != nil || len(given) < 2 {
+				return nil, mcp.Refusal("Give each thing once, with its id from studio_room as thing, and what to change about it.")
+			}
+			thing := object{}
+			for k, v := range given {
+				if k != "thing" {
+					thing[cmp.Or(map[string]string{"length": "len", "worn_by": "worn", "drawn_as": "pic", "on_the_map": "shown"}[k], k)] = v
+				}
+			}
+			things[id] = thing
+		}
+		send["things"] = things
+	}
+	for name, v := range map[string]object{"add": args.Add, "room": args.Room, "group": args.Group} {
+		if len(v) > 0 {
+			send[name] = v
+		}
+	}
+	if args.Show != "" {
+		send["now"] = args.Show
+	}
+	if len(args.Order) > 0 {
+		send["order"] = args.Order
+	}
+	if args.Remove != "" {
+		send["remove"] = args.Remove
+	}
+	if args.Back == (len(send) > 0) {
+		return nil, mcp.Refusal("Say what to change on the map, or back by itself to undo the last change to it.")
+	}
+	if args.Back {
+		err := a.app(ctx, cameras, "POST", "/api/room/back", object{}, nil)
+		return a.did("Undo the last change to the map of the room", object{"back": err == nil, "next": "studio_room shows how it is now."}, err)
+	}
+	var made struct {
+		Made []string `json:"made"`
+	}
+	err := a.app(ctx, cameras, "POST", "/api/room", send, &made)
+	return a.did("Change the map of the room", object{"changed": err == nil, "made": made.Made, "next": "studio_room shows how it is now. Nothing real was moved or switched."}, err)
 }
 
 func (a asker) lightsBack(ctx context.Context) (any, error) {

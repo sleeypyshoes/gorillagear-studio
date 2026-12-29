@@ -119,3 +119,46 @@ func TestAnAIAndTheEffectsOfTheLights(t *testing.T) {
 		}
 	}
 }
+
+func TestAnAIAndTheMapOfTheRoom(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key, looker := connectAI(t, h, connect.Do), connectAI(t, h, connect.Look)
+	asked := pretendApp(t, h, "multicam", map[string]string{
+		"/api/room":      `{"rooms":[{"id":"r","name":"Studio","w":5,"d":4,"h":2.4}],"now":"r","groups":[],"things":[{"id":"k","name":"Key","kind":"light","x":1,"y":3,"says":"Lights the presenter from the front"}],"back":1,"made":["n1"]}`,
+		"/api/room/back": `{}`,
+	})
+	if said, ok := use(t, h, looker, "studio_room", `{}`); !ok || !strings.Contains(said, "from the front") || !strings.Contains(said, `"shown_now":"r"`) {
+		t.Fatal(said)
+	}
+	if said, ok := use(t, h, looker, "arrange_room", `{"back":true}`); ok {
+		t.Error("one that may only look changed the map:", said)
+	}
+	for args, want := range map[string]string{
+		`{"things":[{"thing":"k","x":1.5,"y":3,"point_at":"me"},{"thing":"c","worn_by":"me","on_the_map":false}]}`: `/api/room {"things":{"c":{"shown":false,"worn":"me"},"k":{"point_at":"me","x":1.5,"y":3}}}`,
+		`{"things":[{"thing":"s","length":2,"drawn_as":"lamp"}]}`:                                                  `/api/room {"things":{"s":{"len":2,"pic":"lamp"}}}`,
+		`{"things":[{"thing":"c","worn_by":""}]}`:                                                                  `/api/room {"things":{"c":{"worn":""}}}`,
+		`{"add":{"room":"Garage"},"room":{"w":6,"d":5}}`:                                                           `/api/room {"add":{"room":"Garage"},"room":{"d":5,"w":6}}`,
+		`{"show_room":"r","order":["k"],"remove":"p","group":{"id":"lights","name":"Lamps"}}`:                      `/api/room {"group":{"id":"lights","name":"Lamps"},"now":"r","order":["k"],"remove":"p"}`,
+		`{"back":true}`: `/api/room/back {}`,
+	} {
+		*asked = nil
+		if said, ok := use(t, h, key, "arrange_room", args); !ok || !strings.Contains(strings.Join(*asked, "\n"), want) {
+			t.Error(args, said, *asked)
+		}
+	}
+	for _, args := range []string{`{}`, `{"back":true,"remove":"p"}`, `{"things":[{"x":1}]}`, `{"things":[{"thing":"k"}]}`, `{"things":[{"thing":"k","x":1},{"thing":"k","y":1}]}`} {
+		*asked = nil
+		if said, ok := use(t, h, key, "arrange_room", args); ok || len(*asked) != 0 {
+			t.Error("not clear enough to do:", args, said)
+		}
+	}
+}
+
+func TestTheMapOfTheRoomNeedsANewerMulticam(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key := connectAI(t, h, connect.Do)
+	pretendApp(t, h, "multicam", map[string]string{"/api/lights": `{}`})
+	if said, ok := use(t, h, key, "studio_room", `{}`); ok || !strings.Contains(said, "0.43.0") {
+		t.Error(said)
+	}
+}
