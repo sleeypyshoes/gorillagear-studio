@@ -312,6 +312,7 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
     /// What isn't one of Studio's pages goes to the app that opens it.
     private func hand(_ url: URL) {
         guard ["https", "http", Self.files].contains(url.scheme) else { return }
+        log("HANDING \(url.scheme ?? "")")
         UIApplication.shared.open(url) { [weak self] done in
             print("HANDED \(url.scheme ?? "") \(done ? "ok" : "refused")")
             self?.handed += 1
@@ -460,7 +461,8 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         _ = await wait("Back", "document.querySelector('.nav') && location.pathname === '/'")
         let before = handed
         _ = await press("[data-do=shoot][data-what=folder]")       // HANDED says how that went
-        for _ in 0..<30 where handed == before { await pause(1) }   // a busy Mac took longer than the three seconds it had (28 December)
+        for _ in 0..<90 where handed == before { await pause(1) }   // a busy Mac took longer than three seconds (28 December), then than thirty (29 December)
+        if handed == before { print("TOUR the page says \((try? await v.evaluateJavaScript("document.querySelector('.notes')?.innerText || 'nothing'")) as? String ?? "")") }
         await pause(3)
         _ = await press(".switch a[href=\"gorillagear://studios\"]")        // the way over to the Pi, from this iPad's own Home
         await pause(2)
