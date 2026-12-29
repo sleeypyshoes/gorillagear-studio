@@ -120,6 +120,44 @@ func TestAnAIAndTheEffectsOfTheLights(t *testing.T) {
 	}
 }
 
+func TestAnAIAndTheBlinds(t *testing.T) {
+	h, _ := newHub(t, suite.Windows)
+	key, looker := connectAI(t, h, connect.Do), connectAI(t, h, connect.Look)
+	asked := pretendApp(t, h, "multicam", map[string]string{
+		"/api/lights":       `{"lights":[],"air":[{"id":"b1","name":"Window blind","kind":"blind","state":{"open":40},"can":{"position":true},"entity":"cover.secret"},{"id":"f1","name":"Fan","kind":"fan","state":{"on":false}}]}`,
+		"/api/air/b1/state": `{}`,
+		"/api/air/f1/state": `{}`,
+		"/api/looks":        `{"id":"l9"}`,
+	})
+	if said, ok := use(t, h, looker, "studio_kit", `{}`); !ok || !strings.Contains(said, "Window blind") || strings.Contains(said, "cover.secret") {
+		t.Fatal(said)
+	}
+	if said, ok := use(t, h, looker, "set_blinds_and_air", `{"device":"b1","open":0}`); ok {
+		t.Error("one that may only look moved a blind:", said)
+	}
+	for args, want := range map[string]string{
+		`{"device":"b1","open":25}`:               `/api/air/b1/state {"open":25}`,
+		`{"device":" window BLIND ","stop":true}`: `/api/air/b1/state {"stop":true}`,
+		`{"device":"Fan","on":true,"speed":50}`:   `/api/air/f1/state {"on":true,"speed":50}`,
+		`{"device":"f1","on":false}`:              `/api/air/f1/state {"on":false}`,
+	} {
+		*asked = nil
+		if said, ok := use(t, h, key, "set_blinds_and_air", args); !ok || !strings.Contains(strings.Join(*asked, "\n"), want) {
+			t.Error(args, said, *asked)
+		}
+	}
+	for args, why := range map[string]string{`{"device":"Garage door","open":100}`: "Window blind, Fan", `{"device":"b1"}`: "Say what to set", `{"device":"b1","stop":true,"open":5}`: "Say what to set"} {
+		*asked = nil
+		if said, ok := use(t, h, key, "set_blinds_and_air", args); ok || !strings.Contains(said, why) || strings.Contains(strings.Join(*asked, "\n"), "/state") {
+			t.Error(args, said, *asked)
+		}
+	}
+	*asked = nil
+	if said, ok := use(t, h, key, "save_setup", `{"name":"Evening","as":"look","with":["b1"]}`); !ok || !strings.Contains(strings.Join(*asked, "\n"), `/api/looks {"air":["b1"],"name":"Evening"}`) {
+		t.Error(said, *asked)
+	}
+}
+
 func TestAnAIAndTheMapOfTheRoom(t *testing.T) {
 	h, _ := newHub(t, suite.Windows)
 	key, looker := connectAI(t, h, connect.Do), connectAI(t, h, connect.Look)

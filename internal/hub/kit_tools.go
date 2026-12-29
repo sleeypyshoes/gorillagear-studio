@@ -17,7 +17,7 @@ import (
 func (h *Hub) kitReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "studio_kit", Title: "See the lights and scenes", Reads: true,
-			Description: "The lights with how each is set and, for an LED strip, its effect and its LEDs; where each light is; the animation that is on and the saved ones; the saved looks, the scenes (lights, gimbals, sliders and live camera saved together), the saved camera moves, and the gimbals and sliders there are.",
+			Description: "The lights with how each is set and, for an LED strip, its effect and its LEDs; where each light is; the animation that is on and the saved ones; the saved looks, the scenes (lights, gimbals, sliders and live camera saved together), the saved camera moves, and the gimbals and sliders there are. Also the blinds, fans and air conditioners the person added on the Room page (blinds_and_air), with how each is now and what it can do.",
 			Do:          plainTool(h.toolKit)},
 		{Name: "light_effects", Title: "See what an LED strip can do", Required: []string{"light"}, Reads: true,
 			Description: "The effects an LED strip offers, with what each of its settings is called there and which of its colours and whether a palette count, and the palettes. Only for a light with a strip in studio_kit.",
@@ -93,6 +93,12 @@ func (a asker) kitTools() []mcp.Tool {
 		{Name: "go_to_area", Title: "Go to a place in the room", Required: []string{"area"},
 			Description: "For when the person says they are somewhere else in the room now, such as \"we're at the table\". The lights that light that area come on, the ones that were only for the last place go off, and with live switching on, a camera that sees it goes live. An area with a look or a scene of its own gets that. It can be done during a take.",
 			Input:       object{"area": text("The area's id or its name, from studio_room")}, Do: withArgs(a.goToArea)},
+		{Name: "set_blinds_and_air", Title: "Set a blind, a fan or the air conditioning", Required: []string{"device"},
+			Description: "Open or close a blind, or switch a fan or an air conditioner and set it. Only the ones in blinds_and_air of studio_kit, which the person added on the Room page; can there says what each one is able to do. Only when the person asks for it: it moves at once, also while a camera records, when a blind's motor may be heard and the light changes. It can take a blind a minute to get there: studio_kit shows moving and, if it never arrived, problem. lights_back puts it back with the lights. From Multicam 0.43.0.",
+			Input: object{"device": text("Its id or its name, from blinds_and_air in studio_kit"),
+				"open": number("A blind: how far open in per cent, 0 closed and 100 open. One that only opens and closes takes 0 or 100"), "stop": yesNo("A blind, true by itself: stop it where it is"),
+				"on": yesNo("A fan or air conditioner: true is on"), "speed": number("A fan: 1 to 100 per cent"),
+				"mode": text("An air conditioner: one of its modes, from can"), "temp": number("An air conditioner: the temperature to aim for, within the range in can")}, Do: withArgs(a.setAir)},
 		{Name: "lights_back", Title: "Put the lights back",
 			Description: "Set the lights as they were before the last change to them, whoever made it. Again goes back one more, up to 20.",
 			Do:          withArgs(func(ctx context.Context, _ struct{}) (any, error) { return a.lightsBack(ctx) })},
@@ -103,8 +109,9 @@ func (a asker) kitTools() []mcp.Tool {
 			Description: "Play a saved move of the gimbals and sliders, once. It moves real kit, so only when the person asks for it.",
 			Input:       object{"move": text("The move's id, from studio_kit")}, Do: withArgs(a.playMove)},
 		{Name: "save_setup", Title: "Save the lights or the whole scene", Required: []string{"name", "as"},
-			Description: "Save how the studio is now under a new name: a look is the lights alone; a scene is the lights, where the gimbals and sliders are, and the live camera. It never replaces one that is there.",
-			Input:       object{"name": text("What to call it"), "as": pick("What to save", "look", "scene")}, Do: withArgs(a.saveSetup)},
+			Description: "Save how the studio is now under a new name: a look is the lights alone; a scene is the lights, where the gimbals and sliders are, and the live camera. It never replaces one that is there. Blinds, fans and air conditioners are only in it when you name them in with, and only name the ones the person asks for.",
+			Input: object{"name": text("What to call it"), "as": pick("What to save", "look", "scene"),
+				"with": object{"type": "array", "items": object{"type": "string"}, "description": "The ids of the blinds, fans and air conditioners to save in it as they are now, from blinds_and_air in studio_kit. From Multicam 0.43.0"}}, Do: withArgs(a.saveSetup)},
 		{Name: "stop_moving", Title: "Stop everything that moves",
 			Description: "Stop every gimbal and slider at once.",
 			Do:          withArgs(func(ctx context.Context, _ struct{}) (any, error) { return a.stopMoving(ctx) })},
@@ -132,6 +139,7 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 		Places     object   `json:"places"`
 		Back       int      `json:"back"`
 		Pictures   any      `json:"pictures"` // from 0.39.0
+		Air        []object `json:"air"`      // from 0.43.0
 	}
 	var scenes struct {
 		Scenes []object `json:"scenes"`
@@ -164,7 +172,8 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 	}
 	return object{"lights": only(lights.Lights, "id", "name", "kind", "state", "status", "problem", "kelvin_range", "strip"),
 		"animation": lights.Animation, "animations": only(lights.Animations, "id", "name", "motion"), "places": lights.Places, "can_put_back": lights.Back, "pictures": lights.Pictures,
-		"looks": only(lights.Looks, "id", "name", "project"), "scenes": list, "moves": only(kit.Moves, "id", "name", "playing", "problem"), "moving_kit": only(kit.Devices, "id", "name", "device", "status", "problem")}, nil
+		"blinds_and_air": only(lights.Air, "id", "name", "kind", "state", "can", "moving", "problem", "warm"),
+		"looks":          only(lights.Looks, "id", "name", "project"), "scenes": list, "moves": only(kit.Moves, "id", "name", "playing", "problem"), "moving_kit": only(kit.Devices, "id", "name", "device", "status", "problem")}, nil
 }
 
 func (a asker) setLights(ctx context.Context, args struct {
@@ -529,6 +538,64 @@ func (a asker) goToArea(ctx context.Context, args struct {
 	return a.did("Go to a place in the room", object{"went": err == nil, "what_followed": done, "next": "lights_back puts the lights back."}, err)
 }
 
+// setAir sets one blind, fan or air conditioner that the person added in Multicam.
+// Multicam decides what it can do and refuses to move a blind during a recording.
+func (a asker) setAir(ctx context.Context, args struct {
+	Device string   `json:"device"`
+	Open   *float64 `json:"open"`
+	Stop   bool     `json:"stop"`
+	On     *bool    `json:"on"`
+	Speed  *float64 `json:"speed"`
+	Mode   string   `json:"mode"`
+	Temp   *float64 `json:"temp"`
+}) (any, error) {
+	var lights struct {
+		Air []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+			Kind string `json:"kind"`
+		} `json:"air"`
+	}
+	if err := a.app(ctx, cameras, "GET", "/api/lights", nil, &lights); err != nil {
+		return nil, err
+	}
+	var id, name, kind string
+	var names []string
+	for _, x := range lights.Air {
+		names = append(names, x.Name)
+		if x.ID == args.Device || id == "" && strings.EqualFold(x.Name, strings.TrimSpace(args.Device)) {
+			id, name, kind = x.ID, x.Name, x.Kind
+		}
+	}
+	if id == "" {
+		return nil, mcp.Refusal("There is no such blind, fan or air conditioner. These are there: " + cmp.Or(strings.Join(names, ", "), "none yet; the person adds them from Home Assistant on the Room page") + ".")
+	}
+	send := object{}
+	if args.Stop {
+		send["stop"] = true
+	}
+	if args.Open != nil {
+		send["open"] = *args.Open
+	}
+	if args.On != nil {
+		send["on"] = *args.On
+	}
+	if args.Speed != nil {
+		send["speed"] = *args.Speed
+	}
+	if args.Mode != "" {
+		send["mode"] = args.Mode
+	}
+	if args.Temp != nil {
+		send["temp"] = *args.Temp
+	}
+	if len(send) == 0 || args.Stop && len(send) > 1 {
+		return nil, mcp.Refusal("Say what to set: open for a blind, or stop by itself; on, speed, mode or temp for a fan or an air conditioner.")
+	}
+	err := a.app(ctx, cameras, "POST", "/api/air/"+url.PathEscape(id)+"/state", send, nil)
+	return a.did("Set "+short(name, 60), object{"set": err == nil, "kind": kind, "next": "studio_kit shows how it is now. A blind can take a minute."}, err)
+}
+
 func (a asker) lightsBack(ctx context.Context) (any, error) {
 	err := a.app(ctx, cameras, "POST", "/api/lights/back", object{}, nil)
 	return a.did("Put the lights back as they were", object{"back": err == nil, "next": "studio_kit shows how they are now."}, err)
@@ -589,8 +656,9 @@ func (a asker) playMove(ctx context.Context, args struct {
 }
 
 func (a asker) saveSetup(ctx context.Context, args struct {
-	Name string `json:"name"`
-	As   string `json:"as"`
+	Name string   `json:"name"`
+	As   string   `json:"as"`
+	With []string `json:"with"`
 }) (any, error) {
 	path, send := "/api/looks", object{"name": args.Name}
 	switch args.As {
@@ -599,6 +667,9 @@ func (a asker) saveSetup(ctx context.Context, args struct {
 		path, send = "/api/scenes", object{"name": args.Name, "lights": true, "kit": true, "live": true}
 	default:
 		return nil, mcp.Refusal("Save it as a look or a scene.")
+	}
+	if len(args.With) > 0 {
+		send["air"] = args.With
 	}
 	var got struct {
 		ID string `json:"id"`
