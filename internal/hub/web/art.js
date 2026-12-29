@@ -39,6 +39,7 @@ export const icon = {
   anysync: px('sync'),
   light: px('lights'),
   hire: px('bag'),
+  room: line(26, '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>', 1.8),
   more: line(20, '<path d="M5 12h.01M12 12h.01M19 12h.01"/>', 3.500),
   bolt: '<svg width="9" height="14" viewBox="0 0 9 14" fill="currentColor" role="img" aria-label="Power coming in"><path d="M5.6 0L0 8h3.6L2.8 14 9 5.4H5z"/></svg>',
   drive: line(18, '<rect x="3" y="12" width="18" height="7" rx="2"/><path d="M4 12l3-7h10l3 7M16.5 15.5h.1"/>'),
