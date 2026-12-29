@@ -66,7 +66,7 @@ func TestAnAIAndTheEffectsOfTheLights(t *testing.T) {
 	h, _ := newHub(t, suite.Windows)
 	key := connectAI(t, h, connect.Do)
 	asked := pretendApp(t, h, "multicam", map[string]string{
-		"/api/lights":            `{"lights":[{"id":"k","name":"Shelf","strip":{"first":1,"last":81,"url":"http://10.0.0.9"}}],"looks":[],"animation":{"motion":"glow"},"animations":[{"id":"a1","name":"Shelf glow","motion":"glow","frames":[]}],"pictures":29.5,"places":{"k":[0,0,1,0]},"back":2}`,
+		"/api/lights":            `{"lights":[{"id":"k","name":"Shelf","strip":{"first":1,"last":81,"url":"http://10.0.0.9"}},{"id":"t","name":"Tube","effects":true}],"looks":[],"animation":{"motion":"glow"},"animations":[{"id":"a1","name":"Shelf glow","motion":"glow","frames":[]}],"pictures":29.5,"places":{"k":[0,0,1,0]},"back":2}`,
 		"/api/scenes":            `{"scenes":[]}`,
 		"/api/kit":               `{}`,
 		"/api/lights/k/effects":  `{"effects":[{"name":"Candle"}]}`,
@@ -82,7 +82,7 @@ func TestAnAIAndTheEffectsOfTheLights(t *testing.T) {
 		"/api/lights/cue":        `{}`,
 	})
 	said, ok := use(t, h, key, "studio_kit", `{}`)
-	if !ok || !strings.Contains(said, "Shelf glow") || !strings.Contains(said, "81") || !strings.Contains(said, "can_put_back") || !strings.Contains(said, "29.5") {
+	if !ok || !strings.Contains(said, "Shelf glow") || !strings.Contains(said, "81") || !strings.Contains(said, "can_put_back") || !strings.Contains(said, "29.5") || !strings.Contains(said, `effects`) {
 		t.Fatal(said)
 	}
 	for _, x := range []struct{ tool, args, want string }{ // what only looks isn't in asked
