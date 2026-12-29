@@ -57,16 +57,16 @@
     }
   },
   "multicam": {
-    "version": "0.46.0",
-    "commit": "6b6571664f57635935ef540c356a9cee00c34d8d",
+    "version": "0.47.0",
+    "commit": "85f747a08104c7a0978c0f429f26029b1fc0d39c",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.46.0/MulticamViewer-Setup-0.46.0.exe",
-        "sha256": "d9d6488e605b80b12e2d242b49d5e4112b25ce60ab99b371ca896d043a86c75f"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.47.0/MulticamViewer-Setup-0.47.0.exe",
+        "sha256": "7ab874cfaa80079a40f3e0d589023e45e0aa2dbd07e2b8718afb0f89bb853aa9"
       },
       "source": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.46.0/multicam-ffmpeg-source.zip",
-        "sha256": "087f77c862abe0d3976dc764ab479ee021bea9758fa1a6d8ab9c420f62b29a16"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.47.0/multicam-ffmpeg-source.zip",
+        "sha256": "504259bfc5a06404bada5dd05ef76ff061da08c3eee61280fc1063fea00be845"
       }
     },
     "says": {
@@ -97,7 +97,7 @@
         "windows",
         "mac"
       ],
-      "version": "0.46.0"
+      "version": "0.47.0"
     }
   },
   "anysync": {
