@@ -134,13 +134,13 @@ try {
         await own.screenshot({ path: join(pictures, `pick-${kind.replace(' ', '-')}.png`) });
       }
       await own.locator('#adddevice').getByRole('button', { name: 'Connect' }).first().click();
-      const said = await own.locator('.add-num').innerText();
+      const said = await own.locator('#adddevice .copy-num').innerText();
       await own.screenshot({ path: join(pictures, 'joining.png') });
-      await pi.locator('.asks-number').waitFor();
-      assert.equal(await pi.locator('.asks-number').innerText(), said);
+      await pi.locator('.asks .copy-num').waitFor();
+      assert.equal(await pi.locator('.asks .copy-num').innerText(), said);
       await pi.screenshot({ path: join(pictures, 'joining-pi.png') });
       await pi.locator('.asks').getByRole('button', { name: 'Allow' }).click();
-      await own.getByText('Connected to autocue').waitFor();
+      await own.locator('#adddevice').getByText('This one is set up').waitFor();
       assert.equal((await (await fetch(`${home}api/state`)).json()).linked, true);
       await own.keyboard.press('Escape');
       await own.locator('.mach-pick button', { hasText: 'Raspberry Pi' }).waitFor();

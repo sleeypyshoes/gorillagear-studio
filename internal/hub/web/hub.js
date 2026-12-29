@@ -1,5 +1,6 @@
 import { icon, logo, px } from './art.js';
 import { AIS, asking } from './connect.js';
+import { copyActions, copyAsks, copyOffer, copyStep } from './copy-setup.js';
 import { tryKit } from './kit.js';
 import { addButton, addDevice } from './add-device.js';
 import { editorActions, editorDrawn, editorPage } from './editor.js';
@@ -282,7 +283,7 @@ function show() {
   org.begin();
   const folders = updating ? '' : org.tree(); // drawn first: the page then says which lines it has
   draw(el, `${rail}${folders}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(own.status, others(list))}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'rescue' ? rescuePage(rescuing, ui) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here, org }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
+<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${practising ? '' : copyAsks(here) + (here.here && !inSettings('copy') ? copyStep(here.copy) : '') + (ui.page === 'home' ? copyOffer(here.copy) : '')}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'rescue' ? rescuePage(rescuing, ui) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here, org }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">${ui.undoes}</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${updating ? '' : org.over()}${card}`);
   org.drawn();
   if (!updating) sectionsDrawn(ui, here, { call, show, settings });
@@ -396,6 +397,7 @@ const does = {
   ...updateActions({ ui, call, refresh, say, show }),
   undo: () => { const undo = ui.undo; ui.note = ''; ui.undo = null; return undo?.(); },
   ...partActions(() => show()),
+  ...copyActions({ call, say, refresh }),
   entry: (d) => {
     Object.assign(ui, { set: d.to, setOpen: true, find: '', look: d.find || '', step: 0 });
     if (document.getElementById('find')) document.getElementById('find').value = '';
@@ -421,7 +423,7 @@ const does = {
   adddevice: ({ connect = null, kind = 'phone' } = {}) => {
     ui.more = false;
     if (practising) return say('This is where you’d add a phone or tablet. Leave the practice first.');
-    addDevice({ call, theme: here.theme, here, settings, connect, kind, waiting: () => waitingOnes(here, others(machines())), answer: does.letin, done: () => { lookedAt = 0; return refresh(); }, linked: other?.machine ? { here: here.machine.name, other: other.machine.name } : null });
+    addDevice({ call, theme: here.theme, here, settings, connect, kind, waiting: () => waitingOnes(here, others(machines())), answer: does.letin, copies: () => copyAsks(here), does, done: () => { lookedAt = 0; return refresh(); }, linked: other?.machine ? { here: here.machine.name, other: other.machine.name } : null });
     show();
   },
   toapps: () => { toSettings(ui, 'machine'); show(); refresh(); scrollTo(0, 0); },

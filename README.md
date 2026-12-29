@@ -152,6 +152,19 @@ What it can't do: footage that was written over, or that a camera wiped in full.
 
 Not tried yet: a real card with this code (the same method, as scripts, brought back a real A7 IV card), a card that won't open, an A7 III, an Osmo Nano, a video that a camera really left broken, and a Pi. `node internal/hub/rescue.test.mjs /tmp/hub /tmp/rescue /tmp/standins` goes through it at four sizes with a made-up card.
 
+## Copy my setup
+
+Connecting another Studio, with **Add a device**, copies the set-up as well: cameras and lights, After filming, plug-ins, and accounts with their keys. All but the cameras and lights then stay the same on both. One **Allow** does it all.
+
+- **Which one to go by:** the one that is set up. If both are, Studio asks. Cameras and lights of both are kept.
+- **A device that isn't only yours**, such as one for hire: **Connect without my accounts**. Before hiring out one that has them, **Take my accounts off** in Settings, Copy my setup.
+- **The same number on both screens.** It is made from the keys of both machines, and neither can choose it, so a third machine in between shows a different one. Accounts and keys only leave after a yes. A machine that sets another one up needs a yes on both.
+- **Only on your own network**, locked with X25519 and AES-GCM. Keys are never shown on a page, given to an AI or written in a log.
+- **What stays on each machine:** text size and margins, microphones, folders, the PIN, an AI that runs on it. Taking something off one never takes it off the others. Plug-ins arrive switched off. The cameras move with **Use them here**, below.
+- **Put it back** restores what was there before the copy.
+
+`internal/hub/copysetup.go` has how it works, `copyitems.go` what is copied and `copysame.go` how it stays the same. It has been tried with pretend cameras and accounts only, on one computer. In a browser: `node internal/hub/copy-setup.test.mjs <the built hub>`.
+
 ## One set-up on two machines
 
 Cameras, lights, sliders, gimbals and scenes that were set up on one linked machine come along to the other. **Use them here**, in Settings, Cameras and lights, or on Multicam's own page, brings the newest set-up over and has the other machine let go. One machine uses them at a time, because most cameras, lights and gimbals only listen to one. It is never done in the middle of a recording.

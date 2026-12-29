@@ -69,13 +69,13 @@ try {
   assert.deepEqual(await tiles(), ['Raspberry Pi: On', 'Computer: This one']);
   await page.screenshot({ path: join(pictures, 'found.png') });
   await row.getByRole('button', { name: 'Connect iPad' }).click();
-  const number = await page.locator('.add-num').innerText();
+  const number = await page.locator('#adddevice .copy-num').innerText();
   await page.screenshot({ path: join(pictures, 'joining.png') });
-  const { asks } = await (await fetch(`${ipad.at}api/state`)).json();
-  assert.equal(String(asks[0].number), number);
+  const { copies } = await (await fetch(`${ipad.at}api/state`)).json();
+  assert.equal(copies[0].number, number);
   joined = true;
-  await send(ipad.at, `api/ask/${asks[0].id}`, { yes: true });
-  await page.getByText('Connected to the iPad').waitFor();
+  await send(ipad.at, 'api/copy/allow', { id: copies[0].id, yes: true });
+  await page.locator('#adddevice').getByText('This one is set up').waitFor();
   await page.screenshot({ path: join(pictures, 'joined.png') });
   await page.keyboard.press('Escape');
   await tile('iPad').waitFor();
