@@ -227,8 +227,15 @@ func (h *Hub) look() {
 		switch {
 		case suite.Newer(r.version, Version) && u.now.Version == "":
 			u.now.Version, u.now.Notes = r.version, r.page
-		case suite.Newer(Version, r.version) && !suite.Newer(h.installer.first, r.version) && u.now.Back == "":
-			u.now.Back = r.version
+		case suite.Newer(Version, r.version) && !suite.Newer(h.installer.first, r.version):
+			// On a Pi the way back is the version that is still there. The newest before this one may never have been on it.
+			kept := h.installer.folder != "" && h.installer.isReady(r.version)
+			if u.now.Back == "" || kept {
+				u.now.Back = r.version
+			}
+			if kept {
+				return
+			}
 		}
 	}
 }

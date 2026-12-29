@@ -41,8 +41,8 @@ const maxShoots = 50
 type Shoot struct {
 	// The hub's own handle for this recording. It comes from the recording's own id, so it stays the same when its
 	// folder is moved or renamed; only a folder with no id of its own (clips with no shoot.json) is known by its place.
-	Key string `json:"key"`
-	Was string `json:"-"` // the handle its place alone gives: what Key was before, still answered to
+	Key      string   `json:"key"`
+	Was      string   `json:"-"` // the handle its place alone gives: what Key was before, still answered to
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Started  int64    `json:"started"`
@@ -124,7 +124,6 @@ func (l *Lister) now() time.Time {
 
 type cached struct {
 	stamp string
-	edit  string // the editor project, as it was
 	shoot Shoot
 	ok    bool
 }
@@ -147,12 +146,12 @@ func (l *Lister) All(roots []string) []Shoot {
 			if _, done := seen[dir]; done || !e.IsDir() {
 				continue
 			}
-			c := cached{stamp: changed(filepath.Join(dir, "shoot.json")) + changed(filepath.Join(dir, "jobs.json"))}
-			if old, ok := l.seen[dir]; ok && old.stamp == c.stamp && old.edit == changed(old.shoot.Edit) {
+			// Before it is read, so that a change made meanwhile is seen the next time
+			c := cached{stamp: stampOf(dir)}
+			if old, ok := l.seen[dir]; ok && old.stamp == c.stamp {
 				c = old
 			} else {
 				c.shoot, c.ok = read(dir)
-				c.edit = changed(c.shoot.Edit)
 			}
 			seen[dir] = c
 			if c.ok {
@@ -184,6 +183,32 @@ func placeKey(dir string) string {
 
 // Is says whether key is this recording's handle, or the one its place gave it before handles followed the recording.
 func (s Shoot) Is(key string) bool { return key != "" && (s.Key == key || s.Was == key) }
+
+// stampOf changes whenever something does that read goes by. The edits and timelines are in it by name, as AnySync
+// adds them without a word in shoot.json or jobs.json. A folder's own time isn't enough: two changes can share one.
+func stampOf(dir string) string {
+	var b strings.Builder
+	b.WriteString(changed(filepath.Join(dir, "shoot.json")) + changed(filepath.Join(dir, "jobs.json")))
+	add := func(in string, files []fs.DirEntry) {
+		for _, file := range files {
+			if info, err := file.Info(); err == nil {
+				fmt.Fprintf(&b, "%q %d.%d;", filepath.Join(in, file.Name()), info.ModTime().UnixNano(), info.Size())
+			}
+		}
+	}
+	for _, folder := range append(slices.Clone(editorFolders), XML...) {
+		in := filepath.Join(dir, filepath.FromSlash(folder))
+		files, _ := os.ReadDir(in)
+		add(in, files)
+	}
+	if project, name := cutName(dir); name != "" {
+		for _, folder := range editorFolders {
+			in := filepath.Join(project, folder)
+			add(in, cutsNamed(in, name, timelineFiles))
+		}
+	}
+	return b.String()
+}
 
 func changed(path string) string {
 	info, err := os.Stat(path)
@@ -496,6 +521,10 @@ func partCuts(dir, folder string, exts []string) (in string, its []fs.DirEntry) 
 		return "", nil
 	}
 	in = filepath.Join(project, folder)
+	return in, cutsNamed(in, name, exts)
+}
+
+func cutsNamed(in, name string, exts []string) (its []fs.DirEntry) {
 	all, _ := os.ReadDir(in)
 	for _, file := range all {
 		ext := filepath.Ext(file.Name())
@@ -508,12 +537,17 @@ func partCuts(dir, folder string, exts []string) (in string, its []fs.DirEntry) 
 			its = append(its, file)
 		}
 	}
-	return in, its
+	return its
 }
 
 // XML is where the timelines are: a shoot's own folder, or the one AnySync makes
 // in a folder that has no shoot.json.
 var XML = []string{"XML", "SYNCS/XML"}
+
+var (
+	editorFolders = []string{"Premiere", "DaVinci Resolve", "Final Cut Pro"}
+	timelineFiles = []string{".prproj", ".drp", ".fcpxml", ".fcpxmld", ".xml"}
+)
 
 // Timelines lists the files in a shoot that an editing program opens, by their
 // full paths.
@@ -525,7 +559,7 @@ func Timelines(dir string) []string {
 		return found
 	}
 	defer root.Close()
-	for _, folder := range append([]string{"Premiere", "DaVinci Resolve", "Final Cut Pro"}, XML...) {
+	for _, folder := range append(slices.Clone(editorFolders), XML...) {
 		f, err := root.Open(filepath.FromSlash(folder))
 		if err != nil {
 			continue
@@ -541,8 +575,8 @@ func Timelines(dir string) []string {
 			}
 		}
 	}
-	for _, folder := range []string{"Premiere", "DaVinci Resolve", "Final Cut Pro"} {
-		in, its := partCuts(dir, folder, []string{".prproj", ".drp", ".fcpxml", ".fcpxmld", ".xml"})
+	for _, folder := range editorFolders {
+		in, its := partCuts(dir, folder, timelineFiles)
 		for _, file := range its {
 			if file.Type()&fs.ModeSymlink == 0 {
 				found = append(found, filepath.Join(in, file.Name()))

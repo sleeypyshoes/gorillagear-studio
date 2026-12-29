@@ -36,6 +36,10 @@ func TestDoneSaysWhichEditIsDone(t *testing.T) {
 		"/jobs": `{"jobs":[{"stamp":"s9","facts":{"shoot":` + strconv.Quote(shoot) + `},"stages":{"conform":{"state":"done"}}},
 			{"stamp":"s8","facts":{},"stages":{"conform":{"state":"done"}}}]}`})
 
+	// Studio has seen the recording before it has an edit
+	if said, _ := use(t, h, key, "list_sessions", `{}`); strings.Contains(said, "editor_file") {
+		t.Error("no edit yet:", said)
+	}
 	pack(`<Project ObjectRef="1"/>`)
 	said, ok := use(t, h, key, "list_sessions", `{}`)
 	contains(t, "an empty project", said, `"own edit":"done"`, `"project_edit":"not made yet"`, `"empty":true`, "Take 1.prproj")
