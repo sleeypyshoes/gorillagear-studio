@@ -28,9 +28,10 @@ import { opened, updateActions, updateReady, updateTile, updatingPage } from './
 const el = document.getElementById('hub');
 const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
   tab: 'added', plug: null, step: 0, want: '', forApp: 'multicam', copied: false, answer: '', problem: null, tried: null, plays: 0, setPin: false, way: localStorage.getItem('way') || '', more: false,
-  set: 'machine', setOpen: false, from: 'home', find: '', look: '', kind: 'claude', addAI: false, adding: false, firstAI: null, models: {}, making: null, said: '',
+  set: 'machine', setOpen: false, from: 'home', clipsFrom: 'projects', find: '', look: '', kind: 'claude', addAI: false, adding: false, firstAI: null, models: {}, making: null, said: '',
   newKey: null, which: 'claude', how: 'desktop', connecting: false, keys: false };
 if (location.hash === '#podcast') { ui.page = 'podcast'; history.replaceState(null, '', location.pathname); } // the call screen comes back here
+const CLIPS_FROM = { projects: 'Projects', home: 'Home', settings: 'Settings' }; // what opens the clips coming in
 let plugins = null;
 let projects = null; // the running orders on this machine
 let interview = null; // the one there is now, if any
@@ -263,7 +264,7 @@ function show() {
   const section = updating ? null : sectionOf(ui.page);
   const own = list.find((m) => m.own);
   const busy = (app, what) => own.apps.some((x) => x.id === app && x.busy.includes(what));
-  const item = (id, name, drawing, live = '', fresh = '') => `<button class="ri${live ? ' live' : ''}" data-do="page" data-to="${id}"${ui.page === id || ui.page === 'scripts' && id === 'projects' || ui.page === 'looks' && id === 'lights' || ui.page === 'rescue' && id === 'settings' ? ' aria-current="page"' : ''}>${drawing}<span>${name}</span>${live || fresh ? `<i${live ? '' : ' class="fresh"'} role="img" aria-label="${esc(live || fresh)}"></i>` : ''}</button>`;
+  const item = (id, name, drawing, live = '', fresh = '') => `<button class="ri${live ? ' live' : ''}" data-do="page" data-to="${id}"${ui.page === id || ['scripts', 'clips'].includes(ui.page) && id === 'projects' || ui.page === 'looks' && id === 'lights' || ui.page === 'rescue' && id === 'settings' ? ' aria-current="page"' : ''}>${drawing}<span>${name}</span>${live || fresh ? `<i${live ? '' : ' class="fresh"'} role="img" aria-label="${esc(live || fresh)}"></i>` : ''}</button>`;
   const parts = Object.fromEntries(SECTIONS.map((s) => [s.id, item(s.id, s.name, icon[s.icon], busy(s.app, 'recording') && s.id !== 'lights' ? 'Recording' : '')]));
   const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), podcast: item('podcast', 'Podcast', icon.interview), editor: item('editor', 'Editor', icon.editor), settings: item('settings', 'Settings', icon.settings, '', updateReady(here)) };
   const hire = mayHire(here, pair(list)) ? hireItem(here, ui.page) : '';
@@ -278,7 +279,7 @@ function show() {
   const tools = `${link ? `<span class="m link" title="${esc(link[1])}" style="display:flex;align-items:center;gap:9px;font-size:14px"><span style="width:9px;height:9px;border-radius:50%;background:${link[0]}"></span><span class="link-name">${esc(link[1])}</span></span>` : ''}${showMe.button()}${ui.page === 'home' ? addButton('b p add-home') : ''}${here.here && !here.windows ? '' : `<button class="b q fs" data-do="full" style="width:48px;padding:0">${icon.full}</button>`}`;
   el.classList.toggle('in-section', !!section);
   el.classList.toggle('in-settings', ui.page === 'settings');
-  const top = ui.page === 'settings' ? settingsTop(ui) : ui.page === 'clips' ? `<h1 class="j">${CLIPS.name}</h1><button class="b" data-do="page" data-to="home">Back to Home</button>` : `<div class="brand">${logo}<span class="j">Studio</span></div>`;
+  const top = ui.page === 'settings' ? settingsTop(ui) : ui.page === 'clips' ? `<h1 class="j">${CLIPS.name}</h1><button class="b" data-do="clipsback">Back to ${CLIPS_FROM[ui.clipsFrom]}</button>` : `<div class="brand">${logo}<span class="j">Studio</span></div>`;
   const org = projectPages.org;
   org.begin();
   const folders = updating ? '' : org.tree(); // drawn first: the page then says which lines it has
@@ -419,6 +420,8 @@ const does = {
     await refresh();
   },
   allsettings: () => { ui.setOpen = false; show(); scrollTo(0, 0); },
+  // Projects is left as it was, with the same one open
+  clipsback: () => { if (ui.clipsFrom !== 'projects') return ui.clipsFrom === 'settings' ? does.page({ to: 'settings', at: 'storage' }) : does.page({ to: ui.clipsFrom }); ui.page = 'projects'; show(); refresh(); scrollTo(0, 0); },
   setback: () => does.page({ to: ui.from }),
   letin: async (d) => { try { await call(`/api/ask/${d.id}`, { yes: d.yes === 'true', machine: d.on }); if (d.yes === 'true') say('It’s in'); } catch (e) { say(e.message); } await refresh(); },
   connectto: (d) => does.adddevice({ connect: { address: d.address, name: d.name, kind: d.kind } }),
@@ -482,6 +485,8 @@ const does = {
     if (d.to !== ui.page) { projectPages.org.leave(); scriptPages.leave(); ui.kept = ''; }
     if (LISTS[d.to]) { ui.at[d.to] = null; scriptPages.leave(); ui.kept = ''; }
     Object.assign(ui, { more: false, go: '', step: 0, back: '' });
+    // Its Back goes to where it was opened, and still does after a look at its settings
+    if (d.to === 'clips' && ui.page !== 'clips' && !(ui.page === 'settings' && ui.from === 'clips')) ui.clipsFrom = CLIPS_FROM[ui.page] ? ui.page : 'projects';
     if (practising && sectionOf(d.to)) made.opened = d.to;
     if (d.to === 'projects') projectPages.start();
     if (d.to === 'settings') toSettings(ui, d.at); else ui.page = d.to;

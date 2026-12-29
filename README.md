@@ -204,7 +204,7 @@ The frame is named `studio`, and its address is the part's own page with `settin
 | The settings | `{type: 'studio-settings', at}` | How far down the one looked for is, or something that was just opened there: Studio goes to it |
 | Any page of a part | `{type: 'studio-open', settings, find}` | Open Settings at this entry |
 
-The entries are called `machine`, `devices`, `storage`, `after`, `accounts`, `plugins`, `prompter`, `sound`, `cameras` and `sync`. `clips` isn't in the list: it is the clips coming in, which open from Home. A part from before this never says how tall it is. After twelve seconds Studio says that it needs an update, with the way to its own settings. A newer part in an older Studio is never told `settings: true`, and keeps its own.
+The entries are called `machine`, `devices`, `storage`, `after`, `accounts`, `plugins`, `prompter`, `sound`, `cameras` and `sync`. `clips` isn't in the list: it is the clips coming in, a page of Projects. It opens from the top of Projects while some are coming in, from **Bring in clips** there at any other time, from a part or project that says "On a card" or "Coming in", from Home, and from a link in Storage. A part from before this never says how tall it is. After twelve seconds Studio says that it needs an update, with the way to its own settings. A newer part in an older Studio is never told `settings: true`, and keeps its own.
 
 To check it, with small stand-ins for the parts: `node internal/hub/settings.test.mjs /tmp/hub`.
 
