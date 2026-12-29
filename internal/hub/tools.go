@@ -64,10 +64,10 @@ func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 			Description: "The machine Studio is on and the one linked to it, their apps (installed, open, busy recording or prompting) and their latest shoots with how each is getting on. Start here.",
 			Do:          plainTool(h.toolStatus)},
 		{Name: "get_shoot", Title: "Look at a shoot", Reads: true, Required: []string{"shoot"},
-			Description: "One shoot on this machine: each step, what went wrong, its devices, the takes of its cameras (camera_takes), the prompter's own sound for it with each file's length and path, and the full paths of its folder, its edit and its timelines.",
+			Description: "One shoot on this machine: each step, what went wrong, its devices, the takes of its cameras (camera_takes), the prompter's own sound for it with each file's length and path, and the full paths of its folder, its edit and its timelines. edit_is_empty is true for a Premiere project with nothing in it yet.",
 			Input:       object{"shoot": text("The shoot's key, from studio_status")}, Do: withArgs(h.toolShoot)},
 		{Name: "list_sessions", Title: "List recordings", Reads: true,
-			Description: "PiPrompter's sessions on this machine, newest first: name, project, reads (how many times lines were read; this isn't a count of files), whether each is backed up, and how far its copying, edit, sync and upload are. interviews are those by link, which PiPrompter doesn't make: who was in each, how long, and whether everyone's own recording has arrived.",
+			Description: "PiPrompter's sessions on this machine, newest first: name, project, reads (how many times lines were read; this isn't a count of files), whether each is backed up, and in work how far its copying, own edit, sync and upload are. own edit done means that this one recording has been cut, not that its project has an edit: project_edit says whether that one is made (make_edit makes it, and premiere_open_edit opens it). editor_file is what opens for this one recording, and empty is true if it is a Premiere project with nothing in it yet: then never say that its edit is ready there. interviews are those by link, which PiPrompter doesn't make: who was in each, how long, and whether everyone's own recording has arrived.",
 			Do:          plainTool(h.toolSessions)},
 		{Name: "list_scripts", Title: "List scripts", Reads: true,
 			Description: "PiPrompter's projects and scripts, the script that is loaded, and what the prompter's screen really shows with the line it is at. A project's id is the same one list_projects gives. One that is archived has been put away.",
@@ -367,7 +367,7 @@ func (h *Hub) toolShoot(ctx context.Context, a shootArgs) (any, error) {
 	out := object{"machine": h.Machine, "shoot": s.Key, "name": s.Name, "started": s.Started, "status": told(s.Status), "worked_on_by": s.Machine,
 		"steps": s.Steps, "notes": s.Notes, "devices": s.Devices, "camera_takes": takes, "prompter_sound": h.soundOf(ctx, s), "folder": s.Dir, "timelines": shoots.Timelines(s.Dir)}
 	if s.Edit != "" {
-		out["edit"] = s.Edit
+		out["edit"], out["edit_is_empty"] = s.Edit, s.Empty()
 	}
 	if s.Interview != nil {
 		out["interview"] = s.Interview
@@ -403,8 +403,11 @@ func (h *Hub) toolSessions(ctx context.Context) (any, error) {
 	}
 	var work struct {
 		Jobs []struct {
-			Stamp  string   `json:"stamp"`
-			Told   []string `json:"told"`
+			Stamp string   `json:"stamp"`
+			Told  []string `json:"told"`
+			Facts struct {
+				Shoot string `json:"shoot"`
+			} `json:"facts"`
 			Stages map[string]struct {
 				State    string   `json:"state"`
 				Asked    bool     `json:"asked"`
@@ -415,14 +418,27 @@ func (h *Hub) toolSessions(ctx context.Context) (any, error) {
 	if err := h.app(ctx, "piprompter", "GET", "/jobs", nil, &work); err != nil {
 		return nil, err
 	}
-	names := map[string]string{"clean": "clean sound", "enhance": "better sound", "ingest": "copy clips", "conform": "edit", "sync": "sync", "deliver": "upload"}
+	names := map[string]string{"clean": "clean sound", "enhance": "better sound", "ingest": "copy clips", "conform": "own edit", "sync": "sync", "deliver": "upload"}
 	out, one := []object{}, map[string]string{}
 	for _, p := range h.theirProjects(ctx) {
 		one[p.ID] = p.one()
 	}
+	folders, made := map[string]shoots.Shoot{}, map[string]bool{}
+	all := h.recordings()
+	for _, s := range all {
+		folders[filepath.Clean(s.Dir)] = s
+	}
+	if shown, err := h.running().Look(all); err == nil {
+		for _, p := range shown.Projects {
+			made[p.ID] = p.Edit != nil
+		}
+	}
 	for _, s := range list[:min(len(list), 40)] {
 		v := object{"session": s.Stamp, "name": s.Name, "updated": int64(s.Updated * 1000), "lines": s.Lines, "reads": s.Takes, "kind": s.Mode, "project": cmp.Or(one[s.Project], s.Project),
 			"on_drive": s.Drive, "on_computer": s.Computer, "only_on_drive": s.Cleared}
+		if has, ok := made[one[s.Project]]; ok {
+			v["project_edit"] = map[bool]string{true: "made", false: "not made yet"}[has]
+		}
 		for _, j := range work.Jobs {
 			if j.Stamp != s.Stamp {
 				continue
@@ -439,6 +455,9 @@ func (h *Hub) toolSessions(ctx context.Context) (any, error) {
 				steps[cmp.Or(names[id], id)] = state
 			}
 			v["work"], v["notes"] = steps, j.Told
+			if of := folders[filepath.Clean(j.Facts.Shoot)]; j.Facts.Shoot != "" && of.Edit != "" {
+				v["editor_file"] = object{"file": of.Edit, "empty": of.Empty()}
+			}
 		}
 		out = append(out, v)
 	}
