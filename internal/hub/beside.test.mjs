@@ -69,13 +69,13 @@ try {
   assert.deepEqual(await tiles(), ['Raspberry Pi: On', 'Computer: This one']);
   await page.screenshot({ path: join(pictures, 'found.png') });
   await row.getByRole('button', { name: 'Connect iPad' }).click();
-  const number = await page.locator('.add-num').innerText();
+  const number = await page.locator('#adddevice .copy-num').innerText();
   await page.screenshot({ path: join(pictures, 'joining.png') });
-  const { asks } = await (await fetch(`${ipad.at}api/state`)).json();
-  assert.equal(String(asks[0].number), number);
+  const { copies } = await (await fetch(`${ipad.at}api/state`)).json();
+  assert.equal(copies[0].number, number);
   joined = true;
-  await send(ipad.at, `api/ask/${asks[0].id}`, { yes: true });
-  await page.getByText('Connected to the iPad').waitFor();
+  await send(ipad.at, 'api/copy/allow', { id: copies[0].id, yes: true });
+  await page.locator('#adddevice').getByText('This one is set up').waitFor();
   await page.screenshot({ path: join(pictures, 'joined.png') });
   await page.keyboard.press('Escape');
   await tile('iPad').waitFor();
@@ -141,15 +141,53 @@ try {
   await tile('Raspberry Pi').filter({ hasText: 'Not answering' }).waitFor();
   await page.getByText('Claude on studio-pc was using it at').waitFor();
   await page.unroute('**/api/state?machine=other');
+  // one whose battery was running out when it was last heard
+  const last = { at: since, status: { batteries: [], power: { battery: 23, mains: false }, heat: { celsius: 61 }, space: { free: 118e9, total: 256e9 } }, apps: [{ id: 'multicam', name: 'Multicam', running: true, busy: [] }], shoots: [] };
+  await pis((r) => r.fulfill({ status: 502, json: { error: "The other machine isn't answering.", away: 'off', using, last } }));
+  await page.getByText('It was at 23% and not charging when last heard, so its battery may have run out.').waitFor();
+  await page.locator('.cd-top', { hasText: 'Last heard at' }).waitFor();
+  assert.deepEqual(await page.locator('.cd-row').evaluateAll((all) => all.map((x) => x.innerText.replace(/\s+/g, ' '))).then((r) => r.slice(0, 5)), ['Power 23%, not charging', 'Heat 61°C', 'Space 118 of 256 GB free', 'Doing then Nothing', 'Open Multicam']);
+  await page.screenshot({ path: join(pictures, 'silent.png') });
+  await page.unroute('**/api/state?machine=other');
   start('pi');
   await tile('Raspberry Pi').filter({ hasText: 'On' }).waitFor({ timeout: 15000 });
+  await pis(async (r) => { const response = await r.fetch(), json = await response.json(); json.using = using; await r.fulfill({ response, json }); });
+  await tile('Raspberry Pi').filter({ hasText: 'In use' }).waitFor();
+  await page.unroute('**/api/state?machine=other');
   // its batteries say whose they are, and are at the top of this computer's page only when low
   const batteries = [{ name: 'V-lock', percent: 82, charging: false }, { name: 'Pi', percent: 9, charging: false, level: 'critical' }];
   await pis(async (r) => { const response = await r.fetch(), json = await response.json(); json.using = using; json.status.batteries = batteries; await r.fulfill({ response, json }); });
   await page.locator('.status .st.far').waitFor();
   assert.deepEqual(await page.locator('.status .cell').locator('..').evaluateAll((all) => all.map((x) => x.title)), ['Pi: own battery: 9%']);
-  await tile('Raspberry Pi').filter({ hasText: 'In use' }).waitFor();
-  await page.getByText('V-lock 82%. Its own battery 9%').waitFor();
+  // how it is doing: one line that opens, the tile and a warning on every page, until somebody has seen it
+  const line = page.locator('.cd-top'), says = (name) => page.locator('.cd-row').filter({ hasText: name }).locator('dd');
+  await line.filter({ hasText: '9%' }).waitFor();
+  assert.equal(await page.locator('.cd dl').count(), 0, 'shut at first');
+  await line.click();
+  assert.equal(await says('Power').innerText(), '9%, not charging');
+  assert.equal(await says('V-lock').innerText(), '82%');
+  assert.match(await says('Used by').innerText(), /^Claude on studio-pc, since /);
+  await tile('Raspberry Pi').filter({ hasText: '9%, plug it in' }).waitFor();
+  const tell = page.locator('.cd-tell');
+  await tell.getByText('The Pi is at 9%').waitFor();
+  await page.screenshot({ path: join(pictures, 'low.png') });
+  await page.getByRole('button', { name: 'Projects', exact: true }).first().click();
+  await tell.waitFor();
+  await tell.getByRole('button', { name: 'OK' }).click();
+  await tell.waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Home', exact: true }).first().click();
+  await wait(2500);
+  assert.equal(await tell.count(), 0, 'told once');
+  // hotter than it should be is another thing to tell
+  await page.unroute('**/api/state?machine=other');
+  const hotNow = { battery: 62, mains: true };
+  await pis(async (r) => { const response = await r.fetch(), json = await response.json(); json.using = using; Object.assign(json.status, { batteries, power: hotNow, heat: { celsius: 83.2, slowed: true, level: 'hot' } }); await r.fulfill({ response, json }); });
+  await tell.getByText('The Pi is too hot').waitFor();
+  assert.equal(await says('Heat').innerText(), '83°C, slowed down');
+  await tell.getByRole('button', { name: 'OK' }).click();
+  await line.click();
+  assert.equal(await page.locator('.cd dl').count(), 0);
+  await line.click();
   await page.screenshot({ path: join(pictures, 'in-use.png') });
   for (const width of [1280, 1024, 800, 390]) {
     await page.setViewportSize({ width, height: 800 });

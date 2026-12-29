@@ -894,6 +894,7 @@ func (a asker) premiereCarryOn(ctx context.Context) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	failed := faultSays(a.premiere.Fault())
 	return a.wait("premiere carry on "+was.Revision, "carry on editing in Premiere after a change that failed",
 		"Look at the timeline in Premiere first: the change may be half done. Yes undoes nothing.", func(ctx context.Context) (any, error) {
 			if !a.premiere.On() {
@@ -909,6 +910,6 @@ func (a asker) premiereCarryOn(ctx context.Context) (any, error) {
 			if err := a.premiere.Unlock(ctx, now); err != nil {
 				return nil, premiereSays(err)
 			}
-			return object{"unlocked": true, "next": "Look at the timeline before changing anything."}, nil
+			return object{"unlocked": true, "what_failed": failed, "next": "Look at the timeline before changing anything."}, nil
 		})
 }

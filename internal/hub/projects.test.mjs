@@ -20,7 +20,8 @@ async function walk(name, width, height, touch, port) {
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   const asked = [];
-  page.on('dialog', (d) => { asked.push(d.message()); return d.accept(); });
+  let no = false; // the next question is answered with Cancel
+  page.on('dialog', (d) => { asked.push(d.message()); if (no) { no = false; return d.dismiss(); } return d.accept(); });
   let shots = 0;
   const shot = async (what) => {
     await page.waitForTimeout(150);
@@ -30,19 +31,22 @@ async function walk(name, width, height, touch, port) {
     assert.deepEqual(top, [], `${name}, ${what}: things along the top overlap`);
     await page.screenshot({ path: join(pictures, `${name}-${++shots}-${what}.png`) });
   };
+  // With room, the projects are at the side, and the one that is open is beside them. Else it opens in the list
+  const beside = width > 980 && height > 680, PROJECT = beside ? '.tree [data-tree] .tn' : '.pj-project';
+  const many = (n) => page.waitForFunction(([p, x]) => document.querySelectorAll(p).length === x, [PROJECT, n], { timeout: 15000 });
   const press = (text) => page.locator('button:visible', { hasText: text }).first().click();
   const says = (text) => page.waitForFunction((t) => document.querySelector('.note')?.textContent.includes(t), text, { timeout: 8000 });
   const parts = () => page.locator('.pj-name strong').allTextContents();
   const states = async () => (await page.locator('.pj-part>.fr:not(.in) .pj-state').allTextContents()).map((s) => s.trim());
   // the three dots, and an entry in the menu they open: the project's own, or a row's
   const menu = async (entry, row) => {
-    await (row ? page.locator('.fr:not(.in)', { has: page.locator(`strong:text-is("${row}")`) }).locator('[data-org=dots]') : page.locator('.pj-top [data-org=dots]').first()).click();
+    await (row ? page.locator('.fr:not(.in)', { has: page.locator(`strong:text-is("${row}")`) }).locator('[data-org=dots]') : page.locator(beside ? '.fh [data-org=dots]' : '.pj-top [data-org=dots]').first()).click();
     await page.locator('.menu button', { has: page.locator(`span:text-is("${entry}")`) }).click();
   };
   const toProjects = async () => { if (width < 600) await page.click('[data-do=more]'); await page.locator('.nav [data-to=projects]:visible').click(); };
-  const into = (project = '') => page.locator('.pj-project[aria-expanded=false]', { hasText: project }).first().click(), out = () => page.click('.pj-project[aria-expanded=true]');
+  const into = (project = '') => page.locator(beside ? PROJECT : '.pj-project[aria-expanded=false]', { hasText: project }).first().click(), out = () => (beside ? null : page.click('.pj-project[aria-expanded=true]'));
   const part = (p) => page.click(`.pj-name:has-text("${p}")`), back = async () => { await page.click('.pj-back'); await page.waitForSelector('.pj-part'); };
-  const standing = () => page.locator('.pj-top .pj-state').first().textContent();
+  const standing = () => page.locator(beside ? '.tree [data-tree] .is' : '.pj-top .pj-state').first().textContent();
   const add = async (part) => { if (!(await page.locator('#pjadd').count())) await page.click('[data-do=pjaddpart]'); const n = await page.locator('.pj-part').count(); await page.fill('#pjadd', part); await page.keyboard.press('Enter'); await page.waitForFunction((x) => document.querySelectorAll('.pj-part').length === x, n + 1); };
   try {
     for (let i = 0; ; i++) { try { if ((await (await fetch(`${home}api/state`)).json()).shoots.length > 5) break; } catch (e) { if (i > 80) throw e; } await new Promise((r) => setTimeout(r, 100)); }
@@ -56,7 +60,7 @@ async function walk(name, width, height, touch, port) {
     await page.waitForSelector('#pjadd');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'pjadd', 'the keyboard goes on to the first part');
     for (const p of ['Intro', 'First ride', 'The bike', 'Verdict']) await add(p);
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'pjadd', 'and stays there for the next');
+    await page.waitForFunction(() => document.activeElement.id === 'pjadd', null, { timeout: 2000 }).catch(() => assert.fail('and stays there for the next')); // once the new part is drawn
 
     // a part opened before Studio has found the prompter: its scripts come by themselves once it has
     await page.route('**/api/state*', async (r) => { const res = await r.fetch(), now = await res.json(); now.apps.forEach((a) => { a.installed = a.running = false; }); await r.fulfill({ response: res, json: now }); });
@@ -199,9 +203,9 @@ async function walk(name, width, height, touch, port) {
     await page.locator('.pj-part').last().locator('[data-do=pjfinish]').click();
     await says('Finished');
     await out();
-    await page.waitForFunction(() => !document.querySelector('.pj-part'));
+    if (!beside) await page.waitForFunction(() => !document.querySelector('.pj-part'));
     assert.match(await standing(), /Being worked on/, 'the newest of it is still going');
-    assert.equal(await page.locator('.pj-top .pj-dots .on').count(), 4);
+    if (!beside) assert.equal(await page.locator('.pj-top .pj-dots .on').count(), 4);
     await shot('projects');
 
     // playing a part, from its line: a waveform that can be pressed anywhere, and stopped
@@ -291,7 +295,7 @@ async function walk(name, width, height, touch, port) {
     await page.unroute('**/api/projects');
     await page.unroute('**/api/folders/follow');
     await again();
-    await page.waitForSelector('.pj-project');
+    await page.waitForSelector(PROJECT);
     assert.equal(await waits.count(), 0);
 
     // the Archive: a project put away leaves the list, is kept on a page of its own, and comes back
@@ -299,15 +303,19 @@ async function walk(name, width, height, touch, port) {
     await menu('Archive');
     await says('Bike review is in the Archive');
     await page.waitForSelector('[data-do=bnopen]:visible');
-    assert.equal(await page.locator('.pj-project').count(), 0, 'it has left the list');
+    assert.equal(await page.locator(PROJECT).count(), 0, 'it has left the list');
     await page.click('[data-do=bnopen][data-what=archive]:visible');
     await row('Bike review').locator('[data-do=bnback]').waitFor();
     assert.match(await row('Bike review').textContent(), /Project, with \d+ recordings.*Archived today/, 'and what is in it');
+    no = true;
+    await page.click('[data-do=bnempty]');
+    assert.match(asked.at(-1), /^Delete everything in the Archive permanently\? What is in it goes permanently from this machine, with \d+ recordings.* This can’t be undone\.$/);
     await shot('archive');
     await row('Bike review').locator('[data-do=bnback]').click();
     await says('Bike review is back');
     await page.click('.pj-back');
-    await page.waitForFunction(() => document.querySelectorAll('.pj-top .pj-dots .on').length === 4);
+    await many(1);
+    if (!beside) await page.waitForFunction(() => document.querySelectorAll('.pj-top .pj-dots .on').length === 4);
 
     // the recycle bin: a part goes with its recording, after a question that says so, and Undo brings both back
     await into();
@@ -354,8 +362,9 @@ async function walk(name, width, height, touch, port) {
     await into('Potato history');
     await page.waitForSelector('.pj-foot');
     assert.deepEqual(await parts(), ['Intro', 'The famine']);
-    await menu('Delete', 'Potato history');
-    await page.waitForFunction(() => document.querySelectorAll('.pj-project').length === 1 && !document.querySelector('[data-do=pjfound]'), null, { timeout: 8000 });
+    await menu('Delete', beside ? '' : 'Potato history');
+    await many(1);
+    await page.waitForFunction(() => !document.querySelector('[data-do=pjfound]'));
 
     const send = async (to, path, what) => { const r = await fetch(to + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(what) }); assert.equal(r.status, 200, await r.clone().text()); return r.json(); };
     // clips copied in by hand have no timeline: the edit has AnySync make it first
@@ -381,23 +390,24 @@ async function walk(name, width, height, touch, port) {
     const bag = await send(there, 'api/projects', { name: 'Bag review' });
     await out();
     await send(home, 'api/settings', { link: `127.0.0.1:${port + 10}` });
-    await page.waitForFunction(() => document.querySelectorAll('.pj-project').length === 2 && /These are the same on this machine and the Pi/.test(document.querySelector('main').textContent), null, { timeout: 15000 });
+    await page.waitForFunction(() => /These are the same on this machine and the Pi/.test(document.querySelector('main').textContent), null, { timeout: 15000 });
+    await many(2);
     await shot('two-machines');
     const known = await (await fetch(`${there}api/projects`)).json();
     assert.deepEqual(known.projects.map((p) => p.name).sort(), ['Bag review', 'Bike review']);
     assert.ok(known.projects.find((p) => p.name === 'Bike review').parts[0].recordings.every((r) => !r.here), 'it was filmed, but isn’t here');
     await send(there, `api/projects/${bag.id}/remove`, {});
-    await page.waitForFunction(() => document.querySelectorAll('.pj-project').length === 1, null, { timeout: 15000 });
+    await many(1);
     pi.kill();
     await page.waitForFunction(() => /isn't answering\. You can carry on here/.test(document.querySelector('main').textContent), null, { timeout: 15000 });
     await shot('pi-off');
     await send(home, 'api/settings', { link: '' });
-    await menu('Delete', 'Bike review');
+    await menu('Delete', beside ? '' : 'Bike review');
     await says('Bike review is in the recycle bin');
     assert.match(asked.at(-1), /Files you put in its folder yourself stay where they are/);
     await page.waitForSelector('#pjnew');
     await press('Undo');
-    await page.waitForSelector('.pj-project');
+    await page.waitForSelector(PROJECT);
     assert.equal((await (await fetch(`${home}api/state`)).json()).shoots.length, 7, 'every recording is there again');
 
     // the practice does it all without the hub
@@ -406,7 +416,7 @@ async function walk(name, width, height, touch, port) {
     page.on('request', (r) => { if (/\/api\//.test(r.url())) calls.push(r.url()); });
     if (width < 600) await page.click('[data-do=more]');
     await page.locator('.nav [data-to=projects]:visible').click();
-    await page.click('.pj-project');
+    await page.click(PROJECT);
     await page.click('.main [data-do=pjsort]:visible');
     await press('Put in First ride');
     await says('Put in First ride');

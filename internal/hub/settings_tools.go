@@ -16,7 +16,7 @@ import (
 
 const settingsPath = "/assist/settings"
 
-const notHere = "Cameras, lights and scenes: the tools for those. AnySync's proxies, project folders and what makes the subtitles: the person, in Settings, Sync and edit. " +
+const notHere = "How much you say, and what the person told you for every chat: how_to_behave. Cameras, lights and scenes: the tools for those. AnySync's proxies, project folders and what makes the subtitles: the person, in Settings, Sync and edit. " +
 	"What only the person changes, in Settings: the PIN and which devices may use Studio, linking machines, folders for shoots, accounts and keys, what an AI may do, plug-ins, and updates."
 
 type aSetting = object

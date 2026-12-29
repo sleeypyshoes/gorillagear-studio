@@ -113,7 +113,8 @@ func (b *book) listed(f Folder) bool {
 	return slices.ContainsFunc(in, func(id string) bool { p := b.kept(id); return !p.Archived && p.Deleted == 0 })
 }
 
-// order is what is in a folder, as it was put by hand. What has come since is first, the newest at the top.
+// order is what is in a folder, as it was put by hand. What has come since is after it, so nothing that was placed moves.
+// Where nothing was placed yet, the newest is at the top.
 func (b *book) order(folder string) []string {
 	made := map[string]int64{}
 	for _, f := range b.folders {
@@ -137,8 +138,21 @@ func (b *book) order(folder string) []string {
 			out = append(out, id)
 		}
 	}
-	slices.SortFunc(out, func(x, y string) int { return cmp.Or(cmp.Compare(made[y], made[x]), cmp.Compare(x, y)) })
-	return append(out, placed...)
+	slices.SortFunc(out, func(x, y string) int { return cmp.Or(cmp.Compare(made[x], made[y]), cmp.Compare(x, y)) })
+	if len(placed) == 0 {
+		slices.Reverse(out)
+	}
+	return append(placed, out...)
+}
+
+// last keeps something new at the end of where it is. If nothing there was placed by hand yet, all of it is now, as it is shown.
+func (b *book) last(id string) {
+	folder := b.parent(id)
+	if !slices.ContainsFunc(b.arranged[folder], func(x string) bool {
+		return x != id && b.parent(x) == folder && (b.folder(x) != nil || b.kept(x) != nil)
+	}) {
+		b.lay([]string{id}, folder, "")
+	}
 }
 
 // newest is the time for something made now: later than all there is, even if the other machine's clock is ahead.
@@ -165,10 +179,11 @@ func (s Store) AddFolder(name, in, page string) (id string, err error) {
 			return ErrFull
 		}
 		b.folders = append(b.folders, Folder{ID: id, Name: name, Created: b.newest(s.now().UnixMilli()), For: page})
-		if in == "" {
-			return nil
+		if err := b.into(id, in); err != nil {
+			return err
 		}
-		return b.into(id, in)
+		b.last(id)
+		return nil
 	})
 }
 
@@ -562,6 +577,9 @@ func (b *book) copy(id, folder string, now int64) (string, error) {
 		b.sameRecordings(func(a Also) bool { return a.Part == old }, Also{Project: made, Part: part.ID})
 	}
 	b.projects = append(b.projects, twin)
+	if r, ok := b.behaves[id]; ok {
+		b.behaves[made] = r
+	}
 	return made, b.into(made, folder)
 }
 

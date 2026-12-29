@@ -156,3 +156,12 @@ a.ri{text-decoration:none} .hub a.ri:hover{color:var(--text)} .hub a:focus-visib
 @container (max-width:980px){.quick .mach-pick,.quick .near,.quick .mach-off,.quick .mach-say{flex:1 0 100%;box-sizing:border-box} .quick .mach-pick{--wide:4!important;border-radius:18px} .quick .mach-pick button{padding:9px 2px 7px;gap:4px;border-radius:15px} .quick .mach-pick .mach>.px:first-child{--k:2!important} .quick .mach-off{padding:4px 6px} .quick .mach-say{margin:0}}
 @container (max-width:980px){.quick .mach-pick:not(:has(button:nth-child(4))){--wide:3!important} .quick .mach-pick:not(:has(button:nth-child(3))){--wide:2!important}}
 @container (max-width:600px){.quick .mach-pick:has(button:nth-child(4)){--wide:2!important}}
+
+/* How a machine is doing (condition.js) */
+.cd{box-sizing:border-box;background:var(--raised);border-radius:16px;overflow:hidden;flex:none} .cd-top{box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;min-height:48px;padding:0 14px 0 6px;border:0;border-radius:16px;background:none;color:var(--text);font:600 15px/1.2 Inter,"Segoe UI",system-ui,sans-serif;text-align:left;cursor:pointer} .cd-top:focus-visible{outline-offset:-3px}
+.cd-top>svg{flex:none;width:14px;margin:0 7px;color:var(--muted)} .cd.o .cd-top>svg{transform:rotate(90deg)} .cd-short{display:flex;flex-wrap:wrap;gap:4px 11px;min-width:0;padding:8px 0} .cd-short>span,.cd-dev{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.cd dl{margin:0;padding-bottom:6px;animation:cd-in .14s ease-out} .cd-row{display:flex;align-items:center;gap:12px;min-height:34px;margin:0 14px 0 40px;border-top:1px solid var(--line-soft);font-size:14px} .cd-row dt{flex:0 0 74px;color:var(--muted);overflow-wrap:anywhere} .cd-row dd{flex:1;min-width:0;margin:0;padding:5px 0;font-weight:500;line-height:1.3;text-wrap:pretty;overflow-wrap:anywhere}
+.cd-warn{color:var(--warn)!important} .cd-devs{display:flex;flex-wrap:wrap;gap:4px 11px;margin-top:3px;font-size:14px;font-weight:500} .mach-pick [aria-pressed="true"] small.cd-warn{color:inherit!important}
+.cd-tell{display:flex;flex-direction:row;align-items:center;gap:14px;flex:none;border-radius:16px;padding:12px 16px 12px 20px;box-shadow:inset 0 0 0 1.5px var(--warn)} .cd-tell>svg{flex:none;color:var(--warn)} .cd-tell>div{flex:1;min-width:0} .cd-tell b{display:block;font-size:16px} .cd-tell .m{font-size:14px}
+@keyframes cd-in{from{opacity:0;transform:translateY(-4px)}} @media (prefers-reduced-motion:reduce){.cd dl{animation:none}}
+@container (max-width:980px){.quick .cd{flex:1 0 100%}}

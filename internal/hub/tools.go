@@ -34,7 +34,7 @@ const (
 // scriptMarks is what PiPrompter 0.31.0 and newer know.
 const scriptMarks = "To cut to a camera at a word, put a mark straight before it: [camera: Wide] by its name in camera_status, [camera: 2] by its number, or [camera: auto] to let Multicam choose again. It works while Multicam's Auto is on and is never read aloud. Leave the marks out unless the person wants them. " +
 	"For words in another language, put [language: Spanish] before them, with the language's English name: it counts to the end of the paragraph, or to [language: English]. That needs PiPrompter 0.37.0 or newer. " +
-	"To change the lights at a word: [lights: Dawn] brings on a saved look by its name in studio_kit, [lights: Dawn, 4 seconds] fades it in, [lights: blue, 40%] or [lights: breathe, red and blue on Shelf strip] sets a colour or an animation, and [flash] is one burst of light. A look counts for all the words after its mark, so put one at the very start too, and a line read again gets the right light. light_cues puts them in a script that is there. Lights need PiPrompter 0.38.0 and Multicam 0.39.0 or newer; an older PiPrompter shows these marks as words to read."
+	"To change the lights at a word: [lights: Dawn] brings on a saved look by its name in studio_kit, [lights: Dawn, 4 seconds] fades it in, [lights: blue, 40%] or [lights: breathe, red and blue on Shelf strip] sets a colour or an animation, and [flash] is one burst of light. A look counts for all the words after its mark, so put one at the very start too, and a line read again gets the right light. light_cues puts them in a script that is there. When the read is stopped, part way or at its end, the lights go back by themselves to how they were before its first mark, so don't put them back yourself, and lights_back then brings back what the last mark set (PiPrompter 0.46.0 and Multicam 0.46.0 or newer; older ones leave the lights as the last mark set them). Lights need PiPrompter 0.38.0 and Multicam 0.39.0 or newer; an older PiPrompter shows these marks as words to read."
 
 func text(what string) object { return object{"type": "string", "description": what} }
 
@@ -61,13 +61,13 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 	list := []mcp.Tool{
 		{Name: "studio_status", Title: "See the suite", Reads: true,
-			Description: "The machine Studio is on and the one linked to it, their apps (installed, open, busy recording or prompting) and their latest shoots with how each is getting on. Start here.",
+			Description: "The machine Studio is on and the one linked to it, the battery of each phone and tablet that joined in and says so (devices_joined_in), how each machine is doing (condition: its battery and whether power is coming in, temperature, free space and Wi-Fi), what it is doing now and who is using it, their apps (installed, open, busy recording or prompting) and their latest shoots with how each is getting on. Start here.",
 			Do:          plainTool(h.toolStatus)},
 		{Name: "get_shoot", Title: "Look at a shoot", Reads: true, Required: []string{"shoot"},
-			Description: "One shoot on this machine: each step, what went wrong, its devices, the takes of its cameras (camera_takes), the prompter's own sound for it with each file's length and path, and the full paths of its folder, its edit and its timelines.",
+			Description: "One shoot on this machine: each step, what went wrong, its devices, the takes of its cameras (camera_takes), the prompter's own sound for it with each file's length and path, and the full paths of its folder, its edit and its timelines. edit_is_empty is true for a Premiere project with nothing in it yet.",
 			Input:       object{"shoot": text("The shoot's key, from studio_status")}, Do: withArgs(h.toolShoot)},
 		{Name: "list_sessions", Title: "List recordings", Reads: true,
-			Description: "PiPrompter's sessions on this machine, newest first: name, project, reads (how many times lines were read; this isn't a count of files), whether each is backed up, and how far its copying, edit, sync and upload are. interviews are those by link, which PiPrompter doesn't make: who was in each, how long, and whether everyone's own recording has arrived.",
+			Description: "PiPrompter's sessions on this machine, newest first: name, project, reads (how many times lines were read; this isn't a count of files), whether each is backed up, and in work how far its copying, own edit, sync and upload are. own edit done means that this one recording has been cut, not that its project has an edit: project_edit says whether that one is made (make_edit makes it, and premiere_open_edit opens it). editor_file is what opens for this one recording, and empty is true if it is a Premiere project with nothing in it yet: then never say that its edit is ready there. interviews are those by link, which PiPrompter doesn't make: who was in each, how long, and whether everyone's own recording has arrived.",
 			Do:          plainTool(h.toolSessions)},
 		{Name: "list_scripts", Title: "List scripts", Reads: true,
 			Description: "PiPrompter's projects and scripts, the script that is loaded, and what the prompter's screen really shows with the line it is at. A project's id is the same one list_projects gives. One that is archived has been put away.",
@@ -109,6 +109,7 @@ func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 	list = append(list, ask.assistTools(recording)...)
 	list = append(list, ask.correctTools()...)
 	list = append(list, ask.settingsTools()...)
+	list = append(list, ask.behaveTools()...)
 	list = append(list, ask.kitTools()...)
 	list = append(list, ask.interviewTools(recording)...)
 	list = append(list, ask.setupTools()...)
@@ -128,7 +129,7 @@ func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 			Description: "Make a project, in Studio and in PiPrompter, and switch the prompter to it. It answers with the project's id, which every other tool takes. Then add_part gives it parts.",
 			Input:       object{"name": text("What to call it")}, Do: withArgs(ask.addProject)},
 		mcp.Tool{Name: "control_prompter", Title: "Run the prompter", Required: []string{"do"}, Risky: true,
-			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script, with sound_only for one with no cameras. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. A read isn't started while no screen shows the script: the prompter is brought up first, and if that doesn't work you are told why. From then on stay silent until the person has stopped: your voice would go into the recording. " + recording,
+			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script, with sound_only for one with no cameras. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. A read isn't started while no screen shows the script: the prompter is brought up first, and if that doesn't work you are told why. From then on your voice would go into the recording: go by the answer, which says whether you may speak. " + recording,
 			Input: object{"do": pick("What to do", "start", "stop", "top", "again", "pause", "resume", "freestyle"),
 				"sound_only": yesNo("For freestyle alone. true: this one recording is sound only, and Record stays as it is set. Leave it out to go by Record"),
 				"no_screen":  yesNo("For start and top. true: start even if no screen shows the script. Only when the person says that they don't need to see it, such as when they read from paper")}, Do: withArgs(ask.prompter)},
@@ -169,34 +170,40 @@ const appAnswer = 8 << 20
 
 // since is the first version of an app that answers there.
 var since = map[string]string{
-	"piprompter " + aboutPath:         "0.37.0",
-	"piprompter " + settingsPath:      "0.37.0",
-	"multicam /api/animations":        "0.36.0",
-	"multicam /api/lights/animate":    "0.36.0",
-	"multicam /api/lights/back":       "0.36.0",
-	"multicam /api/lights/places":     "0.36.0",
-	"multicam /api/lights/still":      "0.36.0",
-	"multicam /api/removed":           "0.36.0",
-	"multicam /api/room":              "0.44.0",
-	"multicam /api/room/back":         "0.44.0",
-	"multicam /api/scenes":            "0.28.0",
-	"multicam /api/scenes/order":      "0.28.0",
-	"multicam /api/setup/give":        "0.33.0",
-	"multicam /api/setup/take":        "0.33.0",
-	"piprompter /api/interview":       "0.39.0",
-	"piprompter /api/lend-microphone": "0.32.0",
-	"piprompter /api/room":            "0.35.0",
-	"piprompter /api/room/open":       "0.35.0",
-	"piprompter /api/room?devices=1":  "0.35.0",
-	"piprompter /bin":                 "0.37.0",
-	"piprompter /bin/about":           "0.37.0",
-	"piprompter /cloud/orders":        "0.35.0",
-	"piprompter /control":             "0.20.0",
-	"piprompter /fetch":               "0.31.0",
-	"piprompter /fetch/others":        "0.34.0",
-	"piprompter /projects/studio":     "0.27.0",
-	"piprompter /scripts":             "0.20.0",
-	"piprompter /scripts/open":        "0.20.0",
+	"piprompter " + aboutPath:           "0.37.0",
+	"piprompter " + settingsPath:        "0.37.0",
+	"multicam /api/animations":          "0.36.0",
+	"multicam /api/lights/animate":      "0.36.0",
+	"multicam /api/lights/back":         "0.36.0",
+	"multicam /api/lights/places":       "0.36.0",
+	"multicam /api/lights/still":        "0.36.0",
+	"multicam /api/removed":             "0.36.0",
+	"multicam /api/room":                "0.44.0",
+	"multicam /api/room/back":           "0.44.0",
+	"multicam /api/scenes":              "0.28.0",
+	"multicam /api/scenes/order":        "0.28.0",
+	"multicam /api/setup/accounts/give": "0.45.0",
+	"multicam /api/setup/accounts/take": "0.45.0",
+	"multicam /api/setup/back":          "0.45.0",
+	"multicam /api/setup/give":          "0.33.0",
+	"multicam /api/setup/remember":      "0.45.0",
+	"multicam /api/setup/take":          "0.33.0",
+	"piprompter /api/interview":         "0.39.0",
+	"piprompter /api/lend-microphone":   "0.32.0",
+	"piprompter /api/room":              "0.35.0",
+	"piprompter /api/room/open":         "0.35.0",
+	"piprompter /api/room?devices=1":    "0.35.0",
+	"piprompter /bin":                   "0.37.0",
+	"piprompter /bin/about":             "0.37.0",
+	"piprompter /cloud/orders":          "0.35.0",
+	"piprompter /control":               "0.20.0",
+	"piprompter /copy-setup/give":       "0.45.0",
+	"piprompter /copy-setup/take":       "0.45.0",
+	"piprompter /fetch":                 "0.31.0",
+	"piprompter /fetch/others":          "0.34.0",
+	"piprompter /projects/studio":       "0.27.0",
+	"piprompter /scripts":               "0.20.0",
+	"piprompter /scripts/open":          "0.20.0",
 }
 
 // app asks one of the apps on this machine. The hub asks as a program on the
@@ -291,7 +298,7 @@ func (h *Hub) quiet(ctx context.Context) error {
 // ---- Looking
 
 func (h *Hub) toolStatus(ctx context.Context) (any, error) {
-	view := func(m Machine, apps []suite.App, list []shoots.Shoot, version string) object {
+	view := func(m Machine, apps []suite.App, list []shoots.Shoot, version string, st Status) object {
 		as, ss := []object{}, []object{}
 		for _, a := range apps {
 			as = append(as, object{"id": a.ID, "name": a.Name, "version": a.Version, "installed": a.Installed, "open": a.Running, "busy": a.Busy})
@@ -303,9 +310,12 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 			}
 			ss = append(ss, o)
 		}
-		return object{"machine": m.Name, "kind": m.Kind, "studio": version, "apps": as, "shoots": ss}
+		return object{"machine": m.Name, "kind": m.Kind, "studio": version, "condition": conditionOf(m.Kind, apps, st), "doing_now": doingNow(m.Name, apps, list), "apps": as, "shoots": ss}
 	}
-	out := object{"this_machine": view(Machine{h.Machine, h.Kind, h.form()}, h.Apps(ctx), h.listed(), Version)}
+	out := object{"this_machine": view(Machine{h.Machine, h.Kind, h.form()}, h.Apps(ctx), h.listed(), Version, h.status(ctx, suite.ShootFolders(h.Dir)))}
+	if list := h.devicesNow(); len(list) > 0 {
+		out["devices_joined_in"] = list
+	}
 	if v := h.guests.room.Look(); v != nil && v.Phase != interview.Over {
 		out["interview_now"] = object{"name": v.Name, "guest": v.Guest, "phase": phases[v.Phase], "next": "interview_status says more."}
 	}
@@ -320,9 +330,13 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 					o["was_in_use_by"] = inUse(s.Using)
 				}
 			}
+			if v, ok := h.lastStates.Load("other"); ok {
+				last := v.(lastState)
+				o["last_heard"] = object{"at": last.at.Format("2 January 15:04"), "condition": conditionOf(last.State.Machine.Kind, last.State.Apps, last.State.Status), "was_doing": doingNow(last.State.Machine.Name, last.State.Apps, last.State.Shoots)}
+			}
 			out["linked_machine"] = o
 		} else {
-			v := view(st.Machine, st.Apps, st.Shoots, st.Version)
+			v := view(st.Machine, st.Apps, st.Shoots, st.Version, st.Status)
 			if len(st.Using) > 0 {
 				v["in_use_by"] = inUse(st.Using)
 			}
@@ -367,7 +381,7 @@ func (h *Hub) toolShoot(ctx context.Context, a shootArgs) (any, error) {
 	out := object{"machine": h.Machine, "shoot": s.Key, "name": s.Name, "started": s.Started, "status": told(s.Status), "worked_on_by": s.Machine,
 		"steps": s.Steps, "notes": s.Notes, "devices": s.Devices, "camera_takes": takes, "prompter_sound": h.soundOf(ctx, s), "folder": s.Dir, "timelines": shoots.Timelines(s.Dir)}
 	if s.Edit != "" {
-		out["edit"] = s.Edit
+		out["edit"], out["edit_is_empty"] = s.Edit, s.Empty()
 	}
 	if s.Interview != nil {
 		out["interview"] = s.Interview
@@ -403,8 +417,11 @@ func (h *Hub) toolSessions(ctx context.Context) (any, error) {
 	}
 	var work struct {
 		Jobs []struct {
-			Stamp  string   `json:"stamp"`
-			Told   []string `json:"told"`
+			Stamp string   `json:"stamp"`
+			Told  []string `json:"told"`
+			Facts struct {
+				Shoot string `json:"shoot"`
+			} `json:"facts"`
 			Stages map[string]struct {
 				State    string   `json:"state"`
 				Asked    bool     `json:"asked"`
@@ -415,14 +432,27 @@ func (h *Hub) toolSessions(ctx context.Context) (any, error) {
 	if err := h.app(ctx, "piprompter", "GET", "/jobs", nil, &work); err != nil {
 		return nil, err
 	}
-	names := map[string]string{"clean": "clean sound", "enhance": "better sound", "ingest": "copy clips", "conform": "edit", "sync": "sync", "deliver": "upload"}
+	names := map[string]string{"clean": "clean sound", "enhance": "better sound", "ingest": "copy clips", "conform": "own edit", "sync": "sync", "deliver": "upload"}
 	out, one := []object{}, map[string]string{}
 	for _, p := range h.theirProjects(ctx) {
 		one[p.ID] = p.one()
 	}
+	folders, made := map[string]shoots.Shoot{}, map[string]bool{}
+	all := h.recordings()
+	for _, s := range all {
+		folders[filepath.Clean(s.Dir)] = s
+	}
+	if shown, err := h.running().Look(all); err == nil {
+		for _, p := range shown.Projects {
+			made[p.ID] = p.Edit != nil
+		}
+	}
 	for _, s := range list[:min(len(list), 40)] {
 		v := object{"session": s.Stamp, "name": s.Name, "updated": int64(s.Updated * 1000), "lines": s.Lines, "reads": s.Takes, "kind": s.Mode, "project": cmp.Or(one[s.Project], s.Project),
 			"on_drive": s.Drive, "on_computer": s.Computer, "only_on_drive": s.Cleared}
+		if has, ok := made[one[s.Project]]; ok {
+			v["project_edit"] = map[bool]string{true: "made", false: "not made yet"}[has]
+		}
 		for _, j := range work.Jobs {
 			if j.Stamp != s.Stamp {
 				continue
@@ -439,6 +469,9 @@ func (h *Hub) toolSessions(ctx context.Context) (any, error) {
 				steps[cmp.Or(names[id], id)] = state
 			}
 			v["work"], v["notes"] = steps, j.Told
+			if of := folders[filepath.Clean(j.Facts.Shoot)]; j.Facts.Shoot != "" && of.Edit != "" {
+				v["editor_file"] = object{"file": of.Edit, "empty": of.Empty()}
+			}
 		}
 		out = append(out, v)
 	}
@@ -785,7 +818,7 @@ func (a asker) prompter(ctx context.Context, args struct {
 			got["next"] = "check_recording says how it went, and what to read again."
 		case args.Do == "start" || args.Do == "top" || args.Do == "freestyle":
 			a.show("prompter")
-			quietNow(got)
+			a.quietNow(got, a.running().FilmingNow())
 			if reads && !args.NoScreen {
 				a.stillThere(ctx, got)
 			}
@@ -801,13 +834,6 @@ func (a asker) prompter(ctx context.Context, args struct {
 		return a.did(what, said, err)
 	}
 	return a.recording(ctx, "prompter "+args.Do, what, do)
-}
-
-// quietNow tells an AI, in the answer it gets as a recording begins, to say nothing. What it said then went into the recording.
-func quietNow(got object) {
-	if sound, _ := got["sound"].(map[string]any); sound["on"] == true {
-		got["next"] = "The recording is on. Say nothing now, not even that it has started, until it has stopped: your voice would be in it. The person reads the script from the screen, so never read it out, prompt them or give the next line."
-	}
 }
 
 // toSync is a shoot that AnySync may be given now.

@@ -49,6 +49,9 @@ type Status struct {
 	Wifi      *Wifi     `json:"wifi,omitempty"`
 	Space     *Space    `json:"space,omitempty"`
 	Clips     *Clips    `json:"clips,omitempty"`
+	// What the machine itself runs on: a Pi's battery board, or a laptop's battery. Batteries has the Pi's too, for the top of the page.
+	Power *suite.Power `json:"power,omitempty"`
+	Heat  *suite.Heat  `json:"heat,omitempty"`
 }
 
 // Clips are those coming in from a card or a camera, in PiPrompter's words.
@@ -68,7 +71,15 @@ func (h *Hub) status(ctx context.Context, folders []string) Status {
 	if time.Since(h.stood.at) < statusKeeps {
 		return h.stood.last
 	}
-	st := Status{Batteries: []Battery{}, Space: space(folders)}
+	st := Status{Batteries: []Battery{}, Space: space(folders), Heat: suite.HowWarm()}
+	if p := suite.OwnPower(); p.Battery != nil || p.Mains != nil {
+		st.Power = &p
+	}
+	if h.onPhone() {
+		if p, w := suite.FromPhoneApp(h.Dir); p != nil || w != nil {
+			st.Power, st.Heat = p, w
+		}
+	}
 	if a, ok := find(h.Apps(ctx), "piprompter"); ok && a.Running && a.Port > 0 {
 		h.askPrompter(context.WithoutCancel(ctx), suite.LocalURL(a.Port), &st)
 	}
@@ -99,11 +110,11 @@ func (h *Hub) askPrompter(ctx context.Context, base string, st *Status) {
 		Minutes   *int   `json:"minutes_left"`
 	}
 	var pi struct {
-		Available bool `json:"available"`
-		Battery   *int `json:"battery"`
-		Plugged   bool `json:"plugged"`
-		Low       bool `json:"low"`
-		Minutes   *int `json:"minutes_left"`
+		Available bool  `json:"available"`
+		Battery   *int  `json:"battery"`
+		Plugged   *bool `json:"plugged"` // null: not known yet
+		Low       bool  `json:"low"`
+		Minutes   *int  `json:"minutes_left"`
 	}
 	var net struct {
 		Available bool `json:"available"`
@@ -136,13 +147,15 @@ func (h *Hub) askPrompter(ctx context.Context, base string, st *Status) {
 		st.Batteries = append(st.Batteries, b)
 	}
 	if pi.Available && pi.Battery != nil {
-		b := Battery{Name: "Pi", Percent: pi.Battery, Charging: pi.Plugged, MinutesLeft: pi.Minutes}
-		if !pi.Plugged && *pi.Battery <= 10 {
+		in := pi.Plugged != nil && *pi.Plugged
+		b := Battery{Name: "Pi", Percent: pi.Battery, Charging: in, MinutesLeft: pi.Minutes}
+		if !in && *pi.Battery <= 10 {
 			b.Level = "critical"
 		} else if pi.Low {
 			b.Level = "low"
 		}
 		st.Batteries = append(st.Batteries, b)
+		st.Power = &suite.Power{Battery: pi.Battery, Mains: pi.Plugged, Minutes: pi.Minutes}
 	}
 	if net.Available {
 		st.Wifi = &net.Wifi

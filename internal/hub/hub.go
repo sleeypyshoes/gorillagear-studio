@@ -34,7 +34,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.31.0"
+	Version = "0.34.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -68,6 +68,7 @@ type Hub struct {
 	lister   shoots.Lister
 	appsMu   sync.Mutex
 	toolsMu  sync.Mutex
+	toldHow  map[string]string // how each AI was last told to behave (behave.go)
 	apps     []suite.App
 	appsAt   time.Time
 	starting sync.Mutex // held while an app is started for a section
@@ -79,6 +80,7 @@ type Hub struct {
 	windows onScreen
 	far     farLine // to a guest who comes by an ordinary link (far.go)
 	heard   heardNote
+	copying copying // copysetup.go
 	turnsIn time.Duration
 	opensIn int                  // how many times an app that was started is looked for
 	tried   map[string]time.Time // when an app was last started for an AI, under starting
@@ -107,10 +109,12 @@ type Hub struct {
 	guesses    guesses
 	askers     askers // devices that wait to be let in
 	visits     visits
+	told       sync.Map // how those devices say they are, by id: toldNote
 	finder     finder
 	joining    joining
 	users      users      // the AIs that do things here now (using.go)
 	usedThere  sync.Map   // and those that did on each other machine when it was last heard: []InUse
+	lastStates sync.Map   // and how each of them was doing then: lastState
 	compared   sync.Map   // when each machine beside this one was last held against the linked one
 	saidHello  sync.Map   // the sign-ins this machine told other ones its name with
 	lookingFor sync.Mutex // held while one of the machines beside this one is looked for
@@ -271,6 +275,7 @@ func (h *Hub) Listen(port int) error {
 			go h.keepSetup(h.closed)
 			go h.keepSettings(h.closed)
 			go h.keepCloud(h.closed)
+			go h.keepSame(h.closed)
 			if err := h.settleAway(); err != nil {
 				log.Print(err)
 			}
@@ -387,6 +392,9 @@ func answer(w http.ResponseWriter, v any, err error) {
 		var s unanswered
 		if errors.As(err, &s) && s.Why != "" {
 			said["away"], said["using"] = s.Why, append([]InUse{}, s.Using...)
+			if s.Last != nil {
+				said["last"] = s.Last
+			}
 		}
 		v = said
 	}

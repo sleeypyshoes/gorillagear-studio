@@ -2,7 +2,7 @@
 // page besides (what a thing says of itself, its own entries in the menu) comes from the page: see scripts.js.
 import { icon, px } from './art.js';
 import { binPage } from './bin.js';
-import { many } from './organise.js';
+import { lastUsed, many } from './organise.js';
 import { esc } from './page.js';
 
 /**
@@ -14,6 +14,8 @@ import { esc } from './page.js';
  *   fresh(parent)           starts a new one there. New is what that is called
  *   rename(x, name)         gives back its id from then on, or nothing
  *   make(to, name)          only if one is made in the list with a plain name: gives back its id
+ *   up                      [name, name in the folders, attributes of its press], if this page is a place in another one. It then
+ *                           lists only what is in no project, and a project opens on its own page
  */
 export function thingList({ ui, projects, call, refresh, say, top, bin, org, openProject, of }) {
   const at = () => ui.at[of.id];
@@ -28,12 +30,13 @@ export function thingList({ ui, projects, call, refresh, say, top, bin, org, ope
     const folders = d.folders.filter((f) => !f.for || f.for === of.id), open = d.projects.filter((p) => !p.archived);
     const places = new Set([...folders, ...open].map((x) => x.id)), away = new Set(d.projects.filter((p) => p.archived).map((p) => p.id));
     const its = things.filter((x) => !away.has(x.parent)).map((x) => ({ ...x, key: `${of.item}:${x.id}`, kind: of.item, parent: places.has(x.parent) ? x.parent : null }));
+    const ownProject = new Set(open.map((p) => p.id));
     const up = new Map([...folders, ...open].map((x) => [x.id, x.in])), n = new Map();
-    for (const x of its) for (let p = x.parent, deep = 0; p && deep < 20; p = up.get(p), deep++) n.set(p, (n.get(p) || 0) + 1);
+    for (const x of its) for (let p = x.parent, deep = 0; p && deep < 20 && !(of.up && ownProject.has(p)); p = up.get(p), deep++) n.set(p, (n.get(p) || 0) + 1);
     const holds = (id) => (n.get(id) ? many(n.get(id), of.item) : `No ${of.item}s yet`);
     made = [
-      ...folders.map((f) => ({ key: f.id, kind: 'folder', id: f.id, parent: f.in || null, name: f.name, at: f.at, made: f.created, sub: holds(f.id) })),
-      ...open.map((p) => ({ key: p.id, kind: 'project', id: p.id, parent: p.in || null, name: p.name, at: p.at, made: p.created, sub: holds(p.id) })),
+      ...folders.map((f) => ({ key: f.id, kind: 'folder', id: f.id, parent: f.in || null, name: f.name, at: f.at, made: f.created, sub: holds(f.id), quiet: !!of.up && !f.for && !n.get(f.id) })),
+      ...open.map((p) => ({ key: p.id, kind: 'project', id: p.id, parent: p.in || null, name: p.name, at: p.at, made: p.created, used: lastUsed(p), sub: holds(p.id) })),
       ...its,
     ];
     return made;
@@ -47,10 +50,11 @@ export function thingList({ ui, projects, call, refresh, say, top, bin, org, ope
   const sorted = (list) => [list.filter((x) => x.kind !== of.item), list.filter((x) => x.kind === of.item)].filter((l) => l.length);
 
   const self = {
-    name: of.name, all: of.all, item: of.item, nodes,
+    name: of.name, all: of.all, item: of.item, up: of.up, nodes,
+    lists: (x) => !of.up || x.kind !== 'project' && !x.quiet,
     at: () => ui.kept || (node(at()) ? at() : null),
-    go(key) { Object.assign(ui, { kept: '' }); ui.at[of.id] = key; return top(); },
-    side: (fixed) => fixed('Archive', px('box', 1), 'data-do="bnopen" data-what="archive"', ui.kept === 'archive', 'archive')
+    go(key) { if (of.up && node(key)?.kind === 'project') return openProject(key); Object.assign(ui, { kept: '' }); ui.at[of.id] = key; return top(); },
+    side: (fixed) => (of.up ? fixed(of.name, px('script', 1), 'data-org="go"', self.at() === null, 'top', of.loose()) : '') + fixed('Archive', px('box', 1), 'data-do="bnopen" data-what="archive"', ui.kept === 'archive', 'archive')
       + fixed('Recycle bin', px('parcel', 1), 'data-do="bnopen" data-what="bin"', ui.kept === 'bin', 'bin'),
     adds: () => (ui.kept ? null : [of.fresh.name, of.item]),
     add: (kind, key) => { if (kind !== of.item) return false; of.fresh.start(node(key) ? place(key) : place(null)); return true; },
@@ -112,11 +116,11 @@ export function thingList({ ui, projects, call, refresh, say, top, bin, org, ope
 /** The page itself: where it is, what can be done, and the list. row(x) draws one of the things, and door is what an empty page says. */
 export function thingPage({ ui, page, org, find, row, problem, empty }) {
   if (ui.kept) return binPage(ui);
-  const at = org.get(page.at()), found = org.found();
+  const at = org.get(page.at()), found = org.found()?.filter(page.lists);
   const line = (x) => (x.kind === page.item ? row(x) : org.row(x));
   const head = org.crumbs() + org.head(at ? at.kind : page.item, at ? at.name : page.name, at ? esc(at.sub) : '');
   if (problem) return head + `<section class="panel pj-bar"><span style="color:var(--warn);display:flex">${icon.warn}</span><div class="pj-words"><p>${esc(problem)}</p></div></section>`;
   const rows = found ? `<p class="m" role="status">${many(found.length, 'thing')} with “${esc(org.o.q.trim())}”</p>${org.list(found.map(line).join(''), 'Nothing here has that in it.')}`
-    : org.list(org.sorted(at ? at.key : null).map(line).join(''), at ? `Nothing here yet. Drag ${page.item}s here, or right-click for the menu.` : empty);
+    : org.list(org.sorted(at ? at.key : null).filter(page.lists).map(line).join(''), at ? `Nothing here yet. Drag ${page.item}s here, or right-click for the menu.` : empty);
   return head + org.tools(find, { adds: page.adds(page.at()) }) + rows + (at || found ? '' : '<div class="pj-buttons onlysmall"><button class="b q" data-do="bnopen" data-what="archive">Archive</button><button class="b q" data-do="bnopen" data-what="bin">Recycle bin</button></div>');
 }

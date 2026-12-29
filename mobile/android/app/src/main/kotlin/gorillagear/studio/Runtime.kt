@@ -24,7 +24,7 @@ class Runtime(private val context: Context, private val key: String) {
     private val home = File(context.filesDir, "home")
     private val root = File(context.filesDir, "runtime-$version")
     private val bin = File(context.filesDir, "bin")
-    private val studio = File(home, ".local/share/gorillagear/studio")
+    val studio = File(home, ".local/share/gorillagear/studio")
 
     /** Only this app can use it: the kernel says who is at the other end (SoundDoor.kt). */
     val soundDoor = "${context.packageName}.sound"

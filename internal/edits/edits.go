@@ -64,9 +64,10 @@ var Places = []string{"YouTube", "TikTok", "Instagram", "Facebook"}
 const (
 	mostEdits  = 100
 	mostVideos = 60
-	mostLog    = 200
-	mostTitle  = 100  // letters: YouTube's own
-	mostWords  = 5000 // bytes: the same
+	mostLog    = 1000    // lines of one edit
+	logRoom    = 2 << 20 // bytes for every edit's lines: a file over 4 MB can't be read back
+	mostTitle  = 100     // letters: YouTube's own
+	mostWords  = 5000    // bytes: the same
 	mostTags   = 500
 	mostNote   = 120
 )
@@ -314,11 +315,39 @@ func (s *Store) save(f file) error {
 	if s.bad {
 		return Problem("edits.json in Studio’s folder can’t be read, so nothing can be kept here. Update Studio, or move that file away.")
 	}
+	f.Edits = shorter(f.Edits, logRoom)
 	if err := suite.WriteJSON(s.path, f); err != nil {
 		return err
 	}
 	s.kept = f
 	return nil
+}
+
+// shorter leaves out the oldest lines of the longest logs, until they all fit.
+func shorter(all []Edit, room int) []Edit {
+	size := func(l []Line) (n int) {
+		for _, x := range l {
+			n += len(x.What) + len(x.By) + 100 // the rest of a line in the file
+		}
+		return n
+	}
+	sizes, total := make([]int, len(all)), 0
+	for i, e := range all {
+		sizes[i] = size(e.Log)
+		total += sizes[i]
+	}
+	if total <= room {
+		return all
+	}
+	all = slices.Clone(all)
+	for total > room {
+		i := slices.Index(sizes, slices.Max(sizes))
+		all[i].Log = all[i].Log[:len(all[i].Log)*9/10]
+		total -= sizes[i]
+		sizes[i] = size(all[i].Log)
+		total += sizes[i]
+	}
+	return all
 }
 
 func id() string { return strings.ToLower(rand.Text()[:12]) }

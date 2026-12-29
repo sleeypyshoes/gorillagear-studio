@@ -109,6 +109,7 @@ func (h *Hub) routes() http.Handler {
 	h.besideRoutes(mux)
 	h.finderRoutes(mux)
 	h.setupRoutes(mux)
+	h.copyRoutes(mux)
 	h.aiRoutes(mux)
 	h.connectorRoutes(mux)
 	h.machineRoutes(mux)
@@ -151,8 +152,10 @@ type State struct {
 	Requests []request      `json:"requests"`     // what a connected AI wants a yes for
 	Go       *Go            `json:"go,omitempty"` // the page an AI just turned to, for a page on this machine
 	Asks     []Asker        `json:"asks"`         // devices that wait to be let in, for those who may let them
-	Joined   []Joined       `json:"joined"`       // the phones, tablets and computers that use it
-	SignedIn bool           `json:"signed_in"`    // and they had to sign in, so they can be signed out
+	Copies   []copyAsk      `json:"copies"`       // devices that want a copy of what is set up here, for those who may allow it
+	Copy     *copyState     `json:"copy,omitempty"`
+	Joined   []Joined       `json:"joined"`    // the phones, tablets and computers that use it
+	SignedIn bool           `json:"signed_in"` // and they had to sign in, so they can be signed out
 	Status   Status         `json:"status"`
 	Using    []InUse        `json:"using"`            // the AIs that do things here now
 	Update   *Update        `json:"update,omitempty"` // only for a page on this machine, where Studio updates itself
@@ -186,8 +189,12 @@ func (h *Hub) state(r *http.Request) State {
 	st.Asks, st.Joined, st.Using = []Asker{}, []Joined{}, h.users.list()
 	st.Beside = h.besides(h.mayLetIn(r))
 	st.SignedIn, _ = suite.PINRequired(h.Dir)
+	st.Copies = []copyAsk{}
 	if h.mayLetIn(r) {
 		st.Asks, st.Joined = h.askers.waiting(), h.joined(r)
+		st.Copies = h.copying.waiting()
+		c := h.copyState(r)
+		st.Copy = &c
 	}
 	if st.Here {
 		a, _ := find(st.Apps, thePrompter)

@@ -1,6 +1,7 @@
 package edits
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -219,5 +220,46 @@ func TestAFolderThatMoved(t *testing.T) {
 	}
 	if _, ok := s.Of(""); ok {
 		t.Error("no project is not a project")
+	}
+}
+
+func TestALongEditKeepsWhatWasDone(t *testing.T) {
+	s, e := begun(t)
+	for i := range 500 {
+		if err := s.Change(e.ID, func(e *Edit) error { e.Did("Claude", fmt.Sprint("Cut ", i), then); return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, _ := Open(filepath.Dir(s.path)).Now()
+	if n := len(got.Log); n != 501 || got.Log[0].What != "Cut 499" || got.Log[n-1].What != "Started this edit" {
+		t.Fatalf("%d lines", n)
+	}
+}
+
+func TestLongLogsNeverMakeTheFileTooBigToRead(t *testing.T) {
+	s, _ := begun(t)
+	f := s.kept
+	f.Edits = nil
+	for i := range mostEdits {
+		e := Edit{ID: fmt.Sprint(i), Name: "x", App: Premiere}
+		n := mostLog
+		if i == 0 {
+			n = 3 // a short one loses nothing
+		}
+		for range n {
+			e.Did("Claude", strings.Repeat("日", 200), then)
+		}
+		f.Edits = append(f.Edits, e)
+	}
+	f.Now = "1"
+	if err := s.save(f); err != nil {
+		t.Fatal(err)
+	}
+	again := Open(filepath.Dir(s.path))
+	if again.bad || len(again.kept.Edits) != mostEdits || len(again.kept.Edits[0].Log) != 3 || len(again.kept.Edits[1].Log) == 0 {
+		t.Fatal("it can't be read back, or lost too much")
+	}
+	if len(f.Edits[1].Log) != mostLog {
+		t.Fatal("what it was given was changed")
 	}
 }

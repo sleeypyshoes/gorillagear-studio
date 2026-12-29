@@ -104,6 +104,7 @@ func (h *Hub) counted(who connect.AI, list []mcp.Tool) []mcp.Tool {
 type unanswered struct {
 	Why   string  // one of those below, once that was looked into
 	Using []InUse // who is using it, or was when it was last heard
+	Last  *Last   // how it was then, if it was heard since Studio started here
 	cause error
 }
 
@@ -139,6 +140,7 @@ const lookIn = time.Second
 // that is hard at work.
 func (h *Hub) whySilent(ctx context.Context, id, base, token string, s unanswered) unanswered {
 	s.Using, _ = h.lastUsed(id)
+	s.Last = h.lastHeard(id)
 	s.Why = isOff
 	if nothingListens(s.cause) {
 		s.Why = isClosed

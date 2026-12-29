@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/behave"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/interview"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
@@ -245,6 +246,9 @@ func (a asker) filmPart(ctx context.Context, args struct {
 		out["script"] = "on the prompter"
 		_, can := a.bringUp(ctx)
 		can.tell(out)
+	}
+	if own, name, e := a.running().Behave(args.Project); err == nil && e == nil && own != (behave.Rules{}) {
+		out[howKey+"_here"] = howIn(projectRules{args.Project, name, own}, a.usualRules())
 	}
 	return a.did("Film a part of "+a.projectName(args.Project), out, asRefusal(err))
 }

@@ -126,5 +126,5 @@ func (h *Hub) tellAsks() {
 	}
 	h.asking.Lock()
 	defer h.asking.Unlock()
-	h.app(ctx, thePrompter, "PUT", "/assist/asks", map[string]any{"asks": h.asked.waiting()}, nil)
+	h.app(ctx, thePrompter, "PUT", "/assist/asks", map[string]any{"asks": append(h.copying.asRequests(), h.asked.waiting()...)}, nil)
 }

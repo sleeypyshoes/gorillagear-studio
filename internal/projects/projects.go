@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/behave"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/moving"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
@@ -127,10 +128,11 @@ type book struct {
 	windows  []Window
 	placed   map[string]Place // by the shoot's id
 	folders  []Folder
-	in       map[string]string   // which folder a project or a folder is in, by its id
-	arranged map[string][]string // the order that things in a folder were put in by hand, by the folder's id
-	also     map[string]Also     // the second and later places of a recording
-	changed  map[string]int64    // when each thing in it last changed, for the other machine
+	in       map[string]string       // which folder a project or a folder is in, by its id
+	arranged map[string][]string     // the order that things in a folder were put in by hand, by the folder's id
+	also     map[string]Also         // the second and later places of a recording
+	behaves  map[string]behave.Rules // how an AI is to behave in a project that has its own rules
+	changed  map[string]int64        // when each thing in it last changed, for the other machine
 }
 
 // Store is the shared folder's running orders.
@@ -168,7 +170,7 @@ func (b *book) from(f map[string]json.RawMessage) error {
 // fields is what the file has, and where each goes.
 func (b *book) fields() map[string]any {
 	return map[string]any{"projects": &b.projects, "windows": &b.windows, "recordings": &b.placed, "changed": &b.changed,
-		"folders": &b.folders, "in": &b.in, "arranged": &b.arranged, "also": &b.also}
+		"folders": &b.folders, "in": &b.in, "arranged": &b.arranged, "also": &b.also, "behaves": &b.behaves}
 }
 
 func (b *book) roomForFolders() {
@@ -180,6 +182,9 @@ func (b *book) roomForFolders() {
 	}
 	if b.also == nil {
 		b.also = map[string]Also{}
+	}
+	if b.behaves == nil {
+		b.behaves = map[string]behave.Rules{}
 	}
 }
 
@@ -215,6 +220,7 @@ func (s Store) change(do func(*book) error) error {
 		if extra := len(b.windows) - maxWindows; extra > 0 {
 			b.windows = b.windows[extra:]
 		}
+		b.onlyTheirs()
 		b.stamp(was, s.now())
 		return nil
 	})
@@ -323,7 +329,11 @@ func (s Store) AddIn(name, folder string) (id string, err error) {
 			return ErrFull
 		}
 		b.projects = append(b.projects, Project{ID: id, Name: name, Created: b.newest(s.now().UnixMilli()), Parts: []Part{}})
-		return b.into(id, folder)
+		if err := b.into(id, folder); err != nil {
+			return err
+		}
+		b.last(id)
+		return nil
 	})
 }
 
@@ -380,6 +390,7 @@ func (s Store) Adopt(f shoots.Found) error {
 			p.Parts = append(p.Parts, Part{ID: part.ID, Name: pname, Kind: ToCamera})
 		}
 		b.projects = append(b.projects, p)
+		b.last(p.ID)
 		return nil
 	})
 }
