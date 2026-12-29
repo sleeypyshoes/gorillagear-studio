@@ -59,11 +59,11 @@ try {
   assert.equal(await seen(page, 'a[href^="/room/"]'), 0);
   await page.close();
 
-  // On a phone it is under More
+  // A phone's screen is too small to build a room on: no link, not under More either
   page = await open(390, 800);
   assert.equal(await seen(page, 'a[href^="/room/"]'), 0);
   await page.click('.nav.low [data-do=more]');
-  assert.equal(await seen(page, '.more a.ri[href="/room/"]'), 1);
+  assert.equal(await seen(page, 'a[href^="/room/"]'), 0);
   await picture(page, '3-menu-phone');
   await page.close();
 
