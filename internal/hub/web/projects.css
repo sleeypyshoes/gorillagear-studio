@@ -53,3 +53,5 @@
 @media (hover:none){.pj-line{padding-left:60px}}
 .hub .pj-found{font-size:14px;color:var(--muted);padding:12px 0 6px 6px}
 @media (max-width:980px){.sc-put{display:none}}
+/* Beside the list of projects, its name is above it, so its parts start at the top */
+.pj-group.on[data-here]{padding-top:4px} .pj-group.on[data-here]>:first-child{border-top:0}

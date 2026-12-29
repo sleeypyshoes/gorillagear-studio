@@ -53,7 +53,7 @@ func newDesk(t *testing.T) *desk {
 func TestProjectsInFolders(t *testing.T) {
 	d := newDesk(t)
 	one, two := d.id(d.Add("One")), d.id(d.Add("Two"))
-	d.want(d.tree(), "Two One") // the newest first, until somebody says otherwise
+	d.want(d.tree(), "One Two") // something new goes at the end, so nothing moves
 	show := d.id(d.AddFolder("Show", "", ""))
 	series := d.id(d.AddFolder("Series", show, ""))
 	d.ok(d.Arrange([]string{one, two}, series, ""))
@@ -61,7 +61,7 @@ func TestProjectsInFolders(t *testing.T) {
 	d.ok(d.Arrange([]string{two}, series, one))
 	d.want(d.tree(), "Show(Series(Two One))")
 	three := d.id(d.AddIn("Three", series))
-	d.want(d.tree(), "Show(Series(Three Two One))")
+	d.want(d.tree(), "Show(Series(Two One Three))")
 	d.ok(d.Arrange([]string{three}, "", show))
 	d.want(d.tree(), "Three Show(Series(Two One))")
 	d.ok(d.RenameFolder(series, "  Series   two "))
@@ -270,6 +270,18 @@ func TestAMachineFromBeforeFolders(t *testing.T) {
 	l.want(l.where("r1"), strings.ReplaceAll(was, "One", "One, renamed"))
 }
 
+// Projects from before there was an order are shown newest first. The first new thing after that leaves them where they were.
+func TestNewThingsGoAtTheEnd(t *testing.T) {
+	d := newDesk(t)
+	os.WriteFile(filepath.Join(d.Dir, fileName), []byte(`{"version":1,"projects":[{"id":"a","name":"Older","created":5,"parts":[]},{"id":"b","name":"Newer","created":6,"parts":[]}]}`), 0o600)
+	d.want(d.tree(), "Newer Older")
+	d.id(d.Add("New"))
+	d.id(d.AddFolder("Folder", "", ""))
+	d.want(d.tree(), "Newer Older New Folder()")
+	d.id(d.Add("Last"))
+	d.want(d.tree(), "Newer Older New Folder() Last")
+}
+
 func TestAFileWithNoFolders(t *testing.T) {
 	d := newDesk(t)
 	os.WriteFile(filepath.Join(d.Dir, fileName), []byte(`{"version":1,"projects":[{"id":"p","name":"Old","created":5,"parts":[]}]}`), 0o600)
@@ -278,5 +290,5 @@ func TestAFileWithNoFolders(t *testing.T) {
 	var f map[string]json.RawMessage
 	data, _ := os.ReadFile(filepath.Join(d.Dir, fileName))
 	d.ok(json.Unmarshal(data, &f))
-	d.want(d.tree(), "New() Old")
+	d.want(d.tree(), "Old New()")
 }

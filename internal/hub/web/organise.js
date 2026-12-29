@@ -8,28 +8,43 @@
 //   page.move(nodes, to, before), copy(nodes, to, before), rename(node, name), make(kind, parent, name), away(nodes, 'archive' or 'delete')
 //                 each does it, says what went wrong if it did, and gives back a function that undoes it, or nothing if it didn't happen
 //   page.own(nodes), page.first(node)   its own entries in the menu: [label, does, key]
+//   page.single()   whether the list down the side is the only one. It then has the search and the order too, page.mark(node) is what it says
+//                 beside a project, and page.settle() is called before each drawing, to open one if none is
 //   page.entries(nodes)   the whole menu, for a list that is no folder: nothing in it can be moved, copied or chosen. Then away() takes
 //                 things off it, page.gone(name) says so, and page.copies(node) is whether there can be another
 //   page.finds(words), page.found(node, words)   if it can look further than in names: called as somebody types, and for each node
 import { icon, px } from './art.js';
 import { esc } from './page.js';
+import { practising } from './practice.js';
 
 export const HOLDS = ['folder', 'project'];
 const WORD = { folder: 'folder', project: 'project', part: 'part', recording: 'recording', script: 'script', look: 'look', sound: 'sound' };
 const PICTURE = { folder: 'folder', project: 'projects', part: 'edit', recording: 'recording', script: 'script', look: 'lights', sound: 'sound' };
 const TOP = 'top', LOOSE = 'loose', AWAY = { archive: 'archive', bin: 'delete' };
-const SORTS = [['mine', 'My order'], ['name', 'By name'], ['new', 'Newest first']];
+const SORTS = [['mine', 'My order'], ['name', 'By name'], ['new', 'Newest first'], ['used', 'Last used']];
+// Which order was chosen, and when each project was last opened, are kept on this device. The order put by hand is with the projects
+const remember = (key, value) => { try { if (!practising) localStorage.setItem(key, value); } catch { /* it is only for now */ } };
+const remembered = (key) => { try { return (!practising && localStorage.getItem(key)) || ''; } catch { return ''; } };
+let opened = {};
+try { opened = JSON.parse(remembered('opened')) || {}; } catch { /* none yet */ }
+/** A project was opened, or something in it was recorded. */
+export function touched(id) {
+  opened = Object.fromEntries([[id, Date.now()], ...Object.entries(opened).filter(([x]) => x !== id)].slice(0, 300));
+  remember('opened', JSON.stringify(opened));
+}
+export const lastUsed = (p) => Math.max(p.created || 0, opened[p.id] || 0, ...[...p.parts.flatMap((x) => x.recordings), ...(p.loose || [])].map((r) => r.started || 0));
 export const many = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
 export const picture = (kind, size = 2) => px(PICTURE[kind], size);
 const dots = (attrs, name) => `<button class="ic" ${attrs} aria-haspopup="menu" aria-label="Menu for ${esc(name)}">${icon.more}</button>`;
 
 export function organiser({ el, show, say, page: pageNow }) {
-  const o = { open: {}, sel: [], last: null, choosing: false, menu: null, ren: null, clip: null, q: '', sort: 'mine', pick: null, past: [], drag: null, busy: false };
-  let page = null, nodes = [], byKey = new Map(), kids = new Map(), lines = [];
+  const o = { open: {}, sel: [], last: null, choosing: false, menu: null, ren: null, clip: null, q: '', sort: SORTS.some(([id]) => id === remembered('order')) ? remembered('order') : 'mine', pick: null, past: [], drag: null, busy: false };
+  let page = null, nodes = [], byKey = new Map(), kids = new Map(), lines = [], side = [];
 
   // ---- What is where. Read afresh for each drawing of the page.
   function read() {
     page = pageNow();
+    page?.settle?.();
     nodes = page ? page.nodes() : [];
     byKey = new Map(nodes.map((x) => [x.key, x]));
     kids = new Map();
@@ -42,13 +57,20 @@ export function organiser({ el, show, say, page: pageNow }) {
   }
   const get = (key) => byKey.get(key);
   const held = (key) => get(key) || o.clip?.things.find((x) => x.key === key); // what was cut or copied can be from another page
-  const alike = (x) => inside(x.parent).filter((y) => y.kind === x.kind || HOLDS.includes(y.kind) && HOLDS.includes(x.kind)); // what it is in one order with
+  const alikeKinds = (x, y) => y.kind === x.kind || HOLDS.includes(y.kind) && HOLDS.includes(x.kind);
+  const alike = (x) => inside(x.parent).filter((y) => alikeKinds(x, y)); // what it is in one order with
   const inside = (key) => kids.get(key) || [];
   const under = (key) => inside(key).flatMap((x) => [x, ...under(x.key)]);
   const path = (key) => { const out = []; for (let x = get(key); x; x = get(x.parent)) out.unshift(x); return out; };
   const shown = () => page.shown?.() ?? page.at(); // a project can be open in its list, which is still where things are
   const where = (key) => (key === LOOSE ? 'Not in a part yet' : key ? get(key)?.name : page.name);
   const tops = (keys) => keys.filter((k) => get(k) && !path(get(k).parent).some((x) => keys.includes(x.key)));
+  const sortBy = (id) => { o.sort = id; remember('order', id); };
+  const used = (x) => Math.max(x.used || x.made || 0, ...inside(x.key).filter((y) => HOLDS.includes(y.kind)).map(used));
+  const BY = { mine: () => 0, name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), new: (a, b) => (b.made || 0) - (a.made || 0), used: (a, b) => used(b) - used(a) };
+  /** What is in a folder: folders and projects together, then the rest, in the order that was chosen. */
+  const sorted = (key) => [...inside(key)].sort((a, b) => !HOLDS.includes(a.kind) - !HOLDS.includes(b.kind) || BY[o.sort](a, b));
+  const single = () => !!page.single?.();
   const named = (keys) => (keys.length === 1 ? get(keys[0])?.name : `${keys.length} things`);
 
   function accepts(to, keys) {
@@ -92,13 +114,16 @@ export function organiser({ el, show, say, page: pageNow }) {
     if (same && before === null) { say(`${name} ${keys.length > 1 ? 'are' : 'is'} already in ${where(to)}`); return undefined; }
     // Each goes back to where it was, the last one first, so that the one after it is there again
     const was = keys.map((k) => { const x = get(k), all = alike(x); return { x, to: x.parent, before: all[all.indexOf(x) + 1]?.key || '' }; });
-    const text = same ? `${name} moved` : `${name} moved to ${where(to)}`;
+    const sort = o.sort, by = before !== null && sort !== 'mine' && keys.some((k) => HOLDS.includes(get(k).kind) || get(k).kind === page.item); // put somewhere by hand, so that is the order to show
+    const text = `${name} moved${same ? '' : ` to ${where(to)}`}${by ? '. Back to My order' : ''}`;
     return doing(async () => {
       if (!await page.move(keys.map(get), to, before || '')) return;
       clear();
       if (o.clip?.cut) o.clip = null;
       if (to) o.open[to] = true;
+      if (by) sortBy('mine');
       done(text, async () => {
+        if (by) sortBy(sort);
         for (const w of was.reverse()) if (!await page.move([{ ...w.x, parent: to }], w.to, w.before)) return false;
         return true;
       });
@@ -156,7 +181,7 @@ export function organiser({ el, show, say, page: pageNow }) {
   function away(keys, how) {
     keys = tops(keys);
     const name = named(keys), list = keys.map(get), at = page.at();
-    const goes = path(at).find((x) => keys.includes(x.key));
+    const goes = path(at).find((x) => keys.includes(x.key)); // where we are is going
     return doing(async () => {
       const back = await page.away(list, how);
       if (!back) return;
@@ -172,7 +197,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     if (!x) return undefined;
     o.ren = null;
     show();
-    [...el.querySelectorAll('[data-row] .go1')].find((b) => b.closest('[data-row]').dataset.row === x.key)?.focus({ preventScroll: true });
+    [...el.querySelectorAll('[data-row] .go1,[data-tree] .tn')].find((b) => keyOf(b) === x.key)?.focus({ preventScroll: true });
     if (!keep || !name || name === x.name) return undefined;
     return doing(async () => { if (await page.rename(x, name)) done(`Renamed to ${name}`, () => page.rename(x, x.name)); });
   }
@@ -184,13 +209,14 @@ export function organiser({ el, show, say, page: pageNow }) {
       o.menu = null;
       const key = await page.make(kind, parent, `New ${WORD[kind]}`);
       if (!key) return;
-      Object.assign(o, { q: '', sort: 'mine' });
-      if (page.at() !== parent) page.go(parent);
+      o.q = '';
+      if (single() && kind !== 'part') { if (kind === 'project') page.go(key); } else if (page.at() !== parent) page.go(parent);
       if (parent) o.open[parent] = true;
       rename(key);
       document.getElementById('rename')?.scrollIntoView({ block: 'nearest' });
     });
   }
+  const unfold = (key) => { o.open[key] = !o.open[key]; show(); };
   function go(key) { clear(); Object.assign(o, { q: '', ren: null }); for (const x of path(key).slice(0, -1)) o.open[x.key] = true; page.go(key); }
 
   // ---- The menu: opening it, its own things, then what everything has, then what puts it away
@@ -198,7 +224,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     if (!keys.length) {
       const [name, kind] = page.adds(here) || [], folders = page.folders(here);
       return [[kind && [name, () => page.add?.(kind, here) || make(kind, here)], folders && ['New folder', () => make('folder', here), 'Ctrl Shift N'], canPaste(here) && ['Paste', () => paste(here), 'Ctrl V']],
-        [listed().length && ['Select everything', all, 'Ctrl A']]];
+        [atSide(here) && ['Select several', () => { o.choosing = true; show(); say('Press each one you want'); }], listed(here).length && ['Select everything', () => all(here), 'Ctrl A']]];
     }
     if (page.entries) return page.entries(keys.map(get));
     const list = keys.map(get), x = list[0], one = keys.length === 1, first = one && page.first(x);
@@ -223,11 +249,12 @@ export function organiser({ el, show, say, page: pageNow }) {
   function pick(keys) { Object.assign(o, { pick: { keys: tops(keys), to: undefined }, menu: null }); show(); el.querySelector('.pickr button:not(:disabled)')?.focus(); }
 
   // ---- Choosing several
-  const listed = () => lines;
+  const atSide = (here) => single() && !HOLDS.includes(get(here)?.kind); // the menu or the keyboard is on the list down the side
+  const listed = (here) => (atSide(here) ? side : lines);
   const chosen = (key) => (o.sel.includes(key) ? o.sel : [key]);
-  function all() { Object.assign(o, { sel: [...listed()], choosing: true, menu: null }); show(); }
+  function all(here) { Object.assign(o, { sel: [...listed(here)], choosing: true, menu: null }); show(); }
   function tick(key, along) {
-    const on = listed(), a = on.indexOf(o.last), b = on.indexOf(key);
+    const on = side.includes(key) ? side : lines, a = on.indexOf(o.last), b = on.indexOf(key);
     if (along && a >= 0 && b >= 0) o.sel = [...new Set([...o.sel, ...on.slice(Math.min(a, b), Math.max(a, b) + 1)])];
     else { o.sel = o.sel.includes(key) ? o.sel.filter((k) => k !== key) : [...o.sel, key]; o.last = key; }
     if (!o.sel.length) o.choosing = false;
@@ -241,18 +268,19 @@ export function organiser({ el, show, say, page: pageNow }) {
   function target(x, y, keys) {
     const t = document.elementFromPoint(x, y)?.closest('[data-drop],[data-tree],[data-row]');
     if (!t || !el.contains(t)) return null;
-    if (t.dataset.drop !== undefined || t.dataset.tree !== undefined) {
-      const to = t.dataset.tree ?? (t.dataset.drop === TOP ? null : t.dataset.drop);
+    if (t.dataset.drop !== undefined) {
+      const to = t.dataset.drop === TOP ? null : t.dataset.drop;
       return accepts(to, keys) ? { t, mode: 'into', to } : null;
     }
-    let row = get(t.dataset.row);
+    const on = keyOf(t);
+    let row = get(on);
     if (row?.kind === 'recording') row = get(row.parent); // its part, or its project
     if (!row) return null;
     const r = t.getBoundingClientRect(), f = (y - r.top) / r.height, into = accepts(row.key, keys);
-    if (into && (f > 0.25 && f < 0.75 || row.key !== t.dataset.row)) return { t, mode: 'into', to: row.key };
-    const line = !keys.includes(row.key) && keys.every((k) => get(k).kind === row.kind) && o.sort === 'mine' && !o.q && accepts(row.parent, keys);
+    if (into && (f > 0.25 && (f < 0.75 || t.dataset.tree && o.open[row.key]) || row.key !== on)) return { t, mode: 'into', to: row.key };
+    const line = !keys.includes(row.key) && keys.every((k) => alikeKinds(get(k), row)) && !o.q && accepts(row.parent, keys);
     if (!line) return into ? { t, mode: 'into', to: row.key } : null;
-    const same = inside(row.parent).filter((x) => x.kind === row.kind && !keys.includes(x.key)), after = f >= 0.5;
+    const same = (HOLDS.includes(row.kind) || row.kind === page.item ? sorted(row.parent) : inside(row.parent)).filter((x) => alikeKinds(x, row) && !keys.includes(x.key)), after = f >= 0.5;
     return { t, mode: after ? 'after' : 'before', to: row.parent, before: after ? same[same.indexOf(row) + 1]?.key || '' : row.key };
   }
   // The page isn't drawn again for each step of the way: only these marks change
@@ -262,7 +290,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     if (!d) return;
     d.at = target(d.x, d.y, d.keys);
     d.at?.t.classList.add(d.at.mode);
-    for (const r of el.querySelectorAll('[data-row]')) r.classList.toggle('dim', d.keys.includes(r.dataset.row));
+    for (const r of el.querySelectorAll('[data-row],[data-tree]')) r.classList.toggle('dim', d.keys.includes(keyOf(r)));
     ghost.style.transform = `translate(${Math.min(d.x + 14, innerWidth - 270)}px,${Math.min(d.y + 10, innerHeight - 80)}px)`;
     const to = d.at && (d.at.to in AWAY ? { archive: 'the Archive', bin: 'the recycle bin' }[d.at.to] : where(d.at.to));
     ghost.querySelector('small').textContent = !d.at ? 'Drop it on a place that lights up' : d.at.mode === 'into' ? `Into ${to}` : 'Here in the order';
@@ -298,7 +326,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     ghost.remove();
     el.classList.remove('dragging');
     mark();
-    for (const r of el.querySelectorAll('[data-row].dim')) r.classList.remove('dim');
+    for (const r of el.querySelectorAll('.fr.dim,.t.dim')) r.classList.remove('dim');
     swallow = true;
     setTimeout(() => { swallow = false; });
     if (!let_go || !d.at) return;
@@ -339,7 +367,9 @@ export function organiser({ el, show, say, page: pageNow }) {
     // A second click in the same place names what the first one was on, though that may have opened it by now
     const again = last && e.detail > 1 && e.timeStamp - last.t < 500 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 8 ? get(last.key) : null, on = keyOf(e.target.closest('.go1,.tn'));
     last = !again && get(on) && e.pointerType !== 'touch' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !o.choosing ? { key: on, t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
-    if (again && page.renames(again)) { stop(); page.shut?.(again); if (page.at() !== again.parent) go(again.parent); rename(again.key); return; }
+    if (again && page.renames(again)) { stop(); if (single() && HOLDS.includes(again.kind)) { if (again.kind === 'folder') o.open[again.key] = !o.open[again.key]; } else { page.shut?.(again); if (!single() && page.at() !== again.parent) go(again.parent); } rename(again.key); return; }
+    const sided = single() && e.target.closest('.tn')?.closest('[data-tree]');
+    if (sided && (e.shiftKey || e.ctrlKey || e.metaKey || o.choosing)) { stop(); tick(sided.dataset.tree, e.shiftKey); return; }
     if (row && get(row.dataset.row) && e.target.closest('.go1') && (e.shiftKey || e.ctrlKey || e.metaKey || o.choosing)) { stop(); tick(row.dataset.row, e.shiftKey); return; }
     const b = e.target.closest('[data-org]');
     if (!b) return;
@@ -355,11 +385,11 @@ export function organiser({ el, show, say, page: pageNow }) {
     clearTimeout(hold); finger = null; start = null;
     if (e.pointerType === 'touch') swallow = true;
     const r = e.target.getBoundingClientRect(), byKey_ = !e.clientX && !e.clientY; // the Menu key
-    openMenu(byKey_ ? r.left + 60 : e.clientX, byKey_ ? r.top + 40 : e.clientY, blank ? [] : chosen(key), blank ? page.at() : null);
+    openMenu(byKey_ ? r.left + 60 : e.clientX, byKey_ ? r.top + 40 : e.clientY, blank ? [] : chosen(key), blank ? (single() && !e.target.closest('.tree') ? shown() : page.at()) : null);
   });
   el.addEventListener('focusout', (e) => { if (e.target.id === 'rename' && o.ren) setTimeout(() => { if (o.ren && document.activeElement?.id !== 'rename' && document.hasFocus()) renamed(true); }); });
   el.addEventListener('input', (e) => { if (e.target.id === 'orgfind') { o.q = e.target.value; o.sel = []; page.finds?.(o.q); show(); } });
-  el.addEventListener('change', (e) => { if (e.target.id === 'orgsort') { o.sort = e.target.value; show(); } });
+  el.addEventListener('change', (e) => { if (e.target.id === 'orgsort') { sortBy(e.target.value); show(); } });
 
   addEventListener('keydown', (e) => {
     if (!page) return;
@@ -376,12 +406,13 @@ export function organiser({ el, show, say, page: pageNow }) {
     const on = keyOf(e.target), keys = o.sel.length ? o.sel : get(on) ? [on] : [];
     if (c && k === 'c' && String(getSelection())) return; // some words on the page
     if (page.entries && (!keys.length || !['f2', 'delete', 'd'].includes(k) || k !== 'f2' && !page[k === 'd' ? 'copies' : 'drops'](get(keys[0]))) && !(c && k === 'z')) return;
+    if (e.altKey && !c && ['arrowup', 'arrowdown'].includes(k) && HOLDS.includes(get(on)?.kind) && !page.entries) { run(() => step(on, k === 'arrowup' ? -1 : 1)); return; }
     if (k === 'f2' && keys.length === 1 && page.renames(get(keys[0]))) run(() => rename(keys[0]));
     else if (k === 'delete' && keys.length) run(() => away(keys, 'delete'));
     else if (!c) return;
     else if (k === 'z') run(() => undo());
-    else if (k === 'a' && listed().length) run(all);
-    else if (k === 'v') run(() => paste(canPaste(shown()) ? shown() : page.at()));
+    else if (k === 'a') { const here = single() && !e.target.closest?.('.tree') ? shown() : null; if (listed(here).length) run(() => all(here)); }
+    else if (k === 'v') run(() => paste([single() && get(on)?.kind === 'folder' ? on : shown(), shown()].find(canPaste) ?? page.at()));
     else if (e.shiftKey && k === 'n') run(() => make('folder'));
     else if (!keys.length) return;
     else if (k === 'c') run(() => clip(keys));
@@ -390,9 +421,18 @@ export function organiser({ el, show, say, page: pageNow }) {
     else if (k === 'm') run(() => pick(keys));
   });
 
+  /** Alt and an arrow: one place up or down, with the keyboard still on it. */
+  async function step(key, by) {
+    const x = get(key), all = sorted(x.parent).filter((y) => alikeKinds(x, y)), i = all.indexOf(x), tree = !!document.activeElement?.closest('.tree');
+    if (!all[i + by]) return;
+    await move([key], x.parent, (by < 0 ? all[i - 1] : all[i + 2])?.key || '');
+    document.getElementById(`${tree ? 'at' : 'go'}-${key}`)?.focus();
+  }
+
   const presses = {
     go: (d) => go(d.key || null),
-    turn: (d) => { o.open[d.key] = !o.open[d.key]; show(); },
+    turn: (d) => unfold(d.key),
+    fresh: (d, e, b) => { const r = b.getBoundingClientRect(); openMenu(r.left, r.bottom + 4, []); },
     tick: (d, e) => { o.choosing = true; tick(d.key, e.shiftKey); },
     dots: (d, e, b) => { const r = b.getBoundingClientRect(); openMenu(r.right - 284, r.bottom + 4, d.key ? chosen(d.key) : [], page.at()); },
     item: (d) => { const { keys, here } = o.menu, f = groups(keys, here)[d.g][d.i][1]; o.menu = null; show(); f(); },
@@ -411,12 +451,28 @@ export function organiser({ el, show, say, page: pageNow }) {
 
   // ---- Drawing
   const amount = (x) => (x.kind === 'part' ? inside(x.key).length : x.kind === 'project' && page.item === 'project' ? 0 : under(x.key).filter((y) => y.kind === page.item).length);
-  function branch(parent, deep, pick_) {
-    return inside(parent).filter((x) => HOLDS.includes(x.kind) || x.kind === 'part').sort((a, b) => (a.kind !== 'folder') - (b.kind !== 'folder')).map((x) => {
-      const its = branch(x.key, deep + 1, pick_), ok = !pick_ || accepts(x.key, pick_.keys), open = !!o.open[x.key], key = esc(x.key);
-      if (pick_ && !ok && !its) return '';
-      const on = pick_ ? pick_.to === x.key : shown() === x.key, n = amount(x);
-      return `<div class="t${on ? ' on' : ''}" id="${pick_ ? 'to' : 'tree'}-${key}" ${pick_ ? '' : `data-tree="${key}"`} style="padding-left:${deep * 16}px"><button class="tw${open ? ' o' : ''}${its ? '' : ' none'}" data-org="turn" data-key="${key}" aria-expanded="${open}" aria-label="${open ? 'Shut' : 'Open'} ${esc(x.name)}">${icon.open}</button><button class="tn" data-org="${pick_ ? 'to' : 'go'}" data-key="${key}"${ok ? '' : ' disabled'}${on ? ' aria-current="true"' : ''}>${picture(x.kind, 1)}<span>${esc(x.name)}</span></button>${n ? `<span class="m">${n}</span>` : ''}</div>${open ? its : ''}`;
+  // Where to move something to, in the box that asks
+  function branch(parent, deep, p) {
+    const its_ = get(parent)?.kind === 'project' ? inside(parent) : sorted(parent); // parts stay in their own order
+    return its_.filter((x) => HOLDS.includes(x.kind) || x.kind === 'part').map((x) => {
+      const its = branch(x.key, deep + 1, p), ok = accepts(x.key, p.keys), open = !!o.open[x.key], key = esc(x.key), on = p.to === x.key, n = amount(x);
+      if (!ok && !its) return '';
+      return `<div class="t${on ? ' on' : ''}" id="to-${key}" style="padding-left:${deep * 16}px">${turner(x, open, its)}<button class="tn" data-org="to" data-key="${key}"${ok ? '' : ' disabled'}${on ? ' aria-current="true"' : ''}>${picture(x.kind, 1)}<span>${esc(x.name)}</span></button>${n ? `<span class="m">${n}</span>` : ''}</div>${open ? its : ''}`;
+    }).join('');
+  }
+  const turner = (x, open, its) => `<button class="tw${open ? ' o' : ''}${its ? '' : ' none'}" data-org="turn" data-key="${esc(x.key)}" aria-expanded="${open}" aria-label="${open ? 'Shut' : 'Open'} ${esc(x.name)}">${icon.open}</button>`;
+
+  /** The folders and projects down the side. hits: only these, while something is looked for */
+  function limb(parent, deep, hits) {
+    const one = single(), now = get(shown()), on_ = now?.kind === 'part' ? now.parent : now?.key;
+    return sorted(parent).filter((x) => HOLDS.includes(x.kind) && (!hits || hits.has(x.key))).map((x) => {
+      const key = esc(x.key), name = esc(x.name), folder = x.kind === 'folder', open = !!hits || !!o.open[x.key], on = on_ === x.key, sel = o.sel.includes(x.key);
+      side.push(x.key);
+      const n = amount(x), says = one && page.mark(x) || (n ? `<span class="m">${n}</span>` : ''), full = inside(x.key).some((y) => HOLDS.includes(y.kind));
+      const cls = ['t', on && 'on', sel && 'sel', o.clip?.cut && o.clip.keys.includes(x.key) && 'dim'].filter(Boolean).join(' ');
+      const button = one && o.ren === x.key ? `<input class="field" id="rename" aria-label="New name" value="${name}" maxlength="80" autocomplete="off">`
+        : `<button class="tn" id="at-${key}" data-org="${one && folder ? 'turn' : 'go'}" data-key="${key}"${one && folder ? ` aria-expanded="${open}"` : ''}${on ? ' aria-current="true"' : ''}${sel ? ' aria-pressed="true"' : ''}>${picture(x.kind, 1)}<span>${name}</span></button>`;
+      return `<div class="${cls}" id="tree-${key}" data-tree="${key}" style="padding-left:${deep * 16}px">${turner(x, open, folder && full)}${button}${says}${one ? dots(`data-org="dots" data-key="${key}"`, x.name) : ''}<span class="grip" aria-hidden="true">${icon.grip}</span></div>${folder && open ? limb(x.key, deep + 1, hits) : ''}`;
     }).join('');
   }
   const fixed = (name, drawing, attrs, on, drop_, n = '') => `<div class="t${on ? ' on' : ''}" data-drop="${drop_}"><span class="tw none"></span><button class="tn" ${attrs}${on ? ' aria-current="true"' : ''}>${drawing}<span>${name}</span></button>${n ? `<span class="m">${n}</span>` : ''}</div>`;
@@ -438,8 +494,15 @@ export function organiser({ el, show, say, page: pageNow }) {
   }
   function choose(of) { Object.assign(o, { pick: { keys: [], to: undefined, of }, menu: null }); show(); el.querySelector('.pickr .in2 button')?.focus(); }
 
+  const sortBox = () => `<select class="field" id="orgsort" aria-label="Order">${SORTS.map(([id, name]) => `<option value="${id}"${o.sort === id ? ' selected' : ''}>${name}</option>`).join('')}</select>`;
+  const findBox = (find, short = find) => `<input class="field" type="search" id="orgfind" aria-label="${find}" placeholder="${short}" value="${esc(o.q)}" autocomplete="off">`;
+  function found() {
+    const words = o.q.toLowerCase().split(/\s+/).filter(Boolean);
+    return words.length ? nodes.filter((x) => { const t = [x.name, ...path(x.parent).map((y) => y.name)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) || page.found?.(x, o.q); }) : null;
+  }
+
   return {
-    o, get, inside, path, go, make, rename, duplicate, move, away, undo, many, choose, pick,
+    o, get, inside, path, go, unfold, sorted, found, make, rename, duplicate, move, away, undo, many, choose, pick,
     /** Call before a page is drawn. */
     read,
     leave() { if (o.drag) drop(false); Object.assign(o, { sel: [], choosing: false, menu: null, pick: null, ren: null, q: '' }); },
@@ -448,9 +511,15 @@ export function organiser({ el, show, say, page: pageNow }) {
     dots: (key, name) => dots(`data-org="dots" data-key="${esc(key)}"`, name),
     openMenuFor: (key) => { const b = document.querySelector(`[data-org=dots][data-key="${CSS.escape(key)}"]`); if (b) presses.dots({ key }, null, b); },
 
-    /** The folders, down the side. */
-    tree: () => (!page || page.entries ? '' : `<aside class="tree" id="tree" aria-label="Folders"><h2><span>Folders</span><button class="ic" data-org="folder" aria-label="New folder">${icon.plus}</button></h2>
-${page.up ? fixed(page.up[1], picture('project', 1), page.up[2], false, '') : fixed(page.all, picture(page.item, 1), 'data-org="go"', shown() === null, TOP)}${branch(null, 0)}<hr>${page.side(fixed)}</aside>`),
+    /** The folders and projects, down the side. */
+    tree() {
+      if (!page || page.entries) return '';
+      const one = single(), look = one && found(), hits = look && new Set(look.flatMap((x) => path(x.key).map((y) => y.key)));
+      const head = one ? `<h2><span>${esc(page.name)}</span>${sortBox()}<button class="ic" id="fresh" data-org="fresh" aria-haspopup="menu" aria-label="New project or folder">${icon.plus}</button></h2>${findBox(page.find, 'Find a project or part')}`
+        : `<h2><span>Folders</span><button class="ic" data-org="folder" aria-label="New folder">${icon.plus}</button></h2>${page.up ? fixed(page.up[1], picture('project', 1), page.up[2], false, '') : fixed(page.all, picture(page.item, 1), 'data-org="go"', shown() === null, TOP)}`;
+      const its = limb(null, 0, hits);
+      return `<aside class="tree${one ? ' lone' : ''}${one && o.choosing ? ' some' : ''}" id="tree" data-here="1" aria-label="${one ? esc(page.name) : 'Folders'}">${head}${its || (hits ? '<p class="m">No projects with that.</p>' : '')}<hr>${page.side(fixed)}</aside>`;
+    },
 
     /** The way back up, and each step of it takes things that are dropped on it. */
     crumbs() {
@@ -458,12 +527,12 @@ ${page.up ? fixed(page.up[1], picture('project', 1), page.up[2], false, '') : fi
       const top = page.at() === null, root = page.up ? `<button ${page.up[2]}>${page.up[0]}</button>` : '';
       return top && !root ? '' : `<nav class="crumbs" aria-label="Where this is">${root}${top ? '' : `${root && `<span>${icon.open}</span>`}<button data-org="go" data-drop="${TOP}">${esc(page.name)}</button>`}${up.map((x) => `<span>${icon.open}</span><button data-org="go" data-key="${esc(x.key)}" data-drop="${esc(x.key)}">${esc(x.name)}</button>`).join('')}</nav>`;
     },
-    head(kind, name, under_, buttons = '') {
-      const key = page.at(), ren = o.ren && o.ren === key;
+    head(kind, name, under_, buttons = '', key = page.at()) {
+      const ren = !single() && o.ren && o.ren === key;
       return `<div class="fh">${picture(kind, 3)}<div class="w">${ren ? `<input class="field" id="rename" aria-label="New name" value="${esc(name)}" maxlength="80" autocomplete="off">` : `<h1 class="j">${esc(name)}</h1>`}${under_ ? `<p class="m">${under_}</p>` : ''}</div>${buttons}${dots(`id="dots" data-org="dots"${key ? ` data-key="${esc(key)}"` : ''}`, name)}</div>`;
     },
     tools(find, { sorts = true, adds = null } = {}) {
-      return `<div class="tb"><input class="field" type="search" id="orgfind" aria-label="${find}" placeholder="${find}" value="${esc(o.q)}" autocomplete="off">${sorts ? `<select class="field" id="orgsort" aria-label="Order">${SORTS.map(([id, name]) => `<option value="${id}"${o.sort === id ? ' selected' : ''}>${name}</option>`).join('')}</select>` : ''}<button class="b onlysmall" data-org="choose" aria-pressed="${o.choosing}">${o.choosing ? 'Done' : 'Select'}</button>${page.folders(page.at()) ? '<button class="b" data-org="folder">New folder</button>' : ''}${adds ? `<button class="b p" data-org="add" data-kind="${adds[1]}">${adds[0]}</button>` : ''}</div>`;
+      return `<div class="tb">${findBox(find)}${sorts ? sortBox() : ''}<button class="b onlysmall" data-org="choose" aria-pressed="${o.choosing}">${o.choosing ? 'Done' : 'Select'}</button>${page.folders(page.at()) ? '<button class="b" data-org="folder">New folder</button>' : ''}${adds ? `<button class="b p" data-org="add" data-kind="${adds[1]}">${adds[0]}</button>` : ''}</div>`;
     },
 
     /** One line of a list. more: { act: a button of its own, extra: what is beside it, num, cls, press: the attributes of its own press } */
@@ -475,16 +544,6 @@ ${page.up ? fixed(page.up[1], picture('project', 1), page.up[2], false, '') : fi
         : `<button class="go1 ${more.press ? more.press.cls || '' : ''}" id="go-${key}" ${more.press ? more.press.attrs : `data-org="go" data-key="${key}"`}>${more.num ? `<span class="n m">${more.num}</span>` : ''}${more.drawing ?? (more.num ? '' : picture(x.kind))}<span class="ws"><strong>${name}</strong>${more.lead ? '' : `<span class="m">${esc(more.sub ?? (o.q ? `${WORD[x.kind][0].toUpperCase()}${WORD[x.kind].slice(1)} in ${path(x.parent).map((y) => y.name).join(' › ') || (x.parent === LOOSE ? where(LOOSE) : page.name)}` : x.sub))}</span>`}</span></button>`;
       return `<section class="${cls}" id="row-${key}" data-row="${key}"><button class="tick" data-org="tick" data-key="${key}" aria-pressed="${sel}" aria-label="Select ${name}"><i>${icon.small}</i></button>${more.lead || ''}${open}${more.extra || ''}${more.act || ''}${dots(`data-org="dots" data-key="${key}"`, x.name)}<span class="grip" aria-hidden="true">${icon.grip}</span></section>`;
     },
-    /** What is found, or null if nothing is being looked for. */
-    found() {
-      const words = o.q.toLowerCase().split(/\s+/).filter(Boolean);
-      return words.length ? nodes.filter((x) => { const t = [x.name, ...path(x.parent).map((y) => y.name)].join(' ').toLowerCase(); return words.every((w) => t.includes(w)) || page.found?.(x, o.q); }) : null;
-    },
-    /** What is in a folder: folders first, then in the order that was chosen. */
-    sorted(key) {
-      const by = { mine: () => 0, name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), new: (a, b) => (b.made || 0) - (a.made || 0) }[o.sort];
-      return [...inside(key)].sort((a, b) => (a.kind !== 'folder') - (b.kind !== 'folder') || (a.kind !== 'project') - (b.kind !== 'project') || by(a, b));
-    },
     list: (inner, empty) => `<div class="rows${o.choosing ? ' some' : ''}" data-here="1">${inner || `<div class="none"><p>${empty}</p></div>`}</div>`,
 
     /** Over the page: the bar for several, the menu, and where to move something. */
@@ -494,7 +553,7 @@ ${page.up ? fixed(page.up[1], picture('project', 1), page.up[2], false, '') : fi
       return `${n ? `<div class="selbar" id="selbar" role="group" aria-label="With everything selected"><strong role="status">${n} selected</strong><button class="b" data-org="pick">Move to…</button><button class="b" data-org="copy">Copy</button><button class="b" data-org="away" data-how="archive">Archive</button><button class="b" data-org="away" data-how="delete">Delete</button><button class="ic" data-org="several" aria-label="More for everything selected">${icon.more}</button><button class="ic shut" data-org="clear" aria-label="Clear the selection">${icon.shut}</button></div>` : ''}${o.menu ? menuHTML() : ''}${o.pick ? pickHTML() : ''}`;
     },
     /** Call as a page starts to be drawn, and once it has been. */
-    begin() { lines = []; read(); },
+    begin() { lines = []; side = []; read(); },
     drawn() { if (o.drag) mark(); },
   };
 }

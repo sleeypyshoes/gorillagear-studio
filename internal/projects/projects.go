@@ -323,7 +323,11 @@ func (s Store) AddIn(name, folder string) (id string, err error) {
 			return ErrFull
 		}
 		b.projects = append(b.projects, Project{ID: id, Name: name, Created: b.newest(s.now().UnixMilli()), Parts: []Part{}})
-		return b.into(id, folder)
+		if err := b.into(id, folder); err != nil {
+			return err
+		}
+		b.last(id)
+		return nil
 	})
 }
 
@@ -380,6 +384,7 @@ func (s Store) Adopt(f shoots.Found) error {
 			p.Parts = append(p.Parts, Part{ID: part.ID, Name: pname, Kind: ToCamera})
 		}
 		b.projects = append(b.projects, p)
+		b.last(p.ID)
 		return nil
 	})
 }

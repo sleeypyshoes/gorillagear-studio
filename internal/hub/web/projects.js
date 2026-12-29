@@ -2,10 +2,13 @@
 import { practising } from './practice.js';
 import { icon, px } from './art.js';
 import { binActions, binPage } from './bin.js';
-import { many, organiser, picture } from './organise.js';
+import { HOLDS, lastUsed, many, organiser, picture, touched } from './organise.js';
 import { esc, visit } from './page.js';
 import { clipsTile } from './shoot.js';
 import { closeUp, playPress, player, screens } from './player.js';
+
+// With room for it, the list down the side is the only list, and what is open is beside it. Smaller, a project opens in the list (organise.css)
+const wide = matchMedia('(min-width:981px) and (min-height:681px)');
 
 const KINDS = { camera: 'To camera', voiceover: 'Voiceover, sound only', freestyle: 'Freestyle', interview: 'Interview' };
 const NEW = 'new'; // "A new part", in the menu
@@ -80,7 +83,7 @@ function pages({ data, ui, here, linked, org }) {
   const project = data.projects.find((p) => p.id === ui.project);
   if (project && ui.editing) return editPage(project, data, ui, here);
   const on = openPart({ data, ui });
-  return on ? partPage(on.project, on.part, data, ui, here, org) : allPage(data, linked, ui, here, org);
+  return on ? partPage(on.project, on.part, data, ui, here, org) : wide.matches && (data.projects.length || data.folders?.length) ? besidePage(data, linked, ui, here, org) : allPage(data, linked, ui, here, org);
 }
 
 const filmed = (p) => p.parts.filter((x) => x.recordings.length).length;
@@ -114,6 +117,14 @@ function standing(p, data) {
   if (some('footage')) return { text: 'Needs a timeline', warn: true };
   if (some('working', 'queued')) return { text: 'Being worked on', mark: 'var(--accent-text)' };
   return { text: all.findLast((x) => x.is === 'ok')?.said || 'All recorded', tick: true };
+}
+// The same in a word or two, for the list down the side
+const SHORT = { 'Needs a look': 'Check it', 'On the prompter': 'Recording', 'Clips on a card': 'On a card', 'Clips coming in': 'Coming in', 'Going to Drive': 'To Drive', 'Needs a timeline': 'No timeline', 'Being worked on': 'Working', 'All recorded': 'Recorded' };
+function mark(p, data) {
+  const s = standing(p, data), n = p.parts.length;
+  if (!n) return '';
+  const [short, long] = s.quiet ? [`${filmed(p)}/${n}`, s.text] : [SHORT[s.text] || s.text, s.text];
+  return `<span class="m is${s.warn ? ' warn' : s.tick ? ' ok' : ''}" title="${esc(long)}"><span aria-hidden="true">${esc(short)}</span><span class="sr">, ${esc(long)}</span></span>`;
 }
 const stepsLine = (recs) => (recs.length ? `<span class="pj-steps">${steps(recs).map((x) => stepTag(x, x.words) || `<span class="pj-step ${x.is}">${x.is === 'ok' ? `<i class="ck">${icon.small}</i>` : x.is ? '<i class="spot"></i>' : '<i class="ck no"></i>'}${esc(x.words)}${x.is ? '' : '<span class="sr">, not yet</span>'}</span>`).join('')}</span>` : '');
 
@@ -196,6 +207,19 @@ const foundRows = (found, data, ui, org) => `<p class="m" role="status">${many(f
 const FOUND = [['folder', 'Folders'], ['project', 'Projects'], ['part', 'Parts'], ['script', 'Scripts'], ['recording', 'Recordings']];
 const FIND = 'Find a project, part, recording or words in a script';
 
+// The project that is open, beside the list of them all
+function besidePage(data, linked, ui, here, org) {
+  const found = org.found(), p = data.projects.find((x) => x.id === ui.project), things = found?.filter((x) => !HOLDS.includes(x.kind));
+  const coming = clipsTile(here.status?.clips), bars = coming + followBar(data) + fetchBar({ id: DEVICE }, ui) + foundBar(data) + data.projects.map((x) => fetchBar(x, ui)).join('') + filmingBar(data, ui) + sortBar(data);
+  if (found) return things.length || !found.length ? foundRows(things, data, ui, org) : '<p class="m" role="status">What was found is in the list at the side.</p>';
+  const open_ = p ? org.head('project', p.name, summary(p), '', p.id) + `<div class="pj-group on" id="project-${esc(p.id)}" data-here="1">${projectOpen(p, data, ui, org)}</div>`
+    : title('Projects', 'One project is one video. List its parts, record them on any day and in any order, and each recording goes to its place.') + add('pjnew', 'Name of the new project', 'Name of the video', 'Start a project', true);
+  return bars + open_ + elsewhere(data, linked, ui, here, coming);
+}
+// Under everything: bringing in what is somewhere else, and where else the projects are
+const elsewhere = (data, linked, ui, here, coming) => (coming || practising ? '' : clipsDoor()) + (ui.device ? deviceBar(ui) : fetchDoor(ui))
+  + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '') + cloudBar(data.cloud, here, ui);
+
 function allPage(data, linked, ui, here, org) {
   const at = org.get(ui.folder), top = !at, first = top && !data.projects.length && !data.folders?.length;
   const found = org.found();
@@ -203,10 +227,8 @@ function allPage(data, linked, ui, here, org) {
   // Recordings from before the first project aren't asked about, but they can be found, sorted, archived and deleted
   const others = !first && data.loose.length && !toSort(data).length ? '<button class="b q" data-do="pjsort">Recordings with no part</button>' : '';
   const kept = `<div class="pj-buttons onlysmall"><button class="b q" data-do="page" data-to="scripts">Scripts with no project</button>${others}<button class="b q" data-do="bnopen" data-what="archive">Archive</button><button class="b q" data-do="bnopen" data-what="bin">Recycle bin</button></div>`;
-  const coming = clipsTile(here.status?.clips), device = (coming || practising ? '' : clipsDoor()) + (ui.device ? deviceBar(ui) : fetchDoor(ui));
-  const rest = !top || found ? '' : kept + device
-    + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '')
-    + cloudBar(data.cloud, here, ui)
+  const coming = clipsTile(here.status?.clips);
+  const rest = !top || found ? '' : kept + elsewhere(data, linked, ui, here, coming)
     + (!first || !data.loose.length ? '' : `<p class="m" style="font-size:14px">You have ${count(data.loose.length, 'recording')} already. Once there’s a project, you can add them to it.</p>`);
   if (first) {
     return title('Projects', 'One project is one video. List its parts, record them on any day and in any order, and each recording goes to its place.')
@@ -493,6 +515,7 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
     // Its line in the list, open. The arrow and the name open and close it where it is
     pjopen: (d) => {
       org.leave();
+      touched(d.id);
       const p = data().projects.find((x) => x.id === d.id);
       Object.assign(ui, { kept: '', sorting: false, editing: false, project: d.id, folder: p?.in || null, part: null, turn: null, addPart: false });
       screen.leave();
@@ -502,6 +525,7 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
     },
     pjturn: (d) => {
       const shut = ui.project === d.id;
+      if (!shut) touched(d.id);
       Object.assign(ui, { project: shut ? null : d.id, turn: null, addPart: false });
       show();
       if (!shut && project()?.parts.some((x) => x.scene || x.look)) findScenes();
@@ -660,6 +684,7 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
   };
 
   const org = organiser({ el, show, say, page: () => (ui.page !== 'projects' ? others() : data() && !data().error ? list : null) });
+  wide.addEventListener('change', () => { if (ui.page === 'projects') show(); });
   const list = projectList({ screen, repair, ui, data, here, call, refresh, say, top, bin, does, openList, scripts, org: () => org });
 
   return {
@@ -724,7 +749,7 @@ function projectList({ screen, repair, ui, data, here, call, refresh, say, top, 
     const holds = (id) => { const n = open_.filter((p) => p.in === id).length + folders.filter((f) => f.in === id).reduce((k, f) => k + holds(f.id), 0); return n; };
     made = [
       ...folders.filter((f) => !f.for).map((f) => ({ key: f.id, kind: 'folder', id: f.id, parent: f.in || null, name: f.name, at: f.at, made: f.created, sub: holds(f.id) ? count(holds(f.id), 'project') : 'Empty' })),
-      ...open_.flatMap((p) => [{ key: p.id, kind: 'project', id: p.id, parent: p.in || null, name: p.name, at: p.at, made: p.created, sub: summary(p), of: p },
+      ...open_.flatMap((p) => [{ key: p.id, kind: 'project', id: p.id, parent: p.in || null, name: p.name, at: p.at, made: p.created, used: lastUsed(p), sub: summary(p), of: p },
         ...p.parts.flatMap((x, i) => [{ key: x.id, kind: 'part', id: x.id, parent: p.id, name: x.name, at: i, sub: partSub(x, ui), of: x }, ...x.recordings.map((r) => recording(r, x.id))]),
         ...(p.loose || []).map((r) => recording(r, p.id))]),
       ...d.loose.map((r) => recording(r, LOOSE)),
@@ -738,8 +763,17 @@ function projectList({ screen, repair, ui, data, here, call, refresh, say, top, 
   const send = async (path, body) => { try { const said = await call(path, body); await refresh(); return said; } catch (e) { await failed(e); return undefined; } };
 
   const self = {
-    name: 'Projects', all: 'All projects', item: 'project', nodes,
-    at: () => (ui.kept ? ui.kept : ui.sorting ? LOOSE : ui.part && nodes().some((x) => x.key === ui.part && x.parent === ui.project) ? ui.project : nodes().some((x) => x.key === ui.folder) ? ui.folder : null),
+    name: 'Projects', all: 'All projects', item: 'project', find: FIND, nodes,
+    single: () => wide.matches,
+    mark: (x) => (x.kind === 'project' ? mark(x.of, data()) : ''),
+    // Beside the list there is always a project open: the one that was used last, until another is chosen
+    settle() {
+      const { projects } = data();
+      if (!wide.matches || ui.kept || ui.sorting || ui.editing || projects.some((p) => p.id === ui.project)) return;
+      const p = open(data()).reduce((a, b) => (a && lastUsed(a) >= lastUsed(b) ? a : b), null);
+      Object.assign(ui, { project: p?.id || null, folder: p?.in || null, part: null, turn: null, addPart: false });
+    },
+    at: () => (ui.kept ? ui.kept : ui.sorting ? LOOSE : ui.part && nodes().some((x) => x.key === ui.part && x.parent === ui.project) ? ui.project : !wide.matches && nodes().some((x) => x.key === ui.folder) ? ui.folder : null),
     // What is open in the list, in it or on a page of its own
     shown: () => (ui.kept || ui.sorting ? null : [ui.part, ui.project].find((k) => k && nodes().some((x) => x.key === k)) || null),
     go(key) {
@@ -747,6 +781,7 @@ function projectList({ screen, repair, ui, data, here, call, refresh, say, top, 
       const x = nodes().find((y) => y.key === key);
       if (x?.kind === 'project') return does.pjopen({ id: key });
       if (x?.kind === 'part') return does.pjto({ project: x.parent, part: key });
+      if (x && wide.matches) return org().unfold(key);
       Object.assign(ui, { kept: '', sorting: false, editing: false, project: null, part: null, turn: null, folder: key });
       screen.leave();
       return top();

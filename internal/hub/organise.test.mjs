@@ -41,22 +41,8 @@ async function projectsPage(name, home, options, then) {
   const names = () => page.locator('.fr strong').allTextContents();
   const says = (text) => page.waitForFunction((t) => document.querySelector('.note')?.textContent.includes(t), text, { timeout: 8000 });
   const lists = async (want) => { try { await page.waitForFunction((w) => [...document.querySelectorAll('.fr strong')].map((x) => x.textContent).join() === w, want.join()); } catch { assert.deepEqual(await names(), want); } };
-  const press = (entry) => page.locator('.menu button', { has: page.locator(`span:text-is("${entry}")`) }).click();
-  const open = async (text) => { await row(text).locator('.go1').click(); };
-  try {
-    await page.goto(home);
-    await page.locator('.nav [data-to=projects]:visible').click();
-    await page.waitForSelector('.fr');
-    await then({ page, context, row, names, says, lists, press, open, asked });
-    assert.deepEqual(errors, []);
-    console.log('ok  ', name);
-  } catch (e) {
-    await page.screenshot({ path: join(pictures, `${name}-failed.png`) });
-    throw new Error(`${name}: ${e.stack.split('\n').filter((l, i) => !i || l.includes('organise.test')).join(' ')}`);
-  } finally { await context.close(); }
-}
-
-const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home, { viewport: { width: 1280, height: 800 } }, async ({ page, row, says, lists, press, open, asked }) => {
+  const tree = (text) => page.locator('.tree .t', { has: page.locator(`.tn span:text-is("${text}")`) });
+  const side = async (...want) => { const have = () => page.locator('.tree [data-tree] .tn>span:last-child').allTextContents(); try { await page.waitForFunction((w) => [...document.querySelectorAll('.tree [data-tree] .tn>span:last-child')].map((x) => x.textContent).join() === w, want.join()); } catch { assert.deepEqual(await have(), want); } };
   const drag = async (from, to, down) => {
     const a = await from.boundingBox(), b = await to.boundingBox();
     await page.mouse.move(a.x + 120, a.y + a.height / 2);
@@ -65,13 +51,29 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
     await page.mouse.move(b.x + b.width / 2, b.y + b.height * down, { steps: 6 });
     await page.mouse.up();
   };
-  const tree = (text) => page.locator('.tree .t', { hasText: text });
   const undo = async () => { await page.keyboard.press('Control+z'); await says('Undone'); };
-  const start = ['Client work', 'Two', 'One'];
+  const press = (entry) => page.locator('.menu button', { has: page.locator(`span:text-is("${entry}")`) }).click();
+  const open = async (text) => { await row(text).locator('.go1').click(); };
+  try {
+    await page.goto(home);
+    await page.locator('.nav [data-to=projects]:visible').click();
+    await page.waitForSelector('.fr');
+    await then({ page, context, row, names, says, lists, press, open, asked, tree, side, drag, undo });
+    assert.deepEqual(errors, []);
+    console.log('ok  ', name);
+  } catch (e) {
+    await page.screenshot({ path: join(pictures, `${name}-failed.png`) });
+    throw new Error(`${name}: ${e.stack.split('\n').filter((l, i) => !i || l.includes('organise.test')).join(' ')}`);
+  } finally { await context.close(); }
+}
+
+// A small window, where the list is the page and a project opens in it
+const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home, { viewport: { width: 970, height: 800 } }, async ({ page, row, says, lists, press, open, asked, drag, undo }) => {
+  const start = ['Client work', 'One', 'Two'];
   await lists(start);
 
-  // into a folder, by its row and by the list at the side, and back with each kind of Undo
-  await drag(row('One'), tree('Client work'), 0.5);
+  // into a folder, and back with each kind of Undo
+  await drag(row('One'), row('Client work'), 0.5);
   await says('One moved to Client work');
   await lists(['Client work', 'Two']);
   await page.click('.note .b');
@@ -81,8 +83,13 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
   await undo();
   await lists(start);
   // the order
-  await drag(row('One'), row('Two'), 0.1);
-  await lists(['Client work', 'One', 'Two']);
+  await drag(row('Two'), row('One'), 0.1);
+  await lists(['Client work', 'Two', 'One']);
+  await undo();
+  await lists(start);
+  // folders are in one order with the projects
+  await drag(row('Client work'), row('Two'), 0.9);
+  await lists(['One', 'Two', 'Client work']);
   await undo();
   await lists(start);
   // let go over nothing
@@ -115,34 +122,32 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
   await page.keyboard.type('Uno');
   await page.keyboard.press('Enter');
   await says('Renamed to Uno');
-  await lists(['Client work', 'Two', 'Uno']);
+  await lists(['Client work', 'Uno', 'Two']);
   await undo();
   await lists(start);
-  // a double click on a name types a new one: in the list, and at the side
-  for (const it of [row('One').locator('.go1'), tree('One').locator('.tn')]) {
-    await it.dblclick();
-    await page.waitForSelector('#rename');
-    assert.equal(await page.inputValue('#rename'), 'One');
-    await page.keyboard.type('Uno');
-    await page.keyboard.press('Enter');
-    await says('Renamed to Uno');
-    await lists(['Client work', 'Two', 'Uno']);
-    await undo();
-    await lists(start);
-  }
+  // a double click on a name types a new one
+  await row('One').locator('.go1').dblclick();
+  await page.waitForSelector('#rename');
+  assert.equal(await page.inputValue('#rename'), 'One');
+  await page.keyboard.type('Uno');
+  await page.keyboard.press('Enter');
+  await says('Renamed to Uno');
+  await lists(['Client work', 'Uno', 'Two']);
+  await undo();
+  await lists(start);
   await row('Client work').locator('.go1').dblclick();
   assert.equal(await page.inputValue('#rename'), 'Client work');
   await page.keyboard.press('Escape');
   await lists(start);
   await row('Two').locator('.go1').focus();
   await page.keyboard.press('Control+d');
-  await lists(['Client work', 'Two', 'Two copy', 'One']);
+  await lists(['Client work', 'One', 'Two', 'Two copy']);
   await undo();
   await lists(start);
 
   // parts and recordings
   await open('One'); // where it is in the list, with the others still there
-  const one = (...parts) => lists([...start, ...parts]), two = (...parts) => lists([...start.slice(0, 2), ...parts, 'One']);
+  const one = (...parts) => lists(['Client work', 'One', ...parts, 'Two']), two = (...parts) => lists([...start, ...parts]);
   await page.waitForSelector('.pj-part');
   await one('Intro', 'Ride', 'Verdict');
   await row('Ride').locator('.go1').dblclick(); // which opened the part, and it is named in the list all the same
@@ -158,12 +163,12 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
   await one('Verdict', 'Intro', first, second, 'Ride');
   await drag(page.locator('.fr.in').first(), row('Ride'), 0.5);
   await one('Verdict', 'Intro', second, 'Ride');
-  await drag(page.locator('.fr.in').first(), tree('Two'), 0.5);
+  await drag(page.locator('.fr.in').first(), row('Two'), 0.5);
   await says(`${second} moved to Two`);
   await one('Verdict', 'Intro', 'Ride');
   await row('Ride').locator('.go1').focus();
   await page.keyboard.press('Control+x');
-  await tree('Two').locator('.tn').click();
+  await open('Two');
   await page.keyboard.press('Control+v');
   await says('Ride moved to Two');
   await two('Intro', 'Ride', 'Verdict', 'Ride', second);
@@ -208,6 +213,131 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
   await lists(['Two']);
 }));
 
+// With room, the list at the side is the only one, and the project that is open is beside it
+const panel = () => machine(8630, ({ home }) => projectsPage('panel', home, { viewport: { width: 1280, height: 800 } }, async ({ page, row, says, lists, side, press, tree, drag, undo }) => {
+  const parts = ['Intro', 'Ride', 'Verdict'], start = ['Client work', 'One', 'Two'];
+  const opened = (name) => page.waitForFunction((n) => document.querySelector('.fh h1')?.textContent === n, name);
+  const add = async (what, name) => { await page.click('#fresh'); await press(what); await page.waitForSelector('#rename'); await page.keyboard.type(name); await page.keyboard.press('Enter'); await says(`Renamed to ${name}`); };
+  await side(...start);
+  await opened('Two'); // the newest, until another is opened
+  await lists(parts);
+  assert.match(await tree('One').textContent(), /1\/3, 2 parts left/);
+  assert.equal(await page.locator('.tree', { hasText: 'All projects' }).count(), 0);
+  await page.screenshot({ path: join(pictures, 'panel.png') });
+
+  // a project opens beside the list, a folder in it
+  await tree('One').locator('.tn').click();
+  await opened('One');
+  await tree('Client work').locator('.tn').click();
+  assert.equal(await tree('Client work').locator('.tn').getAttribute('aria-expanded'), 'true');
+  await opened('One');
+
+  // any order, folders and projects together, and into a folder. What is new goes at the end
+  await drag(tree('Two'), tree('One'), 0.1);
+  await side('Client work', 'Two', 'One');
+  await undo();
+  await side(...start);
+  await drag(tree('Client work'), tree('Two'), 0.9);
+  await side('One', 'Two', 'Client work');
+  await undo();
+  await drag(tree('One'), tree('Client work'), 0.5);
+  await says('One moved to Client work');
+  await side(...start);
+  assert.equal(await tree('One').evaluate((x) => x.style.paddingLeft), '16px');
+  await undo();
+  await add('New project', 'Three');
+  await side(...start, 'Three');
+  await opened('Three');
+  await add('New folder', 'Last');
+  await side(...start, 'Three', 'Last');
+  await tree('Last').locator('.tn').focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await side(...start, 'Last', 'Three');
+  await page.keyboard.press('Alt+ArrowUp'); // still on it
+  await side('Client work', 'One', 'Last', 'Two', 'Three');
+
+  // sorted another way, which is remembered. Put somewhere by hand, it is My order again, until that is undone
+  await page.selectOption('#orgsort', 'name');
+  await side('Client work', 'Last', 'One', 'Three', 'Two');
+  await page.reload();
+  await page.waitForSelector('.nav [data-to=projects]:visible');
+  if (!await page.locator('.tree').count()) await page.locator('.nav [data-to=projects]:visible').click();
+  await side('Client work', 'Last', 'One', 'Three', 'Two');
+  assert.equal(await page.inputValue('#orgsort'), 'name');
+  await drag(tree('Two'), tree('One'), 0.1);
+  await says('Back to My order');
+  assert.equal(await page.inputValue('#orgsort'), 'mine');
+  await side('Client work', 'Two', 'One', 'Last', 'Three');
+  await undo();
+  await side('Client work', 'Last', 'One', 'Three', 'Two');
+  await tree('Two').locator('.tn').click();
+  await opened('Two');
+  await page.selectOption('#orgsort', 'used');
+  await side('Two', 'Last', 'Three', 'One', 'Client work');
+  await page.selectOption('#orgsort', 'mine');
+
+  // a new name, typed where the old one is, and the menu
+  await tree('One').locator('.tn').dblclick();
+  await page.waitForSelector('.tree #rename');
+  assert.equal(await page.inputValue('#rename'), 'One');
+  await page.keyboard.type('Uno');
+  await page.keyboard.press('Enter');
+  await side('Client work', 'Uno', 'Last', 'Two', 'Three');
+  await undo();
+  await tree('Last').click({ button: 'right' });
+  await press('Rename');
+  assert.equal(await page.locator('#rename').count(), 1);
+  await page.keyboard.press('Escape');
+  await tree('Last').hover();
+  await tree('Last').locator('.ic').click();
+  await press('Delete');
+  await says('Last is in the recycle bin');
+  await side('Client work', 'One', 'Two', 'Three');
+
+  // several at once
+  await tree('Two').locator('.tn').click({ modifiers: ['Control'] });
+  await tree('Three').locator('.tn').click({ modifiers: ['Shift'] });
+  assert.equal(await page.textContent('.selbar strong'), '2 selected');
+  await page.screenshot({ path: join(pictures, 'panel-several.png') });
+  await drag(tree('Three'), tree('Client work'), 0.5);
+  await says('2 things moved to Client work');
+  await side('Client work', 'Two', 'Three', 'One');
+  await undo();
+  await side('Client work', 'One', 'Two', 'Three');
+
+  // a part goes to another project, and one pasted from the clipboard
+  await tree('One').locator('.tn').click();
+  await opened('One');
+  await drag(row('Verdict'), tree('Three'), 0.5);
+  await says('Verdict moved to Three');
+  await lists(['Intro', 'Ride']);
+  await undo();
+  await lists(parts);
+  await tree('Three').locator('.tn').focus();
+  await page.keyboard.press('Control+x');
+  await tree('Client work').locator('.tn').focus();
+  await page.keyboard.press('Control+v');
+  await says('Three moved to Client work');
+  await undo();
+
+  // looking for something: projects here, with the folders they are in, and the rest beside
+  await page.fill('#orgfind', 'two');
+  await side('Two');
+  await page.fill('#orgfind', 'verdict');
+  await page.waitForFunction(() => [...document.querySelectorAll('.pj-found')].some((x) => x.textContent.startsWith('Parts')));
+  await page.screenshot({ path: join(pictures, 'panel-search.png') });
+  await page.fill('#orgfind', 'nothing like it');
+  await page.waitForFunction(() => /No projects with that/.test(document.querySelector('.tree').textContent));
+  await page.fill('#orgfind', '');
+  await side('Client work', 'One', 'Two', 'Three');
+
+  // made smaller, the same project is open in the list that is the page
+  await page.setViewportSize({ width: 800, height: 600 });
+  await lists(['Client work', 'One', ...parts, 'Two', 'Three']);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await opened('One');
+}));
+
 const finger = () => machine(8530, ({ home }) => projectsPage('finger', home, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async ({ page, context, row, says, lists }) => {
   const cdp = await context.newCDPSession(page), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   // held still: the menu, which stays when the finger is lifted and is all on the screen
@@ -237,8 +367,7 @@ const finger = () => machine(8530, ({ home }) => projectsPage('finger', home, { 
 }));
 
 // Scripts that are in no project have a place of their own in Projects. The others are listed in their project, and each has a page to write on
-const scripts = () => machine(8570, ({ home }) => projectsPage('scripts', home, { viewport: { width: 1280, height: 800 } }, async ({ page, row, says, lists, press, open, asked }) => {
-  const undo = async () => { await page.keyboard.press('Control+z'); await says('Undone'); };
+const scripts = () => machine(8570, ({ home }) => projectsPage('scripts', home, { viewport: { width: 1280, height: 800 } }, async ({ page, row, says, lists, press, open, asked, tree, undo }) => {
   const sub = (text) => row(text).locator('.ws .m').textContent();
   const back = () => page.click('[data-do=scback]');
   const place = () => page.locator('.tree .tn', { hasText: 'Scripts with no project' }).click();
@@ -350,12 +479,12 @@ const scripts = () => machine(8570, ({ home }) => projectsPage('scripts', home, 
   await row('Third').locator('.go1').focus();
   await page.keyboard.press('Control+c');
   await page.click('.rail [data-to=projects]');
-  await page.locator('.fr', { hasText: 'Two' }).waitFor();
-  assert.equal(await page.locator('.fr', { hasText: 'Openers' }).count(), 0);
-  await row('Two').click({ button: 'right' });
+  await tree('Two').waitFor();
+  assert.equal(await tree('Openers').count(), 0);
+  await tree('Two').click({ button: 'right' });
   await press('Paste into it');
   await says('Third copied to Two');
-  await row('Two').locator('.go1').click();
+  await tree('Two').locator('.tn').click();
   await page.locator('.pj-group.on .fr.in', { hasText: 'Third copy' }).waitFor();
 
   // one search finds projects, parts, scripts by the words in them, and recordings
@@ -384,13 +513,12 @@ const scripts = () => machine(8570, ({ home }) => projectsPage('scripts', home, 
   await page.waitForSelector('.rail [data-to=prompter][aria-current=page]');
 }));
 
-const looks = () => machine(8610, ({ home }) => projectsPage('looks', home, { viewport: { width: 1280, height: 800 } }, async ({ page, says, lists, row, press, open }) => {
-  const undo = async () => { await page.keyboard.press('Control+z'); await says('Undone'); };
+const looks = () => machine(8610, ({ home }) => projectsPage('looks', home, { viewport: { width: 1280, height: 800 } }, async ({ page, says, lists, row, press, open, tree, undo }) => {
   const sub = (name) => row(name).locator('.ws .m').textContent();
   await page.click('.rail [data-to=lights]');
   await page.click('.sec-bar [data-to=looks]');
   assert.equal(await page.locator('.rail [data-to=lights]').getAttribute('aria-current'), 'page');
-  const start = ['Client work', 'Two', 'One', 'Daylight', 'Evening glow', 'Night blue'];
+  const start = ['Client work', 'One', 'Two', 'Daylight', 'Evening glow', 'Night blue'];
   await lists(start);
   assert.equal(await sub('Daylight'), '2 lights, 5600K');
   assert.equal(await sub('Evening glow'), '2 lights, 3200K, for Bike review');
@@ -403,7 +531,7 @@ const looks = () => machine(8610, ({ home }) => projectsPage('looks', home, { vi
   await page.keyboard.type('Interview');
   await page.keyboard.press('Enter');
   await says('Renamed to Interview');
-  await lists(['Client work', 'Two', 'One', 'Interview', 'Daylight', 'Evening glow', 'Night blue']);
+  await lists(['Client work', 'One', 'Two', 'Interview', 'Daylight', 'Evening glow', 'Night blue']);
 
   // the menu, into a project, and what is found there
   await row('Daylight').click({ button: 'right' });
@@ -442,7 +570,7 @@ const looks = () => machine(8610, ({ home }) => projectsPage('looks', home, { vi
 
   // the same from its project
   await page.click('.rail [data-to=projects]');
-  await row('One').click({ button: 'right' });
+  await tree('One').click({ button: 'right' });
   await press('Its looks');
   await lists(['Daylight']);
 }));
@@ -457,29 +585,31 @@ const small = () => machine(8590, ({ home }) => projectsPage('scripts-phone', ho
   await page.tap('.nav.low [data-do=more]');
   await page.tap('#more [data-to=lights]');
   await page.tap('.sec-bar [data-to=looks]');
-  await lists(['Client work', 'Two', 'One', 'Daylight', 'Evening glow', 'Night blue']);
+  await lists(['Client work', 'One', 'Two', 'Daylight', 'Evening glow', 'Night blue']);
   await page.screenshot({ path: join(pictures, 'looks-phone.png') });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
 }));
 
-const practice = () => machine(8550, ({ home }) => projectsPage('practice', `${home}?practice=midnight`, { viewport: { width: 1280, height: 800 } }, async ({ page, says, lists, open }) => {
+const practice = () => machine(8550, ({ home }) => projectsPage('practice', `${home}?practice=midnight`, { viewport: { width: 1280, height: 800 } }, async ({ page, says, lists, open, tree, side, press }) => {
   const calls = [];
   page.on('request', (r) => { if (/\/api\//.test(r.url())) calls.push(r.url()); });
-  await page.click('.tb [data-org=folder]');
+  await page.click('#fresh');
+  await press('New folder');
   await page.waitForSelector('#rename');
   await page.keyboard.type('Bikes');
   await page.keyboard.press('Enter');
   await says('Renamed to Bikes');
-  await page.locator('.pj-project').first().focus();
+  await tree('Bike review').locator('.tn').focus();
   await page.keyboard.press('Control+x');
-  await open('Bikes');
+  await tree('Bikes').locator('.tn').focus();
   await page.keyboard.press('Control+v');
-  await lists(['Bike review']);
-  await page.locator('.pj-project').focus();
+  await says('Bike review moved to Bikes');
+  await side('Bikes', 'Bike review');
+  await tree('Bike review').locator('.tn').focus();
   await page.keyboard.press('Control+d');
-  await lists(['Bike review', 'Bike review copy']);
+  await side('Bikes', 'Bike review', 'Bike review copy');
   await page.keyboard.press('Control+z');
-  await lists(['Bike review']);
+  await side('Bikes', 'Bike review');
   await page.locator('.tree .tn', { hasText: 'Scripts with no project' }).click();
   await lists(['Intro', 'Verdict']);
   await page.locator('.fr', { hasText: 'Intro' }).locator('.go1').focus();
@@ -495,7 +625,7 @@ const practice = () => machine(8550, ({ home }) => projectsPage('practice', `${h
 }));
 
 try {
-  const wrong = (await Promise.allSettled([mouse(), finger(), scripts(), looks(), small(), practice()])).filter((d) => d.reason).map((d) => d.reason.message);
+  const wrong = (await Promise.allSettled([mouse(), panel(), finger(), scripts(), looks(), small(), practice()])).filter((d) => d.reason).map((d) => d.reason.message);
   if (wrong.length) { console.error(wrong.join('\n\n')); process.exitCode = 1; }
 } finally {
   await browser.close();

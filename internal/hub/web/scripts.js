@@ -44,7 +44,7 @@ export function scriptActions({ ui, call, refresh, show, say, projects, here, or
 
   const page = thingList({ ui, projects, call, refresh, say, top, bin, org, openProject, of: {
     id: 'scripts', name: 'Scripts with no project', item: 'script', all: 'Scripts with no project',
-    up: ['Projects', 'All projects', 'data-do="page" data-to="projects"'],
+    up: ['Projects', 'Projects', 'data-do="page" data-to="projects"'],
     loose: () => loose().length,
     things: () => list,
     again: look,
