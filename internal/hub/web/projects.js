@@ -302,7 +302,7 @@ function projectLine(x, data, ui, org) {
 
 function projectOpen(p, data, ui, org) {
   const recs = (key) => org.inside(key).filter((x) => x.kind === 'recording'), done = filmed(p), first = p.parts.find((x) => !x.recordings.length && !isFilming(data, p, x));
-  const parts = p.parts.map((x, i) => `<div class="pj-part" id="part-${esc(x.id)}">${partRow(org.get(x.id), x, i, p, x === first && !data.filming, data, ui, org)}${ui.turn === x.id ? recs(x.id).map((y) => recRow(y, ui, org, 'in')).join('') + partScript(x) : ''}</div>`).join('');
+  const parts = p.parts.map((x, i) => `<div class="pj-part" id="part-${esc(x.id)}">${partRow(org.get(x.id), x, i, p, x === first && !data.filming, data, ui, org)}${ui.turn === x.id ? recs(x.id).map((y) => recRow(y, ui, org, 'in')).join('') + partScript(x, ui) : ''}</div>`).join('');
   const scripts = org.inside(p.id).filter((x) => x.kind === 'script' && !onPart(p, x.of));
   const loose = recs(p.id), adding = !p.parts.length || ui.addPart;
   const ready = `${p.parts.some((x) => x.scene) ? '<button class="b" data-do="pjready">Get ready to record</button>' : ''}<button class="b${done === p.parts.length ? ' p' : ''}" data-do="pjedit"${done ? '' : ' disabled'}>Ready to edit</button>`;
@@ -312,7 +312,9 @@ function projectOpen(p, data, ui, org) {
     + (adding ? add('pjadd', 'Name of the new part', p.parts.length ? 'Name of another part' : 'Name of the first part', 'Add it', !p.parts.length) : '')
     + (p.parts.length ? `<div class="pj-foot">${stepsLine(recsOf(p))}${adding ? '' : '<button class="b" data-do="pjaddpart">Add a part</button>'}${ready}</div>` : '');
 }
-const partScript = (x) => `<div class="pj-line"><button class="pj-toscript" data-do="pjpart" data-part="${esc(x.id)}">${px('script', 1)}<span>${x.script ? esc(x.script.title) : ['camera', 'voiceover'].includes(x.kind) ? 'No script yet' : 'No script, just talking'}</span></button><button class="b" data-do="pjpart" data-part="${esc(x.id)}">Open the part</button></div>`;
+// A part's script that a shared project names, and whose words are still on the other machine. Opening it fetches it
+const elsewhere_ = (s, ui) => !!s && (s.source || 'saved') === 'saved' && Array.isArray(ui.scripts) && !ui.scripts.some((k) => k.filename === s.filename && k.source === 'saved');
+const partScript = (x, ui) => `<div class="pj-line"><button class="pj-toscript" data-do="pjpart" data-part="${esc(x.id)}">${px('script', 1)}<span>${x.script ? esc(x.script.title) + (elsewhere_(x.script, ui) ? ' <span class="m">· not on this device yet</span>' : '') : ['camera', 'voiceover'].includes(x.kind) ? 'No script yet' : 'No script, just talking'}</span></button><button class="b" data-do="pjpart" data-part="${esc(x.id)}">Open the part</button></div>`;
 
 // ---- Ready to edit
 
@@ -401,10 +403,10 @@ const keyOf = (s) => `${s.source}/${s.filename}`;
 function scriptPanel(p, project, ui) {
   if (p.kind !== 'camera' && p.kind !== 'voiceover') return '';
   const id = esc(p.id), known = Array.isArray(ui.scripts) ? ui.scripts : [], same = (s) => p.script && s.filename === p.script.filename && s.source === p.script.source;
-  const scripts = p.script && !known.some(same) ? [p.script, ...known] : known, w = p.script && ui.words?.of === keyOf(p.script) ? ui.words : null;
-  const pick = scripts.length ? `<select class="field" id="script-${id}" data-pj="script" data-part="${id}">${option('', 'No script chosen', !p.script)}${scripts.map((s) => option(JSON.stringify([s.title, s.filename, s.source]), s.title, same(s))).join('')}</select>`
+  const scripts = p.script && !known.some(same) ? [p.script, ...known] : known, w = p.script && ui.words?.of === keyOf(p.script) ? ui.words : null, away = elsewhere_(p.script, ui);
+  const pick = scripts.length ? `<select class="field" id="script-${id}" data-pj="script" data-part="${id}">${option('', 'No script chosen', !p.script)}${scripts.map((s) => option(JSON.stringify([s.title, s.filename, s.source]), s === p.script && away ? `${s.title} (not here yet)` : s.title, same(s))).join('')}</select>`
     : `<p class="m pj-note" id="script-${id}">${esc(typeof ui.scripts === 'string' ? ui.scripts : ui.scripts ? 'PiPrompter has no scripts yet.' : 'Looking for your scripts')}</p>`;
-  return `<section class="panel pj-panel"><div class="pj-pick">${field(`script-${id}`, 'Script', pick)}${p.script ? `<button class="b" data-do="pjscript" data-part="${id}">Edit</button>` : `<button class="b" data-do="pjwrite" data-part="${id}">Write one</button>`}</div>${p.script ? `<div class="pj-said" tabindex="0" aria-label="The words of ${esc(p.script.title)}">${esc(w ? w.text ?? w.error : 'Getting its words')}</div>` : ''}</section>`;
+  return `<section class="panel pj-panel"><div class="pj-pick">${field(`script-${id}`, 'Script', pick)}${p.script ? `<button class="b" data-do="pjscript" data-part="${id}">Edit</button>` : `<button class="b" data-do="pjwrite" data-part="${id}">Write one</button>`}</div>${p.script ? `<div class="pj-said" tabindex="0" aria-label="The words of ${esc(p.script.title)}">${esc(w ? w.text ?? w.error : away ? 'It isn’t on this device yet. Fetching it from your other machine' : 'Getting its words')}</div>` : ''}</section>`;
 }
 
 /** Everything about one part, with room for it. */
@@ -506,7 +508,9 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
     const s = project()?.parts.find((p) => p.id === ui.part)?.script;
     if (!s || ui.words?.of === keyOf(s) && ui.words.text !== undefined) return;
     const got = ui.words = { of: keyOf(s) };
+    const away = elsewhere_(s, ui);
     try { got.text = (await call(`/api/scripts/words?${new URLSearchParams({ filename: s.filename, source: s.source })}`)).text; } catch (e) { got.error = e.message; }
+    if (away && got.text !== undefined) findScripts();   // it has just been fetched from the linked machine
     if (ui.words === got) show();
   }
 

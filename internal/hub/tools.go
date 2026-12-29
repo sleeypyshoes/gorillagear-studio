@@ -750,7 +750,7 @@ func (a asker) showScript(ctx context.Context, ask struct {
 	if len(ask.Screens) > 0 {
 		return a.showScriptOn(ctx, args, ask.Screens)
 	}
-	err := a.app(ctx, "piprompter", "POST", "/scripts/open", args, nil)
+	err := a.openScript(ctx, args)
 	out := object{"on_prompter": args.Filename}
 	if err == nil {
 		now, can := a.bringUp(ctx)

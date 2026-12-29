@@ -211,7 +211,7 @@ func (a asker) showScriptOn(ctx context.Context, args scriptArgs, names []string
 			return nil, err
 		}
 	}
-	if err := a.app(ctx, thePrompter, "POST", "/scripts/open", args, nil); err != nil {
+	if err := a.openScript(ctx, args); err != nil {
 		return a.did("Put a script on the prompter", nil, err)
 	}
 	var shown []object
