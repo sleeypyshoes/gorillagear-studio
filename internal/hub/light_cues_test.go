@@ -40,6 +40,24 @@ func TestAnAISetsLightCuesBeforeARead(t *testing.T) {
 	contains(t, "the script", strings.Join(*asked, ""), `# The storm\n\n[lights: Calm] Now the lights. [lights: Storm] [flash] **Whoa.** Was that thunder?\n\n[camera: Wide] [lights: Calm, 2.5 seconds] And back to where we started. [flash] Don’t move. Now the end.\n`)
 }
 
+func TestALightCueCanBeAColourOrAnAnimation(t *testing.T) {
+	h, key, asked := cueHub(t, nil)
+	lights := pretendApp(t, h, "multicam", map[string]string{"/api/lights": `{"looks":[{"id":"l1","name":"Calm"}]}`, "/api/lights/cue/check": `{"ok":true,"unknown":{"Bleu":"There is no look, colour or animation called Bleu"}}`})
+	said, ok := use(t, h, key, "light_cues", `{"filename":"Storm.md","cues":[{"look":"Calm"},{"before":"Whoa","look":" blue,  40% on Shelf ","seconds":2},{"before":"don't move","look":"breathe, red and blue"}]}`)
+	if !ok {
+		t.Fatal(said)
+	}
+	contains(t, "the script", strings.Join(*asked, ""), `[lights: blue, 40% on Shelf, 2 seconds] **Whoa.**`, `[lights: breathe, red and blue] Don’t move.`)
+	contains(t, "only what isn't a look is asked about", strings.Join(*lights, ""), `{"names":["blue, 40% on Shelf","breathe, red and blue"]}`)
+	*asked = nil
+	if said, ok := use(t, h, key, "light_cues", `{"filename":"Storm.md","cues":[{"before":"Whoa","look":"breathe, red and blue on Shelf strip and Desk lamp and Window"}]}`); ok || !strings.Contains(said, "too long a cue for this PiPrompter") || len(*asked) != 0 {
+		t.Error(said, *asked)
+	}
+	if said, ok := use(t, h, key, "light_cues", `{"filename":"Storm.md","cues":[{"before":"Whoa","look":"Bleu"}]}`); ok || !strings.Contains(said, "called Bleu. Nothing was changed") || len(*asked) != 0 {
+		t.Error(said, *asked)
+	}
+}
+
 func TestLightCuesAreTakenOut(t *testing.T) {
 	h, key, asked := cueHub(t, map[string]string{"/scripts/download": "[lights: Calm] One. [FLASH] Two [camera: 2] three."})
 	if said, ok := use(t, h, key, "light_cues", `{"filename":"Storm.md","clear":true,"cues":[{"before":"three","look":"Storm"}]}`); !ok {
