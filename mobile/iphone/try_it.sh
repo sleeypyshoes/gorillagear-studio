@@ -96,5 +96,6 @@ grep -E "TOUR|HANDED|ASKED|WENT|FAILED|ENDED" ipad.txt | cut -c1-600
 for port in 8070 8000 8080 8060; do answers $port > /dev/null && got=0 || got=1; say $got "$port still answers (ipad)"; done
 grep REFUSED said.txt ipad.txt && say 1 "nothing a real one would end the app for" || say 0 "nothing a real one would end the app for"
 grep TRIED said.txt || true         # first, and whole: two engines can write on one line
+[ $failed = 0 ] || python3 "$here/crashed.py" "$HOME/Library/Logs/DiagnosticReports" || true
 grep -v VoskAPI said.txt | grep -v aiohttp.access | tail -120 | cut -c1-400
 exit $failed
