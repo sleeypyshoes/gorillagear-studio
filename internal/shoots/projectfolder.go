@@ -93,6 +93,14 @@ func has(dir, file string) bool {
 	return err == nil
 }
 
+// NotParts are the folders at the top of a project's folder that hold no recordings: the edit, the scripts, a folder
+// for each editor, the finished videos, sounds, and what only the apps need. PiPrompter keeps the same list
+// (projectfolder.py).
+var NotParts = []string{EditFolder, scriptFolder, "Premiere", "DaVinci Resolve", "Final Cut Pro", "Finished", "Sounds", "Sounds and music", "Studio's own files"}
+
+// Folders is every folder that recordings are kept in.
+func Folders(roots []string) []string { return homes(roots) }
+
 // homes returns every folder that recordings are kept in: the given ones, and
 // the parts' folders of each project's folder in them.
 func homes(roots []string) []string {
@@ -100,7 +108,8 @@ func homes(roots []string) []string {
 	for _, project := range projectDirs(roots) {
 		parts, _ := os.ReadDir(project)
 		for _, p := range parts {
-			if p.IsDir() && !strings.HasPrefix(p.Name(), ".") && p.Name() != EditFolder && p.Name() != scriptFolder {
+			// A part that happens to be called Finished says by its part.json that it is a part
+			if p.IsDir() && !strings.HasPrefix(p.Name(), ".") && (!slices.Contains(NotParts, p.Name()) || has(filepath.Join(project, p.Name()), "part.json")) {
 				all = append(all, filepath.Join(project, p.Name()))
 			}
 		}

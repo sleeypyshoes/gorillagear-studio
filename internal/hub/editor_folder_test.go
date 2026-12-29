@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
@@ -54,6 +55,23 @@ func TestEachEditorHasItsOwnFolder(t *testing.T) {
 	write(t, own, "x")
 	if got := subtitlesFolder(own); got != filepath.Join(filepath.Dir(own), "Subtitles") {
 		t.Error(got)
+	}
+	// A timeline brought into Resolve by hand is put in Resolve's folder, and the one Studio made stays
+	joined := filepath.Join(folder, "Edit", "The Last Shot.xml")
+	write(t, joined, "<xmeml/>")
+	if got := h.forEditor("resolve", joined); got != filepath.Join(folder, "DaVinci Resolve", "The Last Shot.xml") || reads(t, got) != "<xmeml/>" || !isThere(joined) {
+		t.Error(got)
+	}
+	loose := filepath.Join(place, "edits", "Loose", "Loose.xml")
+	write(t, loose, "<xmeml/>")
+	if got := h.forEditor("resolve", loose) + h.forEditor("premiere", joined) + h.forEditor("reaper", joined); got != "" {
+		t.Error("a copy was made where none belongs:", got)
+	}
+	// None of these is taken for a part's folder with recordings in it
+	for _, f := range shoots.Folders([]string{place}) {
+		if base := filepath.Base(f); base == "Premiere" || base == "DaVinci Resolve" || base == ownFiles || base == "Finished" {
+			t.Error(f, "is looked in for recordings")
+		}
 	}
 	if _, err := editorFolder(folder, "avid"); err == nil {
 		t.Error("a folder was made for an editor Studio doesn't know")
