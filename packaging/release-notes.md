@@ -1,18 +1,18 @@
-## What's new in 0.29.0
+## What's new in 0.30.0
 
-**Rescue footage.** Lost clips from a formatted card, or have a video that won't play? Settings, Storage, **Rescue footage** looks for lost clips on a card, without changing it, and repairs videos that were cut off. It works best with the Sony A7 IV so far. On a Mac it only repairs videos.
+**The call screen no longer gets stuck on a camera that won't start.** It says which camera isn't working, and you can go on with only your voice. A virtual camera, such as the one from OBS, is only used if you choose it. A guest's page says it's looking for you before it says anything is wrong.
 
-**Claude can do the hands-on work in Premiere**, on its own copy of your timeline, never on the original. It can place, move, trim and remove single clips, set their levels, find black gaps in the picture, tidy the tracks, bring in files from your computer, and save the project once you say yes. It needs **Editing in Premiere Pro**, a tick in the Windows installer.
+**Sync opens from any device.** Use Sync from your phone, tablet or another computer you've let in, not only on the machine itself.
 
-**Claude opens the app it needs by itself**, and won't start a read until a screen shows your script.
+**Each editor has a folder of its own in a new project**: Premiere, DaVinci Resolve and Final Cut Pro, at the top, beside **Finished**. A part's cut goes there too. The Final Cut Pro folder gets each part's timeline only. What you film goes in **Recordings**, in a folder for each part, with recordings called Take 1, Take 2 and so on. Projects you already have stay as they are.
 
-**A line in your script can set your lights to a colour or an animation**, with no look saved first. On the Lights page, effects and animations can be taken off again.
+**The folders on the Projects page are real folders on your computer.** Put a project in a folder and its files follow, once Premiere is closed and the prompter isn't busy. Parts and recordings you move from one project to another keep their files where they were.
 
-**Batteries can be added, renamed, matched and removed**, and a low battery message says which battery it means. Home shows a linked machine once, also after it restarts, and says whether it's off, closed or busy, and who is using it.
+All of this was tried with automatic tests, a made-up camera that never starts, and a stand-in for Premiere. It hasn't been tried yet with a real virtual camera, a real phone, or Premiere itself.
 
-All of this was tried with automatic tests, made-up cards, batteries and lights, and a stand-in for Premiere. It hasn't been tried yet with a real card, real lights or batteries, or Premiere itself.
+It has PiPrompter 0.43.0, Multicam 0.42.0 and AnySync 0.25.0 inside.
 
-It has PiPrompter 0.42.0, Multicam 0.42.0 and AnySync 0.24.1 inside.
+**New since 0.28.0:** **Rescue footage** in Settings, Storage, finds lost clips on a card and repairs videos that were cut off. **Claude can place, trim and remove clips in Premiere**, on its own copy of your timeline, opens the app it needs by itself, and won't start a read until a screen shows your script. A line in your script can set your lights to a colour or an animation. Batteries can be added, renamed and matched. Tried with automatic tests, made-up cards and lights, and a stand-in for Premiere only.
 
 **New since 0.27.0:** **folders** for your projects, scripts and looks, with drag and drop and a right-click menu. **Guests from anywhere, with nothing to set up**: make a link and send it. **Stop or delete one camera clip** in the prompter's Footage list. Studio has an icon of its own, a pixel clapperboard. Tried with automatic tests, made-up cameras and made-up footage only.
 
@@ -55,7 +55,6 @@ It has PiPrompter 0.42.0, Multicam 0.42.0 and AnySync 0.24.1 inside.
 **New since 0.8.0: Studio is one app.** Prompter, Cameras, Lights and Sync open inside Studio's window, with one install and one Update button. If you come from 0.8.0 or older, close PiPrompter, Multicam and AnySync before you install. Your scripts, recordings, lights, PIN and settings stay. If you pinned one of them to the taskbar or the Dock, unpin it yourself.
 
 **Good to know**
-- Sync opens on the computer itself for now, not from a phone or tablet.
 - Settings can go back to the version before, if something isn't right. On Windows and a Mac that reaches 0.9.0, on a Raspberry Pi 0.11.0.
 - **Editing in Premiere Pro** came in 0.10.0. It is a tick in the Windows installer, off unless you tick it.
 
@@ -63,11 +62,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.29.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.30.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.29.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.29.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.30.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.30.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.29.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.29.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.29.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.30.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.30.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.30.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
