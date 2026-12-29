@@ -61,7 +61,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 	list := []mcp.Tool{
 		{Name: "studio_status", Title: "See the suite", Reads: true,
-			Description: "The machine Studio is on and the one linked to it, their apps (installed, open, busy recording or prompting) and their latest shoots with how each is getting on. Start here.",
+			Description: "The machine Studio is on and the one linked to it, how each is doing (condition: its battery and whether power is coming in, temperature, free space and Wi-Fi), what it is doing now and who is using it, their apps (installed, open, busy recording or prompting) and their latest shoots with how each is getting on. Start here.",
 			Do:          plainTool(h.toolStatus)},
 		{Name: "get_shoot", Title: "Look at a shoot", Reads: true, Required: []string{"shoot"},
 			Description: "One shoot on this machine: each step, what went wrong, its devices, the takes of its cameras (camera_takes), the prompter's own sound for it with each file's length and path, and the full paths of its folder, its edit and its timelines.",
@@ -291,7 +291,7 @@ func (h *Hub) quiet(ctx context.Context) error {
 // ---- Looking
 
 func (h *Hub) toolStatus(ctx context.Context) (any, error) {
-	view := func(m Machine, apps []suite.App, list []shoots.Shoot, version string) object {
+	view := func(m Machine, apps []suite.App, list []shoots.Shoot, version string, st Status) object {
 		as, ss := []object{}, []object{}
 		for _, a := range apps {
 			as = append(as, object{"id": a.ID, "name": a.Name, "version": a.Version, "installed": a.Installed, "open": a.Running, "busy": a.Busy})
@@ -303,9 +303,9 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 			}
 			ss = append(ss, o)
 		}
-		return object{"machine": m.Name, "kind": m.Kind, "studio": version, "apps": as, "shoots": ss}
+		return object{"machine": m.Name, "kind": m.Kind, "studio": version, "condition": conditionOf(m.Kind, apps, st), "doing_now": doingNow(m.Name, apps, list), "apps": as, "shoots": ss}
 	}
-	out := object{"this_machine": view(Machine{h.Machine, h.Kind, h.form()}, h.Apps(ctx), h.listed(), Version)}
+	out := object{"this_machine": view(Machine{h.Machine, h.Kind, h.form()}, h.Apps(ctx), h.listed(), Version, h.status(ctx, suite.ShootFolders(h.Dir)))}
 	if v := h.guests.room.Look(); v != nil && v.Phase != interview.Over {
 		out["interview_now"] = object{"name": v.Name, "guest": v.Guest, "phase": phases[v.Phase], "next": "interview_status says more."}
 	}
@@ -320,9 +320,13 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 					o["was_in_use_by"] = inUse(s.Using)
 				}
 			}
+			if v, ok := h.lastStates.Load("other"); ok {
+				last := v.(lastState)
+				o["last_heard"] = object{"at": last.at.Format("2 January 15:04"), "condition": conditionOf(last.State.Machine.Kind, last.State.Apps, last.State.Status), "was_doing": doingNow(last.State.Machine.Name, last.State.Apps, last.State.Shoots)}
+			}
 			out["linked_machine"] = o
 		} else {
-			v := view(st.Machine, st.Apps, st.Shoots, st.Version)
+			v := view(st.Machine, st.Apps, st.Shoots, st.Version, st.Status)
 			if len(st.Using) > 0 {
 				v["in_use_by"] = inUse(st.Using)
 			}
