@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -70,7 +71,7 @@ func askStudio(ctx context.Context, link, token, method, path string, send, get 
 	}
 	res, err := suite.Client.Do(req)
 	if err != nil {
-		return problem(http.StatusBadGateway, otherSilent)
+		return unanswered{cause: err}
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
@@ -119,8 +120,17 @@ func (h *Hub) stateOn(ctx context.Context, id string) (State, error) {
 	st.Here, st.Settings = false, nil
 	if err == nil {
 		h.sayHello(ctx, link, token)
-	} else if id != "other" && notThere(err) {
-		go h.findAgain(id)
+		h.usedThere.Store(id, st.Using)
+		if id == "other" {
+			h.nameLinked(link, st.Machine)
+		} else {
+			go h.oneEach(id)
+		}
+	} else if s := (unanswered{}); errors.As(err, &s) {
+		s = h.whySilent(ctx, id, link, token, s)
+		if err = s; s.Why != isBusy {
+			go h.findAgain(id)
+		}
 	}
 	return st, err
 }

@@ -64,6 +64,7 @@ body{margin:0} a{color:var(--accent-text)} a:hover{color:var(--text)}
 .qrow.views{flex-direction:column;align-items:stretch} .views .n{display:flex;align-items:center;min-height:52px} .ways{display:flex;border-top:1px solid var(--line)} .ways button{flex:1;justify-content:center;font:600 15px/1.2 Inter,"Segoe UI",system-ui,sans-serif} .ways button+button{border-left:1px solid var(--line)} .ways .full{flex:0 0 54px}
 @container (min-width:1700px){.st-name{display:inline}}
 @container (min-width:1140px){.cell~.st-name{display:inline}}
+.far .st-name{display:inline;max-width:16ch;overflow:hidden;text-overflow:ellipsis}
 @container (max-width:1799px){.st-more{display:none}}
 /* Why the Wi-Fi is marked is longer than its signal: the gaps, then the clock, make room for it. */
 @container (max-width:1699px){.status:has(.why){gap:12px}}
