@@ -290,9 +290,21 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 	}
 	if h.snapshot().Link != "" {
 		if st, err := h.otherState(ctx); err != nil {
-			out["linked_machine"] = object{"machine": h.linkedName(), "problem": err.Error() + " Nothing can be seen or done there until it does."}
+			o := object{"machine": h.linkedName(), "problem": err.Error() + " Nothing can be seen or done there until it does."}
+			var s unanswered
+			if errors.As(err, &s) && len(s.Using) > 0 {
+				if s.Why == isBusy {
+					o["in_use_by"] = inUse(s.Using)
+				} else {
+					o["was_in_use_by"] = inUse(s.Using)
+				}
+			}
+			out["linked_machine"] = o
 		} else {
 			v := view(st.Machine, st.Apps, st.Shoots, st.Version)
+			if len(st.Using) > 0 {
+				v["in_use_by"] = inUse(st.Using)
+			}
 			v["note"] = "To see or do things on this one, give its name as the machine to any other tool. Left out, a tool works on " + h.Machine + "."
 			out["linked_machine"] = v
 		}
