@@ -251,11 +251,11 @@ class MainActivity : ComponentActivity() {
 
     /** A page links to another machine. If a Studio answers there, this app goes to it; anything else is for the browser. */
     private fun follow(url: Uri) {
-        val door = Studios.door(url.toString()) ?: return browser(url)
+        val doors = Studios.doors(url.toString()).ifEmpty { return browser(url) }
         val from = where
         lifecycleScope.launch {
-            val there = Studios.ask(door)
-            if (where == from) if (there != null) go(door.base, there.name, url.toString()) else browser(url)
+            val there = doors.firstNotNullOfOrNull { Studios.ask(it) }
+            if (where == from) if (there != null) go(there.address.base, there.name, url.toString()) else browser(url)
         }
     }
 

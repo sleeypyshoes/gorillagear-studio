@@ -256,10 +256,10 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
 
     /// A page links to another machine. If a Studio answers there, this app goes to it; anything else is for the browser.
     private func follow(_ url: URL) {
-        guard let door = Studios.door(url) else { return hand(url) }
+        guard Studios.door(url) != nil else { return hand(url) }
         let from = showing
         Task { [weak self] in
-            let there = await Studios.ask(door)
+            let there = await Studios.behind(url)
             guard let self, self.showing == from else { return }
             if let there { self.join(there, page: url) } else { self.hand(url) }
         }
@@ -462,7 +462,7 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         _ = await press("[data-do=shoot][data-what=folder]")       // HANDED says how that went
         for _ in 0..<30 where handed == before { await pause(1) }   // a busy Mac took longer than the three seconds it had (28 December)
         await pause(3)
-        _ = try? await v.evaluateJavaScript("location.href = 'gorillagear://studios'")      // as the pages' own list of machines does
+        _ = await press(".switch a[href='gorillagear://studios']")        // the way over to the Pi, from this iPad's own Home
         await pause(2)
         print("TOUR List \(page.isHidden && !stack.isHidden ? "ok" : "didn't open")")
         await pause(4)
