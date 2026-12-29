@@ -1,4 +1,5 @@
 import { icon, logo, px } from './art.js';
+import { behaveActions } from './behave.js';
 import { AIS, asking } from './connect.js';
 import { heardIt, troubleStrip } from './condition.js';
 import { copyActions, copyAsks, copyOffer, copyStep } from './copy-setup.js';
@@ -30,7 +31,7 @@ const el = document.getElementById('hub');
 const ui = { page: 'home', picked: null, shoot: null, note: '', busy: false,
   tab: 'added', plug: null, step: 0, want: '', forApp: 'multicam', copied: false, answer: '', problem: null, tried: null, plays: 0, setPin: false, way: localStorage.getItem('way') || '', more: false,
   set: 'machine', setOpen: false, from: 'home', clipsFrom: 'projects', find: '', look: '', kind: 'claude', addAI: false, adding: false, firstAI: null, models: {}, making: null, said: '',
-  newKey: null, which: 'claude', how: 'desktop', connecting: false, keys: false };
+  behave: null, behaveSaved: null, newKey: null, which: 'claude', how: 'desktop', connecting: false, keys: false };
 if (location.hash === '#podcast') { ui.page = 'podcast'; history.replaceState(null, '', location.pathname); } // the call screen comes back here
 const CLIPS_FROM = { projects: 'Projects', home: 'Home', settings: 'Settings' }; // what opens the clips coming in
 let plugins = null;
@@ -106,7 +107,7 @@ async function refresh() {
     if (ui.page === 'rescue') rescuing = await call('/api/rescue').catch((e) => { if (e.needsPin || e.lost) throw e; return { error: e.message }; });
     if (inSettings('plugins')) plugins = await call('/api/plugins');
     if (inSettings('plugins') || inSettings('accounts')) ai = await call('/api/ai').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
-    if (inSettings('accounts')) connector = await call('/api/connector').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
+    if (inSettings('accounts') || ui.behave) connector = behavePages.fresh(connector, await call('/api/connector').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; }));
     other = here.linked ? await call('/api/state?machine=other').catch(quiet) : null;
     if (!here.linked) knew = null; else knew = other.machine || knew || other.last?.machine || null; // the hub knows it too, when this page was only just opened
   } catch (e) {
@@ -286,7 +287,7 @@ function show() {
   org.begin();
   const folders = updating ? '' : org.tree(); // drawn first: the page then says which lines it has
   draw(el, `${rail}${folders}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(own.status, others(list))}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${practising ? '' : troubleStrip(list, joinedNow(here, list), !!section && recording(own)) + copyAsks(here) + (here.here && !inSettings('copy') ? copyStep(here.copy) : '') + (ui.page === 'home' ? copyOffer(here.copy) : '')}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'rescue' ? rescuePage(rescuing, ui) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here, org }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
+<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${practising ? '' : troubleStrip(list, joinedNow(here, list), !!section && recording(own)) + copyAsks(here) + (here.here && !inSettings('copy') ? copyStep(here.copy) : '') + (ui.page === 'home' ? copyOffer(here.copy) : '')}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org, connector }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'rescue' ? rescuePage(rescuing, ui) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here, org }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector, projects }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">${ui.undoes}</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${updating ? '' : org.over()}${card}`);
   org.drawn();
   if (!updating) sectionsDrawn(ui, here, { call, show, settings });
@@ -294,6 +295,7 @@ function show() {
   lookFor();
   podcastDrawn({ data: podcast, interview, ui, call, show, refresh });
   editorDrawn({ ui });
+  behavePages.drawn();
   tryKit(document.getElementById('trykit'), ui.tried, call);
   nameFull();
   showMe.drawn(el, ui);
@@ -315,7 +317,7 @@ function lookFor() {
 // Asked for by a part: one of its own settings, or another part's.
 function settings(id, find = '') {
   toSettings(ui, id);
-  ui.look = find;
+  Object.assign(ui, { look: find, behave: null });
   show(); refresh(); scrollTo(0, 0);
 }
 
@@ -376,6 +378,7 @@ const projectPages = projectActions({ repair: (shoot) => rescuePages.recording(s
   openCameras: (go) => { does.page({ to: 'cameras' }); ui.go = go; show(); },
   openSync: (id) => { does.page({ to: 'sync' }); ui.go = `project:${id}`; show(); },
   openPrompter: () => openPrompter(),
+  behaves: (id) => behavePages.does.bhproject({ id }),
   openList: (list, id) => { does.page({ to: list }); LISTS[list].at(id); show(); },
   openScript: (s) => scriptPages.edit(s),
   scripts: () => scriptPages,
@@ -393,7 +396,10 @@ const interviewPages = interviewActions({ ui, call, refresh, show, say, copy, da
 const podcastPages = podcastActions({ ui, call, refresh, show, say, data: () => podcast });
 const editorPages = editorActions({ ui, call, refresh, show, say, data: () => editing, org: () => projectPages.org });
 
+const behavePages = behaveActions({ ui, call, refresh, show, say, data: () => connector, projects: () => projects });
+
 const does = {
+  ...behavePages.does,
   ...interviewPages.does,
   ...podcastPages.does,
   ...editorPages.does,
@@ -406,7 +412,7 @@ const does = {
   ...partActions(() => show()),
   ...copyActions({ call, say, refresh }),
   entry: (d) => {
-    Object.assign(ui, { set: d.to, setOpen: true, find: '', look: d.find || '', step: 0 });
+    Object.assign(ui, { set: d.to, setOpen: true, find: '', look: d.find || '', step: 0, behave: null });
     if (document.getElementById('find')) document.getElementById('find').value = '';
     show(); refresh(); scrollTo(0, 0);
   },
@@ -486,7 +492,7 @@ const does = {
     if (ui.page === 'scripts' && !scriptPages.mayGo()) return;
     if (d.to !== ui.page) { projectPages.org.leave(); scriptPages.leave(); ui.kept = ''; }
     if (LISTS[d.to]) { ui.at[d.to] = null; scriptPages.leave(); ui.kept = ''; }
-    Object.assign(ui, { more: false, go: '', step: 0, back: '' });
+    Object.assign(ui, { more: false, go: '', step: 0, back: '', behave: null });
     // Its Back goes to where it was opened, and still does after a look at its settings
     if (d.to === 'clips' && ui.page !== 'clips' && !(ui.page === 'settings' && ui.from === 'clips')) ui.clipsFrom = CLIPS_FROM[ui.page] ? ui.page : 'projects';
     if (practising && sectionOf(d.to)) made.opened = d.to;
@@ -620,6 +626,8 @@ async function addAI(form) {
 // One press at a time. Another button pressed meanwhile gets its turn, unless
 // that takes so long that it would come as a surprise. A double press counts once.
 let pressed = null, waiting = null, since = 0;
+// A press in a menu down the side leaves the page of how Claude behaves
+el.addEventListener('click', (e) => { if (e.target.closest('.tree button:not([data-org=turn]):not([data-org=folder]), .set-list button')) ui.behave = null; }, true);
 el.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-do]');
   if (!b) return;
@@ -644,6 +652,7 @@ el.addEventListener('change', (e) => {
   projectPages.changed(e.target);
   podcastPages.changed(e.target);
   editorPages.changed(e.target);
+  behavePages.changed(e.target);
   if (e.target.id === 'pickshoot') { ui.shoot = value; show(); }
   if (e.target.id === 'premiere') save({ premiere: Number(value) });
   if (e.target.id === 'soundeditor') save({ sound_editor: value });
@@ -656,7 +665,7 @@ el.addEventListener('focusin', async ({ target: { dataset: d } }) => {
   if (!d.model || ui.models[d.model]) return;
   try { ui.models[d.model] = (await call(`/api/ai/providers/${d.model}/test`, {})).models; show(); } catch (e) { say(e.message); }
 });
-el.addEventListener('input', (e) => { projectPages.sliding(e.target); editorPages.typing(e.target); scriptPages.typing(e.target); if (e.target.id === 'find') { ui.find = e.target.value; show(); } if (e.target.dataset.keep) { ui[e.target.dataset.keep] = e.target.value; ui.copied = false; } });
+el.addEventListener('input', (e) => { projectPages.sliding(e.target); editorPages.typing(e.target); behavePages.typing(e.target); scriptPages.typing(e.target); if (e.target.id === 'find') { ui.find = e.target.value; show(); } if (e.target.dataset.keep) { ui[e.target.dataset.keep] = e.target.value; ui.copied = false; } });
 el.addEventListener('load', (e) => { if (e.target.id === 'tryframe' && ui.tried) play(e.target, ui.tried.play); }, true);
 el.addEventListener('error', (e) => { if (e.target.dataset?.film) rescuePages.dark(e.target.dataset.film); }, true);
 el.addEventListener('submit', (e) => {

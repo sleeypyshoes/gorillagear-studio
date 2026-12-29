@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/ai"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/behave"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/plugins"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/postiz"
 )
@@ -29,6 +30,7 @@ import (
 //	ai.provider.<id>     an AI and its key
 //	ai.choices           which AI does what
 //	ai.sound.<id>        a sound service's key
+//	behave               how an AI behaves in a chat (behave.go). A project's own go with the project
 //	postiz, home         Postiz, and Home Assistant (Multicam)
 //	plugin.<id>          an added plug-in, which arrives switched off
 
@@ -133,6 +135,9 @@ func (h *Hub) copyItems(ctx context.Context, groups []string, open bool) (map[st
 		}
 	}
 	if accounts {
+		if r, set, err := h.behaving().Read(); err == nil && set {
+			put("behave", r)
+		}
 		if h.usable(ctx, cameras, open) {
 			var got struct {
 				Home json.RawMessage `json:"home"`
@@ -258,6 +263,13 @@ func (h *Hub) putItem(ctx context.Context, name string, v json.RawMessage) error
 		}
 	}
 	switch kind {
+	case "behave":
+		var r behave.Rules
+		if json.Unmarshal(v, &r) != nil {
+			return errItem
+		}
+		_, err := h.behaving().Change(func(now *behave.Rules) { *now = r })
+		return err
 	case "home":
 		return h.multicam(ctx, "POST", "/api/setup/accounts/take", map[string]json.RawMessage{"home": v}, nil)
 	case "ai.provider.":
@@ -344,6 +356,8 @@ func (h *Hub) removeItems(ctx context.Context, items []string) error {
 			problems = append(problems, h.aiStore().Remove(id))
 		} else if id, ok := strings.CutPrefix(name, "ai.sound."); ok {
 			problems = append(problems, h.aiStore().SetKey(id, ""))
+		} else if name == "behave" {
+			problems = append(problems, h.behaving().Forget())
 		} else if name == "postiz" {
 			problems = append(problems, h.aiStore().SetKey(postizID, ""))
 		} else if id, ok := strings.CutPrefix(name, "plugin."); ok {
@@ -375,6 +389,7 @@ func (h *Hub) removeAccounts(ctx context.Context) error {
 			problems = append(problems, s.Remove(p.ID))
 		}
 	}
+	problems = append(problems, h.behaving().Forget()) // what they told their AI is theirs too
 	var left []string
 	if err := errors.Join(problems...); err != nil {
 		left = append(left, "The AIs' keys: "+sayWhy(err))

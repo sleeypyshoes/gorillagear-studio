@@ -103,7 +103,7 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
 
   // the menu, with the names of what it can do; the browser's own with Shift and in a box to type in
   await row('One').click({ button: 'right' });
-  assert.deepEqual(await page.locator('.menu button span').allTextContents().then((x) => x.filter((n) => n !== 'Open its folder')), ['Open', 'Add a part', 'Make the edit', 'Write a script for it', 'Its looks', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
+  assert.deepEqual(await page.locator('.menu button span').allTextContents().then((x) => x.filter((n) => n !== 'Open its folder')), ['Open', 'Add a part', 'Make the edit', 'Write a script for it', 'Its looks', 'How Claude behaves', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.menu').count(), 0);
   await row('One').click({ button: 'right', modifiers: ['Shift'] });

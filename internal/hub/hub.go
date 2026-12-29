@@ -34,7 +34,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.32.0"
+	Version = "0.34.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -68,6 +68,7 @@ type Hub struct {
 	lister   shoots.Lister
 	appsMu   sync.Mutex
 	toolsMu  sync.Mutex
+	toldHow  map[string]string // how each AI was last told to behave (behave.go)
 	apps     []suite.App
 	appsAt   time.Time
 	starting sync.Mutex // held while an app is started for a section

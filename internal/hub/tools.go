@@ -109,6 +109,7 @@ func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 	list = append(list, ask.assistTools(recording)...)
 	list = append(list, ask.correctTools()...)
 	list = append(list, ask.settingsTools()...)
+	list = append(list, ask.behaveTools()...)
 	list = append(list, ask.kitTools()...)
 	list = append(list, ask.interviewTools(recording)...)
 	list = append(list, ask.setupTools()...)
@@ -128,7 +129,7 @@ func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 			Description: "Make a project, in Studio and in PiPrompter, and switch the prompter to it. It answers with the project's id, which every other tool takes. Then add_part gives it parts.",
 			Input:       object{"name": text("What to call it")}, Do: withArgs(ask.addProject)},
 		mcp.Tool{Name: "control_prompter", Title: "Run the prompter", Required: []string{"do"}, Risky: true,
-			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script, with sound_only for one with no cameras. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. A read isn't started while no screen shows the script: the prompter is brought up first, and if that doesn't work you are told why. From then on stay silent until the person has stopped: your voice would go into the recording. " + recording,
+			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script, with sound_only for one with no cameras. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. A read isn't started while no screen shows the script: the prompter is brought up first, and if that doesn't work you are told why. From then on your voice would go into the recording: go by the answer, which says whether you may speak. " + recording,
 			Input: object{"do": pick("What to do", "start", "stop", "top", "again", "pause", "resume", "freestyle"),
 				"sound_only": yesNo("For freestyle alone. true: this one recording is sound only, and Record stays as it is set. Leave it out to go by Record"),
 				"no_screen":  yesNo("For start and top. true: start even if no screen shows the script. Only when the person says that they don't need to see it, such as when they read from paper")}, Do: withArgs(ask.prompter)},
@@ -817,7 +818,7 @@ func (a asker) prompter(ctx context.Context, args struct {
 			got["next"] = "check_recording says how it went, and what to read again."
 		case args.Do == "start" || args.Do == "top" || args.Do == "freestyle":
 			a.show("prompter")
-			quietNow(got)
+			a.quietNow(got, a.running().FilmingNow())
 			if reads && !args.NoScreen {
 				a.stillThere(ctx, got)
 			}
@@ -833,13 +834,6 @@ func (a asker) prompter(ctx context.Context, args struct {
 		return a.did(what, said, err)
 	}
 	return a.recording(ctx, "prompter "+args.Do, what, do)
-}
-
-// quietNow tells an AI, in the answer it gets as a recording begins, to say nothing. What it said then went into the recording.
-func quietNow(got object) {
-	if sound, _ := got["sound"].(map[string]any); sound["on"] == true {
-		got["next"] = "The recording is on. Say nothing now, not even that it has started, until it has stopped: your voice would be in it. The person reads the script from the screen, so never read it out, prompt them or give the next line."
-	}
 }
 
 // toSync is a shoot that AnySync may be given now.

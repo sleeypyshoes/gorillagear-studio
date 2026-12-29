@@ -1,5 +1,6 @@
 // The one Settings: what is for everything first, then a page for each part. It opens at the part someone came from.
 import { aiPage } from './ai.js';
+import { behavePage } from './behave.js';
 import { connectPage } from './connect.js';
 import { copyPage } from './copy-setup.js';
 import { hireRows } from './hire.js';
@@ -24,7 +25,7 @@ export const ENTRIES = [
   { id: 'after', name: 'After filming', all: true, say: 'What happens to the footage once you stop.', parts: [{ app: 'piprompter' }],
     rows: [], words: 'automatic manual copy card reader camera ftp delivery upload google drive send computer sync edit' },
   { id: 'accounts', name: 'Accounts and AI', all: true, say: 'Each account is entered once, for everything. All of it is optional.', parts: [{ app: 'piprompter' }],
-    rows: [['Connected AIs', 'claude chatgpt gemini connector assistant'], ['Editing in Premiere', 'claude connector'], ['Keys and local AI', 'api key claude gemini openai ollama'], ['Sound services', 'assemblyai auphonic key']], words: 'google drive sign in transcript tidy' },
+    rows: [['Connected AIs', 'claude chatgpt gemini connector assistant'], ['How Claude behaves', 'brief chatty talk quiet silent recording instructions from now on'], ['Editing in Premiere', 'claude connector'], ['Keys and local AI', 'api key claude gemini openai ollama'], ['Sound services', 'assemblyai auphonic key']], words: 'google drive sign in transcript tidy' },
   { id: 'plugins', name: 'Plug-ins', all: true, wide: true, say: '', rows: [['Added plug-ins', 'plugin add on remove'], ['Built in features', 'switch off feature'], ['Build a plug-in with AI', 'make plugin']] },
   { id: 'prompter', name: 'Prompter', say: 'How the script looks and moves.', parts: [{ app: 'piprompter' }], rows: [], words: 'text size font mirror glass colours eye-line lines voice follow speech hey studio phone tablet' },
   { id: 'sound', name: 'Sound', say: 'Your microphone, your headphones and the clean copy.', parts: [{ app: 'piprompter' }], rows: [], words: 'microphone headphones speaker level audio noise clean loudness breaths sound check' },
@@ -167,9 +168,10 @@ const parts = (e, here) => `<div id="setsay">${partsSay(e, here)}</div><div id="
 
 export function settingsPage(c) {
   const { ui, here } = c, q = ui.find.trim(), e = entryOf(ui.set) || ENTRIES[0];
+  const how = ui.behave && e.id === 'accounts' && !q; // a page of its own, in place of the rest
   const items = (all) => ENTRIES.filter((x) => !!x.all === all).map((x) => `<button data-do="entry" data-to="${x.id}"${x === e && !q ? ' aria-current="page"' : ''}>${x.name}<span aria-hidden="true">›</span></button>`).join('');
   return `<div id="setpage" class="set-page${ui.setOpen || q ? ' open' : ''}"><nav class="set-list" aria-label="Settings"><p>For everything</p>${items(true)}<p>For each part</p>${items(false)}</nav>
-<div class="set-body${e.wide && !q ? ' wide' : ''}"><div id="setfound"${q ? '' : ' hidden'}>${q ? results(q) : ''}</div><div id="setown"${q ? ' hidden' : ''}><button class="b set-up" data-do="allsettings">All settings</button>${e.say ? `<div class="set-hd"><h2 class="j">${e.name}</h2><p class="m">${e.say}</p></div>` : ''}${own[e.id]?.(c) || ''}</div><div id="setparts"${q ? ' hidden' : ''}>${parts(e, here)}</div></div></div>`;
+<div class="set-body${e.wide && !q ? ' wide' : ''}"><div id="setfound"${q ? '' : ' hidden'}>${q ? results(q) : ''}</div><div id="setown"${q ? ' hidden' : ''}>${how ? behavePage(c.connector, ui, c.projects) : `<button class="b set-up" data-do="allsettings">All settings</button>${e.say ? `<div class="set-hd"><h2 class="j">${e.name}</h2><p class="m">${e.say}</p></div>` : ''}${own[e.id]?.(c) || ''}`}</div><div id="setparts"${q || how ? ' hidden' : ''}>${parts(e, here)}</div></div></div>`;
 }
 
 export const clipsPage = (here) => `<div class="set-body"><div id="setparts">${parts(CLIPS, here)}</div>${practising ? '' : missingClips()}</div>`;
