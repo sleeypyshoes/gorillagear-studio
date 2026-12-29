@@ -1,9 +1,12 @@
 package hub
 
 import (
+	"cmp"
 	"context"
+	"fmt"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 )
@@ -14,13 +17,21 @@ import (
 func (h *Hub) kitReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "studio_kit", Title: "See the lights and scenes", Reads: true,
-			Description: "The lights with how each is set and, for an LED strip, its effect and its LEDs; where each light is; the animation that is on and the saved ones; the saved looks, the scenes (lights, gimbals, sliders and live camera saved together), the saved camera moves, and the gimbals and sliders there are.",
+			Description: "The lights with how each is set and, for an LED strip, its effect and its LEDs; where each light is; the animation that is on and the saved ones; the saved looks, the scenes (lights, gimbals, sliders and live camera saved together), the saved camera moves, and the gimbals and sliders there are. Also the blinds, fans and air conditioners the person added on the Room page (blinds_and_air), with how each is now and what it can do.",
 			Do:          plainTool(h.toolKit)},
 		{Name: "light_effects", Title: "See what an LED strip can do", Required: []string{"light"}, Reads: true,
 			Description: "The effects an LED strip offers, with what each of its settings is called there and which of its colours and whether a palette count, and the palettes. Only for a light with a strip in studio_kit.",
 			Input:       object{"light": text("The light's id, from studio_kit")}, Do: withArgs(h.lightEffects)},
+		{Name: "studio_room", Title: "See the room", Reads: true,
+			Description: "The map of the room on the Room page: each room's size, and every light, LED strip, camera and person in it, with where it is, where it points, how wide it reaches, its group, and for a light what it does there in words. Also the areas people work in, such as the desk, with the lights that light each and the cameras that see it, and which one the presenter is at. " + roomWords + " A thing whose placed is false hasn't been put where it really is, so ask the person or change it with arrange_room.",
+			Do:          plainTool(h.theRoom)},
+		{Name: "room_photos", Title: "Look at the photos of the room", Reads: true,
+			Description: "The photos of a room that the person added on the Room page, so that its map can be worked out from them. When they ask you to set up their room: read studio_room, whose about is what they said in words about that room, look at these, then place everything with arrange_room. Say what you had to guess, as a photo doesn't give sizes, and ask for the width, depth and height of the room if they aren't set.",
+			Input:       object{"room": text("The room's id, from studio_room. Leave it out for the one shown now")}, Do: withArgs(h.roomPhotos)},
 	}
 }
+
+const roomWords = "In metres: x from the left wall, y from the back wall towards the front, z up from the floor. yaw is where it points as seen from above: 0 the back wall, 90 the right wall, 180 the front, 270 the left. tilt is up from level, below 0 is down."
 
 func (a asker) kitTools() []mcp.Tool {
 	return []mcp.Tool{
@@ -33,7 +44,8 @@ func (a asker) kitTools() []mcp.Tool {
 				"sound": yesNo("Whether the strip's controller listens to sound, for every strip on it. It needs a microphone there"),
 				"more":  object{"type": "object", "description": "The rest of the effect: c1, c2 and c3 in per cent and o1, o2 and o3 true or false, as light_effects names them; grouping and spacing in LEDs"},
 				"look":  text("Or a saved look's id, by itself"), "seconds": number("With look: how long it takes to come, up to 60. Leave it out for at once"),
-				"flash": yesNo("Or true, by itself: one burst of white on the lights that are on, then back to how they were. Multicam allows one a second, as quick flashing can harm people with epilepsy")}, Do: withArgs(a.setLights)},
+				"others_off": yesNo("With light or look, true: every light that isn't that one, or isn't in the look, goes off. From Multicam 0.44.0"),
+				"flash":      yesNo("Or true, by itself: one burst of white on the lights that are on, then back to how they were. Multicam allows one a second, as quick flashing can harm people with epilepsy")}, Do: withArgs(a.setLights)},
 		{Name: "light_cues", Title: "Set light cues in a script", Required: []string{"filename"},
 			Description: "Before a read, set what the lights do at given words of a saved script: a saved look, a plain colour or an animation, at once or fading in, or one flash. The prompter does each by itself as the reader gets to the words, and again when a line is read again, so you needn't watch. Use it whenever the person wants the lights to change during a script. A look counts for all the words after it, so give the first one with no before. A colour or an animation for one light, such as purple on Shelf strip, stands on the look before it. The cues are marks in the script that are never read aloud, and undo_delete takes them out again. Refused while somebody is reading. It needs PiPrompter 0.38.0 and Multicam 0.39.0 or newer.",
 			Input: object{"filename": text("From list_scripts. Only one whose source is saved"),
@@ -58,9 +70,35 @@ func (a asker) kitTools() []mcp.Tool {
 			Description: "Save the animation that is on by a name.",
 			Input:       object{"name": text("What to call it"), "replace": yesNo("true: in place of the one of that name, which can't be brought back. Only when the person says so")}, Do: withArgs(a.saveAnimation)},
 		{Name: "arrange_lights", Title: "Say where a light is", Required: []string{"light"},
-			Description: "Put a light on the plan of the room, or correct which LEDs a strip begins and ends at. The plan is as seen from the front: x from 0, left, to 1, right, and y from 0, the top, to 1. Animations move along it.",
+			Description: "Put a light on the plan of the room, or correct which LEDs a strip begins and ends at. The plan is as seen from the front: x from 0, left, to 1, right, and y from 0, the top, to 1. Animations move along it. From Multicam 0.44.0, arrange_room does this in metres, with where a light points too.",
 			Input: object{"light": text("The light's id"), "place": object{"type": "array", "items": object{"type": "number"}, "description": "[x, y], or for a strip [x, y, x, y] from its first LED to its last"},
 				"first_led": whole("With last_led: where the strip begins in the whole row, from 1"), "last_led": whole("Where it ends")}, Do: withArgs(a.arrangeLights)},
+		{Name: "arrange_room", Title: "Change the map of the room",
+			Description: "Change the map on the Room page, in one go: where things are and point, the rooms and their sizes, who and what is in them, and the groups and their order. studio_room gives the ids and how it is now. " + roomWords + " It only changes the map: it never moves or switches the real light or camera, so when the person should move one, say so. If any part is wrong nothing is changed. back undoes the last change to the map.",
+			Input: object{
+				"things": object{"type": "array", "description": "The things to change, each with only what changes", "items": object{"type": "object", "required": []string{"thing"}, "properties": object{
+					"thing": text("Its id, from studio_room"), "x": number("Metres from the left wall"), "y": number("Metres from the back wall"), "z": number("Metres up from the floor"),
+					"yaw": number("0 to 360"), "tilt": number("-90 to 90"), "spread": number("How wide it lights or sees, in degrees"), "length": number("An LED strip's, in metres"),
+					"point_at": text("The id of something to turn it towards, such as a person, in place of yaw and tilt"), "worn_by": text("For a camera: the id of the person who wears it. Empty takes it off"),
+					"room": text("The id of the room it is in"), "group": text("The id of its group"), "name": text("A new name, for a person or a camera that was added here"),
+					"drawn_as": pick("What a light looks like", "light", "softbox", "lamp", "ceiling"), "on_the_map": yesNo("false hides it on the map. It keeps its card")}}},
+				"add":       object{"type": "object", "description": "Something new, by its name. Its id comes back as made", "properties": object{"room": text("A room's name"), "person": text("A person's name"), "camera": text("The name of a camera that isn't connected"), "group": text("A group's name"), "area": text("A place in the room shown now, such as Desk. Then give it its place with area")}},
+				"area":      object{"type": "object", "description": "Change an area, with only what changes. x and y are its corner nearest the left and the back wall", "required": []string{"id"}, "properties": object{"id": text("Its id"), "name": text("Its name"), "x": number("Metres from the left wall"), "y": number("Metres from the back wall"), "w": number("Width in metres"), "d": number("Depth in metres"), "look": text("The id of a look that comes on there. Empty: the lights that light it"), "scene": text("Or the id of a scene")}},
+				"room":      object{"type": "object", "description": "Name or measure a room, with only what changes", "properties": object{"id": text("Its id. Left out: the one shown now"), "name": text("Its name"), "about": text("Where things are, in the person's own words. Only what they said"), "w": number("Width in metres"), "d": number("Depth in metres"), "h": number("Height in metres")}},
+				"show_room": text("The id of the room to show"),
+				"group":     object{"type": "object", "description": "Another name for a group", "required": []string{"id", "name"}, "properties": object{"id": text("Its id"), "name": text("Its new name")}},
+				"order":     object{"type": "array", "items": object{"type": "string"}, "description": "The ids of things in the order their cards go"},
+				"remove":    text("The id of a room, area, person, group or camera that was added here. Lights and connected cameras stay"),
+				"back":      yesNo("true, by itself: put the map back as it was before the last change")}, Do: withArgs(a.arrangeRoom)},
+		{Name: "go_to_area", Title: "Go to a place in the room", Required: []string{"area"},
+			Description: "For when the person says they are somewhere else in the room now, such as \"we're at the table\". The lights that light that area come on, the ones that were only for the last place go off, and with live switching on, a camera that sees it goes live. An area with a look or a scene of its own gets that. It can be done during a take.",
+			Input:       object{"area": text("The area's id or its name, from studio_room")}, Do: withArgs(a.goToArea)},
+		{Name: "set_blinds_and_air", Title: "Set a blind, a fan or the air conditioning", Required: []string{"device"},
+			Description: "Open or close a blind, or switch a fan or an air conditioner and set it. Only the ones in blinds_and_air of studio_kit, which the person added on the Room page; can there says what each one is able to do. Only when the person asks for it: it moves at once, also while a camera records, when a blind's motor may be heard and the light changes. It can take a blind a minute to get there: studio_kit shows moving and, if it never arrived, problem. lights_back puts it back with the lights. From Multicam 0.44.0.",
+			Input: object{"device": text("Its id or its name, from blinds_and_air in studio_kit"),
+				"open": number("A blind: how far open in per cent, 0 closed and 100 open. One that only opens and closes takes 0 or 100"), "stop": yesNo("A blind, true by itself: stop it where it is"),
+				"on": yesNo("A fan or air conditioner: true is on"), "speed": number("A fan: 1 to 100 per cent"),
+				"mode": text("An air conditioner: one of its modes, from can"), "temp": number("An air conditioner: the temperature to aim for, within the range in can")}, Do: withArgs(a.setAir)},
 		{Name: "lights_back", Title: "Put the lights back",
 			Description: "Set the lights as they were before the last change to them, whoever made it. Again goes back one more, up to 20.",
 			Do:          withArgs(func(ctx context.Context, _ struct{}) (any, error) { return a.lightsBack(ctx) })},
@@ -71,8 +109,9 @@ func (a asker) kitTools() []mcp.Tool {
 			Description: "Play a saved move of the gimbals and sliders, once. It moves real kit, so only when the person asks for it.",
 			Input:       object{"move": text("The move's id, from studio_kit")}, Do: withArgs(a.playMove)},
 		{Name: "save_setup", Title: "Save the lights or the whole scene", Required: []string{"name", "as"},
-			Description: "Save how the studio is now under a new name: a look is the lights alone; a scene is the lights, where the gimbals and sliders are, and the live camera. It never replaces one that is there.",
-			Input:       object{"name": text("What to call it"), "as": pick("What to save", "look", "scene")}, Do: withArgs(a.saveSetup)},
+			Description: "Save how the studio is now under a new name: a look is the lights alone; a scene is the lights, where the gimbals and sliders are, and the live camera. It never replaces one that is there. Blinds, fans and air conditioners are only in it when you name them in with, and only name the ones the person asks for.",
+			Input: object{"name": text("What to call it"), "as": pick("What to save", "look", "scene"),
+				"with": object{"type": "array", "items": object{"type": "string"}, "description": "The ids of the blinds, fans and air conditioners to save in it as they are now, from blinds_and_air in studio_kit. From Multicam 0.44.0"}}, Do: withArgs(a.saveSetup)},
 		{Name: "stop_moving", Title: "Stop everything that moves",
 			Description: "Stop every gimbal and slider at once.",
 			Do:          withArgs(func(ctx context.Context, _ struct{}) (any, error) { return a.stopMoving(ctx) })},
@@ -100,6 +139,7 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 		Places     object   `json:"places"`
 		Back       int      `json:"back"`
 		Pictures   any      `json:"pictures"` // from 0.39.0
+		Air        []object `json:"air"`      // from 0.44.0
 	}
 	var scenes struct {
 		Scenes []object `json:"scenes"`
@@ -132,7 +172,8 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 	}
 	return object{"lights": only(lights.Lights, "id", "name", "kind", "state", "status", "problem", "kelvin_range", "strip"),
 		"animation": lights.Animation, "animations": only(lights.Animations, "id", "name", "motion"), "places": lights.Places, "can_put_back": lights.Back, "pictures": lights.Pictures,
-		"looks": only(lights.Looks, "id", "name", "project"), "scenes": list, "moves": only(kit.Moves, "id", "name", "playing", "problem"), "moving_kit": only(kit.Devices, "id", "name", "device", "status", "problem")}, nil
+		"blinds_and_air": only(lights.Air, "id", "name", "kind", "state", "can", "moving", "problem", "warm"),
+		"looks":          only(lights.Looks, "id", "name", "project"), "scenes": list, "moves": only(kit.Moves, "id", "name", "playing", "problem"), "moving_kit": only(kit.Devices, "id", "name", "device", "status", "problem")}, nil
 }
 
 func (a asker) setLights(ctx context.Context, args struct {
@@ -140,6 +181,7 @@ func (a asker) setLights(ctx context.Context, args struct {
 	Look       string   `json:"look"`
 	Seconds    *float64 `json:"seconds"`
 	Flash      bool     `json:"flash"`
+	Others     bool     `json:"others_off"`
 	On         *bool    `json:"on"`
 	Brightness *float64 `json:"brightness"`
 	Kelvin     *float64 `json:"kelvin"`
@@ -183,6 +225,14 @@ func (a asker) setLights(ctx context.Context, args struct {
 		}
 	}
 	path, what := "", "Set a light"
+	if args.Others {
+		if args.Flash || (args.Light == "") == (args.Look == "") || args.On != nil && !*args.On {
+			return nil, mcp.Refusal("others_off goes with one light that is to be on, or with a look.")
+		}
+		if err := a.app(ctx, cameras, "GET", "/api/room", nil, nil); err != nil { // an older Multicam would leave them on and not say so
+			return nil, err
+		}
+	}
 	switch {
 	case args.Flash:
 		if args.Light != "" || args.Look != "" || args.Seconds != nil || args.On != nil || len(send) > 0 {
@@ -197,6 +247,9 @@ func (a asker) setLights(ctx context.Context, args struct {
 		}
 		path, what = "/api/looks/"+url.PathEscape(args.Look)+"/use", "Use a look for the lights"
 		give(send, "seconds", args.Seconds)
+		if args.Others {
+			send["only"] = true
+		}
 	case args.Light != "":
 		if args.Hue != nil || args.Saturation != nil {
 			send["mode"] = "colour"
@@ -205,6 +258,12 @@ func (a asker) setLights(ctx context.Context, args struct {
 		}
 		if args.On != nil {
 			send["on"] = *args.On
+		}
+		if args.Others {
+			if err := a.app(ctx, cameras, "POST", "/api/lights/all", object{"only": []string{args.Light}}, nil); err != nil {
+				return a.did("Switch every light off but one", object{"set": false}, err)
+			}
+			send["on"] = true
 		}
 		if len(send) == 0 {
 			return nil, mcp.Refusal("Say how to set it.")
@@ -321,6 +380,222 @@ func (a asker) arrangeLights(ctx context.Context, args struct {
 	return a.did("Say where a light is", object{"set": err == nil}, err)
 }
 
+// theRoom is the map of the room as it is now.
+func (h *Hub) theRoom(ctx context.Context) (any, error) {
+	var room struct {
+		Rooms  []object `json:"rooms"`
+		Now    string   `json:"now"`
+		Groups []object `json:"groups"`
+		Things []object `json:"things"`
+		Areas  []object `json:"areas"`
+		At     string   `json:"at"`
+		Back   any      `json:"back"`
+	}
+	if err := h.app(ctx, cameras, "GET", "/api/room", nil, &room); err != nil {
+		return nil, err
+	}
+	return object{"rooms": room.Rooms, "shown_now": room.Now, "groups": room.Groups, "things": room.Things, "areas": room.Areas, "at": room.At, "can_put_back": room.Back}, nil
+}
+
+func (h *Hub) roomPhotos(ctx context.Context, args struct {
+	Room string `json:"room"`
+}) (any, error) {
+	var got struct {
+		Now   string `json:"now"`
+		Rooms []struct {
+			ID     string   `json:"id"`
+			Name   string   `json:"name"`
+			About  string   `json:"about"`
+			Photos []string `json:"photos"`
+		} `json:"rooms"`
+	}
+	if err := h.app(ctx, cameras, "GET", "/api/room", nil, &got); err != nil {
+		return nil, err
+	}
+	for _, r := range got.Rooms {
+		if r.ID != cmp.Or(args.Room, got.Now) {
+			continue
+		}
+		out, size, left := mcp.Pictures{}, 0, 0
+		for i, id := range r.Photos {
+			var picture string
+			if err := h.app(ctx, cameras, "GET", "/api/room/photos/"+url.PathEscape(id)+".jpg", nil, &picture); err != nil || !strings.HasPrefix(picture, "\xff\xd8") || len(picture) > mostPicture || size+len(picture) > mostSeen || len(out.Images) == mostPictures {
+				left++
+				continue
+			}
+			size += len(picture)
+			out.Images = append(out.Images, mcp.Image{Name: fmt.Sprintf("%s, photo %d", r.Name, i+1), Type: "image/jpeg", Data: []byte(picture)})
+		}
+		if len(r.Photos) == 0 {
+			return nil, mcp.Refusal("There are no photos of " + r.Name + ". The person can add some on the Room page: the button with the room's name, then Add a photo of the room.")
+		}
+		out.Text = object{"room": r.ID, "name": r.Name, "about": r.About, "photos": len(out.Images), "couldnt_be_sent": left}
+		return out, nil
+	}
+	return nil, mcp.Refusal("There is no such room. studio_room gives their ids.")
+}
+
+func (a asker) arrangeRoom(ctx context.Context, args struct {
+	Things []object `json:"things"`
+	Add    object   `json:"add"`
+	Room   object   `json:"room"`
+	Show   string   `json:"show_room"`
+	Group  object   `json:"group"`
+	Area   object   `json:"area"`
+	Order  []string `json:"order"`
+	Remove string   `json:"remove"`
+	Back   bool     `json:"back"`
+}) (any, error) {
+	send := object{}
+	if len(args.Things) > 0 {
+		things := object{}
+		for _, given := range args.Things {
+			id, _ := given["thing"].(string)
+			if id == "" || things[id] != nil || len(given) < 2 {
+				return nil, mcp.Refusal("Give each thing once, with its id from studio_room as thing, and what to change about it.")
+			}
+			thing := object{}
+			for k, v := range given {
+				if k != "thing" {
+					thing[cmp.Or(map[string]string{"length": "len", "worn_by": "worn", "drawn_as": "pic", "on_the_map": "shown"}[k], k)] = v
+				}
+			}
+			things[id] = thing
+		}
+		send["things"] = things
+	}
+	for name, v := range map[string]object{"add": args.Add, "room": args.Room, "group": args.Group, "area": args.Area} {
+		if len(v) > 0 {
+			send[name] = v
+		}
+	}
+	if args.Show != "" {
+		send["now"] = args.Show
+	}
+	if len(args.Order) > 0 {
+		send["order"] = args.Order
+	}
+	if args.Remove != "" {
+		send["remove"] = args.Remove
+	}
+	if args.Back == (len(send) > 0) {
+		return nil, mcp.Refusal("Say what to change on the map, or back by itself to undo the last change to it.")
+	}
+	if args.Back {
+		err := a.app(ctx, cameras, "POST", "/api/room/back", object{}, nil)
+		return a.did("Undo the last change to the map of the room", object{"back": err == nil, "next": "studio_room shows how it is now."}, err)
+	}
+	var made struct {
+		Made []string `json:"made"`
+	}
+	err := a.app(ctx, cameras, "POST", "/api/room", send, &made)
+	return a.did("Change the map of the room", object{"changed": err == nil, "made": made.Made, "next": "studio_room shows how it is now. Nothing real was moved or switched."}, err)
+}
+
+func (a asker) goToArea(ctx context.Context, args struct {
+	Area string `json:"area"`
+}) (any, error) {
+	var room struct {
+		Areas []struct {
+			ID    string `json:"id"`
+			Name  string `json:"name"`
+			Scene string `json:"scene"`
+		} `json:"areas"`
+	}
+	if err := a.app(ctx, cameras, "GET", "/api/room", nil, &room); err != nil {
+		return nil, err
+	}
+	var id, scene string
+	var names []string
+	for _, x := range room.Areas {
+		names = append(names, x.Name)
+		if x.ID == args.Area || id == "" && strings.EqualFold(x.Name, strings.TrimSpace(args.Area)) {
+			id, scene = x.ID, x.Scene
+		}
+	}
+	if id == "" {
+		return nil, mcp.Refusal("There is no such area. These are there: " + cmp.Or(strings.Join(names, ", "), "none yet; arrange_room adds one") + ".")
+	}
+	if scene != "" {
+		var there struct {
+			Scenes []struct {
+				ID     string `json:"id"`
+				Places object `json:"places"`
+			} `json:"scenes"`
+		}
+		if err := a.app(ctx, cameras, "GET", "/api/scenes", nil, &there); err != nil {
+			return nil, err
+		}
+		for _, s := range there.Scenes {
+			if s.ID == scene && s.Places != nil {
+				return nil, mcp.Refusal("That area has a scene that moves gimbals or sliders. If the person wants that, use go_to_scene with " + scene + ".")
+			}
+		}
+	}
+	var done object
+	err := a.app(ctx, cameras, "POST", "/api/room/areas/"+url.PathEscape(id)+"/go", object{}, &done)
+	delete(done, "ok")
+	return a.did("Go to a place in the room", object{"went": err == nil, "what_followed": done, "next": "lights_back puts the lights back."}, err)
+}
+
+// setAir sets one blind, fan or air conditioner that the person added in Multicam.
+// Multicam decides what it can do and refuses to move a blind during a recording.
+func (a asker) setAir(ctx context.Context, args struct {
+	Device string   `json:"device"`
+	Open   *float64 `json:"open"`
+	Stop   bool     `json:"stop"`
+	On     *bool    `json:"on"`
+	Speed  *float64 `json:"speed"`
+	Mode   string   `json:"mode"`
+	Temp   *float64 `json:"temp"`
+}) (any, error) {
+	var lights struct {
+		Air []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+			Kind string `json:"kind"`
+		} `json:"air"`
+	}
+	if err := a.app(ctx, cameras, "GET", "/api/lights", nil, &lights); err != nil {
+		return nil, err
+	}
+	var id, name, kind string
+	var names []string
+	for _, x := range lights.Air {
+		names = append(names, x.Name)
+		if x.ID == args.Device || id == "" && strings.EqualFold(x.Name, strings.TrimSpace(args.Device)) {
+			id, name, kind = x.ID, x.Name, x.Kind
+		}
+	}
+	if id == "" {
+		return nil, mcp.Refusal("There is no such blind, fan or air conditioner. These are there: " + cmp.Or(strings.Join(names, ", "), "none yet; the person adds them from Home Assistant on the Room page") + ".")
+	}
+	send := object{}
+	if args.Stop {
+		send["stop"] = true
+	}
+	if args.Open != nil {
+		send["open"] = *args.Open
+	}
+	if args.On != nil {
+		send["on"] = *args.On
+	}
+	if args.Speed != nil {
+		send["speed"] = *args.Speed
+	}
+	if args.Mode != "" {
+		send["mode"] = args.Mode
+	}
+	if args.Temp != nil {
+		send["temp"] = *args.Temp
+	}
+	if len(send) == 0 || args.Stop && len(send) > 1 {
+		return nil, mcp.Refusal("Say what to set: open for a blind, or stop by itself; on, speed, mode or temp for a fan or an air conditioner.")
+	}
+	err := a.app(ctx, cameras, "POST", "/api/air/"+url.PathEscape(id)+"/state", send, nil)
+	return a.did("Set "+short(name, 60), object{"set": err == nil, "kind": kind, "next": "studio_kit shows how it is now. A blind can take a minute."}, err)
+}
+
 func (a asker) lightsBack(ctx context.Context) (any, error) {
 	err := a.app(ctx, cameras, "POST", "/api/lights/back", object{}, nil)
 	return a.did("Put the lights back as they were", object{"back": err == nil, "next": "studio_kit shows how they are now."}, err)
@@ -381,8 +656,9 @@ func (a asker) playMove(ctx context.Context, args struct {
 }
 
 func (a asker) saveSetup(ctx context.Context, args struct {
-	Name string `json:"name"`
-	As   string `json:"as"`
+	Name string   `json:"name"`
+	As   string   `json:"as"`
+	With []string `json:"with"`
 }) (any, error) {
 	path, send := "/api/looks", object{"name": args.Name}
 	switch args.As {
@@ -391,6 +667,9 @@ func (a asker) saveSetup(ctx context.Context, args struct {
 		path, send = "/api/scenes", object{"name": args.Name, "lights": true, "kit": true, "live": true}
 	default:
 		return nil, mcp.Refusal("Save it as a look or a scene.")
+	}
+	if len(args.With) > 0 {
+		send["air"] = args.With
 	}
 	var got struct {
 		ID string `json:"id"`

@@ -29,7 +29,7 @@ const button = (does, name, main) => `<button class="b${main ? ' p' : ''}" data-
 const cards = {
   welcome: () => `<div class="sm-parts">${px('prompter')}${px('cameras')}${px('lights')}${px('sync')}</div><h2 class="j">Welcome to Studio</h2><p>Your prompter, cameras, lights and synced footage, in one place. Try it with a made-up shoot first. It takes about a minute, and nothing of yours is touched.</p><p class="m">You can come back to it any time: Show me how<span class="sm-short"> (the question mark)</span>, at the top.</p>
 <div class="sm-buttons">${button('showme', 'Show me how', true)}${button('smfolder', 'Choose my shoots folder')}${button('smclose', 'Skip')}</div>`,
-  end: () => `${px('tick', 4)}<h2 class="j">That’s all there is to it</h2><dl><dt>Home</dt><dd>Your latest shoot</dd><dt>The menu</dt><dd>Prompter, Cameras, Lights and Sync</dd><dt>Settings</dt><dd>Everything you set up, for every part, with a search</dd></dl><p class="m">Prompter, Cameras and Sync each have their own Show me how too.</p>
+  end: () => `${px('tick', 4)}<h2 class="j">That’s all there is to it</h2><dl><dt>Home</dt><dd>Your latest shoot</dd><dt>The menu</dt><dd>Prompter, Cameras, Room and Sync</dd><dt>Settings</dt><dd>Everything you set up, for every part, with a search</dd></dl><p class="m">Prompter, Cameras and Sync each have their own Show me how too.</p>
 <div class="sm-buttons">${button('smleave', 'Leave practice', true)}${button('smagain', 'Go through it again')}${button('smclose', 'Look around')}</div>`,
 };
 

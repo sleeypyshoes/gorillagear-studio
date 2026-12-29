@@ -9,7 +9,7 @@ import { practising } from './practice.js';
 export const SECTIONS = [
   { id: 'prompter', name: 'Prompter', app: 'piprompter', icon: 'piprompter' },
   { id: 'cameras', name: 'Cameras', app: 'multicam', icon: 'multicam' },
-  { id: 'lights', name: 'Lights', app: 'multicam', icon: 'light', go: 'lights' },
+  { id: 'lights', name: 'Room', app: 'multicam', icon: 'light', go: 'lights' },
   { id: 'sync', name: 'Sync', app: 'anysync', icon: 'anysync' },
 ];
 const PICTURE = { prompter: 'prompter', cameras: 'cameras', lights: 'lights', sync: 'sync' };
