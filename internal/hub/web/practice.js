@@ -70,7 +70,7 @@ function runningOrder(path, send) {
   const out = (recs) => loose.unshift(...recs.map((r) => ({ ...r, older: false, guess: null })));
   if (path === '/api/projects') {
     if (!send) return structuredClone({ ...made.projects, filming: made.filming, today: dayOf(Date.now()) });
-    projects.unshift({ id: `p${made.ids}`, name: send.name, in: send.in || '', at: first(send.in || ''), parts: [] });
+    projects.unshift({ id: `p${made.ids}`, name: send.name, in: send.in || '', at: last(send.in || ''), parts: [] });
     return { id: `p${made.ids++}` };
   }
   if (path.endsWith('/ready')) return {};
@@ -135,7 +135,7 @@ function moveScripts(what, items, to, before) {
 
 // Folders, and moving and copying between them.
 const beside = (to) => [...made.projects.folders, ...made.projects.projects].filter((x) => (x.in || '') === to).sort((a, b) => a.at - b.at);
-const first = (to) => Math.min(0, ...beside(to).map((x) => x.at)) - 1;
+const last = (to) => Math.max(-1, ...beside(to).map((x) => x.at)) + 1;
 const listsOf = (key) => { // the recordings of a part, or with '' those in none
   if (!key) return made.projects.loose;
   return made.projects.projects.flatMap((p) => p.parts).find((x) => x.id === key)?.recordings || refuse();
@@ -143,7 +143,7 @@ const listsOf = (key) => { // the recordings of a part, or with '' those in none
 function organise(path, send) {
   const { folders, projects } = made.projects, [, , what, id, act] = path.split('/'), f = folders.find((x) => x.id === id);
   const its = (x) => [...projects.filter((p) => p.in === x), ...folders.filter((y) => y.in === x).flatMap((y) => its(y.id))];
-  if (path === '/api/folders') { folders.push({ id: `f${made.ids}`, name: send.name, for: send.for, in: send.in || '', at: first(send.in || '') }); return { id: `f${made.ids++}` }; }
+  if (path === '/api/folders') { folders.push({ id: `f${made.ids}`, name: send.name, for: send.for, in: send.in || '', at: last(send.in || '') }); return { id: `f${made.ids++}` }; }
   if (what === 'folders' && act === 'about') return { name: f.name, projects: its(id).length, recordings: its(id).flatMap((p) => p.parts).flatMap((x) => x.recordings).length, scripts: [] };
   if (what === 'folders' && act === 'bin') {
     if (send.do === 'restore') { made.gone.get(id)(); return {}; }

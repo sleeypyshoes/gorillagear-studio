@@ -2,7 +2,7 @@
 // page besides (what a thing says of itself, its own entries in the menu) comes from the page: see scripts.js.
 import { icon, px } from './art.js';
 import { binPage } from './bin.js';
-import { many } from './organise.js';
+import { lastUsed, many } from './organise.js';
 import { esc } from './page.js';
 
 /**
@@ -36,7 +36,7 @@ export function thingList({ ui, projects, call, refresh, say, top, bin, org, ope
     const holds = (id) => (n.get(id) ? many(n.get(id), of.item) : `No ${of.item}s yet`);
     made = [
       ...folders.map((f) => ({ key: f.id, kind: 'folder', id: f.id, parent: f.in || null, name: f.name, at: f.at, made: f.created, sub: holds(f.id), quiet: !!of.up && !f.for && !n.get(f.id) })),
-      ...open.map((p) => ({ key: p.id, kind: 'project', id: p.id, parent: p.in || null, name: p.name, at: p.at, made: p.created, sub: holds(p.id) })),
+      ...open.map((p) => ({ key: p.id, kind: 'project', id: p.id, parent: p.in || null, name: p.name, at: p.at, made: p.created, used: lastUsed(p), sub: holds(p.id) })),
       ...its,
     ];
     return made;
