@@ -90,6 +90,59 @@ func TestArchivingAndSortingRecordings(t *testing.T) {
 	does(t, h, "/api/bin", `{"do":"delete","kind":"recording","id":"nope"}`, 404)
 }
 
+func TestEmptyingTheArchiveInOneStep(t *testing.T) {
+	h, project, _, asked := binHub(t)
+	does(t, h, "/api/bin", `{"do":"archive","kind":"project","id":"`+project+`"}`, 200)
+	does(t, h, "/api/bin", `{"do":"delete","kind":"recording","id":"two"}`, 200)
+	contains(t, "what it freed", does(t, h, "/api/bin", `{"do":"clear"}`, 200), `"deleted":1`, `"not":[]`)
+	if h.has(t, project) != "" || h.has(t, "two") != "deleted" || !slices.Contains(binAsked(*asked), `/bin {"do":"forever","id":"one","kind":"recording"}`) {
+		t.Error("what was archived is gone, and the recycle bin is as it was:", *asked)
+	}
+
+	// An AI empties either or both, or takes single things from either, after a yes that says which
+	h, project, _, _ = binHub(t)
+	key := connectAI(t, h, connect.All)
+	does(t, h, "/api/bin", `{"do":"archive","kind":"project","id":"`+project+`"}`, 200)
+	does(t, h, "/api/bin", `{"do":"delete","kind":"recording","id":"two"}`, 200)
+	if said, _ := use(t, h, key, "empty_bin", `{}`); strings.Contains(said, "Pizza") {
+		t.Error("with nothing said, only the recycle bin:", said)
+	}
+	said, _ := use(t, h, key, "empty_bin", `{"what":"both"}`)
+	contains(t, "both", said, "“Pizza”", "“Take two”", "1 of the 2 from the Archive")
+	if said, ok := use(t, h, key, "empty_bin", `{"what":"archive","code":"`+codeIn(t, said)+`"}`); !ok || !strings.Contains(said, `"deleted":false`) || h.has(t, project) != "archived" {
+		t.Error("a yes to both isn't a yes to another ask:", said)
+	}
+	said, _ = use(t, h, key, "empty_bin", `{"items":["bin||project|`+project+`"]}`)
+	if said, ok := use(t, h, key, "empty_bin", `{"items":["bin||project|`+project+`"],"code":"`+codeIn(t, said)+`"}`); !ok || h.has(t, project) != "" || h.has(t, "two") != "deleted" {
+		t.Error(said)
+	}
+	if said, ok := use(t, h, key, "empty_bin", `{"what":"archive"}`); ok || !strings.Contains(said, "nothing in there") {
+		t.Error(said)
+	}
+}
+
+func TestWorkOnARecordingDoesNotStopItBeingDeleted(t *testing.T) {
+	h, project, _, _ := binHub(t)
+	about := func(more string) {
+		pretendApp(t, h, "piprompter", map[string]string{"/scripts": `{"projects":[],"scripts":[]}`, "/bin": `{"freed":1,"left":["Premiere/Mine.prproj","a","b","c","d"],"folder":"D:/Bikes"}`,
+			"/bin/about": `{"recordings":{"one":{"stamp":"s1","name":"Take one","seconds":120,` + more + `}},"scripts":[]}`})
+	}
+	key := connectAI(t, h, connect.All)
+	about(`"doing":"Its edit is being made (40% done)","busy":true`)
+	contains(t, "what is being done", does(t, h, "/api/bin/about", `{"kind":"project","id":"`+project+`"}`, 200), `"doing":["Take one: its edit is being made (40% done)"]`)
+	contains(t, "it would never be done in the Archive", does(t, h, "/api/bin", `{"do":"archive","kind":"recording","id":"one"}`, 409), "Take one: its edit is being made (40% done). Archive it when that's done.")
+	said, _ := use(t, h, key, "delete_recording", `{"recordings":["one"]}`)
+	contains(t, "an AI says so first", said, "stops what is being done now", "its edit is being made (40% done)")
+	does(t, h, "/api/bin", `{"do":"delete","kind":"recording","id":"one"}`, 200)
+	contains(t, "what was left, by name", does(t, h, "/api/bin", `{"do":"forever","kind":"recording","id":"one"}`, 200), `"left":["D:/Bikes (Premiere/Mine.prproj, a, b and 2 more)"]`)
+
+	h, _, _, _ = binHub(t)
+	about(`"recording":true,"doing":"","busy":true`)
+	contains(t, "in the middle of it", does(t, h, "/api/bin", `{"do":"delete","kind":"recording","id":"one"}`, 409), "being recorded now")
+	about(`"busy":true`)
+	contains(t, "a prompter from before it could say", does(t, h, "/api/bin", `{"do":"delete","kind":"recording","id":"one"}`, 409), "Update PiPrompter")
+}
+
 func TestAFoundProjectIsDismissedAndADeletedOneIsNotOffered(t *testing.T) {
 	h, _, _, _ := binHub(t)
 	key := connectAI(t, h, connect.Do)
