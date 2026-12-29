@@ -39,7 +39,8 @@ func (a asker) kitTools() []mcp.Tool {
 				"sound": yesNo("Whether the strip's controller listens to sound, for every strip on it. It needs a microphone there"),
 				"more":  object{"type": "object", "description": "The rest of the effect: c1, c2 and c3 in per cent and o1, o2 and o3 true or false, as light_effects names them; grouping and spacing in LEDs"},
 				"look":  text("Or a saved look's id, by itself"), "seconds": number("With look: how long it takes to come, up to 60. Leave it out for at once"),
-				"flash": yesNo("Or true, by itself: one burst of white on the lights that are on, then back to how they were. Multicam allows one a second, as quick flashing can harm people with epilepsy")}, Do: withArgs(a.setLights)},
+				"others_off": yesNo("With light or look, true: every light that isn't that one, or isn't in the look, goes off. From Multicam 0.43.0"),
+				"flash":      yesNo("Or true, by itself: one burst of white on the lights that are on, then back to how they were. Multicam allows one a second, as quick flashing can harm people with epilepsy")}, Do: withArgs(a.setLights)},
 		{Name: "light_cues", Title: "Set light cues in a script", Required: []string{"filename"},
 			Description: "Before a read, set what the lights do at given words of a saved script: a saved look, a plain colour or an animation, at once or fading in, or one flash. The prompter does each by itself as the reader gets to the words, and again when a line is read again, so you needn't watch. Use it whenever the person wants the lights to change during a script. A look counts for all the words after it, so give the first one with no before. A colour or an animation for one light, such as purple on Shelf strip, stands on the look before it. The cues are marks in the script that are never read aloud, and undo_delete takes them out again. Refused while somebody is reading. It needs PiPrompter 0.38.0 and Multicam 0.39.0 or newer.",
 			Input: object{"filename": text("From list_scripts. Only one whose source is saved"),
@@ -162,6 +163,7 @@ func (a asker) setLights(ctx context.Context, args struct {
 	Look       string   `json:"look"`
 	Seconds    *float64 `json:"seconds"`
 	Flash      bool     `json:"flash"`
+	Others     bool     `json:"others_off"`
 	On         *bool    `json:"on"`
 	Brightness *float64 `json:"brightness"`
 	Kelvin     *float64 `json:"kelvin"`
@@ -205,6 +207,14 @@ func (a asker) setLights(ctx context.Context, args struct {
 		}
 	}
 	path, what := "", "Set a light"
+	if args.Others {
+		if args.Flash || (args.Light == "") == (args.Look == "") || args.On != nil && !*args.On {
+			return nil, mcp.Refusal("others_off goes with one light that is to be on, or with a look.")
+		}
+		if err := a.app(ctx, cameras, "GET", "/api/room", nil, nil); err != nil { // an older Multicam would leave them on and not say so
+			return nil, err
+		}
+	}
 	switch {
 	case args.Flash:
 		if args.Light != "" || args.Look != "" || args.Seconds != nil || args.On != nil || len(send) > 0 {
@@ -219,6 +229,9 @@ func (a asker) setLights(ctx context.Context, args struct {
 		}
 		path, what = "/api/looks/"+url.PathEscape(args.Look)+"/use", "Use a look for the lights"
 		give(send, "seconds", args.Seconds)
+		if args.Others {
+			send["only"] = true
+		}
 	case args.Light != "":
 		if args.Hue != nil || args.Saturation != nil {
 			send["mode"] = "colour"
@@ -227,6 +240,12 @@ func (a asker) setLights(ctx context.Context, args struct {
 		}
 		if args.On != nil {
 			send["on"] = *args.On
+		}
+		if args.Others {
+			if err := a.app(ctx, cameras, "POST", "/api/lights/all", object{"only": []string{args.Light}}, nil); err != nil {
+				return a.did("Switch every light off but one", object{"set": false}, err)
+			}
+			send["on"] = true
 		}
 		if len(send) == 0 {
 			return nil, mcp.Refusal("Say how to set it.")
