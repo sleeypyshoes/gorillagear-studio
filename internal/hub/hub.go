@@ -79,6 +79,7 @@ type Hub struct {
 	windows onScreen
 	far     farLine // to a guest who comes by an ordinary link (far.go)
 	heard   heardNote
+	copying copying // copysetup.go
 	turnsIn time.Duration
 	opensIn int                  // how many times an app that was started is looked for
 	tried   map[string]time.Time // when an app was last started for an AI, under starting
@@ -271,6 +272,7 @@ func (h *Hub) Listen(port int) error {
 			go h.keepSetup(h.closed)
 			go h.keepSettings(h.closed)
 			go h.keepCloud(h.closed)
+			go h.keepSame(h.closed)
 			if err := h.settleAway(); err != nil {
 				log.Print(err)
 			}

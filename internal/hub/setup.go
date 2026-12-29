@@ -585,12 +585,32 @@ func (h *Hub) pack(ctx context.Context, to []byte) (parcel, string, error) {
 	if err != nil {
 		return parcel{}, "", problem(http.StatusBadRequest, "That wasn't understood.")
 	}
-	if err := h.openCameras(ctx); err != nil {
+	all, given, err := h.gather(ctx)
+	if err != nil {
 		return parcel{}, "", err
 	}
-	var all everything
-	if err := h.multicam(ctx, "POST", "/api/setup/give", struct{}{}, &all.Setup); err != nil {
+	key, err := ecdh.X25519().GenerateKey(rand.Reader)
+	if err != nil {
 		return parcel{}, "", err
+	}
+	lock, err := lockBetween(key, peer, key.PublicKey(), peer)
+	if err != nil {
+		return parcel{}, "", err
+	}
+	plain, err := json.Marshal(all)
+	if err != nil {
+		return parcel{}, "", err
+	}
+	return parcel{Key: key.PublicKey().Bytes(), Sealed: lock.Seal(nil, nil, plain, nil)}, given, nil
+}
+
+// gather is this machine's set-up, open, and what Multicam calls it. It must be locked before it goes anywhere.
+func (h *Hub) gather(ctx context.Context) (all everything, given string, err error) {
+	if err := h.openCameras(ctx); err != nil {
+		return all, "", err
+	}
+	if err := h.multicam(ctx, "POST", "/api/setup/give", struct{}{}, &all.Setup); err != nil {
+		return all, "", err
 	}
 	var set struct {
 		Given   string `json:"given"`
@@ -602,7 +622,7 @@ func (h *Hub) pack(ctx context.Context, to []byte) (parcel, string, error) {
 		} `json:"cameras"`
 	}
 	if json.Unmarshal(all.Setup, &set) != nil {
-		return parcel{}, "", problem(http.StatusBadGateway, "Multicam's answer wasn't understood.")
+		return all, "", problem(http.StatusBadGateway, "Multicam's answer wasn't understood.")
 	}
 	var needed []string
 	for _, d := range set.Devices {
@@ -618,19 +638,7 @@ func (h *Hub) pack(ctx context.Context, to []byte) (parcel, string, error) {
 			all.Plugins = append(all.Plugins, kitPlugin{d.Plugin, d.Code})
 		}
 	}
-	key, err := ecdh.X25519().GenerateKey(rand.Reader)
-	if err != nil {
-		return parcel{}, "", err
-	}
-	lock, err := lockBetween(key, peer, key.PublicKey(), peer)
-	if err != nil {
-		return parcel{}, "", err
-	}
-	plain, err := json.Marshal(all)
-	if err != nil {
-		return parcel{}, "", err
-	}
-	return parcel{Key: key.PublicKey().Bytes(), Sealed: lock.Seal(nil, nil, plain, nil)}, set.Given, nil
+	return all, set.Given, nil
 }
 
 func (h *Hub) unpack(ctx context.Context, p parcel) ([]string, string, error) {
@@ -653,6 +661,11 @@ func (h *Hub) unpackWith(ctx context.Context, key *ecdh.PrivateKey, p parcel) ([
 	if err != nil || json.Unmarshal(plain, &all) != nil {
 		return nil, "", broken
 	}
+	return h.joinSetup(ctx, all, p.MineFirst)
+}
+
+// joinSetup joins another machine's set-up with the one here.
+func (h *Hub) joinSetup(ctx context.Context, all everything, mineFirst bool) ([]string, string, error) {
 	if err := h.openCameras(ctx); err != nil {
 		return nil, "", err
 	}
@@ -668,7 +681,7 @@ func (h *Hub) unpackWith(ctx context.Context, key *ecdh.PrivateKey, p parcel) ([
 	var said struct {
 		Notes []string `json:"notes"`
 	}
-	err = h.multicam(ctx, "POST", "/api/setup/take", map[string]any{"setup": all.Setup, "mine_first": p.MineFirst}, &said)
+	err := h.multicam(ctx, "POST", "/api/setup/take", map[string]any{"setup": all.Setup, "mine_first": mineFirst}, &said)
 	var set struct {
 		Given string `json:"given"`
 	}

@@ -284,6 +284,11 @@ func (h *Hub) connectorRoutes(mux *http.ServeMux) {
 			err = problem(http.StatusBadRequest, "Say yes or no.")
 		case ask.Machine == "other":
 			err = h.other(r.Context(), "POST", "/api/requests/"+r.PathValue("id"), map[string]bool{"yes": *ask.Yes, "always": ask.Always}, &struct{}{})
+		case slices.ContainsFunc(h.copying.waiting(), func(a copyAsk) bool { return a.ID == r.PathValue("id") }):
+			// Answered on PiPrompter's screen
+			if err = problem(http.StatusForbidden, "Press that on the machine itself, or on a device that's already in."); h.mayLetIn(r) {
+				err = h.copyAnswer(r.PathValue("id"), *ask.Yes, true, from(r).String(), isLocal(r))
+			}
 		default:
 			if ask.Always && *ask.Yes {
 				if err = h.mayConnect(r); err == nil {

@@ -1,6 +1,7 @@
 // The one Settings: what is for everything first, then a page for each part. It opens at the part someone came from.
 import { aiPage } from './ai.js';
 import { connectPage } from './connect.js';
+import { copyPage } from './copy-setup.js';
 import { hireRows } from './hire.js';
 import { allDevices } from './letin.js';
 import { esc } from './page.js';
@@ -17,6 +18,7 @@ export const ENTRIES = [
     rows: [['Colours', 'theme look dark light midnight purple blue'], ['GORILLAGEAR Studio', 'version update go back about github'], ['Show me how', 'practice help guide'], ['Hire links', 'gorillagear kit'], ['What’s installed', 'apps versions prompter multicam anysync']], words: 'battery shut down restart reboot power' },
   { id: 'devices', name: 'Wi-Fi and devices', all: true, say: 'What this machine is connected to, and who may use it.', parts: [{ app: 'piprompter' }, { app: 'multicam', running: true }],
     rows: [['Use from other devices', 'phone tablet ipad laptop address network'], ['PIN', 'sign in lock security password'], ['Your Raspberry Pi', 'link other machine computer address']], words: 'wi-fi network hotspot bluetooth controller clicker pedal keyboard' },
+  { id: 'copy', name: 'Copy my setup', all: true, say: 'Set Studio up once, and have it the same on every device you connect.', rows: [['Kept the same', 'sync same settings every device copy setup'], ['Hiring a device out, or giving it away?', 'take accounts keys off sign out remove sell rent']], words: 'copy setup transfer move new computer keys accounts' },
   { id: 'storage', name: 'Storage', all: true, say: 'Where your shoots are kept, and how much room is left.', parts: [{ app: 'piprompter' }],
     rows: [['Shoots folder', 'folders drive ssd where kept'], ['Where projects are kept', 'projects folder place videos documents find files move'], ['Rescue footage', 'recover lost deleted formatted corrupted card clips repair broken video']], words: 'space clear drive usb card room' },
   { id: 'after', name: 'After filming', all: true, say: 'What happens to the footage once you stop.', parts: [{ app: 'piprompter' }],
@@ -120,11 +122,12 @@ const own = {
     if (!s) return '<p>Who may use this machine is set on the machine itself. The devices that joined in are on Home.</p>';
     return card('Phones, tablets and computers', row('Use from other devices', `Open Studio in a browser on your phone, tablet or laptop, at ${esc(here.machine.name)}.local:${esc(location.port || 80)}`, toggle('net', here.open_to_network, 'Use from other devices'))
       + pinRows(s.pin, ui)
-      + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}. Your projects and settings are the same on both.` : 'Link it to see both machines here.', (practising || other?.machine ? '' : '<button class="b p" data-do="finddevice">Find it</button>') + ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link') + (s.link && !practising ? `<button class="b q" data-do="takeoff" data-id="other" data-name="${esc(other?.machine?.name || 'the other machine')}">Take it off</button>` : ''))
+      + row(here.machine.kind === 'pi' ? 'Your computer' : 'Your Raspberry Pi', other?.error ? esc(other.error) : other ? `Linked to ${esc(other.machine.name)}. Your projects and the prompter’s settings are the same on both.` : 'Link it to see both machines here.', (practising || other?.machine ? '' : '<button class="b p" data-do="finddevice">Find it</button>') + ask('link', 'Address of the other machine', s.link?.replace('http://', ''), here.machine.kind === 'pi' ? '192.168.1.20' : 'autocue.local', 'Link') + (s.link && !practising ? `<button class="b q" data-do="takeoff" data-id="other" data-name="${esc(other?.machine?.name || 'the other machine')}">Take it off</button>` : ''))
       + (other?.error?.includes('wants its PIN') ? row('The other machine’s PIN', 'You’ll find it in Settings there.', ask('linkpin', 'The other machine’s PIN', '', 'PIN', 'Sign in')) : '')
       + beside.map((m) => row(esc(m.label), m.off ? esc(m.asleep === 'busy' ? 'Connected. It’s too busy to answer just now.' : m.asleep ? 'Connected, but Studio isn’t open on it now.' : m.error) : 'Connected. Its projects and settings are its own.', `<button class="b q" data-do="takeoff" data-id="${esc(m.id)}" data-name="${esc(m.label)}" aria-label="Take ${esc(m.label)} off">Take it off</button>`)).join(''))
       + (practising || !here.joined?.length ? '' : `<section class="panel card"><h2>Devices that joined in</h2><div class="set">${allDevices(here, null, ui)}</div></section>`);
   },
+  copy: (c) => (practising ? '<p>Not in the practice. Leave it first.</p>' : copyPage(c)),
   storage({ here }) {
     const s = here.settings;
     const rescue = practising ? '' : card('Footage', row('Rescue footage', 'Lost clips, and videos that won’t play.', '<button class="b" data-do="rsgo">Open</button>'));

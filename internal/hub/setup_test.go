@@ -28,6 +28,7 @@ type pretendCameras struct {
 	firsts []bool
 	busy   string
 	plug   string
+	back   bool
 }
 
 func (p *pretendCameras) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -62,6 +63,15 @@ func (p *pretendCameras) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		p.firsts = append(p.firsts, got.First)
 		say(map[string]any{"ok": true, "notes": []string{"Find Osmo once"}})
+	case "POST /api/setup/remember":
+		say(struct{}{})
+	case "POST /api/setup/back":
+		p.back = true
+		say(struct{}{})
+	case "POST /api/setup/accounts/give":
+		say(map[string]any{"home": nil})
+	case "POST /api/setup/accounts/take":
+		say(struct{}{})
 	case "GET /api/setup/files":
 		say(map[string]any{"files": p.files})
 	case "GET /api/setup/file":
