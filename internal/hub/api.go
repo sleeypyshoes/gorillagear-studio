@@ -261,6 +261,15 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 		}
 		return Opened{}, nil
 	}
+	if a.ID == throughSync && a.Framed && !onScreen && !a.HasPage { // it only has a page once it is started for one
+		var err error
+		h.starting.Lock()
+		a, err = h.startQuietly(r.Context(), a)
+		h.starting.Unlock()
+		if err != nil {
+			return Opened{}, err
+		}
+	}
 	if !a.HasPage {
 		return Opened{}, problem(http.StatusConflict, "%s has no page yet, so it only opens on the machine it's on.", a.Name)
 	}
@@ -284,7 +293,10 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	if onScreen {
 		host = "127.0.0.1"
 	}
-	page := pageOf(a, ask.View, host, isLocal(r))
+	page, err := h.pageFor(r, a, ask.View, host)
+	if err != nil {
+		return Opened{}, err
+	}
 	if onScreen && h.openPage(page, "", &full) == nil {
 		return Opened{}, nil
 	}
@@ -340,10 +352,10 @@ func (h *Hub) section(r *http.Request) (Opened, error) {
 	if a.ID == thePrompter {
 		h.tellPrompter(r.Context())
 	}
-	if a.HereOnly && !isLocal(r) {
-		return Opened{}, problem(http.StatusConflict, "%s opens on the machine itself for now.", a.Name)
+	page, err := h.pageFor(r, a, ask.View, hostOnly(r))
+	if err != nil {
+		return Opened{}, err
 	}
-	page := pageOf(a, ask.View, hostOnly(r), isLocal(r))
 	return Opened{URL: page + "?in=studio"}, nil
 }
 
@@ -647,6 +659,9 @@ func (h *Hub) change(r *http.Request) error {
 			return err
 		}
 		h.partsToo(*ask.Open)
+		if !*ask.Open {
+			h.closeThroughs()
+		}
 	}
 	return nil
 }

@@ -30,6 +30,8 @@ The first line pretends to be the three apps and a shoot being synced. Other sce
 
 The person sees one app. Each part is still a program of its own, started without a window and shown in a frame of Studio's page (`internal/hub/web/sections.js`). It gets no icon, and no line in the list of apps. What each says about itself is copied to a `Parts` folder: beside the hub on Windows, and in `/Library/Application Support/GORILLAGEAR Studio` on a Mac, where the parts are too. A part named there leaves updating to Studio.
 
+AnySync's page answers its own machine only. For other devices Studio opens a port in front of it, from 8071 (`internal/hub/through.go`), with the same PIN and rules as Studio's own page, and marks what it passes on, so that AnySync keeps to the folders footage is kept in and opens nothing on that machine's screen. It needs AnySync 0.25.0. The real AnySync used from a phone and a laptop: `node internal/hub/sync-away.test.mjs /tmp/hub <AnySync's src/main/main.js>`.
+
 The Update button (`internal/hub/update.go`) gets the newest release's installer, checks it, asks every part to close, and runs it. A part refuses while it is in the middle of something, and then nothing is changed. The installers ask the same way, with `gorillagear-studio --close-parts`. Going back runs the installer of the release before. It looks for a new version every half hour while a page is open, and when Studio is opened again: on Windows it runs on after its window is closed.
 
 `packaging/build_pi.py` packs the hub and every part for a Pi, with an `install.sh` that starts them with the Pi. Each version has

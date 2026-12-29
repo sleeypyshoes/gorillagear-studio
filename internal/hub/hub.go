@@ -118,6 +118,7 @@ type Hub struct {
 	toldOthers sync.Map // which parts of a phone were told to let other devices in, or not
 	entries    entries  // for the windows of a linked machine
 	guests     guests
+	throughs   throughs    // the ports by which other devices reach AnySync
 	calling    meetingLine // to where a guest from anywhere is met
 	podcast    *podcasts
 	linkedMu   sync.Mutex
@@ -332,6 +333,7 @@ func (h *Hub) Close() {
 	}
 	h.mu.Unlock()
 	h.closeDoor()
+	h.closeThroughs()
 	h.server.Shutdown(ctx)
 	h.premiere.Close()
 	h.hearing.Close()
