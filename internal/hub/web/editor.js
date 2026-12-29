@@ -8,6 +8,7 @@ import { soundsActions, soundsPage } from './sounds.js';
 const APPS = { premiere: 'Premiere Pro', resolve: 'DaVinci Resolve', finalcut: 'Final Cut Pro' };
 const STEPS = [['cut', 'Cut it down', 'cutting it down'], ['graphics', 'Graphics', 'adding the graphics'], ['sound', 'Sound', 'setting the sound'], ['subtitles', 'Subtitles', 'adding the subtitles'], ['shorts', 'Shorts', 'making the shorts']];
 const UPLOAD = { YouTube: 'https://www.youtube.com/upload', TikTok: 'https://www.tiktok.com/upload', Instagram: 'https://www.instagram.com/', Facebook: 'https://www.facebook.com/' };
+const FEW = 5; // of what has been done, before See more
 const QUIET = 10 * 60e3; // this long with nothing done, and it isn't said to be at it
 
 const ok = (text) => `<p class="iv-state n"><span class="oktick">${icon.tick}</span><span>${text}</span></p>`;
@@ -16,6 +17,7 @@ const plain = (text) => `<p class="iv-state n"><i></i><span>${text}</span></p>`;
 const warn = (text, more = '') => `<div class="pj-warn">${icon.warn}<div><p>${text}</p>${more}</div></div>`;
 const length = (s) => (s ? minutes(0, Math.round(s) * 1000) : '');
 const clock = (at) => { const d = new Date(at), today = new Date().toDateString() === d.toDateString(); return today ? d.toTimeString().slice(0, 5) : d.toLocaleDateString([], { day: 'numeric', month: 'short' }); };
+const stamp = (at) => { const day = clock(at), time = new Date(at).toTimeString().slice(0, 5); return day === time ? time : `${day}, ${time}`; };
 const picks = (list, label) => `<div class="iv-qs" role="group" aria-label="${label}">${list.map(([what, name, under, on, more = '']) => `<button class="iv-q wq" data-do="${what}"${more} aria-pressed="${!!on}"><span>${name}<small>${under}</small></span></button>`).join('')}</div>`;
 const sayIt = (words) => `<div class="iv-row iv-on"><p>“${esc(words)}”</p>${button('copytext', 'Copy', '', ` data-text="${esc(words)}"`)}</div>`;
 
@@ -30,7 +32,7 @@ export function editorPage({ data, ui, here, org }) {
   const one = (id, name, n = '') => `<button class="b" data-do="edtab" data-to="${id}" aria-pressed="${tab === id}">${name}${n && `<span class="tn">${n}</span>`}</button>`;
   const head = `<div class="pj-head">${title(esc(e.name), `In ${APPS[e.app]}${e.named ? `, with ${esc(e.named)}` : ''}${data.other ? `, on ${esc(data.machine)}` : ''}`)}<div class="pj-buttons">${button('edsetup', 'Change app or AI', 'q')}${button('edother', 'Another project', 'q')}</div></div>
 <div class="seg ed-tabs" role="group" aria-label="Editor">${one('edit', 'Edit')}${one('videos', 'Videos', e.videos.length || '')}${one('posts', 'Posts', e.videos.length ? `${good} of ${e.videos.length}` : '')}${one('sounds', 'Sounds')}</div>`;
-  return head + (tab === 'videos' ? videos(data, e, ui, org) : tab === 'posts' ? posts(data, e, ui) : tab === 'sounds' ? soundsPage({ ui, here, other: data.other && data.machine, within: true }) : edit(data, e));
+  return head + (tab === 'videos' ? videos(data, e, ui, org) : tab === 'posts' ? posts(data, e, ui) : tab === 'sounds' ? soundsPage({ ui, here, other: data.other && data.machine, within: true }) : edit(data, e, ui));
 }
 
 // ---- Where, and who
@@ -77,7 +79,7 @@ function lanes(e) {
   const long = Math.max(1, ...e.lanes.flatMap((l) => l.pieces.map((p) => p[1]))), v = e.videos.find((x) => x.kind === 'long');
   if (!e.lanes.length) return '';
   const place = ([from, to]) => `left:${(from / long * 100).toFixed(2)}%;width:${Math.max(0.25, (to - from) / long * 100).toFixed(2)}%`;
-  return `<div class="lanes" role="img" aria-label="The timeline, ${length(long)} long">${e.lanes.map((l) => `<div class="ln"><span class="m">${esc(l.name)}</span><div class="lt">${l.pieces.map((p) => `<i class="${l.kind}" style="${place(p)}"></i>`).join('')}</div></div>`).join('')}</div>
+  return `<div class="lanes" role="img" aria-label="The timeline, ${length(long)} long">${e.lanes.map((l) => `<div class="ln"><span class="m" title="${esc(l.name)}">${esc(l.name)}</span><div class="lt">${l.pieces.map((p) => `<i class="${l.kind}" style="${place(p)}"></i>`).join('')}</div></div>`).join('')}</div>
 <div class="iv-row m sm ed-under"><span class="iv-time">0:00</span><span>${esc(v?.name || '')}</span><span class="iv-time">${length(long)}</span></div>`;
 }
 
@@ -90,7 +92,7 @@ function opening(data, e) {
   return `<div class="ed-open">${o.done && !o.video ? ok('It’s on the screen in Premiere') : ''}${o.problem && !o.video ? warn(esc(o.problem)) : ''}<div class="iv-acts">${button('edpremiere', 'Open in Premiere', e.ready || e.videos.some((v) => v.timeline) ? '' : 'p')}</div>${o.newer ? `<p class="m">There’s a newer edit than the one in Premiere. Bringing it in adds new timelines, and what you’ve done stays.</p>${button('edpremiere', 'Bring in the newer one', '', ' data-on="true"')}` : ''}</div>`;
 }
 
-function edit(data, e) {
+function edit(data, e, ui) {
   const name = esc(e.named || ''), app = APPS[e.app], now = STEPS.find(([id]) => e.steps[id]?.state === 'now'), quiet = data.at - (e.last || 0) > QUIET && !data.busy;
   let say, under, act = '';
   if (e.ready) [say, under] = ['The edit is ready to watch', `Watch it through in ${app} and change what you like, then look at the videos.`];
@@ -110,7 +112,7 @@ function edit(data, e) {
   const ready = !helped(e) && !e.ready ? button('edready', 'It’s finished', '', ' data-on="true"') : '';
   return `<div class="iv"><div><section class="panel" id="ed-now"><div class="iv-row ed-nowline"><h2 role="status">${say}</h2>${act}</div><p class="m">${under}</p>${opening(data, e)}${lanes(e)}
 ${e.ready || e.videos.length ? `<div class="iv-acts">${button('edtab', 'See the videos', e.ready ? 'p' : '', ' data-to="videos"')}${ready}</div>` : `<div class="iv-acts">${helped(e) ? '' : button('edtab', 'Add your videos', data.premiere.edit?.can && e.app === 'premiere' ? '' : 'p', ' data-to="videos"')}${ready}</div>`}</section>
-<section class="panel" id="ed-log"><h2>What’s been done</h2><div>${e.log.slice(0, 40).map((l) => `<div class="did"><span class="iv-time m">${clock(l.at)}</span><span>${esc(l.what)}</span><span class="m">${esc(l.by || 'You')}</span></div>`).join('')}</div></section></div>
+<section class="panel" id="ed-log"><h2>What’s been done</h2><div>${e.log.slice(0, ui.edAll ? undefined : FEW).map((l) => `<div class="did"><span>${esc(l.what)}</span><span class="m">${esc(l.by || 'You')}</span><span class="iv-time m">${stamp(l.at)}</span></div>`).join('')}</div>${e.log.length > FEW ? button('edlog', ui.edAll ? 'See less' : `See more (${e.log.length - FEW})`, 'q', ` aria-expanded="${!!ui.edAll}"`) : ''}</section></div>
 <div><section class="panel" id="ed-steps"><h2>Steps</h2>${STEPS.map(step).join('')}</section>${ask}</div></div>`;
 }
 
@@ -322,6 +324,7 @@ export function editorActions({ ui, call, refresh, show, say, data, org }) {
     edpremiere: (d) => post('premiere', { on: d.on === 'true' }),
     edxml: (d) => asks('xml', 'Saving the XML', { video: d.video }),
     eddrop: (d) => org().away([d.video], 'delete'),
+    edlog: () => { ui.edAll = !ui.edAll; show(); },
     edadd: () => { ui.edAdd = true; show(); },
     edkind: (d) => { ui.edKind = d.to; show(); },
     edpost: (d) => { ui.edVideo = d.video; go('posts'); },

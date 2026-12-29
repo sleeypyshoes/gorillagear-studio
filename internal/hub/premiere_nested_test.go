@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
@@ -69,12 +70,46 @@ func TestTimelinesInsideTimelines(t *testing.T) {
 	}
 
 	// Pictures, not a graphic
-	if rows := lanes(on["whole"], all); rows[0].Name != "Graphics" || rows[1].Name != "Video 1" {
+	if rows := lanes(tracksOf(on["whole"]), all); rows[0].Name != "Graphics" || rows[1].Name != "Video 1" {
 		t.Error(rows)
 	}
 	// One inside itself comes to an end
 	on["storm"] = []premiere.Clip{{Source: "Whole", Start: 0, End: 30}}
 	if _, err := flatten("whole", all, read); err != nil {
 		t.Error(err)
+	}
+}
+
+// tracksOf sorts clips onto the tracks they say they are on.
+func tracksOf(clips []premiere.Clip) []premiere.Track {
+	out := []premiere.Track{}
+	for _, c := range clips {
+		i := slices.IndexFunc(out, func(t premiere.Track) bool { return t.Video == c.Video && t.Index == c.Track })
+		if i < 0 {
+			i, out = len(out), append(out, premiere.Track{Video: c.Video, Index: c.Track})
+		}
+		out[i].Clips = append(out[i].Clips, c)
+	}
+	return out
+}
+
+// A cut made by a person from AnySync's multicam, as Premiere tells it: its camera is no graphic, and tracks keep their names.
+func TestLanesOfAMulticam(t *testing.T) {
+	all := []premiere.Timeline{{ID: "cut", Name: "Full cut", Length: 60}, {ID: "cams", Name: "So India has[1]-Script 1 - multicam, recording 1 (used by Auto cut)", Length: 90}, {ID: "sync", Name: "Script 1 - Everything in sync", Length: 90}}
+	cam := premiere.Clip{Name: "So India has[2]-Script 1 - multicam, recording 1 (used by Auto cut)", Source: "Script 1 - multicam, recording 1 (used by Auto cut)", End: 60, In: 80, Video: true}
+	rows := lanes([]premiere.Track{
+		{Video: true, Index: 0, Name: "Video 1", Clips: []premiere.Clip{cam}},
+		{Video: true, Index: 1, Name: "Graphics 1", Clips: []premiere.Clip{{Media: `C:\Tear left.mov`, End: 2}, {Media: `C:\Strap.aegraphic`, Start: 3, End: 4}}},
+		{Video: true, Index: 2, Name: "Video 3", Clips: []premiere.Clip{{Source: "Graphic", End: 2}}},
+		{Video: true, Index: 3, Name: "Empty"},
+		{Index: 0, Name: "Audio 1", Clips: []premiere.Clip{{Source: "Script 1 - Everything in sync", End: 60}}},
+		{Index: 1, Name: "Whooshes", Clips: []premiere.Clip{{Media: `C:\01.wav`, End: 1}}},
+	}, all)
+	got := []string{}
+	for _, r := range rows {
+		got = append(got, r.Name+"/"+r.Kind)
+	}
+	if want := []string{"Graphics/graphics", "Graphics 1/graphics", "Video 1/video", "Sound 1/sound", "Whooshes/sound"}; !slices.Equal(got, want) {
+		t.Error(got)
 	}
 }
