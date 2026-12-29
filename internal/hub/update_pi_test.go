@@ -83,6 +83,22 @@ func TestAPiUpdatesWithoutAPassword(t *testing.T) {
 	}
 }
 
+// One that was skipped is newer than the one that is still there.
+func TestAPiOffersToGoBackToTheVersionItKept(t *testing.T) {
+	h, _ := newHub(t, suite.Pi)
+	releasesOf(t, h, realSum, next(Version), Version, "0.12.0", "0.11.0")
+	base := aPi(t, h)
+	h.look()
+	if u := h.updateNow(); u.Back != "0.12.0" {
+		t.Errorf("with none kept it is the newest before this one, not %q", u.Back)
+	}
+	write(t, filepath.Join(base, "versions", "0.11.0", ".ready"), "")
+	h.look()
+	if u := h.updateNow(); u.Back != "0.11.0" || u.Version != next(Version) {
+		t.Errorf("%+v", u)
+	}
+}
+
 func TestAPiGoesBackIfAPartDoesntStart(t *testing.T) {
 	h, _ := newHub(t, suite.Pi)
 	base := aPi(t, h)
