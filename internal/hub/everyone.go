@@ -31,6 +31,9 @@ func (h *Hub) fars() []far {
 		list = append(list, far{id: "other", name: h.linkedName(), kind: s.LinkKind, base: s.Link, token: s.LinkToken})
 	}
 	for _, b := range s.Beside {
+		if b.Form == "" && strings.Contains(strings.ToLower(b.Name), "ipad") { // an older app says so only by its name
+			b.Form = "tablet"
+		}
 		list = append(list, far{id: b.ID, name: b.Name, kind: b.Kind, form: b.Form, base: b.Address, token: b.Token})
 	}
 	alike := func(name string) (n int) {
