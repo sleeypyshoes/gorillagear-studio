@@ -234,7 +234,7 @@ export function organiser({ el, show, say, page: pageNow }) {
   }
 
   // ---- Dragging: with a mouse from anywhere on a row, with a finger from its grip
-  let start = null, finger = null, swallow = false, hold = 0, spring = 0, ghost = null;
+  let last = null, start = null, finger = null, swallow = false, hold = 0, spring = 0, ghost = null;
   const keyOf = (t) => { const r = t?.closest?.('[data-row],[data-tree]'); return r ? r.dataset.row ?? r.dataset.tree : undefined; };
 
   function target(x, y, keys) {
@@ -335,6 +335,10 @@ export function organiser({ el, show, say, page: pageNow }) {
     const stop = () => { e.stopImmediatePropagation(); e.preventDefault(); };
     if (swallow) { swallow = false; stop(); return; }
     const row = e.target.closest('[data-row]');
+    // A second click in the same place names what the first one was on, though that may have opened it by now
+    const again = last && e.detail > 1 && e.timeStamp - last.t < 500 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 8 ? get(last.key) : null, on = keyOf(e.target.closest('.go1,.tn'));
+    last = !again && get(on) && e.pointerType !== 'touch' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !o.choosing ? { key: on, t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
+    if (again && page.renames(again)) { stop(); page.shut?.(); if (page.at() !== again.parent) go(again.parent); rename(again.key); return; }
     if (row && get(row.dataset.row) && e.target.closest('.go1') && (e.shiftKey || e.ctrlKey || e.metaKey || o.choosing)) { stop(); tick(row.dataset.row, e.shiftKey); return; }
     const b = e.target.closest('[data-org]');
     if (!b) return;
@@ -466,8 +470,8 @@ ${fixed(page.all, picture(page.item, 1), 'data-org="go"', page.at() === null, TO
       const cls = ['fr', more.cls, sel && 'sel', (o.clip?.cut && o.clip.keys.includes(x.key) || o.drag?.keys.includes(x.key)) && 'dim'].filter(Boolean).join(' ');
       lines.push(x.key);
       const open = o.ren === x.key ? `<input class="field" id="rename" aria-label="New name" value="${name}" maxlength="80" autocomplete="off">`
-        : `<button class="go1 ${more.press ? more.press.cls || '' : ''}" id="go-${key}" ${more.press ? more.press.attrs : `data-org="go" data-key="${key}"`}>${more.num ? `<span class="n m">${more.num}</span>` : ''}${more.drawing ?? (more.num ? '' : picture(x.kind))}<span class="ws"><strong>${name}</strong><span class="m">${esc(more.sub ?? (o.q ? `${WORD[x.kind][0].toUpperCase()}${WORD[x.kind].slice(1)} in ${path(x.parent).map((y) => y.name).join(' › ') || (x.parent === LOOSE ? where(LOOSE) : page.name)}` : x.sub))}</span></span></button>`;
-      return `<section class="${cls}" id="row-${key}" data-row="${key}"><button class="tick" data-org="tick" data-key="${key}" aria-pressed="${sel}" aria-label="Select ${name}"><i>${icon.small}</i></button>${open}${more.extra || ''}${more.act || ''}${dots(`data-org="dots" data-key="${key}"`, x.name)}<span class="grip" aria-hidden="true">${icon.grip}</span></section>`;
+        : `<button class="go1 ${more.press ? more.press.cls || '' : ''}" id="go-${key}" ${more.press ? more.press.attrs : `data-org="go" data-key="${key}"`}>${more.num ? `<span class="n m">${more.num}</span>` : ''}${more.drawing ?? (more.num ? '' : picture(x.kind))}<span class="ws"><strong>${name}</strong>${more.lead ? '' : `<span class="m">${esc(more.sub ?? (o.q ? `${WORD[x.kind][0].toUpperCase()}${WORD[x.kind].slice(1)} in ${path(x.parent).map((y) => y.name).join(' › ') || (x.parent === LOOSE ? where(LOOSE) : page.name)}` : x.sub))}</span>`}</span></button>`;
+      return `<section class="${cls}" id="row-${key}" data-row="${key}"><button class="tick" data-org="tick" data-key="${key}" aria-pressed="${sel}" aria-label="Select ${name}"><i>${icon.small}</i></button>${more.lead || ''}${open}${more.extra || ''}${more.act || ''}${dots(`data-org="dots" data-key="${key}"`, x.name)}<span class="grip" aria-hidden="true">${icon.grip}</span></section>`;
     },
     /** What is found, or null if nothing is being looked for. */
     found() {

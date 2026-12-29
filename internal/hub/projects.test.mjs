@@ -39,6 +39,7 @@ async function walk(name, width, height, touch, port) {
     await (row ? page.locator('.fr:not(.in)', { has: page.locator(`strong:text-is("${row}")`) }).locator('[data-org=dots]') : page.locator('#dots')).click();
     await page.locator('.menu button', { has: page.locator(`span:text-is("${entry}")`) }).click();
   };
+  const toProjects = async () => { if (width < 600) await page.click('[data-do=more]'); await page.locator('.nav [data-to=projects]:visible').click(); };
   const out = () => page.locator('.crumbs button').last().click();
   const add = async (part) => { const n = await page.locator('.pj-part').count(); await page.fill('#pjadd', part); await page.keyboard.press('Enter'); await page.waitForFunction((x) => document.querySelectorAll('.pj-part').length === x, n + 1); };
   try {
@@ -75,18 +76,20 @@ async function walk(name, width, height, touch, port) {
     assert.equal(await page.evaluate(() => document.activeElement.dataset.by), '-1', 'the keyboard stays on Move up');
     await page.waitForSelector('.pj-open select[id^=script]');
     await page.selectOption('.pj-open select[id^=script]', { label: 'Why I bought it' });
-    await page.waitForFunction(() => /with a script/.test(document.querySelectorAll('.pj-name')[1].textContent));
+    await page.waitForFunction(() => /older than you think|on offer|Buy it now/.test(document.querySelector('.pj-said')?.textContent)); // its words, to read here
+    await page.click('[data-do=pjmore]');
+    await page.waitForSelector('.pj-scene');
     await page.click('.pj-scene:has-text("Bike on the stand")');
-    await page.waitForFunction(() => /scene: Bike on the stand/.test(document.querySelectorAll('.pj-name')[1].textContent));
+    await page.waitForFunction(() => /Scene: Bike on the stand/.test(document.querySelector('.pj-more').textContent));
     assert.equal(await page.locator('.pj-scene[aria-pressed=true] strong').textContent(), 'Bike on the stand');
     await page.waitForSelector('[data-do=pjready]');
     await shot('a-part');
     await page.click('.pj-scene:has-text("Evening glow")'); // a look takes the scene's place
-    await page.waitForFunction(() => /lights: Evening glow/.test(document.querySelectorAll('.pj-name')[1].textContent));
+    await page.waitForFunction(() => /Scene: Evening glow/.test(document.querySelector('.pj-more').textContent));
     assert.deepEqual(await page.locator('.pj-scene[aria-pressed=true] strong').allTextContents(), ['Evening glow']);
     await shot('a-part-with-a-look');
     await page.click('.pj-scene:has-text("Leave as it is")');
-    await page.waitForFunction(() => !/lights: |scene: /.test(document.querySelectorAll('.pj-name')[1].textContent));
+    await page.waitForFunction(() => !/Scene: /.test(document.querySelector('.pj-more').textContent));
     await page.waitForFunction(() => !document.querySelector('[data-do=pjready]'));
     await page.click('.pj-name:has-text("The bike")');
     // a planned day, and typing that isn't lost to the page looking again
@@ -100,7 +103,7 @@ async function walk(name, width, height, touch, port) {
     assert.equal(await page.inputValue('.pj-open input[id^=name]'), 'Out on the ro');
     await page.fill('.pj-open input[id^=name]', 'First ride');
     await page.locator('.pj-open input[id^=name]').blur();
-    await page.waitForFunction(() => /Freestyle, planned for/.test(document.querySelectorAll('.pj-name')[2].textContent));
+    await page.waitForFunction(() => /^Planned for/.test(document.querySelectorAll('.pj-state')[2].textContent.trim()));
     await page.click('.pj-name:has-text("First ride")');
 
     // sorting: older recordings show too when their name fits a part; the holiday isn't asked about
@@ -135,7 +138,7 @@ async function walk(name, width, height, touch, port) {
     await page.locator('.pj-back').click();
     await page.waitForSelector('.pj-part');
     assert.deepEqual(await parts(), ['Intro', 'The bike', 'First ride', 'Verdict'], 'undoing takes the new part away again');
-    assert.match((await states())[2], /^Filmed /);
+    assert.match((await states())[2], /^Recorded /);
 
     // a press while the page is still busy with the last one isn't lost
     await page.route('**/api/projects', async (r) => { await new Promise((done) => setTimeout(done, 700)); await r.continue(); });
@@ -146,11 +149,11 @@ async function walk(name, width, height, touch, port) {
     await page.locator('.pj-back').click();
     await page.waitForSelector('.pj-part', { timeout: 5000 });
     await page.unrouteAll({ behavior: 'wait' });
-    await page.waitForFunction(() => /^Still to film/.test(document.querySelector('.pj-part:last-child .pj-state').textContent.trim()));
+    await page.waitForFunction(() => /^Still to record/.test(document.querySelector('.pj-part:last-child .pj-state').textContent.trim()));
 
     // editing with a part missing, then adding it
     await press('Ready to edit');
-    await page.waitForFunction(() => /1 part isn’t filmed yet/.test(document.querySelector('.pj-title').textContent));
+    await page.waitForFunction(() => /1 part isn’t recorded yet/.test(document.querySelector('.pj-title').textContent));
     assert.match(await page.textContent('.pj-title'), /Verdict/);
     await shot('gap');
     await press('Start the edit now');
@@ -164,27 +167,57 @@ async function walk(name, width, height, touch, port) {
     await says('Put in Verdict');
     await page.locator('.pj-back').click();
     await press('Ready to edit');
-    await page.waitForFunction(() => /Filmed since: Verdict/.test(document.querySelector('main').textContent));
+    await page.waitForFunction(() => /Recorded since: Verdict/.test(document.querySelector('main').textContent));
     assert.match(await page.textContent('.pj-warn'), /Verdict is still being worked on/);
     await shot('filmed-since');
     await press('Add to my edit');
-    await says('Verdict: Recorded but not edited yet. The prompter that filmed it is still working on it.');
+    await says('Verdict: Recorded but not edited yet. The prompter that recorded it is still working on it.');
     await page.locator('.pj-back').click();
     await page.waitForSelector('.pj-part');
 
     // filming
-    await page.click('.pj-part:last-child .pj-film');
-    await says('Filming Verdict');
-    await page.waitForFunction(() => /Filming today: Verdict/.test(document.querySelector('.pj-bar').textContent));
-    assert.equal((await states())[3], 'Filming now');
+    await menu('Record more', 'Verdict');
+    await says('Verdict is on the prompter');
+    await page.waitForFunction(() => document.querySelector('.main').id === 'section', null, { timeout: 8000 }); // straight to the prompter
+    await toProjects();
+    await page.click('.pj-project');
+    await page.waitForSelector('.pj-part');
+    assert.equal((await states())[3], 'On the prompter now');
     await page.waitForFunction(() => !document.querySelector('.note'), null, { timeout: 9000 });
     await shot('filming');
-    await press('Finish filming');
+    await page.locator('.pj-part').last().locator('[data-do=pjfinish]').click();
     await says('Finished');
     await out();
     await page.waitForSelector('.pj-project');
-    assert.match(await page.textContent('.pj-project'), /All 4 parts filmed/);
+    assert.match(await page.textContent('.pj-project'), /All 4 parts recorded/);
     await shot('projects');
+
+    // playing a part, from its line: a waveform that can be pressed anywhere, and stopped
+    await page.click('.pj-project');
+    await page.locator('.pj-part').first().locator('.pj-play1').click();
+    const at = () => page.evaluate(() => Number(document.querySelector('.pj-wave input').value));
+    await page.waitForSelector('#pj-heard');
+    await page.waitForFunction(() => Number(document.querySelector('.pj-wave input').value) > 0.5);
+    await shot('playing');
+    assert.equal(await page.locator('.rows .pj-wave').count(), 0, 'the player is under the list, and nothing in it moved');
+    assert.match(await page.textContent('.pj-what'), /Intro.*Bike review/);
+    const foot = await page.evaluate(() => { const b = document.querySelector('#pj-heard').getBoundingClientRect(), nav = [...document.querySelectorAll('.low')].map((n) => n.getBoundingClientRect()).find((r) => r.height); return [b.height, b.bottom, nav ? nav.top : innerHeight]; });
+    const over = await page.evaluate(() => { const n = document.querySelector('.note')?.getBoundingClientRect(), b = document.querySelector('#pj-heard').getBoundingClientRect(); return !!n && n.bottom > b.top; });
+    assert.equal(over, false, 'a message is above the player');
+    assert.ok(foot[0] <= 72 && foot[1] <= foot[2], `the player is small and in sight: ${foot}`);
+    const wave = await page.locator('.pj-wave').boundingBox();
+    await page.mouse.click(wave.x + wave.width * 0.6, wave.y + wave.height / 2);
+    await page.waitForFunction(() => Number(document.querySelector('.pj-wave input').value) > 11);
+    await page.click('[data-do=pjpause]');
+    await page.waitForFunction(() => /Play/.test(document.querySelector('[data-do=pjpause]').textContent));
+    const was = await at();
+    await page.waitForTimeout(900);
+    assert.equal(await at(), was, 'paused');
+    await page.click('[data-do=pjpause]');
+    await page.waitForFunction((x) => Number(document.querySelector('.pj-wave input').value) > x, was);
+    await page.click('[data-do=pjhush]');
+    await page.waitForFunction(() => !document.querySelector('#pj-heard'));
+    await out();
 
     // files that haven't followed a folder yet: the page says what they wait for, and Try now asks again
     let tried = 0;
@@ -222,7 +255,7 @@ async function walk(name, width, height, touch, port) {
     await row('Bike review').locator('[data-do=bnback]').click();
     await says('Bike review is back');
     await page.click('.pj-back');
-    await page.waitForFunction(() => /All 4 parts filmed/.test(document.querySelector('.pj-project')?.textContent));
+    await page.waitForFunction(() => /All 4 parts recorded/.test(document.querySelector('.pj-project')?.textContent));
 
     // the recycle bin: a part goes with its recording, after a question that says so, and Undo brings both back
     await page.click('.pj-project');
@@ -232,9 +265,10 @@ async function walk(name, width, height, touch, port) {
     assert.equal((await parts()).length, 3);
     await press('Undo');
     await page.waitForFunction(() => document.querySelectorAll('.pj-part').length === 4);
-    assert.match((await states())[3], /^(Filmed|Being worked on)/, 'its recording is in it again');
+    assert.match((await states())[3], /^(Recorded|Being worked on)/, 'its recording is in it again');
     // a recording by itself goes without a question
     const before = asked.length;
+    await page.locator('.pj-part').last().locator('.pj-turn').click();
     await page.locator('.pj-part').last().locator('.fr.in [data-org=dots]').click();
     await page.locator('.menu button.bad').click();
     await says('is in the recycle bin');
@@ -285,7 +319,7 @@ async function walk(name, width, height, touch, port) {
     await page.waitForFunction(() => { const t = document.querySelector('main').textContent; return /Verdict was left out\. Recorded but not edited yet/.test(t) && !/First ride was left out|Making the edit/.test(t); }, null, { timeout: 50000 });
     await shot('by-itself');
     await page.locator('.pj-back').click();
-    await page.waitForFunction(() => /^Filmed/.test(document.querySelectorAll('.pj-state')[2].textContent.trim()), null, { timeout: 50000 });
+    await page.waitForFunction(() => /^Recorded/.test(document.querySelectorAll('.pj-state')[2].textContent.trim()), null, { timeout: 50000 });
 
     // the same list on a second machine, which then does something of its own
     const second = join(dir, 'second'), there = `http://127.0.0.1:${port + 10}/`;
@@ -331,7 +365,7 @@ async function walk(name, width, height, touch, port) {
     await press('Undo');
     await page.waitForFunction(() => document.querySelectorAll('.pj-part').length === 4);
     await page.click('.pj-part:last-child .pj-film');
-    await page.waitForFunction(() => /Filming today: Outtakes/.test(document.querySelector('.pj-bar').textContent));
+    await says('Outtakes is on the prompter');
     assert.deepEqual(calls, []);
     assert.deepEqual(errors, []);
     console.log('ok  ', name);

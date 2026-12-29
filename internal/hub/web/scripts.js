@@ -145,6 +145,8 @@ export function scriptActions({ ui, call, refresh, show, say, projects, here, or
     looked: async () => { if (Date.now() - looked > 8000) { await look(); show(); } },
     typing(t) { if (t.id === 'scwords' || t.id === 'scname') { typed(); const n = count(ui.script.now), p = document.getElementById('sccount'); if (n) p.textContent = words(n); } },
     at: (key) => { ui.script = null; ui.at.scripts = key; },
+    /** Open one to edit, from another page. */
+    edit: (s) => open({ id: idOf(s), of: s }),
     html: () => (ui.script && !ui.kept ? writePage(ui.script) : thingPage({ ui, page, org: org(), find: 'Find a script, or words in one', problem: projects()?.error || problem,
       empty: looked ? 'No scripts yet. Press New script to write your first.' : 'Looking for your scripts',
       row: (x) => org().row(x, { press: { attrs: `data-do="scopen" data-key="${esc(x.key)}"` }, ...(org().o.q && lines.of.get(x.id) && lines.q === org().o.q ? { sub: `“${lines.of.get(x.id)}”` } : {}),
