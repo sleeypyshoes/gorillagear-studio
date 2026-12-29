@@ -1,0 +1,293 @@
+{
+ "room": {
+  "w": 10.75,
+  "d": 4.675,
+  "h": 2.925,
+  "outline": [
+   [
+    0,
+    0
+   ],
+   [
+    10.75,
+    0
+   ],
+   [
+    10.75,
+    4.375
+   ],
+   [
+    4.2,
+    4.375
+   ],
+   [
+    4.2,
+    4.675
+   ],
+   [
+    1.5,
+    4.675
+   ],
+   [
+    1.5,
+    4.375
+   ],
+   [
+    0,
+    4.375
+   ]
+  ]
+ },
+ "pieces": [
+  {
+   "kind": "block",
+   "name": "Rug",
+   "file": "studio/rug",
+   "x": 5.312,
+   "y": 2.214,
+   "z": 0.0,
+   "w": 4.0,
+   "d": 3.0,
+   "h": 0.05,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Sofa",
+   "file": "studio/sofa",
+   "x": 5.298,
+   "y": 1.366,
+   "z": 0.0,
+   "w": 2.22,
+   "d": 0.8,
+   "h": 0.9,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Armchair 1",
+   "file": "studio/armchair-1",
+   "x": 4.591,
+   "y": 3.186,
+   "z": 0.0,
+   "w": 0.71,
+   "d": 0.727,
+   "h": 0.804,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Armchair 2",
+   "file": "studio/armchair-2",
+   "x": 6.081,
+   "y": 3.183,
+   "z": 0.0,
+   "w": 0.71,
+   "d": 0.727,
+   "h": 0.804,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Round table",
+   "file": "studio/round-table",
+   "x": 5.312,
+   "y": 2.314,
+   "z": 0.005,
+   "w": 0.8,
+   "d": 0.8,
+   "h": 0.452,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "TV unit",
+   "file": "studio/tv-unit",
+   "x": 5.407,
+   "y": 4.1,
+   "z": 0.0,
+   "w": 1.8,
+   "d": 0.4,
+   "h": 1.0,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "TV",
+   "file": "studio/tv",
+   "x": 5.412,
+   "y": 4.25,
+   "z": 1.302,
+   "w": 1.5,
+   "d": 0.1,
+   "h": 1.0,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Shelves 1",
+   "file": "studio/shelves-1",
+   "x": 4.492,
+   "y": 0.19,
+   "z": 0.0,
+   "w": 1.6,
+   "d": 0.4,
+   "h": 1.8,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Shelves 2",
+   "file": "studio/shelves-2",
+   "x": 6.192,
+   "y": 0.19,
+   "z": 0.0,
+   "w": 1.6,
+   "d": 0.4,
+   "h": 1.8,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Corner shelves",
+   "file": "studio/corner-shelves",
+   "x": 0.45,
+   "y": 0.15,
+   "z": 0.0,
+   "w": 0.9,
+   "d": 0.32,
+   "h": 2.49,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Tall shelves 1",
+   "file": "studio/tall-shelves-1",
+   "x": 2.25,
+   "y": 4.44,
+   "z": 0.0,
+   "w": 1.2,
+   "d": 0.4,
+   "h": 2.5,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Tall shelves 2",
+   "file": "studio/tall-shelves-2",
+   "x": 3.45,
+   "y": 4.44,
+   "z": 0.0,
+   "w": 1.2,
+   "d": 0.4,
+   "h": 2.5,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Backdrop",
+   "file": "studio/backdrop",
+   "x": 8.81,
+   "y": 2.141,
+   "z": 0.0,
+   "w": 2.819,
+   "d": 3.822,
+   "h": 2.83,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Cleat wall",
+   "file": "studio/cleat-wall",
+   "x": 7.248,
+   "y": 4.341,
+   "z": 0.3,
+   "w": 6.095,
+   "d": 0.068,
+   "h": 2.2,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Grey block, long",
+   "file": "studio/grey-block-long",
+   "x": 2.019,
+   "y": 0.4,
+   "z": 0.0,
+   "w": 2.0,
+   "d": 0.8,
+   "h": 0.7,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Grey block, corner",
+   "file": "studio/grey-block-corner",
+   "x": 0.6,
+   "y": 3.55,
+   "z": -0.0,
+   "w": 1.2,
+   "d": 1.65,
+   "h": 0.7,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Grey block, tall",
+   "file": "studio/grey-block-tall",
+   "x": 7.716,
+   "y": 0.25,
+   "z": 0.0,
+   "w": 0.8,
+   "d": 0.5,
+   "h": 2.0,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Grey block 1",
+   "file": "studio/grey-block-1",
+   "x": 8.516,
+   "y": 0.25,
+   "z": 0.0,
+   "w": 0.8,
+   "d": 0.5,
+   "h": 0.7,
+   "turn": 0
+  },
+  {
+   "kind": "block",
+   "name": "Grey block 2",
+   "file": "studio/grey-block-2",
+   "x": 9.316,
+   "y": 0.25,
+   "z": 0.0,
+   "w": 0.8,
+   "d": 0.5,
+   "h": 0.7,
+   "turn": 0
+  },
+  {
+   "kind": "door",
+   "name": "Opening, left wall",
+   "x": 0.03,
+   "y": 1.855,
+   "w": 1.73,
+   "d": 0.06,
+   "h": 2.07,
+   "z": 0,
+   "turn": 270
+  },
+  {
+   "kind": "door",
+   "name": "Opening, right wall",
+   "x": 10.72,
+   "y": 1.855,
+   "w": 1.73,
+   "d": 0.06,
+   "h": 2.07,
+   "z": 0,
+   "turn": 90
+  }
+ ]
+}

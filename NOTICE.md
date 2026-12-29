@@ -18,6 +18,16 @@ On Windows it can also hold what works with Premiere Pro: [premiere-pro-mcp](htt
 
 `internal/hub/web/vdoninja-sdk.min.js` is the [VDO.Ninja SDK](https://github.com/steveseguin/ninjasdk) 1.6.2, Copyright (c) 2025-2026 Steve Seguin, unchanged, under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/). Its source is in that repository and in the npm package [@vdoninja/sdk](https://www.npmjs.com/package/@vdoninja/sdk/v/1.6.2). Studio isn't affiliated with VDO.Ninja or endorsed by it.
 
+## In the room builder
+
+`internal/hub/web/room` is a page of its own. Each of these has its licence beside it:
+
+- `vendor`: [three.js](https://github.com/mrdoob/three.js) r170 and four of its examples (OrbitControls, GLTFLoader, BufferGeometryUtils, SkeletonUtils), unchanged, MIT, Copyright 2010-2024 three.js authors.
+- `models`: Kenney's [Furniture Kit](https://kenney.nl/assets/furniture-kit), CC0.
+- `people`: the mannequin and its animations from KayKit Character Animations by Kay Lousberg, CC0.
+- `sounds`: from Studio's own free sound effects, CC0.
+- `studio`: GORILLAGEAR Studio 001, a 3D model of GORILLAGEAR's own studio. Copyright GORILLAGEAR, all rights reserved: it is here for the room builder to show, and is not under the MIT licence.
+
 ## In the program itself
 
 Plug-ins that control kit run in [goja](https://github.com/dop251/goja), a JavaScript engine. It and what it uses are built in:
