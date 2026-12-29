@@ -249,6 +249,12 @@ func (h *Hub) onLinked(ctx context.Context, who connect.AI, t mcp.Tool, on strin
 	if o, ok := got.Said.(object); ok && o["request"] != nil && o["state"] == waiting {
 		o["next"] = "Nothing has happened yet. Tell the person what is waiting and where, then call check_request with this id and machine “" + p.Machine + "”."
 	}
+	// Whether it may speak goes by this machine, which it is connected to
+	if o, ok := got.Said.(object); ok {
+		if next, _ := o["next"].(string); strings.HasPrefix(next, recordingOn) {
+			o["next"] = h.quietWords(h.running().FilmingNow())
+		}
+	}
 	if len(got.Pictures) > 0 {
 		return h.namedAnswer(p.Machine, mcp.Pictures{Text: got.Said, Images: got.Pictures}, nil)
 	}

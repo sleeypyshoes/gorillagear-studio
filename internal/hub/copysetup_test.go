@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/ai"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/behave"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/plugins"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
@@ -320,6 +321,14 @@ func TestKeptTheSame(t *testing.T) {
 	look()
 	if k, _ := c.pi.aiStore().Key("auphonic"); k != "changed-on-the-pc" {
 		t.Error("to the Pi:", k)
+	}
+	// How an AI is to behave goes along, also back to how it comes
+	for _, words := range []string{"Always do two takes.", ""} {
+		c.pc.behaving().Change(func(r *behave.Rules) { r.Words = words })
+		look()
+		if r, set, _ := c.pi.behaving().Read(); r.Words != words || !set {
+			t.Error("how to behave:", r, set)
+		}
 	}
 	// Taken away here, it stays there and doesn't come back
 	c.pc.aiStore().SetKey("auphonic", "")
