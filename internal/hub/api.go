@@ -78,6 +78,14 @@ func (h *Hub) routes() http.Handler {
 	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, struct{}{}, h.change(r))
 	})
+	mux.HandleFunc("POST /api/cloud/signin", func(w http.ResponseWriter, r *http.Request) {
+		if !isLocal(r) {
+			answer(w, nil, problem(http.StatusForbidden, "Sign in on the machine itself."))
+			return
+		}
+		d, err := h.cloudSignIn(r.Context())
+		answer(w, d, err)
+	})
 	mux.HandleFunc("POST /api/update/look", func(w http.ResponseWriter, r *http.Request) {
 		u, err := h.lookNow(r)
 		answer(w, u, err)
