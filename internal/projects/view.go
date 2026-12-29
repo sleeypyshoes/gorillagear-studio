@@ -50,19 +50,20 @@ type ShownPart struct {
 }
 
 type Recording struct {
-	ID      string `json:"id"`
-	Key     string `json:"key,omitempty"` // for opening it
-	Name    string `json:"name"`
-	Started int64  `json:"started"`
-	Day     string `json:"day"`
-	Takes   int    `json:"takes"`
-	Cameras int    `json:"cameras"`
-	Clips   int    `json:"clips,omitempty"`
-	Status  string `json:"status,omitempty"` // as a shoot's, or nothing if it isn't here
-	HasEdit bool   `json:"has_edit"`
-	Here    bool   `json:"here"`             // its folder can be read right now
-	New     bool   `json:"new"`              // it came after the edit was started
-	Places  int    `json:"places,omitempty"` // how many parts it is in, if more than one
+	ID      string     `json:"id"`
+	Key     string     `json:"key,omitempty"` // for opening it
+	Name    string     `json:"name"`
+	Started int64      `json:"started"`
+	Day     string     `json:"day"`
+	Takes   int        `json:"takes"`
+	Cameras int        `json:"cameras"`
+	Clips   int        `json:"clips,omitempty"`
+	Status  string     `json:"status,omitempty"` // as a shoot's, or nothing if it isn't here
+	HasEdit bool       `json:"has_edit"`
+	Here    bool       `json:"here"`             // its folder can be read right now
+	New     bool       `json:"new"`              // it came after the edit was started
+	Got     shoots.Got `json:"got"`              // its clips, its sync and its copies
+	Places  int        `json:"places,omitempty"` // how many parts it is in, if more than one
 }
 
 type Loose struct {
@@ -109,7 +110,7 @@ func recording(s shoots.Shoot) Recording {
 		}
 	}
 	return Recording{ID: ID(s), Key: s.Key, Name: s.Name, Started: s.Started, Day: Day(s.Started), Takes: len(s.Takes), Cameras: cameras,
-		Status: s.Status, HasEdit: s.HasEdit, Clips: s.Clips, Here: true}
+		Status: s.Status, HasEdit: s.HasEdit, Clips: s.Clips, Here: true, Got: s.Got()}
 }
 
 func (b *book) view(list []shoots.Shoot, now time.Time) View {

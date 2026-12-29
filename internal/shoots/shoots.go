@@ -39,22 +39,23 @@ const (
 const maxShoots = 50
 
 type Shoot struct {
-	Key     string   `json:"key"` // the hub's own handle for this folder
-	ID      string   `json:"id"`
-	Name    string   `json:"name"`
-	Started int64    `json:"started"`
-	Status  string   `json:"status"`
-	Machine string   `json:"machine,omitempty"` // the one doing the work
-	Changed int64    `json:"changed,omitempty"` // when jobs.json last moved
-	Updated bool     `json:"updated,omitempty"` // jobs.json says so itself
-	Moving  bool     `json:"moving,omitempty"`  // seen to change while the hub was watching
-	Steps   []Step   `json:"steps"`
-	Notes   []string `json:"notes"`
-	Devices []Device `json:"devices"`
-	Takes   []Take   `json:"takes"`
-	HasEdit bool     `json:"has_edit"`
-	Import  string   `json:"import,omitempty"` // the edit is a Premiere project with nothing in it yet: the timeline to bring in
-	Clips   int      `json:"clips,omitempty"`  // only for footage nobody made a shoot.json for
+	Key      string   `json:"key"` // the hub's own handle for this folder
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Started  int64    `json:"started"`
+	Status   string   `json:"status"`
+	Machine  string   `json:"machine,omitempty"` // the one doing the work
+	Changed  int64    `json:"changed,omitempty"` // when jobs.json last moved
+	Updated  bool     `json:"updated,omitempty"` // jobs.json says so itself
+	Moving   bool     `json:"moving,omitempty"`  // seen to change while the hub was watching
+	Steps    []Step   `json:"steps"`
+	Notes    []string `json:"notes"`
+	Devices  []Device `json:"devices"`
+	Takes    []Take   `json:"takes"`
+	HasEdit  bool     `json:"has_edit"`
+	Import   string   `json:"import,omitempty"` // the edit is a Premiere project with nothing in it yet: the timeline to bring in
+	BackedUp int64    `json:"-"`                // when every file of it was found in the Drive, or 0
+	Clips    int      `json:"clips,omitempty"`  // only for footage nobody made a shoot.json for
 	// Who was in it and what came of each one's recording, for an interview by link.
 	Interview *interview.About `json:"interview,omitempty"`
 	For       For              `json:"-"` // the part of a running order it was filmed for, if it says
@@ -312,6 +313,7 @@ func readJobs(root *os.Root, s *Shoot) {
 		Version int      `json:"version"`
 		Machine string   `json:"machine"`
 		Updated int64    `json:"updated"`
+		Backed  int64    `json:"backed_up"`
 		Steps   []Step   `json:"steps"`
 		Notes   []string `json:"notes"`
 	}
@@ -327,6 +329,7 @@ func readJobs(root *os.Root, s *Shoot) {
 		s.Status = Newer
 		return
 	}
+	s.BackedUp = file.Backed
 	s.Machine, s.Changed = file.Machine, info.ModTime().UnixMilli()
 	if s.Updated = file.Updated > 0; s.Updated {
 		s.Changed = file.Updated

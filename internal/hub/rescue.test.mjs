@@ -178,7 +178,7 @@ async function menu(port) {
     await page.goto(base);
     await page.click('.nav [data-to=projects]');
     await page.locator('.fr .go1').first().click();
-    await page.locator('.pj-turn').first().click();
+    await page.locator('[data-do=pjtakes]').first().click();
     await page.locator('.fr.in').first().click({ button: 'right' });
     await page.locator('.menu button', { hasText: 'Repair a video in it' }).click();
     await page.waitForFunction(() => /Choose the broken video[^]*shoots/.test(document.querySelector('main').textContent));
