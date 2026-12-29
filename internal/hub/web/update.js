@@ -12,7 +12,7 @@ export function updateRow(here, row) {
   const name = `GORILLAGEAR Studio ${esc(here.version)}`;
   if (u.doing) return row(name, 'Getting the update. You can carry on until it’s here.', `<span role="status">${u.percent || 0}%</span>`);
   const check = `<button class="b" data-do="updatelook">Check now</button>`;
-  const said = u.problem ? `<span role="alert" style="color:var(--error-text)">${esc(u.problem)}</span>` : u.version ? `${esc(u.version)} is ready. It updates the Prompter, Cameras, Lights and Sync too, and keeps your settings.` : u.unsure ? 'Studio couldn’t check for a new version. Is this machine on the internet?' : u.looked ? 'You have the newest version. It updates every part together.' : 'Looking for a new version.';
+  const said = u.problem ? `<span role="alert" style="color:var(--error-text)">${esc(u.problem)}</span>` : u.version ? `${esc(u.version)} is ready. It updates the Prompter, Cameras, Room and Sync too, and keeps your settings.` : u.unsure ? 'Studio couldn’t check for a new version. Is this machine on the internet?' : u.looked ? 'You have the newest version. It updates every part together.' : 'Looking for a new version.';
   return row(name, said, `<div class="opts">${u.version ? `${news(u)}${button(u.version, `Update to ${esc(u.version)}`, ' p')}` : check}${u.back ? `<button class="b q" data-do="goback" data-to="${esc(u.back)}">Go back to ${esc(u.back)}</button>` : ''}</div>`);
 }
 

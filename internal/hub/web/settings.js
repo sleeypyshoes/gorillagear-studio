@@ -35,7 +35,7 @@ export const ENTRIES = [
 export const CLIPS = { id: 'clips', name: 'Clips coming in', say: 'From a card, or from a camera over Wi-Fi.', parts: [{ app: 'piprompter' }] };
 
 const OPENS = { prompter: 'prompter', cameras: 'cameras', lights: 'cameras', podcast: 'sound', sync: 'sync', editor: 'accounts', projects: 'storage' };
-const PAGES = { prompter: 'Prompter', cameras: 'Cameras', lights: 'Lights', podcast: 'Podcast', sync: 'Sync', editor: 'Editor', projects: 'Projects', clips: 'clips' };
+const PAGES = { prompter: 'Prompter', cameras: 'Cameras', lights: 'Room', podcast: 'Podcast', sync: 'Sync', editor: 'Editor', projects: 'Projects', clips: 'clips' };
 export const entryOf = (id) => ENTRIES.find((e) => e.id === id);
 
 /** Goes to Settings: at an entry, or at the one for the page someone was on. */

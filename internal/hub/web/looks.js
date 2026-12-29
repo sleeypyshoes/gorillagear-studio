@@ -6,7 +6,7 @@ import { esc } from './page.js';
 const says = (l) => [l.lights ? `${l.lights} light${l.lights === 1 ? '' : 's'}` : 'All lights off', l.kelvin && `${l.kelvin}K`, l.moving && 'with an animation', l.theirs && `for ${l.theirs}`].filter(Boolean).join(', ');
 
 /** The switch between the two, at the top of both. */
-export const lightsBar = (page, cls = '') => `<div class="sec-bar ${cls}"><div class="seg two-up" role="group" aria-label="Which one"><span class="thumb" style="transform:translateX(${page === 'looks' ? 100 : 0}%)" aria-hidden="true"></span>${[['lights', 'Lights'], ['looks', 'Looks']].map(([id, name]) => `<button data-do="page" data-to="${id}" aria-pressed="${page === id}">${name}</button>`).join('')}</div></div>`;
+export const lightsBar = (page, cls = '') => `<div class="sec-bar ${cls}"><div class="seg two-up" role="group" aria-label="Which one"><span class="thumb" style="transform:translateX(${page === 'looks' ? 100 : 0}%)" aria-hidden="true"></span>${[['lights', 'Room'], ['looks', 'Looks']].map(([id, name]) => `<button data-do="page" data-to="${id}" aria-pressed="${page === id}">${name}</button>`).join('')}</div></div>`;
 
 export function lookActions({ ui, call, refresh, show, say, projects, org, bin, openProject }) {
   ui.at ||= {};

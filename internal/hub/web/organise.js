@@ -46,6 +46,7 @@ export function organiser({ el, show, say, page: pageNow }) {
   const inside = (key) => kids.get(key) || [];
   const under = (key) => inside(key).flatMap((x) => [x, ...under(x.key)]);
   const path = (key) => { const out = []; for (let x = get(key); x; x = get(x.parent)) out.unshift(x); return out; };
+  const shown = () => page.shown?.() ?? page.at(); // a project can be open in its list, which is still where things are
   const where = (key) => (key === LOOSE ? 'Not in a part yet' : key ? get(key)?.name : page.name);
   const tops = (keys) => keys.filter((k) => get(k) && !path(get(k).parent).some((x) => keys.includes(x.key)));
   const named = (keys) => (keys.length === 1 ? get(keys[0])?.name : `${keys.length} things`);
@@ -338,7 +339,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     // A second click in the same place names what the first one was on, though that may have opened it by now
     const again = last && e.detail > 1 && e.timeStamp - last.t < 500 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 8 ? get(last.key) : null, on = keyOf(e.target.closest('.go1,.tn'));
     last = !again && get(on) && e.pointerType !== 'touch' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !o.choosing ? { key: on, t: e.timeStamp, x: e.clientX, y: e.clientY } : null;
-    if (again && page.renames(again)) { stop(); page.shut?.(); if (page.at() !== again.parent) go(again.parent); rename(again.key); return; }
+    if (again && page.renames(again)) { stop(); page.shut?.(again); if (page.at() !== again.parent) go(again.parent); rename(again.key); return; }
     if (row && get(row.dataset.row) && e.target.closest('.go1') && (e.shiftKey || e.ctrlKey || e.metaKey || o.choosing)) { stop(); tick(row.dataset.row, e.shiftKey); return; }
     const b = e.target.closest('[data-org]');
     if (!b) return;
@@ -380,7 +381,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     else if (!c) return;
     else if (k === 'z') run(() => undo());
     else if (k === 'a' && listed().length) run(all);
-    else if (k === 'v') run(() => paste(page.at()));
+    else if (k === 'v') run(() => paste(canPaste(shown()) ? shown() : page.at()));
     else if (e.shiftKey && k === 'n') run(() => make('folder'));
     else if (!keys.length) return;
     else if (k === 'c') run(() => clip(keys));
@@ -414,7 +415,7 @@ export function organiser({ el, show, say, page: pageNow }) {
     return inside(parent).filter((x) => HOLDS.includes(x.kind) || x.kind === 'part').sort((a, b) => (a.kind !== 'folder') - (b.kind !== 'folder')).map((x) => {
       const its = branch(x.key, deep + 1, pick_), ok = !pick_ || accepts(x.key, pick_.keys), open = !!o.open[x.key], key = esc(x.key);
       if (pick_ && !ok && !its) return '';
-      const on = pick_ ? pick_.to === x.key : page.at() === x.key, n = amount(x);
+      const on = pick_ ? pick_.to === x.key : shown() === x.key, n = amount(x);
       return `<div class="t${on ? ' on' : ''}" id="${pick_ ? 'to' : 'tree'}-${key}" ${pick_ ? '' : `data-tree="${key}"`} style="padding-left:${deep * 16}px"><button class="tw${open ? ' o' : ''}${its ? '' : ' none'}" data-org="turn" data-key="${key}" aria-expanded="${open}" aria-label="${open ? 'Shut' : 'Open'} ${esc(x.name)}">${icon.open}</button><button class="tn" data-org="${pick_ ? 'to' : 'go'}" data-key="${key}"${ok ? '' : ' disabled'}${on ? ' aria-current="true"' : ''}>${picture(x.kind, 1)}<span>${esc(x.name)}</span></button>${n ? `<span class="m">${n}</span>` : ''}</div>${open ? its : ''}`;
     }).join('');
   }
@@ -443,13 +444,13 @@ export function organiser({ el, show, say, page: pageNow }) {
     read,
     leave() { if (o.drag) drop(false); Object.assign(o, { sel: [], choosing: false, menu: null, pick: null, ren: null, q: '' }); },
     /** The name of something that isn't in a row of ours, or the box while it is being given another. */
-    naming: (key, name, tag) => (o.ren === key ? `<input class="field" id="rename" aria-label="New name" value="${esc(name)}" maxlength="80" autocomplete="off">` : `<${tag}>${esc(name)}</${tag}>`),
+    naming: (key, name, tag) => (o.ren === key ? `<input class="field" id="rename" aria-label="New name" value="${esc(name)}" maxlength="80" autocomplete="off">` : `<${tag}>${esc(name)}</${tag.split(' ')[0]}>`),
     dots: (key, name) => dots(`data-org="dots" data-key="${esc(key)}"`, name),
     openMenuFor: (key) => { const b = document.querySelector(`[data-org=dots][data-key="${CSS.escape(key)}"]`); if (b) presses.dots({ key }, null, b); },
 
     /** The folders, down the side. */
     tree: () => (!page || page.entries ? '' : `<aside class="tree" id="tree" aria-label="Folders"><h2><span>Folders</span><button class="ic" data-org="folder" aria-label="New folder">${icon.plus}</button></h2>
-${fixed(page.all, picture(page.item, 1), 'data-org="go"', page.at() === null, TOP)}${branch(null, 0)}<hr>${page.side(fixed)}</aside>`),
+${fixed(page.all, picture(page.item, 1), 'data-org="go"', shown() === null, TOP)}${branch(null, 0)}<hr>${page.side(fixed)}</aside>`),
 
     /** The way back up, and each step of it takes things that are dropped on it. */
     crumbs() {
