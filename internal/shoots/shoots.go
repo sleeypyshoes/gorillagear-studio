@@ -448,7 +448,8 @@ func cutName(dir string) (project, name string) {
 	// The part has to belong to the project it is in, as AnySync asks before it writes there
 	var whole struct{ Format, ID string }
 	var one struct{ Format, Project string }
-	if raw, err := os.ReadFile(filepath.Join(filepath.Dir(part), "project.json")); err != nil || json.Unmarshal(raw, &whole) != nil {
+	project = Above(part)
+	if raw, err := os.ReadFile(filepath.Join(project, "project.json")); err != nil || json.Unmarshal(raw, &whole) != nil {
 		return "", ""
 	}
 	if raw, err := os.ReadFile(filepath.Join(part, "part.json")); err != nil || json.Unmarshal(raw, &one) != nil {
@@ -457,7 +458,7 @@ func cutName(dir string) (project, name string) {
 	if whole.Format != "project" || one.Format != "part" || whole.ID == "" || one.Project != whole.ID {
 		return "", ""
 	}
-	return filepath.Dir(part), said.Name
+	return project, said.Name
 }
 
 // partCuts gives the files in one editor's folder at the top of a recording's project that are that recording's: the
