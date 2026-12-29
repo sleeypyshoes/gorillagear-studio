@@ -33,7 +33,7 @@ const (
 func (h *Hub) assistReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "recording_status", Title: "See what is being recorded", Reads: true,
-			Description: "What is happening at the prompter right now: whether the sound is being recorded, for how long and into which file; the script that is really on the screen and the line it is at; the cameras; and anything wrong; and what is being played back. screens has each screen that can show the script, by name and type, such as an iPad, and whether it is awake; remotes has the phones, tablets and computers that have the prompter's remote open. A device that has gone to sleep usually drops out of both. Look here before you say that something is recording. Stay silent from the moment it says the sound is on until it is off: with no headphones, your voice goes into the recording.",
+			Description: "What is happening at the prompter right now: whether the sound is being recorded, for how long and into which file; the script that is really on the screen and the line it is at; the cameras; and anything wrong; and what is being played back. screens has each screen that can show the script, by name and type, such as an iPad, and whether it is awake; remotes has the phones, tablets and computers that have the prompter's remote open. A device that has gone to sleep usually drops out of both. Look here before you say that something is recording. While it says that the sound is on, go by how_to_behave in studio_status, where silent is the usual: with no headphones, your voice goes into the recording.",
 			Do:          plainTool(h.toolRecording)},
 		{Name: "audio_status", Title: "Check the microphone", Reads: true,
 			Description: "The microphone in use, the others there are, and its level right now, with advice if it is too quiet, too loud or silent, and whether the last recording was too quiet: if it was, say so before the next one, and offer the gain it gives. It listens for about 3 seconds, so have the person say something first. If they hear you through speakers in the same room, suggest headphones before they read.",
@@ -805,7 +805,7 @@ func (a asker) redoLine(ctx context.Context, args struct {
 		err := a.assistDo(ctx, "redo", object{"recording": args.Session, "lines": args.Lines}, &got)
 		if err == nil {
 			a.show("prompter")
-			quietNow(got)
+			a.quietNow(got, a.projectOf(ctx, args.Session))
 			if !args.NoScreen {
 				a.stillThere(ctx, got)
 			}

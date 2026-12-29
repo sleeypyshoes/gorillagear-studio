@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/sleeypyshoes/gorillagear-studio/internal/behave"
 )
 
 // Two machines can keep the same running orders. Each has all of them, so
@@ -32,10 +34,11 @@ type Shared struct {
 	Recordings map[string]Place `json:"recordings"`
 	Changed    map[string]int64 `json:"changed"`
 	// The folders, what is in each, in which order, and the recordings that are in more than one part
-	Folders  []Folder            `json:"folders,omitempty"`
-	In       map[string]string   `json:"in,omitempty"`
-	Arranged map[string][]string `json:"arranged,omitempty"`
-	Also     map[string]Also     `json:"also,omitempty"`
+	Folders  []Folder                `json:"folders,omitempty"`
+	In       map[string]string       `json:"in,omitempty"`
+	Arranged map[string][]string     `json:"arranged,omitempty"`
+	Also     map[string]Also         `json:"also,omitempty"`
+	Behaves  map[string]behave.Rules `json:"behaves,omitempty"`
 	// What a part can have, for a Studio that came later: one from before 0.25.0 doesn't say, and gives a part back without its look.
 	Knows []string `json:"knows,omitempty"`
 }
@@ -43,6 +46,7 @@ type Shared struct {
 const (
 	knowsLooks   = "look"
 	knowsFolders = "folders"
+	knowsBehaves = "behaves"
 )
 
 // Each of these changes by itself, so that a folder renamed here and a project put in it there are both kept.
@@ -120,6 +124,9 @@ func (b *book) things() map[string]any {
 	for key, a := range b.also {
 		t["also/"+key] = a
 	}
+	for id, r := range b.behaves {
+		t[behaveKey+id] = r
+	}
 	return t
 }
 
@@ -162,7 +169,7 @@ func (s Store) Share() (Shared, error) {
 		b.projects[i].Edit = nil
 	}
 	return Shared{Version: 1, Projects: append([]Project{}, b.projects...), Windows: append([]Window{}, b.windows...), Recordings: b.placed, Changed: b.changed,
-		Folders: b.folders, In: b.in, Arranged: b.arranged, Also: b.also, Knows: []string{knowsLooks, knowsFolders}}, nil
+		Folders: b.folders, In: b.in, Arranged: b.arranged, Also: b.also, Behaves: b.behaves, Knows: []string{knowsLooks, knowsFolders, knowsBehaves}}, nil
 }
 
 // Meet takes in what the other machine knows. The file is only written if that changes something.
@@ -180,6 +187,9 @@ func (s Store) Meet(theirs Shared) error {
 	}
 	if !slices.Contains(theirs.Knows, knowsFolders) {
 		maps.DeleteFunc(other.changed, func(key string, _ int64) bool { return ofFolders(key) })
+	}
+	if !slices.Contains(theirs.Knows, knowsBehaves) {
+		maps.DeleteFunc(other.changed, func(key string, _ int64) bool { return ofBehaves(key) })
 	}
 	if both, err := mine.join(other, s.now()); err != nil || same(both, mine) {
 		return err
@@ -218,7 +228,7 @@ func same(a, b book) bool {
 
 // book checks what came from the other machine as if a person had typed it in.
 func (s Shared) book(now time.Time) (book, error) {
-	b := book{projects: s.Projects, windows: s.Windows, placed: s.Recordings, changed: s.Changed, folders: s.Folders, in: s.In, arranged: s.Arranged, also: s.Also}
+	b := book{projects: s.Projects, windows: s.Windows, placed: s.Recordings, changed: s.Changed, folders: s.Folders, in: s.In, arranged: s.Arranged, also: s.Also, behaves: s.Behaves}
 	b.roomForFolders()
 	if s.Version != 1 {
 		return b, ErrShared
@@ -253,6 +263,11 @@ func (s Shared) book(now time.Time) (book, error) {
 			if _, err := time.Parse(dayFormat, x.Day); err != nil && x.Day != "" {
 				return b, ErrShared
 			}
+		}
+	}
+	for _, r := range b.behaves {
+		if clean, err := r.Clean(); err != nil || clean != r {
+			return b, ErrShared
 		}
 	}
 	for _, at := range b.changed {
@@ -308,6 +323,8 @@ func (b *book) join(other book, now time.Time) (book, error) {
 			both.arranged[id] = v
 		case Also:
 			both.also[id] = v
+		case behave.Rules:
+			both.behaves[id] = v
 		case Place:
 			if kind == "recording" {
 				both.placed[id] = v
@@ -349,6 +366,7 @@ func (b *book) join(other book, now time.Time) (book, error) {
 		p := both.kept(project)
 		return p == nil || !slices.ContainsFunc(p.Parts, func(x Part) bool { return x.ID == part })
 	})
+	both.onlyTheirs()
 	both.onlyOne()
 	both.tidy(both.things(), now)
 	return both, nil

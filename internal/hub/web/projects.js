@@ -1,6 +1,7 @@
 // Projects: one video each, with its parts in order, and the page for sorting recordings into them.
 import { practising } from './practice.js';
 import { icon, px } from './art.js';
+import { behavePage } from './behave.js';
 import { binActions, binPage } from './bin.js';
 import { HOLDS, lastUsed, many, organiser, picture, touched } from './organise.js';
 import { esc, visit } from './page.js';
@@ -69,14 +70,15 @@ const add = (id, label, hint, button, main) => `<form class="ask pj-add" data-as
 
 // ---- The pages
 
-export const projectsPage = (now) => pages(now) + (now.data?.projects && !openPart(now) ? player(now.data, now.ui) : '');
+export const projectsPage = (now) => pages(now) + (now.data?.projects && !now.ui.behave && !openPart(now) ? player(now.data, now.ui) : '');
 /** The part whose own page is open, with its project. */
 function openPart({ data, ui }) {
   const project = !ui.kept && !ui.sorting && !ui.editing && data?.projects?.find((p) => p.id === ui.project), part = project && project.parts.find((p) => p.id === ui.part);
   return part ? { project, part } : null;
 }
-function pages({ data, ui, here, linked, org }) {
+function pages({ data, ui, here, linked, org, connector }) {
   if (!data) return '';
+  if (ui.behave && !org.found()) return behavePage(connector, ui, data);
   if (data.error) return title('Projects') + `<p>${esc(data.error)}</p>`;
   if (ui.kept) return binPage(ui);
   if (ui.sorting) return sortPage(data, ui);
@@ -454,7 +456,7 @@ function sortPage(data, ui) {
 
 // ---- Doing things
 
-export function projectActions({ repair, ui, call, refresh, show, say, data, el, here, apps, openPrompter, openCameras, openSync, openList, openScript, scripts, others }) {
+export function projectActions({ repair, ui, call, refresh, show, say, data, el, here, apps, openPrompter, openCameras, openSync, openList, openScript, scripts, behaves, others }) {
   // What a device has, asked before anything is copied
   async function lookThere(from) {
     const d = ui.device;
@@ -517,7 +519,7 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
       org.leave();
       touched(d.id);
       const p = data().projects.find((x) => x.id === d.id);
-      Object.assign(ui, { kept: '', sorting: false, editing: false, project: d.id, folder: p?.in || null, part: null, turn: null, addPart: false });
+      Object.assign(ui, { behave: null, kept: '', sorting: false, editing: false, project: d.id, folder: p?.in || null, part: null, turn: null, addPart: false });
       screen.leave();
       top();
       document.getElementById(`project-${d.id}`)?.scrollIntoView({ block: 'nearest' });
@@ -685,7 +687,7 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
 
   const org = organiser({ el, show, say, page: () => (ui.page !== 'projects' ? others() : data() && !data().error ? list : null) });
   wide.addEventListener('change', () => { if (ui.page === 'projects') show(); });
-  const list = projectList({ screen, repair, ui, data, here, call, refresh, say, top, bin, does, openList, scripts, org: () => org });
+  const list = projectList({ screen, repair, ui, data, here, call, refresh, say, top, bin, does, openList, scripts, behaves, org: () => org });
 
   return {
     does,
@@ -732,7 +734,7 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
 
 // ---- The list, for organise.js
 
-function projectList({ screen, repair, ui, data, here, call, refresh, say, top, bin, does, openList, scripts, org }) {
+function projectList({ screen, repair, ui, data, here, call, refresh, say, top, bin, does, openList, scripts, behaves, org }) {
   const LOOSE = 'loose';
   const recording = (r, parent) => ({ key: `${parent}~${r.id}`, kind: 'recording', id: r.id, parent, name: r.name || 'Recording', at: r.started, made: r.started, of: r,
     sub: [when(r), facts(r), r.places > 1 && `in ${r.places} parts`, !r.here && 'not on this machine right now'].filter(Boolean).join(', ') });
@@ -809,7 +811,7 @@ function projectList({ screen, repair, ui, data, here, call, refresh, say, top, 
         const premiere = x.of.edit && folders && !x.of.edit.sound_only && h.editors?.here.includes('premiere');
         const on = (f) => () => { if (ui.project !== x.id) does.pjopen({ id: x.id }); return f(); };
         return [['Add a part', () => { does.pjopen({ id: x.id }); return does.pjaddpart(); }], filmed(x.of) > 0 && ['Make the edit', on(does.pjedit)], premiere && ['Open in Premiere', on(async () => { does.pjedit(); await does.pjinto({ in: 'premiere' }); })],
-          ['Write a script for it', () => { does.pjopen({ id: x.id }); return scripts().write({ kind: 'project', id: x.id }); }], ['Its looks', () => openList('looks', x.id)], data().shared && !ui.fetch?.going && ['Fetch from the other machine', on(does.pjfetch)], folders && ['Open its folder', () => does.pjfolder({ id: x.id })]];
+          ['Write a script for it', () => { does.pjopen({ id: x.id }); return scripts().write({ kind: 'project', id: x.id }); }], ['Its looks', () => openList('looks', x.id)], data().shared && !ui.fetch?.going && ['Fetch from the other machine', on(does.pjfetch)], folders && ['Open its folder', () => does.pjfolder({ id: x.id })], ['How Claude behaves', () => behaves(x.id)]];
       }
       if (x.kind === 'part') {
         const to = async (what, more) => { await does.pjto({ project: x.parent, part: x.id }); if (more) { ui.more = true; show(); } const f = document.getElementById(`${what}-${x.id}`); f?.scrollIntoView({ block: 'center' }); f?.focus(); };

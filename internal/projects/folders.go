@@ -577,6 +577,9 @@ func (b *book) copy(id, folder string, now int64) (string, error) {
 		b.sameRecordings(func(a Also) bool { return a.Part == old }, Also{Project: made, Part: part.ID})
 	}
 	b.projects = append(b.projects, twin)
+	if r, ok := b.behaves[id]; ok {
+		b.behaves[made] = r
+	}
 	return made, b.into(made, folder)
 }
 
