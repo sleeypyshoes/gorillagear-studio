@@ -99,22 +99,6 @@ func (h *Hub) withCondition(list []Joined) []Joined {
 	return list
 }
 
-// devicesNow is those for an AI: only the ones that are here and say how they are.
-func (h *Hub) devicesNow() []object {
-	out := []object{}
-	for _, d := range h.joined(nil) {
-		if d.Power != nil || d.Heat != nil {
-			c := condition(Status{Power: d.Power, Heat: d.Heat})
-			o := object{"name": d.Name, "kind": d.Kind, "power": c["power"]}
-			if w := c["warnings"]; w != nil {
-				o["warnings"] = w
-			}
-			out = append(out, o)
-		}
-	}
-	return out
-}
-
 const unknown = "not known"
 
 // conditionOf says also why a Pi's battery isn't known, where that is something to do about.
