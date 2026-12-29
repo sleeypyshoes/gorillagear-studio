@@ -1,5 +1,6 @@
 // Devices coming in: what one sees before it is in, the card with Allow for those who are, and the devices themselves on Home.
 import { icon, logo, px } from './art.js';
+import { ofDevice, tell } from './condition.js';
 import { draw, esc } from './page.js';
 
 /** Each kind of device: its picture, what it is called, and what it can be used for. */
@@ -41,11 +42,12 @@ const ownName = () => kept('deviceName') || thisDevice()[1];
 
 /** Says what this device is, once each time its page opens, so that Home can show it by name. */
 let said = false;
+const ownId = () => kept('deviceId', () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''));
 export function hello(call, here) {
+  tell(call, here, ownId());
   if (said || here.here) return;
   said = true;
-  const id = kept('deviceId', () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=/g, ''));
-  call('/api/hello', { id, name: ownName(), kind: thisDevice()[0] }).catch(() => {});
+  call('/api/hello', { id: ownId(), name: ownName(), kind: thisDevice()[0] }).catch(() => {});
 }
 
 // ---- Before it is in
@@ -116,6 +118,8 @@ const lately = (d) => d.you || Date.now() - d.seen < 24 * 3600e3;
 
 /** The devices that join in, with a machine that has a place of its own on the page left out. */
 const joinedTo = (here, other) => (here.joined || []).filter((d) => !other?.machine || d.name !== other.machine.name);
+/** Those that only join in and say how they are, but not the ones that are machines here already, nor this very one. */
+export const joinedNow = (here, list) => (here.joined || []).filter((d) => (d.power || d.heat) && !d.you && !d.studio && !list.some((m) => m.at && m.at === d.address));
 /** Those that haven't been here for a day. Another Studio isn't one of them: signing it out would undo the link. */
 export const oldOnes = (here, other) => joinedTo(here, other).filter((d) => !lately(d) && !d.studio);
 
@@ -142,5 +146,5 @@ export function devices(here, other, list, ui) {
   const all = joinedTo(here, other), joined = all.filter((d) => lately(d) && !d.studio).slice(0, 8), rest = all.filter((d) => !d.studio).length - joined.length;
   const more = all.length ? `<button class="b q" data-do="alldevices" aria-expanded="${!!ui.devices}">${ui.devices ? 'Done' : rest ? `See ${rest} more` : 'Rename or sign out'}</button>` : '';
   const runsToo = (d) => list.some((m) => m.at && m.at === d.address);
-  return `<section class="panel devs" aria-label="Remotes and prompter screens"><div class="devs-top"><h2>Remotes and prompter screens</h2>${more}</div>${ui.devices ? allDevices(here, other, ui) : `<ul>${joined.map((d) => tile(kindOf(d), d.name, `${d.you ? 'You’re on it' : ago(d.seen)}${runsToo(d) ? '. Also runs Studio' : ''}`)).join('')}<li class="dev-add"><button class="b" data-do="adddevice">${icon.add}<span>Add a device</span></button></li></ul>`}</section>`;
+  return `<section class="panel devs" aria-label="Remotes and prompter screens"><div class="devs-top"><h2>Remotes and prompter screens</h2>${more}</div>${ui.devices ? allDevices(here, other, ui) : `<ul>${joined.map((d) => tile(kindOf(d), d.name, `${d.you ? 'You’re on it' : ago(d.seen)}${runsToo(d) ? '. Also runs Studio' : ''}`, ofDevice(d))).join('')}<li class="dev-add"><button class="b" data-do="adddevice">${icon.add}<span>Add a device</span></button></li></ul>`}</section>`;
 }

@@ -75,6 +75,11 @@ func (h *Hub) status(ctx context.Context, folders []string) Status {
 	if p := suite.OwnPower(); p.Battery != nil || p.Mains != nil {
 		st.Power = &p
 	}
+	if h.onPhone() {
+		if p, w := suite.FromPhoneApp(h.Dir); p != nil || w != nil {
+			st.Power, st.Heat = p, w
+		}
+	}
 	if a, ok := find(h.Apps(ctx), "piprompter"); ok && a.Running && a.Port > 0 {
 		h.askPrompter(context.WithoutCancel(ctx), suite.LocalURL(a.Port), &st)
 	}

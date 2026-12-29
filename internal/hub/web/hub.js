@@ -1,10 +1,11 @@
 import { icon, logo, px } from './art.js';
 import { AIS, asking } from './connect.js';
+import { heardIt, troubleStrip } from './condition.js';
 import { copyActions, copyAsks, copyOffer, copyStep } from './copy-setup.js';
 import { tryKit } from './kit.js';
 import { addButton, addDevice } from './add-device.js';
 import { editorActions, editorDrawn, editorPage } from './editor.js';
-import { devices, door, hello, isPhone, kindOfMachine, lettingIn, oldOnes, sent, studiosIn, typeOf, whichStudio, waitingOnes } from './letin.js';
+import { devices, door, hello, isPhone, kindOfMachine, lettingIn, oldOnes, sent, studiosIn, joinedNow, typeOf, whichStudio, waitingOnes } from './letin.js';
 import { sendLinksOut } from './links.js';
 import { hireHint, hireItem, hirePage, mayHire } from './hire.js';
 import { interviewActions } from './interview.js';
@@ -60,7 +61,7 @@ async function call(path, send, signal) {
     throw Object.assign(new Error('The hub isn’t answering.'), { lost: true });
   }
   const data = await res.json().catch(() => undefined);
-  if (!res.ok) throw Object.assign(new Error(data?.error || 'Something went wrong. Try again.'), { needsPin: data?.needs_pin, away: data?.away, using: data?.using });
+  if (!res.ok) throw Object.assign(new Error(data?.error || 'Something went wrong. Try again.'), { needsPin: data?.needs_pin, away: data?.away, using: data?.using, last: data?.last });
   if (data === undefined) throw Object.assign(new Error('The hub isn’t answering.'), { lost: true }); // cut off half way, as on the way to another page
   return data;
 }
@@ -107,7 +108,7 @@ async function refresh() {
     if (inSettings('plugins') || inSettings('accounts')) ai = await call('/api/ai').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
     if (inSettings('accounts')) connector = await call('/api/connector').catch((e) => { if (e.needsPin) throw e; return { error: e.message }; });
     other = here.linked ? await call('/api/state?machine=other').catch(quiet) : null;
-    if (!here.linked) knew = null; else if (other.machine) knew = other.machine;
+    if (!here.linked) knew = null; else knew = other.machine || knew || other.last?.machine || null; // the hub knows it too, when this page was only just opened
   } catch (e) {
     if (e.needsPin) { here = null; askPin(); return; }
     if (here && e.lost) lost = true;
@@ -128,7 +129,7 @@ async function refresh() {
 const askPin = (problem = '') => door({ el, call, refresh }, problem);
 
 // A machine that didn't answer, with why: off, closed or busy, and who is using it (using.go).
-const quiet = (e) => ({ error: e.message, away: e.away, using: e.using });
+const quiet = (e) => ({ error: e.message, away: e.away, using: e.using, last: e.last });
 
 // Other Studios on this network, for Home: to connect to, on this machine itself, and to switch to, on a phone or tablet.
 let found = [], lookedAt = 0;
@@ -138,12 +139,13 @@ async function lookAround() {
   try { found = (await call('/api/found')).studios; show(); } catch { /* it is only an offer */ }
 }
 
-// The machines beside this one, while Home is open. A phone that is put away takes seconds to not answer, so nothing waits for it.
+// The machines beside this one, mostly while Home is open. A phone that is put away takes seconds to not answer, so nothing waits for it.
 let besideAt = 0, askingThem = false;
 async function lookBeside() {
   const all = practising ? [] : here.beside || [];
   for (const id of Object.keys(beside)) if (!all.some((b) => b.id === id)) delete beside[id];
-  if (ui.page !== 'home' || askingThem || Date.now() - besideAt < 4000 && all.every((b) => beside[b.id])) return;
+  // Elsewhere once a minute, for a warning when one runs low
+  if (askingThem || Date.now() - besideAt < (ui.page === 'home' ? 4000 : 60e3) && all.every((b) => beside[b.id])) return;
   askingThem = true;
   await Promise.all(all.map(async (b) => { beside[b.id] = await call(`/api/state?machine=${encodeURIComponent(b.id)}`).catch(quiet); }));
   askingThem = false; besideAt = Date.now();
@@ -183,7 +185,7 @@ const hostOf = (address) => { try { return new URL(address).hostname; } catch { 
 
 /** Every machine that runs Studio: this one, the linked one, and those beside it. One that can't be used now is off, with why. */
 function machines() {
-  const away = ({ error, away: why, using }) => ({ apps: [], shoots: [], off: true, error, using, asleep: why || (silent(error) ? 'off' : '') });
+  const away = ({ error, away: why, using, last }) => ({ apps: [], shoots: [], off: true, error, using, last, asleep: why || (silent(error) ? 'off' : '') });
   const list = [{ ...here.machine, id: 'this', apps: here.apps, shoots: here.shoots, own: true, here: here.here, status: here.status, using: here.using }];
   if (other?.machine) list.push({ ...other.machine, id: 'other', apps: other.apps, shoots: other.shoots, asks: other.asks, status: other.status, using: other.using, at: hostOf(here.settings?.link), looking: other.looking });
   else if (other?.error && knew) list.push({ ...knew, id: 'other', at: hostOf(here.settings?.link), ...away(other) });
@@ -250,7 +252,7 @@ function home(all) {
     ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here && here.folders, canTry: shoot.on.here && !practising, hint: mayHire(here, list) ? hireHint(here, shoot, statusOf(shoot, list)) : '' })
     : emptyPanel(list.some((m) => m.own ? here.looking : m.looking), here.here);
   const near = practising || !here.here ? [] : found.filter((f) => !f.linked && !(here.beside || []).some((b) => b.address === f.address));
-  return (practising ? '' : whichStudio(here, found)) + clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: all, picked: pickedOf(all), doing, here, found: near, from: practising ? [] : studiosIn(here, all) })}</div>${practising ? '' : devices(here, other, all, ui)}`;
+  return (practising ? '' : whichStudio(here, found)) + clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: all, picked: pickedOf(all), doing, here, found: near, from: practising ? [] : studiosIn(here, all), opened: ui.condition?.[pickedOf(all).id + (pickedOf(all).off ? ' off' : '')] })}</div>${practising ? '' : devices(here, other, all, ui)}`;
 }
 
 function switcher(list) {
@@ -284,7 +286,7 @@ function show() {
   org.begin();
   const folders = updating ? '' : org.tree(); // drawn first: the page then says which lines it has
   draw(el, `${rail}${folders}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(own.status, others(list))}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${practising ? '' : copyAsks(here) + (here.here && !inSettings('copy') ? copyStep(here.copy) : '') + (ui.page === 'home' ? copyOffer(here.copy) : '')}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'rescue' ? rescuePage(rescuing, ui) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here, org }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
+<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${practising ? '' : troubleStrip(list, joinedNow(here, list), !!section && recording(own)) + copyAsks(here) + (here.here && !inSettings('copy') ? copyStep(here.copy) : '') + (ui.page === 'home' ? copyOffer(here.copy) : '')}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'rescue' ? rescuePage(rescuing, ui) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here, org }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">${ui.undoes}</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${updating ? '' : org.over()}${card}`);
   org.drawn();
   if (!updating) sectionsDrawn(ui, here, { call, show, settings });
@@ -492,6 +494,12 @@ const does = {
     if (d.to === 'settings') toSettings(ui, d.at); else ui.page = d.to;
     show(); refresh(); scrollTo(0, 0);
   },
+  condition: () => {
+    const m = pickedOf(machines()), key = m.id + (m.off ? ' off' : '');
+    ui.condition = { ...ui.condition, [key]: !(ui.condition?.[key] ?? !!m.off) };
+    show();
+  },
+  heardit: (d) => { heardIt(d.key); show(); },
   machine: (d) => { ui.picked = d.to; show(); },
   open: (d) => openApp(d.app, d.mode, d.view),
   shoot: (d) => call(`/api/shoots/${d.key}/open`, { what: d.what }).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),

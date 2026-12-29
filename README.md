@@ -238,6 +238,10 @@ More than two machines (`beside.go`): one machine is linked, a Pi or a computer,
 
 A machine that doesn't answer says why (`using.go`): `away` in the error is `off`, `closed` (it is on, and Studio isn't running there) or `busy` (Studio answers a ping and nothing more). `using`, there and in `GET /api/state`, is which AI does things on it and since when. Someone who works on it outside Studio, over SSH say, can't be seen. The batteries at the top of the page are this machine's own; another's shows there only when low, with whose it is.
 
+How each is doing (`condition.go`, `web/condition.js`): the line under a machine on Home has its battery, heat and free space, and opens to the rest: Wi-Fi, what it is doing, which apps are open and who uses it. `studio_status` tells an AI the same. When one runs low on battery, is too hot or gets too little power, a strip on every page says so until somebody presses OK, but never in the middle of a take on that screen. One that is silent shows how it was when it was last heard, which this machine's Studio keeps until it stops. A Pi gives degrees, a phone only whether it is too hot, and Windows and Macs neither.
+
+A phone's web pages can't ask it for its battery, so the Studio app does (`Condition.kt`, `Condition.swift`). For the Studio that runs on the phone it writes `condition.json` in Studio's folder twice a minute. For a Studio it has joined, it sends `POST /api/condition {id, battery, charging, hot}`, known by the device's cookie, or by the `id` its page gave itself where there is no PIN. That shows at Remotes and prompter screens for three minutes. In an ordinary browser only Chrome on a safe address can say, and Safari never.
+
 The page, with four Studios in a browser: `node internal/hub/beside.test.mjs /tmp/hub`.
 
 The batteries, Wi-Fi and time along the top, at every width: `node internal/hub/status.test.mjs /tmp/hub /tmp/standins`.

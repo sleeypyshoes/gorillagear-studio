@@ -142,3 +142,53 @@ func TestDevicesWithNoPIN(t *testing.T) {
 		t.Errorf("%+v", s.Joined)
 	}
 }
+
+func TestADeviceSaysHowItIs(t *testing.T) {
+	says := func(h *Hub, from, body string, headers ...string) int {
+		code, _ := ask(h, from, "POST", "/api/condition", body, headers...)
+		return code
+	}
+	// with a PIN it is known by its cookie, whatever it calls itself
+	h := withPIN(t)
+	ipad := comesIn(t, h, "192.168.1.50", "iPad", "tablet")
+	if code := says(h, "192.168.1.50:5000", `{"id":"someone else","battery":14,"charging":false,"hot":true}`, "Cookie", ipad); code != 200 {
+		t.Fatal(code)
+	}
+	if code := says(h, "192.168.1.66:5000", `{"battery":99}`); code != 401 {
+		t.Error("one that isn't let in:", code)
+	}
+	_, s := stateOf(t, h, here)
+	d := s.Joined[0]
+	if d.Power == nil || *d.Power.Battery != 14 || *d.Power.Mains || d.Heat == nil || d.Heat.Level != "hot" {
+		t.Fatalf("%+v", d)
+	}
+	if now := h.devicesNow(); len(now) != 1 || now[0]["name"] != "iPad" || now[0]["warnings"] == nil {
+		t.Errorf("for an AI: %+v", now)
+	}
+	// it left some time ago
+	h.told.Range(func(k, v any) bool {
+		n := v.(toldNote)
+		n.at = n.at.Add(-saidFor)
+		h.told.Store(k, n)
+		return true
+	})
+	if _, s = stateOf(t, h, here); s.Joined[0].Power != nil || len(h.devicesNow()) != 0 {
+		t.Errorf("%+v", s.Joined[0])
+	}
+
+	// with none, by the name its page gave itself, and only once it has said what it is
+	h, _ = newHub(t, suite.Pi)
+	suite.RequirePIN(h.Dir, false)
+	id := newKey()
+	says(h, tablet, `{"id":"`+id+`","battery":50}`)
+	n := 0
+	h.told.Range(func(any, any) bool { n++; return true })
+	if n != 0 {
+		t.Error("kept for one nobody knows")
+	}
+	ask(h, tablet, "POST", "/api/hello", `{"id":"`+id+`","name":"iPad","kind":"tablet"}`)
+	says(h, tablet, `{"id":"`+id+`","battery":50,"charging":true}`)
+	if _, s = stateOf(t, h, here); len(s.Joined) != 1 || s.Joined[0].Power == nil || *s.Joined[0].Power.Battery != 50 {
+		t.Errorf("%+v", s.Joined)
+	}
+}

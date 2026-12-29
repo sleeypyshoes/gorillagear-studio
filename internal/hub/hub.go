@@ -108,6 +108,7 @@ type Hub struct {
 	guesses    guesses
 	askers     askers // devices that wait to be let in
 	visits     visits
+	told       sync.Map // how those devices say they are, by id: toldNote
 	finder     finder
 	joining    joining
 	users      users      // the AIs that do things here now (using.go)
@@ -390,6 +391,9 @@ func answer(w http.ResponseWriter, v any, err error) {
 		var s unanswered
 		if errors.As(err, &s) && s.Why != "" {
 			said["away"], said["using"] = s.Why, append([]InUse{}, s.Using...)
+			if s.Last != nil {
+				said["last"] = s.Last
+			}
 		}
 		v = said
 	}

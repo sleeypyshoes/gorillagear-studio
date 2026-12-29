@@ -35,6 +35,3 @@ export function statusBar(s, others = []) {
     s.space ? part('Space', `${room(s.space.free)} free`, icon.drive, s.space.free < Math.max(20 * GB, s.space.total * 0.05) ? 'room low' : 'room') : ''];
   return `<div class="status" role="group" aria-label="This machine">${parts.join('')}<time>${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</time></div>`;
 }
-
-/** Another machine's batteries in one line, for its place on Home. */
-export const batteriesOf = (m) => (m.status?.batteries || []).filter((b) => b.percent != null).map((b) => `${b.name === 'Pi' ? 'Its own battery' : b.name} ${b.percent}%${b.charging ? ', on power' : ''}`).join('. ');

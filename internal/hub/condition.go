@@ -2,6 +2,8 @@ package hub
 
 import (
 	"math"
+	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -15,6 +17,102 @@ import (
 type lastState struct {
 	at    time.Time
 	State State
+}
+
+// Last is that for a page: what it was doing is in its apps and in the shoots it was working on.
+type Last struct {
+	At      int64          `json:"at"`
+	Machine Machine        `json:"machine"`
+	Status  Status         `json:"status"`
+	Apps    []suite.App    `json:"apps"`
+	Shoots  []shoots.Shoot `json:"shoots"`
+}
+
+func (h *Hub) lastHeard(id string) *Last {
+	v, ok := h.lastStates.Load(id)
+	if !ok {
+		return nil
+	}
+	l := v.(lastState)
+	out := &Last{At: l.at.UnixMilli(), Machine: l.State.Machine, Status: l.State.Status, Apps: l.State.Apps, Shoots: []shoots.Shoot{}}
+	for _, s := range l.State.Shoots {
+		if s.Status == shoots.Working {
+			out.Shoots = append(out.Shoots, s)
+		}
+	}
+	return out
+}
+
+// ---- Phones, tablets and computers that join in, each as it says itself
+
+type toldNote struct {
+	at    time.Time
+	power *suite.Power
+	heat  *suite.Heat
+}
+
+const saidFor = 3 * time.Minute // a page says it once a minute
+
+// tells is a device's page saying how the device is. Only the Studio app and some browsers know.
+func (h *Hub) tells(r *http.Request) error {
+	var ask struct {
+		ID string `json:"id"`
+		suite.Told
+	}
+	if err := body(r, &ask); err != nil {
+		return err
+	}
+	if isLocal(r) || !h.nearby(r) {
+		return nil
+	}
+	id := ask.ID
+	if on, _ := suite.PINRequired(h.Dir); on {
+		id, _ = suite.DeviceOf(h.Dir, tokenOf(r))
+	} else if !slices.ContainsFunc(h.visited(), func(d visitor) bool { return d.ID == id }) {
+		return nil // one that never said what it is, or was taken off
+	}
+	if id == "" {
+		return nil
+	}
+	p, w := ask.Read()
+	h.told.Range(func(k, v any) bool {
+		if time.Since(v.(toldNote).at) > saidFor {
+			h.told.Delete(k)
+		}
+		return true
+	})
+	h.told.Store(id, toldNote{time.Now(), p, w})
+	return nil
+}
+
+func (h *Hub) withCondition(list []Joined) []Joined {
+	for i := range list {
+		var newest time.Time
+		for _, id := range list[i].IDs {
+			if v, ok := h.told.Load(id); ok {
+				if n := v.(toldNote); time.Since(n.at) < saidFor && n.at.After(newest) {
+					newest, list[i].Power, list[i].Heat = n.at, n.power, n.heat
+				}
+			}
+		}
+	}
+	return list
+}
+
+// devicesNow is those for an AI: only the ones that are here and say how they are.
+func (h *Hub) devicesNow() []object {
+	out := []object{}
+	for _, d := range h.joined(nil) {
+		if d.Power != nil || d.Heat != nil {
+			c := condition(Status{Power: d.Power, Heat: d.Heat})
+			o := object{"name": d.Name, "kind": d.Kind, "power": c["power"]}
+			if w := c["warnings"]; w != nil {
+				o["warnings"] = w
+			}
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 const unknown = "not known"
@@ -74,7 +172,9 @@ func condition(st Status) object {
 	}
 	warn := []string{}
 	if w := st.Heat; w != nil {
-		out["temperature_c"] = w.Celsius
+		if w.Celsius != nil {
+			out["temperature_c"] = *w.Celsius
+		}
 		if w.Level != "" {
 			warn = append(warn, "It is too hot.")
 		}
