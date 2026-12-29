@@ -111,6 +111,17 @@ function cloudBar(c, here, ui) {
     return `<section class="panel pj-bar" aria-label="Projects in the cloud"><div class="pj-words"><h2>Have your projects on every device</h2><p class="m">Keeps your projects, parts and running orders in your own Google Drive, so they are there wherever you open Studio. Recordings stay where they are.</p>${ui.cloudError ? `<p class="m" aria-live="polite">${esc(ui.cloudError)}</p>` : ''}</div><button class="b" data-do="pjcloud" data-on="1">Turn on</button></section>`;
   }
   const others = c.devices || [];
+  // Not signed in to Google yet: the next step is offered right here, on the machine itself
+  const d = c.error && c.drive && !c.drive.signed_in ? c.drive : null;
+  if (d) {
+    const off = own ? '<button class="b q" data-do="pjcloud">Turn off</button>' : '';
+    const wrong = ui.cloudError || d.problem ? `<p class="m" aria-live="polite">${esc(ui.cloudError || d.problem)}</p>` : '';
+    const [say, buttons] = !own ? ['Sign in to Google Drive on that machine itself, on its Projects page.', '']
+      : d.code ? [`On your phone or this computer, open <a href="${esc(d.url)}" target="_blank" rel="noopener">${esc(d.url.replace(/^https?:\/\/(www\.)?/, ''))}</a> and type this code: <strong class="pj-code">${esc(d.code)}</strong>. Choose your Google account there, and this page carries on by itself.`, `<button class="b q" data-do="pjdrivein">Get a new code</button>${off}`]
+        : d.client ? ['Sign in to your Google account once on this device, and your projects go to your own Google Drive.', `<button class="b" data-do="pjdrivein">Sign in to Google</button>${off}`]
+          : ['Google Drive hasn’t been set up on this device yet. It takes a few minutes, once: Settings has the steps, then come back here to sign in.', `<button class="b" data-do="pjdriveset">Set up Google Drive</button>${off}`];
+    return `<section class="panel pj-bar" aria-label="Projects in the cloud"><div class="pj-words"><h2>${d.code ? 'Type this code at Google' : 'Sign in to Google Drive'}</h2><p class="m" aria-live="polite">${say}</p>${wrong}</div>${buttons ? `<div class="pj-buttons">${buttons}</div>` : ''}</section>`;
+  }
   const words = c.error ? `${esc(c.error)} You can carry on here, and your changes go up when it works again.`
     : !c.at ? 'Checking your Google Drive…'
       : others.length ? `Your projects are in your Google Drive, the same here and on ${esc(list(others))}.`
@@ -517,6 +528,13 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
       try { await call('/api/settings', { cloud: !!d.on }); } catch (e) { ui.cloudError = e.message; }
       await refresh();
     },
+    // Signing in to Google for it: the prompter asks Google for a code, and the bar says where to type it
+    pjdrivein: async () => {
+      ui.cloudError = '';
+      try { await call('/api/cloud/signin', {}); } catch (e) { ui.cloudError = e.message; }
+      await refresh();
+    },
+    pjdriveset: () => { Object.assign(ui, { page: 'settings', set: 'accounts', setOpen: true, find: '', more: false }); show(); },
     // A device that isn't the linked machine: PiPrompter here looks for prompters on this network
     pjdevice: async () => {
       if (ui.device) { ui.device = null; show(); return; }

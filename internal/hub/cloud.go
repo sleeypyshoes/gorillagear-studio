@@ -38,6 +38,19 @@ type Cloud struct {
 	// What this machine filmed and hasn't edited, on its way to the cloud for
 	// another device to take over. Nil with a prompter that doesn't send any.
 	Shoots *CloudShoots `json:"shoots,omitempty"`
+	// How the Google sign-in stands on this machine, while the cloud can't be
+	// used: the Projects page offers the next step right there.
+	Drive   *CloudDrive `json:"drive,omitempty"`
+	Signing bool        `json:"-"` // a code was waiting to be typed at the last look
+}
+
+// CloudDrive is the prompter's Google Drive sign-in, as far as it has got.
+type CloudDrive struct {
+	Client   bool   `json:"client"`         // a Google client ID and secret are saved here
+	SignedIn bool   `json:"signed_in"`      // somebody is signed in
+	URL      string `json:"url,omitempty"`  // while signing in: the page to open
+	Code     string `json:"code,omitempty"` // and the code to type there
+	Problem  string `json:"problem,omitempty"`
 }
 
 // CloudShoots is how far the recordings have got, as PiPrompter says it.
@@ -101,10 +114,21 @@ func (h *Hub) cloud() *Cloud {
 			h.cloudMu.Lock()
 			defer h.cloudMu.Unlock()
 			h.clouding, h.cloudNext = false, time.Now().Add(cloudEvery)
-			if h.cloudState.Error = ""; err != nil {
+			if h.cloudState.Error, h.cloudState.Drive = "", nil; err != nil {
 				h.cloudState.Error, h.cloudNext = cloudWords(err), time.Now().Add(cloudLater)
+				d := h.cloudDrive()
+				if d != nil && !d.SignedIn {
+					h.cloudState.Drive = d
+					if d.Code != "" {
+						h.cloudNext = time.Now().Add(cloudWhileSending) // the page moves on soon after the code is typed
+					}
+				} else if d != nil && h.cloudState.Signing {
+					h.cloudNext = time.Now() // just signed in: look again at once
+				}
+				h.cloudState.Signing = d != nil && d.Code != ""
 				return
 			}
+			h.cloudState.Signing = false
 			h.cloudMark, h.cloudState.At, h.cloudState.Devices, h.cloudState.Shoots = mark, time.Now().UnixMilli(), names, shoots
 			if shoots != nil && shoots.Sending != "" {
 				h.cloudNext = time.Now().Add(cloudWhileSending) // the page says when it is all there
@@ -145,6 +169,49 @@ func (h *Hub) cloudNow(mine projects.Shared) ([]string, *CloudShoots, error) {
 		}
 	}
 	return names, got.Shoots, nil
+}
+
+// cloudDrive asks the prompter how its Google sign-in stands. Nil when it can't say.
+func (h *Hub) cloudDrive() *CloudDrive {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	var got struct {
+		Client   bool   `json:"clientSaved"`
+		SignedIn bool   `json:"signedIn"`
+		Problem  string `json:"problem"`
+		Signin   *struct {
+			URL  string `json:"url"`
+			Code string `json:"code"`
+		} `json:"signin"`
+	}
+	if err := h.app(ctx, "piprompter", "GET", "/delivery", nil, &got); err != nil {
+		return nil
+	}
+	d := &CloudDrive{Client: got.Client, SignedIn: got.SignedIn, Problem: clean(got.Problem)}
+	// Only Google's own pages are offered as a link
+	if got.Signin != nil && (strings.HasPrefix(got.Signin.URL, "https://www.google.com/") || strings.HasPrefix(got.Signin.URL, "https://google.com/")) {
+		d.URL, d.Code = got.Signin.URL, clean(got.Signin.Code)
+	}
+	return d
+}
+
+// cloudSignIn starts the Google sign-in on this machine: the prompter asks
+// Google for a code, and the page shows where to type it.
+func (h *Hub) cloudSignIn(ctx context.Context) (*CloudDrive, error) {
+	if !h.snapshot().Cloud {
+		return nil, problem(409, "Turn on having your projects on every device first.")
+	}
+	if err := h.app(ctx, "piprompter", "POST", "/delivery/signin", struct{}{}, nil); err != nil {
+		return nil, problem(409, "%s", cloudWords(err))
+	}
+	d := h.cloudDrive()
+	if d == nil {
+		return nil, problem(502, "The prompter didn't say how the sign-in went. Try again.")
+	}
+	h.cloudMu.Lock()
+	h.cloudState.Drive, h.cloudState.Signing, h.cloudNext = d, d.Code != "", time.Now().Add(cloudWhileSending)
+	h.cloudMu.Unlock()
+	return d, nil
 }
 
 // cloudWords is why the cloud couldn't be used, as the Projects page says it.
