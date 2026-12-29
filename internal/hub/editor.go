@@ -35,7 +35,7 @@ const (
 	eachLook     = 2 * time.Second  // at a video that is being made
 	sureAfter    = 15               // looks at a file that has stopped growing, when Media Encoder doesn't say it is done
 	lostAfter    = 60               // looks with no word of it at all
-	mostLanes    = 8
+	mostLanes    = 16
 	mostPiecesIn = 400
 	apart        = 0.05 // seconds: pieces closer than this are drawn as one
 )
@@ -650,7 +650,7 @@ func (h *Hub) redraw(id string) {
 				return
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-			clips, _, _, err := h.premiere.Clips(ctx, v.Timeline)
+			tracks, err := h.premiere.Tracks(ctx, v.Timeline, false)
 			var p premiere.Project
 			if err == nil {
 				p, err = h.premiere.Project(ctx)
@@ -660,47 +660,42 @@ func (h *Hub) redraw(id string) {
 				log.Print("The timeline couldn't be drawn: ", err)
 				return
 			}
-			h.edits.Change(id, func(e *edits.Edit) error { e.Lanes = lanes(clips, p.Timelines); return nil })
+			h.edits.Change(id, func(e *edits.Edit) error { e.Lanes = lanes(tracks, p.Timelines); return nil })
 		}
 	}()
 }
 
-// lanes draws a timeline's tracks from the top down, as Premiere shows them. Ones with nothing on them are left out.
-func lanes(clips []premiere.Clip, all []premiere.Timeline) []edits.Lane {
-	type key struct {
-		video bool
-		n     int
-	}
-	on := map[key][]premiere.Clip{}
-	for _, c := range clips {
-		k := key{c.Video, c.Track}
-		on[k] = append(on[k], c)
-	}
-	keys := []key{}
-	for k := range on {
-		keys = append(keys, k)
-	}
-	slices.SortFunc(keys, func(a, b key) int {
+// lanes draws a timeline's tracks from the top down, as Premiere shows them, by the names they have there. Ones with nothing on
+// them are left out.
+func lanes(tracks []premiere.Track, all []premiere.Timeline) []edits.Lane {
+	tracks = slices.DeleteFunc(slices.Clone(tracks), func(t premiere.Track) bool { return len(t.Clips) == 0 })
+	slices.SortStableFunc(tracks, func(a, b premiere.Track) int {
 		switch {
-		case a.video != b.video && a.video:
+		case a.Video != b.Video && a.Video:
 			return -1
-		case a.video != b.video:
+		case a.Video != b.Video:
 			return 1
-		case a.video:
-			return cmp.Compare(b.n, a.n)
+		case a.Video:
+			return cmp.Compare(b.Index, a.Index)
 		}
-		return cmp.Compare(a.n, b.n)
+		return cmp.Compare(a.Index, b.Index)
 	})
 	out := []edits.Lane{}
-	for _, k := range keys[:min(len(keys), mostLanes)] {
-		list := on[k]
+	for _, t := range tracks[:min(len(tracks), mostLanes)] {
+		list := slices.Clone(t.Clips)
 		slices.SortFunc(list, func(a, b premiere.Clip) int { return cmp.Compare(a.Start, b.Start) })
-		l := edits.Lane{Name: fmt.Sprintf("Sound %d", k.n+1), Kind: "sound"}
-		if k.video {
-			l.Name, l.Kind = fmt.Sprintf("Video %d", k.n+1), "video"
-			if !slices.ContainsFunc(list, func(c premiere.Clip) bool { return !isGraphic(c.Media) || nestedIn(c, -1, all) >= 0 }) {
+		l := edits.Lane{Name: fmt.Sprintf("Sound %d", t.Index+1), Kind: "sound"}
+		own := strings.TrimSpace(t.Name)
+		if t.Video {
+			l.Name, l.Kind = fmt.Sprintf("Video %d", t.Index+1), "video"
+			if !slices.ContainsFunc(list, func(c premiere.Clip) bool { return !isGraphic(c.Media) || isTimeline(c, all) }) {
 				l.Name, l.Kind = "Graphics", "graphics"
+			} else if strings.Contains(strings.ToLower(own), "graphic") {
+				l.Kind = "graphics" // made elsewhere, so they are files
 			}
+		}
+		if own != "" && !unnamed.MatchString(own) {
+			l.Name = own
 		}
 		for _, c := range list {
 			if n := len(l.Pieces); n == mostPiecesIn { // enough to see the shape by
@@ -712,6 +707,21 @@ func lanes(clips []premiere.Clip, all []premiere.Timeline) []edits.Lane {
 		out = append(out, l)
 	}
 	return out
+}
+
+// unnamed is what Premiere calls a track that nobody has named.
+var unnamed = regexp.MustCompile(`(?i)^(video|audio|v|a)\s*\d+$`)
+
+// isTimeline says whether a clip is another timeline, such as a multicam. Premiere puts the camera before a multicam's name in
+// its list of timelines: "First words[1]-Interview - multicam" is "Interview - multicam" on the timeline.
+func isTimeline(c premiere.Clip, all []premiere.Timeline) bool {
+	plain := func(name string) string {
+		if _, after, ok := strings.Cut(name, "]-"); ok {
+			return after
+		}
+		return name
+	}
+	return c.Media == "" && c.Source != "" && slices.ContainsFunc(all, func(t premiere.Timeline) bool { return plain(t.Name) == plain(c.Source) })
 }
 
 func isGraphic(media string) bool {
@@ -778,6 +788,10 @@ func (h *Hub) finishedFolder(e edits.Edit) (string, error) {
 	beside := ""
 	if e.File != "" {
 		beside = filepath.Dir(e.File)
+		// Finished videos stay at the top of the project's folder, where they are found first
+		if top := projectAbove(e.File); top != "" {
+			beside = top
+		}
 	} else if e.Project != "" {
 		if p, err := h.shownProject(e.Project); err == nil && p.Edit != nil {
 			beside = p.Edit.Folder

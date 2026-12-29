@@ -122,6 +122,8 @@ func (h *Hub) bring(ask bringAsk, who *asker) (*bringing, error) {
 		b.mu.Unlock()
 		if err != nil {
 			log.Print("An edit wasn't opened in Premiere: ", err)
+		} else if ask.edit != "" {
+			h.redraw(ask.edit) // the person may have worked on it since it was last drawn
 		}
 	}()
 	return b, nil
@@ -137,7 +139,16 @@ func (h *Hub) premiereFile(p projects.Shown) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(folder, fileName(p.Name, 100)+".prproj"), nil
+	name := fileName(p.Name, 100) + ".prproj"
+	// One made before each editor had a folder of its own stays where it is: a second, empty one would only confuse
+	if old := filepath.Join(folder, name); isThere(old) {
+		return old, nil
+	}
+	in, err := editorFolder(folder, edits.Premiere)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(in, name), nil
 }
 
 // workedIn says whether an edit's Premiere project holds something of it. Being open when it was started isn't enough.

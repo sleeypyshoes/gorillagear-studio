@@ -39,7 +39,6 @@ export function sectionPage(s, ui, here) {
   let body = '';
   if (practising) body = say(`${s.name} opens here.`, 'In real use, that is. The practice has nothing behind it.');
   else if (!a?.installed) body = say(`${s.name} isn’t on this machine.`, here.here ? 'Run the Studio installer again and tick it.' : 'It is added on the machine itself.');
-  else if (a.here_only && !here.here || s.app === 'anysync' && !here.here) body = say(`${s.name} opens on the machine itself.`, 'It needs to choose folders there, so it can’t be used from another device yet.');
   else if (!a.framed) body = say(`${s.name} needs an update.`, 'This version only opens in its own window.', own);
   else if (f?.state === 'stopped') body = say(`${s.name} stopped.`, esc(f.why || 'The rest of Studio carries on.'), again + own);
   else if (f?.state !== 'open') body = say(`Opening ${s.name}`, 'The first time takes a few seconds.', '', s.id === 'lights' ? undefined : px(PICTURE[s.id], 6, true));
@@ -121,7 +120,7 @@ export function sectionsDrawn(ui, here, tools) {
   const s = sectionOf(ui.page);
   if (s) {
     const a = here.apps.find((x) => x.id === s.app), name = frameName(s, ui), f = frames.get(name);
-    if (a?.installed && a.framed && (here.here || s.app !== 'anysync') && (!f || f.state === 'again')) open(name, s, ui, tools);
+    if (a?.installed && a.framed && (!f || f.state === 'again')) open(name, s, ui, tools);
   }
   arrange(ui);
 }

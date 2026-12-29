@@ -12,13 +12,31 @@ import (
 // With Studio's window closed, the parts it started for its sections close too. One that is busy, or that another device has a
 // page of open, stays until it isn't.
 
-const idleAfter = 3 * time.Minute // a page asks every two seconds while it is looked at
+const (
+	idleAfter   = 3 * time.Minute  // a page asks every two seconds while it is looked at
+	aiIdleAfter = 30 * time.Minute // an AI only asks when the person says something
+)
 
 // lastSeen is when a page last asked how things are, and which parts were started for one.
 type lastSeen struct {
 	mu    sync.Mutex
 	at    time.Time
 	parts []string
+	ai    time.Time // when an AI last used a tool
+}
+
+// usedByAI keeps what was opened for an AI open while it is still at work, with no window of Studio there.
+func (s *lastSeen) usedByAI() {
+	s.mu.Lock()
+	s.ai = time.Now()
+	s.mu.Unlock()
+}
+
+// inUse says whether a page or an AI has been there lately.
+func (s *lastSeen) inUse() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return time.Since(s.at) < idleAfter || time.Since(s.ai) < aiIdleAfter
 }
 
 func (s *lastSeen) page() {
@@ -63,7 +81,7 @@ func (h *Hub) tend(stop <-chan struct{}) {
 			if h.podcast.recording() {
 				h.podcastNow(context.Background()) // it goes on if the prompter was started again, with nobody looking
 			}
-			if !h.seen.within(idleAfter) && !h.updating.busy() {
+			if !h.seen.inUse() && !h.updating.busy() {
 				h.closeIdle()
 			}
 		}

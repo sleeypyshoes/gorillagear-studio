@@ -95,8 +95,8 @@ func (a asker) lightCues(ctx context.Context, args struct {
 	var prompter struct {
 		Colours []string `json:"colours"`
 	}
-	if a.app(ctx, thePrompter, "GET", "/light-marks", nil, &prompter) != nil {
-		return nil, mcp.Refusal("PiPrompter on " + a.Machine + " can't change the lights during a read: it isn't open, or it is older than 0.38.0. The cues would be shown as words to read, so none were set.")
+	if err := a.app(ctx, thePrompter, "GET", "/light-marks", nil, &prompter); err != nil {
+		return nil, notOpenOr(err, "PiPrompter on "+a.Machine+" can't change the lights during a read: it is older than 0.38.0. The cues would be shown as words to read, so none were set.")
 	}
 	read, err := a.toolRead(ctx, scriptArgs{Filename: args.Filename, Source: "saved"})
 	if err != nil {

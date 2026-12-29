@@ -50,11 +50,45 @@ func ProjectOf(dir string) string {
 // that project's id: a recording is kept in a part's folder in it. Both are ""
 // for a recording kept anywhere else.
 func ProjectFolder(recording string) (string, string) {
-	folder := filepath.Dir(filepath.Dir(filepath.Clean(recording)))
+	folder := Above(filepath.Dir(filepath.Clean(recording)))
 	if id := ProjectOf(folder); id != "" {
 		return folder, id
 	}
 	return "", ""
+}
+
+// RecordingsFolder is where a project laid out the newer way keeps its parts' folders (Suhail, 28 and 29 December
+// 2026: the edits at the top of a project's folder, the rest tucked below). Nothing makes that layout yet; it is read
+// wherever a part's folder is looked for. PiPrompter reads it the same way (projectfolder.py).
+const RecordingsFolder = "Recordings"
+
+// Above gives the project's folder a part's folder is in: the one above it, or above the Recordings folder it is in.
+func Above(part string) string {
+	in := filepath.Dir(filepath.Clean(part))
+	if filepath.Base(in) == RecordingsFolder && !has(in, projectFile) && !has(in, partFile) {
+		return filepath.Dir(in)
+	}
+	return in
+}
+
+// partDirs gives every folder in a project's folder that a part's folder can be: those at its top, and those in its
+// Recordings folder. Which of them are parts is for the caller to say.
+func partDirs(project string) []string {
+	all := []string{}
+	for _, in := range []string{project, filepath.Join(project, RecordingsFolder)} {
+		if in != project && has(in, partFile) {
+			break // a part called Recordings: what is in it are its recordings
+		}
+		entries, _ := os.ReadDir(in)
+		for _, e := range entries {
+			dir := filepath.Join(in, e.Name())
+			if !e.IsDir() || strings.HasPrefix(e.Name(), ".") || in == project && e.Name() == RecordingsFolder && !has(dir, partFile) {
+				continue
+			}
+			all = append(all, dir)
+		}
+	}
+	return all
 }
 
 // Deepest is how many folders inside each other are looked into for a project's folder: people keep projects in folders of
@@ -93,15 +127,23 @@ func has(dir, file string) bool {
 	return err == nil
 }
 
+// NotParts are the folders at the top of a project's folder that hold no recordings: the edit, the scripts, a folder
+// for each editor, the finished videos, sounds, and what only the apps need. PiPrompter keeps the same list
+// (projectfolder.py).
+var NotParts = []string{EditFolder, scriptFolder, RecordingsFolder, "Premiere", "DaVinci Resolve", "Final Cut Pro", "Finished", "Sounds", "Sounds and music", "Studio's own files"}
+
+// Folders is every folder that recordings are kept in.
+func Folders(roots []string) []string { return homes(roots) }
+
 // homes returns every folder that recordings are kept in: the given ones, and
 // the parts' folders of each project's folder in them.
 func homes(roots []string) []string {
 	all := slices.Clone(roots)
 	for _, project := range projectDirs(roots) {
-		parts, _ := os.ReadDir(project)
-		for _, p := range parts {
-			if p.IsDir() && !strings.HasPrefix(p.Name(), ".") && p.Name() != EditFolder && p.Name() != scriptFolder {
-				all = append(all, filepath.Join(project, p.Name()))
+		for _, dir := range partDirs(project) {
+			// A part that happens to be called Finished says by its part.json that it is a part
+			if filepath.Dir(dir) != project || !slices.Contains(NotParts, filepath.Base(dir)) || has(dir, partFile) {
+				all = append(all, dir)
 			}
 		}
 	}
@@ -156,14 +198,14 @@ func ProjectFolders(roots []string) []Found {
 			i, at[id] = len(all), len(all)
 			all = append(all, Found{ID: id, Name: cmp.Or(name, filepath.Base(folder)), Folder: folder, Parts: []FoundPart{}})
 		}
-		parts, _ := os.ReadDir(folder)
-		for _, p := range parts {
-			pid, pname, of := said(filepath.Join(folder, p.Name(), partFile), "part")
-			if !p.IsDir() || pid == "" || (of != "" && of != id) || slices.ContainsFunc(all[i].Parts, func(x FoundPart) bool { return x.ID == pid }) {
+		for _, dir := range partDirs(folder) {
+			p := filepath.Base(dir)
+			pid, pname, of := said(filepath.Join(dir, partFile), "part")
+			if pid == "" || (of != "" && of != id) || slices.ContainsFunc(all[i].Parts, func(x FoundPart) bool { return x.ID == pid }) {
 				continue
 			}
-			number, _ := strconv.Atoi(strings.SplitN(p.Name(), " ", 2)[0])
-			all[i].Parts = append(all[i].Parts, FoundPart{ID: pid, Name: cmp.Or(pname, p.Name()), Number: max(number, 0)})
+			number, _ := strconv.Atoi(strings.SplitN(p, " ", 2)[0])
+			all[i].Parts = append(all[i].Parts, FoundPart{ID: pid, Name: cmp.Or(pname, p), Number: max(number, 0)})
 		}
 	}
 	for i := range all {

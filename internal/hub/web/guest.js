@@ -26,9 +26,11 @@ const simple = (title, text, more = '') => {
   page.innerHTML = html;
 };
 
+const SOON = 6000; // finding somebody who is there takes a few seconds
 async function open() {
   try { about = await ask('/welcome'); } catch (e) {
     if (e.status === 410) simple('This link has finished.', 'Ask the person who sent it for a new one.');
+    else if (line && !line.failed && !(Date.now() - line.reached > SOON && line.reached)) { simple('One moment.', 'Looking for whoever invited you.'); setTimeout(open, 500); }
     else if (line?.reached) { simple('You’re here first.', 'Whoever invited you hasn’t opened their side yet. Keep this page open, and it carries on by itself when they do.', '<p class="m">Been waiting a while? Ask them whether the link is still the right one.</p>'); setTimeout(open, 1000); }
     else { simple('Studio isn’t answering.', `${away ? 'Check your internet connection.' : 'Check that you’re on the same Wi-Fi.'} This page keeps trying.`); setTimeout(open, 3000); }
     return;
@@ -81,6 +83,14 @@ async function fare() {
   await ask('/health', { json: { camera: v?.readyState === 'live', microphone: a?.readyState === 'live', muted, frames_a_second: Math.round(rate * 10) / 10, width: size.width, height: size.height, loudest_db: Math.round(ear?.peak ?? -100), too_quiet: !muted && !!ear?.quiet, connected: call?.pc?.connectionState === 'connected' } }).catch(() => {});
 }
 
+// While the browser asked for the camera the line may have gone. It comes back by itself, if the call screen is open.
+async function sure(path, more) {
+  for (const end = Date.now() + 20000; ;) {
+    try { return await ask(path, more); } catch (e) { if (!e.unsent || Date.now() > end) throw e; }
+    await new Promise((ok) => setTimeout(ok, 500));
+  }
+}
+
 function welcome(problem = '') {
   page.className = '';
   page.innerHTML = `${brand}<h1 class="j">${esc(about.host)} wants to interview you.</h1>
@@ -100,13 +110,13 @@ function welcome(problem = '') {
     const name = $('name').value.trim(), headphones = $('phones').checked;
     try { await camera(headphones); } catch (err) { $('wrong').textContent = why(err); can(); return; }
     try {
-      ({ token } = await ask('/join', { json: { name, agreed: $('agree').checked, headphones } }));
+      ({ token } = await sure('/join', { json: { name, agreed: $('agree').checked, headphones } }));
       localStorage.setItem(KEPT, token);
       localStorage.setItem(`${KEPT} phones`, headphones ? '1' : '');
       about.guest = name;
       ask = asking(token);
       join();
-    } catch (err) { $('wrong').textContent = err.said ? err.message : 'Studio isn’t answering. Try again.'; can(); }
+    } catch (err) { $('wrong').textContent = err.said ? err.message : err.unsent ? `${about.host}’s call screen isn’t open. Ask them to open it, then press Join again.` : 'Studio isn’t answering. Try again.'; can(); }
   });
 }
 

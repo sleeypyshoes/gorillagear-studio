@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
@@ -121,6 +122,14 @@ func (h *Hub) projectFolder(id string) (string, error) {
 		}
 		return "", problem(http.StatusConflict, "There's nowhere to keep the project's folder yet. Choose a place in Settings, under Storage.")
 	}
+	// In a folder on the page, it is made in that folder on disk
+	if in := v.Projects[i].In; in != "" {
+		if d, _, err := h.lookOnDisk(); err == nil {
+			if dir, ok := d.dirOf(place, in, true); ok {
+				place = dir
+			}
+		}
+	}
 	name := fileName(v.Projects[i].Name, 80)
 	taken, _ := os.ReadDir(place)
 	folder := filepath.Join(place, name)
@@ -191,4 +200,36 @@ func (a asker) openProjectFolder(_ context.Context, args struct {
 		out["shown"] = a.openFile(folder) == nil
 	}
 	return out, nil
+}
+
+// Each editor has a folder of its own at the top of a project's folder (Suhail, 29 Dec 2026), made when that editor is
+// first used for the project: the whole video and each part's cut are in it, and nothing else of Studio's.
+var editorFolders = map[string]string{edits.Premiere: "Premiere", "resolve": "DaVinci Resolve", "finalcut": "Final Cut Pro"}
+
+// ownFiles is the folder in a project's folder for what the apps need and the person never opens.
+const ownFiles = "Studio's own files"
+
+// editorFolder gives, and makes, an editor's folder in a project's folder.
+func editorFolder(project, editor string) (string, error) {
+	name, ok := editorFolders[editor]
+	if !ok {
+		return "", problem(http.StatusBadRequest, "That editor isn't one Studio knows.")
+	}
+	folder := filepath.Join(project, name)
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return "", problem(http.StatusInternalServerError, "The %s folder couldn't be made. Is the disk full, or read-only?", name)
+	}
+	return folder, nil
+}
+
+// projectAbove gives the project's folder for a file kept in one of its editors' folders, and "" for any other file:
+// a recording's own Premiere project, or a project of the person's own.
+func projectAbove(file string) string {
+	in := filepath.Dir(file)
+	for _, name := range editorFolders {
+		if filepath.Base(in) == name && isThere(filepath.Join(filepath.Dir(in), "project.json")) {
+			return filepath.Dir(in)
+		}
+	}
+	return ""
 }

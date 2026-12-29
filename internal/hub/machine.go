@@ -35,7 +35,7 @@ const (
 )
 
 // Longer than any tool takes, and shorter than Claude's extension waits (extension/server.js).
-var relay = func() *http.Client { c := *suite.Client; c.Timeout = 65 * time.Second; return &c }()
+var relay = func() *http.Client { c := *suite.Client; c.Timeout = 125 * time.Second; return &c }()
 
 // between are the tools that have to do with both machines, so they don't ask for one.
 var between = map[string]bool{"studio_status": true, "fetch_project": true, "send_project": true, "send_script": true, "copy_script": true}

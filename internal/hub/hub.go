@@ -34,7 +34,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.28.0"
+	Version = "0.30.0"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -80,6 +80,8 @@ type Hub struct {
 	far     farLine // to a guest who comes by an ordinary link (far.go)
 	heard   heardNote
 	turnsIn time.Duration
+	opensIn int                  // how many times an app that was started is looked for
+	tried   map[string]time.Time // when an app was last started for an AI, under starting
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
@@ -116,10 +118,12 @@ type Hub struct {
 	toldOthers sync.Map // which parts of a phone were told to let other devices in, or not
 	entries    entries  // for the windows of a linked machine
 	guests     guests
+	throughs   throughs    // the ports by which other devices reach AnySync
 	calling    meetingLine // to where a guest from anywhere is met
 	podcast    *podcasts
 	linkedMu   sync.Mutex
 	folderMu   sync.Mutex    // one project's folder is made once
+	follow     follower      // the files following the folders on the page
 	linked     linkedMachine // what the linked machine said it is called
 	asked      requests      // what the connected AIs want a yes for
 	toClear    sync.Map      // footage an AI has been told to check about in the chat: AI and recording -> toClear
@@ -177,14 +181,14 @@ func New(dir, kind, machine string) *Hub {
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})
 	h.installer = thisInstaller(kind)
-	h.premiere = &premiere.Program{Dir: dir}
+	h.premiere = &premiere.Program{Dir: dir, Tools: h.measures}
 	h.hearing = &shoots.Hearing{Dir: dir}
 	h.sounds = &library.Library{Dir: dir}
 	h.rescue.drives = rescue.Drives
 	h.edits, h.eachLook, h.eachOpen = edits.Open(dir), eachLook, time.Second
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
-	h.turnsIn = turnsIn
+	h.turnsIn, h.opensIn = turnsIn, 75
 	pages := &desktop.Pages{Dir: filepath.Join(dir, "windows")}
 	if exe, err := os.Executable(); err == nil {
 		pages.Look = desktop.Look{ID: "GORILLAGEAR.Studio", Name: "GORILLAGEAR Studio", Program: exe, Args: "--installed"} // the ID is in packaging/studio.iss too
@@ -329,6 +333,7 @@ func (h *Hub) Close() {
 	}
 	h.mu.Unlock()
 	h.closeDoor()
+	h.closeThroughs()
 	h.server.Shutdown(ctx)
 	h.premiere.Close()
 	h.hearing.Close()

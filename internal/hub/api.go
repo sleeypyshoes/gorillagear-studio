@@ -78,6 +78,14 @@ func (h *Hub) routes() http.Handler {
 	mux.HandleFunc("POST /api/settings", func(w http.ResponseWriter, r *http.Request) {
 		answer(w, struct{}{}, h.change(r))
 	})
+	mux.HandleFunc("POST /api/cloud/signin", func(w http.ResponseWriter, r *http.Request) {
+		if !isLocal(r) {
+			answer(w, nil, problem(http.StatusForbidden, "Sign in on the machine itself."))
+			return
+		}
+		d, err := h.cloudSignIn(r.Context())
+		answer(w, d, err)
+	})
 	mux.HandleFunc("POST /api/update/look", func(w http.ResponseWriter, r *http.Request) {
 		u, err := h.lookNow(r)
 		answer(w, u, err)
@@ -87,6 +95,7 @@ func (h *Hub) routes() http.Handler {
 	h.syncRoutes(mux)
 	h.fetchRoutes(mux)
 	h.projectFolderRoutes(mux)
+	h.folderOnDiskRoutes(mux)
 	h.interviewRoutes(mux)
 	h.podcastRoutes(mux)
 	h.editorRoutes(mux)
@@ -260,6 +269,15 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 		}
 		return Opened{}, nil
 	}
+	if a.ID == throughSync && a.Framed && !onScreen && !a.HasPage { // it only has a page once it is started for one
+		var err error
+		h.starting.Lock()
+		a, err = h.startQuietly(r.Context(), a)
+		h.starting.Unlock()
+		if err != nil {
+			return Opened{}, err
+		}
+	}
 	if !a.HasPage {
 		return Opened{}, problem(http.StatusConflict, "%s has no page yet, so it only opens on the machine it's on.", a.Name)
 	}
@@ -283,7 +301,10 @@ func (h *Hub) openApp(r *http.Request) (Opened, error) {
 	if onScreen {
 		host = "127.0.0.1"
 	}
-	page := pageOf(a, ask.View, host, isLocal(r))
+	page, err := h.pageFor(r, a, ask.View, host)
+	if err != nil {
+		return Opened{}, err
+	}
 	if onScreen && h.openPage(page, "", &full) == nil {
 		return Opened{}, nil
 	}
@@ -339,10 +360,10 @@ func (h *Hub) section(r *http.Request) (Opened, error) {
 	if a.ID == thePrompter {
 		h.tellPrompter(r.Context())
 	}
-	if a.HereOnly && !isLocal(r) {
-		return Opened{}, problem(http.StatusConflict, "%s opens on the machine itself for now.", a.Name)
+	page, err := h.pageFor(r, a, ask.View, hostOnly(r))
+	if err != nil {
+		return Opened{}, err
 	}
-	page := pageOf(a, ask.View, hostOnly(r), isLocal(r))
 	return Opened{URL: page + "?in=studio"}, nil
 }
 
@@ -354,7 +375,7 @@ func (h *Hub) startQuietly(ctx context.Context, a suite.App) (suite.App, error) 
 	name := a.Name
 	if len(a.Launch) == 0 && h.onPhone() {
 		// They all start with the phone's own app, and this one takes longer than Studio does
-		a, ok := h.waitFor(ctx, a.ID, 75)
+		a, ok := h.waitFor(ctx, a.ID, h.opensIn)
 		if !ok {
 			return a, problem(http.StatusBadGateway, "%s isn't answering. Closing Studio and opening it again usually fixes that.", name)
 		}
@@ -369,7 +390,7 @@ func (h *Hub) startQuietly(ctx context.Context, a suite.App) (suite.App, error) 
 	if h.Kind != suite.Pi {
 		h.seen.started(a.ID)
 	}
-	a, ok := h.waitFor(ctx, a.ID, 75)
+	a, ok := h.waitFor(ctx, a.ID, h.opensIn)
 	if !ok {
 		return a, problem(http.StatusGatewayTimeout, "%s is taking a while to start.", name)
 	}
@@ -646,6 +667,9 @@ func (h *Hub) change(r *http.Request) error {
 			return err
 		}
 		h.partsToo(*ask.Open)
+		if !*ask.Open {
+			h.closeThroughs()
+		}
 	}
 	return nil
 }

@@ -32,7 +32,7 @@ const (
 func (a asker) addSoundsTool() mcp.Tool {
 	db := object{"type": "number", "minimum": -60, "maximum": 12, "description": "How loud, in decibels. 0, which is used if it's left out, is as the file is"}
 	return mcp.Tool{Name: "premiere_add_sounds", Title: "Add sounds and music", Required: []string{"timeline", "sounds"},
-		Description: "Put sound effects and music from find_sounds on your copy, each at its own moment. They go on sound tracks of their own, under the voices, which are left alone. The files are copied into the project's Sounds folder, with a note of their licences. Studio's own are even in level: under a voice, about -10 is a clear effect, -20 to -24 a background. Give everything in one call if you can. You can't hear it, so say what you put where and ask the person to listen. premiere_sound changes one afterwards, by its clip. To move one or take it off, ask the person.",
+		Description: "Put sound effects and music from find_sounds on your copy, each at its own moment. They go on sound tracks of their own, under the voices, which are left alone. The files are copied into the project's Sounds folder, with a note of their licences. Studio's own are even in level: under a voice, about -10 is a clear effect, -20 to -24 a background. Give everything in one call if you can. You can't hear it, so say what you put where and ask the person to listen. premiere_sound changes one afterwards, by its clip. premiere_change moves one or takes it off.",
 		Input: object{"timeline": text(ownCopy), "sounds": object{"type": "array", "minItems": 1, "maxItems": mostPut, "items": object{"type": "object", "additionalProperties": false, "required": []string{"sound", "at"},
 			"properties": object{"sound": text("Its id, from find_sounds"), "at": seconds("When it begins, on the timeline"), "seconds": seconds("How long it is heard. All of it if left out"), "from": seconds("Where in the file to begin. The start if left out"),
 				"db": db, "fade_in": seconds("How long it takes to come up. None if left out"), "fade_out": seconds("How long it takes to go. If it's left out, a sound that is cut off goes in 0.3"),
@@ -44,7 +44,7 @@ func (a asker) transitionTool() mcp.Tool {
 	return mcp.Tool{Name: "premiere_transition", Title: "Add a transition", Required: []string{"timeline", "at", "kind"},
 		Description: "Put a transition at a cut on your copy, or at the very start or end of a clip. Most cuts want none: use it for a change of place, time or chapter. dissolve melts one picture into the next, and needs a little more footage on both sides of the cut than is shown: without it a picture can stand still for a moment. Do this after cutting. The sound isn't changed.",
 		Input: object{"timeline": text(ownCopy), "at": seconds("When the cut is, from premiere_timeline"), "kind": pick("dissolve, or through black or white", premiere.Dissolve, premiere.Black, premiere.White),
-			"seconds": seconds("How long it takes. 0.6 if left out"), "track": object{"type": "integer", "minimum": 0, "description": "The video track's index. 0, the lowest, if left out"}},
+			"seconds": seconds("How long it takes. 0.6 if left out"), "track": object{"type": "integer", "minimum": 0, "description": "The video track, counted from 0: 0 is V1, the lowest, and is used if it's left out"}},
 		Do: withArgs(a.premiereTransition)}
 }
 

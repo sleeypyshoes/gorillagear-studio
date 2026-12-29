@@ -65,6 +65,7 @@ try {
   await page.waitForSelector('#showme .sm-card');
   await page.keyboard.press('Escape');
   await page.click('.rail [data-to=podcast]');
+  await page.click('[data-near="1"]');
   await page.click('[data-do=podroom]');
   await page.waitForSelector('#pn-2');
   assert.equal(await page.inputValue('#pod-dev'), 'Box (hw:1)', 'the one with the most inputs');
@@ -142,6 +143,7 @@ try {
   await page.click('[data-do=podagain]');
   await page.waitForFunction(() => document.getElementById('pn-2')?.value === 'Alex' && !document.getElementById('pod-name').value);
   await page.click('[data-do=podleave]');
+  await page.click('[data-near=""]'); // it opens on where they were last time
   await page.click('[data-do=podlink]');
   await page.waitForSelector('#iv-name');
 
@@ -153,6 +155,7 @@ try {
   await ipad.waitForSelector('#showme .sm-card');
   await ipad.keyboard.press('Escape');
   await ipad.click('.rail [data-to=podcast]');
+  await ipad.click('[data-near="1"]');
   await ipad.click('[data-do=podroom]');
   await ipad.waitForSelector('#pn-2');
   await ipad.fill('#pn-1', 'Sam');

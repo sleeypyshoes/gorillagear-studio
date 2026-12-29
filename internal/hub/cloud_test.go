@@ -130,6 +130,61 @@ func TestProjectsInTheCloud(t *testing.T) {
 		t.Errorf("not signed in: %v", c)
 	}
 
+	// The page is told how far the sign-in has got, so it can offer the next step: nothing is set up yet
+	relook := func() {
+		pc.cloudMu.Lock()
+		for range 200 {
+			if !pc.clouding {
+				break
+			}
+			pc.cloudMu.Unlock()
+			time.Sleep(10 * time.Millisecond)
+			pc.cloudMu.Lock()
+		}
+		pc.cloudNext = time.Time{}
+		pc.cloudMu.Unlock()
+	}
+	driveOf := func(want func(map[string]any) bool) map[string]any {
+		for range 200 {
+			if _, c := cloudOf(t, pc); c != nil {
+				if d, _ := c["drive"].(map[string]any); d != nil && want(d) {
+					return d
+				}
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		return nil
+	}
+	refused := `409 {"error":"Not signed in to Google Drive on this device."}`
+	pretendApp(t, pc, "piprompter", map[string]string{"/cloud/orders": refused, "/delivery": `{"clientSaved":false,"signedIn":false,"signin":null}`})
+	relook()
+	if d := driveOf(func(d map[string]any) bool { return d["client"] == false }); d == nil || d["code"] != nil {
+		t.Errorf("no client saved: %v", d)
+	}
+	// Signing in from the page: the prompter asks Google, and the code and Google's page come back
+	asked = pretendApp(t, pc, "piprompter", map[string]string{"/cloud/orders": refused, "/delivery/signin": `{}`,
+		"/delivery": `{"clientSaved":true,"signedIn":false,"signin":{"url":"https://www.google.com/device","code":"ABCD-EFGH","device":"never shown"}}`})
+	if code, text := ask(pc, "192.168.1.9:5000", "POST", "/api/cloud/signin", `{}`); code != 403 {
+		t.Errorf("signing in from another device: %d %s", code, text)
+	}
+	code, text := ask(pc, here, "POST", "/api/cloud/signin", `{}`)
+	if code != 200 || !strings.Contains(text, "ABCD-EFGH") || strings.Contains(text, "never shown") {
+		t.Fatalf("signing in: %d %s", code, text)
+	}
+	if len(*asked) == 0 || !strings.HasPrefix((*asked)[len(*asked)-1], "/delivery/signin") {
+		t.Errorf("the prompter wasn't asked to sign in: %v", *asked)
+	}
+	if d := driveOf(func(d map[string]any) bool { return d["code"] == "ABCD-EFGH" }); d == nil || d["url"] != "https://www.google.com/device" || d["client"] != true {
+		t.Errorf("the code on the page: %v", d)
+	}
+	// A page that isn't Google's is never offered as a link
+	pretendApp(t, pc, "piprompter", map[string]string{"/cloud/orders": refused,
+		"/delivery": `{"clientSaved":true,"signedIn":false,"signin":{"url":"https://example.com/device","code":"ABCD-EFGH"}}`})
+	relook()
+	if d := driveOf(func(d map[string]any) bool { return d["code"] == nil }); d == nil || d["url"] != nil {
+		t.Errorf("a link that isn't Google's: %v", d)
+	}
+
 	// Off again: nothing more is asked, and the projects stay
 	if code, text := ask(pc, here, "POST", "/api/settings", `{"cloud":false}`); code != 200 {
 		t.Fatalf("turned off: %d %s", code, text)

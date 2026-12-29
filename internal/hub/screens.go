@@ -317,6 +317,12 @@ func (a asker) turnToPage(ctx context.Context, to Go, page string, fresh bool) (
 				}
 				if now["doing"] == "stopped" && time.Since(asked) > a.turnsIn/3 { // with nobody reading, its front page may be what is there
 					out["showing"], out["note"] = true, "The prompter's own page is showing, but no script is on it yet. show_script puts one there."
+					if s, _ := now["script"].(object); s != nil {
+						out["note"] = "The prompter's own page is showing. It has a script, which isn't up to be read yet. It comes up when the read starts, and show_script brings it up before."
+						if later, can := a.bringUp(ctx); later != nil && can.see {
+							out["script_in_view"], out["note"] = true, "The script is up on it. Nothing is recording."
+						}
+					}
 					break
 				}
 			}

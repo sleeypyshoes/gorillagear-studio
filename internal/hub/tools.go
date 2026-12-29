@@ -42,8 +42,23 @@ func pick(what string, from ...string) object {
 	return object{"type": "string", "enum": from, "description": what}
 }
 
-// tools is what one AI is shown. One that may only look isn't told of the rest.
+// tools is what one AI is shown. Each opens the app it needs, but for those that only say how things are.
 func (h *Hub) tools(who connect.AI) []mcp.Tool {
+	list := h.eachTool(who)
+	for i, t := range list {
+		list[i].Do = func(ctx context.Context, args json.RawMessage) (any, error) {
+			h.seen.usedByAI()
+			if !asItIs[t.Name] {
+				ctx = mayOpen(ctx)
+			}
+			return t.Do(ctx, args)
+		}
+	}
+	return list
+}
+
+// eachTool leaves out for an AI that may only look what it can't do.
+func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 	list := []mcp.Tool{
 		{Name: "studio_status", Title: "See the suite", Reads: true,
 			Description: "The machine Studio is on and the one linked to it, their apps (installed, open, busy recording or prompting) and their latest shoots with how each is getting on. Start here.",
@@ -107,15 +122,16 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 			Description: "Save a new script in PiPrompter. It never replaces one, and what's on the prompter stays there. In Markdown: headings are section names, and everything else is read aloud, but for camera marks. " + scriptMarks,
 			Input:       object{"name": text("What to call it"), "text": text("The whole script"), "project": text("A project's id. Leave it out for none")}, Do: withArgs(ask.addScript)},
 		mcp.Tool{Name: "show_script", Title: "Put a script on the prompter", Required: []string{"filename", "source"},
-			Description: "Put a script on the prompter, ready to read, and see that the screen really shows it. Refused while somebody is reading.",
+			Description: "Put a script on the prompter, ready to read, and see that the screen really shows it: reader_can_see_it says so. Refused while somebody is reading.",
 			Input:       object{"filename": text("From list_scripts"), "source": pick("From list_scripts", "saved", "extras", "samples")}, Do: withArgs(ask.showScript)},
 		mcp.Tool{Name: "add_project", Title: "Start a new project", Required: []string{"name"},
 			Description: "Make a project, in Studio and in PiPrompter, and switch the prompter to it. It answers with the project's id, which every other tool takes. Then add_part gives it parts.",
 			Input:       object{"name": text("What to call it")}, Do: withArgs(ask.addProject)},
 		mcp.Tool{Name: "control_prompter", Title: "Run the prompter", Required: []string{"do"}, Risky: true,
-			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script, with sound_only for one with no cameras. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. From then on stay silent until the person has stopped: your voice would go into the recording. " + recording,
+			Description: "Run the read in PiPrompter: start or stop it, and the cameras that record with it; top, a fresh take from the top of the script; again, back to the start of the line; pause and resume; freestyle, record without a script, with sound_only for one with no cameras. Start, stop, top and freestyle start or end a recording. Starting answers once the sound is being recorded, or says why it isn't, with a warning if no camera is connected. A read isn't started while no screen shows the script: the prompter is brought up first, and if that doesn't work you are told why. From then on stay silent until the person has stopped: your voice would go into the recording. " + recording,
 			Input: object{"do": pick("What to do", "start", "stop", "top", "again", "pause", "resume", "freestyle"),
-				"sound_only": yesNo("For freestyle alone. true: this one recording is sound only, and Record stays as it is set. Leave it out to go by Record")}, Do: withArgs(ask.prompter)},
+				"sound_only": yesNo("For freestyle alone. true: this one recording is sound only, and Record stays as it is set. Leave it out to go by Record"),
+				"no_screen":  yesNo("For start and top. true: start even if no screen shows the script. Only when the person says that they don't need to see it, such as when they read from paper")}, Do: withArgs(ask.prompter)},
 		mcp.Tool{Name: "sync_shoot", Title: "Sync a shoot", Required: []string{"shoot"},
 			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot. To move a camera or a clip by a set amount afterwards, use adjust_sync.",
 			Input:       object{"shoot": text("The shoot's key, from studio_status"), "again": yesNo("true: from the start, even if its sync is up to date. For one that came out wrong")}, Do: withArgs(ask.sync)},
@@ -196,7 +212,10 @@ func (h *Hub) appUpTo(ctx context.Context, most int, id, method, path string, se
 		return mcp.Refusal(cmp.Or(a.Name, id) + " isn't on this machine.")
 	}
 	if !a.Running || a.Port == 0 {
-		return mcp.Refusal(a.Name + " isn't open. It has to be, for this.")
+		var err error
+		if a, err = h.openFor(ctx, a); err != nil {
+			return err
+		}
 	}
 	var data io.Reader
 	if send != nil {
@@ -476,7 +495,7 @@ func (h *Hub) toolRead(ctx context.Context, a scriptArgs) (any, error) {
 	var words string
 	path := "/scripts/download?" + url.Values{"filename": {a.Filename}, "source": {a.Source}}.Encode()
 	if err := h.app(ctx, "piprompter", "GET", path, nil, &words); err != nil {
-		return nil, mcp.Refusal("PiPrompter has no script like that, or isn't open.")
+		return nil, notOpenOr(err, "PiPrompter has no script like that.")
 	}
 	if len(words) > 2*longestScript {
 		return nil, mcp.Refusal("That script is too long to pass on.")
@@ -578,10 +597,11 @@ func (a asker) did(what string, result any, err error) (any, error) {
 }
 
 // wait does something after a yes in Studio, or straight away for an AI whose person lets it do what they ask.
-func (a asker) wait(key, what, note string, do func(context.Context) (any, error)) (any, error) {
+func (a asker) wait(key, what, note string, then func(context.Context) (any, error)) (any, error) {
+	do := func(ctx context.Context) (any, error) { return then(mayOpen(ctx)) }
 	if a.who.Can == connect.All {
 		// It isn't left half done if the AI stops listening
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // an app may have to open first
 		defer cancel()
 		said, err := do(ctx)
 		return a.did(what, said, err)
@@ -689,10 +709,11 @@ func (a asker) showScript(ctx context.Context, args scriptArgs) (any, error) {
 	err := a.app(ctx, "piprompter", "POST", "/scripts/open", args, nil)
 	out := object{"on_prompter": args.Filename}
 	if err == nil {
-		a.show("prompter")
-		if now := a.settled(ctx); now != nil {
+		now, can := a.bringUp(ctx)
+		if now != nil {
 			out["on_screen"], out["screens"], out["problems"] = now["script"], now["screens"], now["problems"]
 		}
+		can.tell(out)
 	}
 	name := strings.TrimSuffix(filepath.Base(args.Filename), ".md")
 	return a.did("Put “"+short(name, 60)+"” on the prompter", out, err)
@@ -735,6 +756,7 @@ func (a asker) addProject(ctx context.Context, args struct {
 func (a asker) prompter(ctx context.Context, args struct {
 	Do        string `json:"do"`
 	SoundOnly bool   `json:"sound_only"`
+	NoScreen  bool   `json:"no_screen"`
 }) (any, error) {
 	what, ok := map[string]string{"start": "start the read and record", "stop": "stop the read and the recording", "top": "record a fresh take from the top",
 		"freestyle": "record without a script", "again": "go back to the start of the line", "pause": "pause the script", "resume": "carry on with the script"}[args.Do]
@@ -749,6 +771,12 @@ func (a asker) prompter(ctx context.Context, args struct {
 		what, body["sound_only"] = "record sound only, without a script", true
 	}
 	do := func(ctx context.Context) (any, error) {
+		reads := args.Do == "start" || args.Do == "top"
+		if reads && !args.NoScreen {
+			if err := a.canBeRead(ctx); err != nil {
+				return nil, err
+			}
+		}
 		var got object
 		err := a.app(ctx, "piprompter", "POST", "/control", body, &got)
 		switch {
@@ -758,6 +786,9 @@ func (a asker) prompter(ctx context.Context, args struct {
 		case args.Do == "start" || args.Do == "top" || args.Do == "freestyle":
 			a.show("prompter")
 			quietNow(got)
+			if reads && !args.NoScreen {
+				a.stillThere(ctx, got)
+			}
 			if args.SoundOnly && got["sound_only"] != true {
 				got["cameras"] = "This PiPrompter is too old to leave the cameras out of one recording, so it went by Record. It needs 0.38.0 or newer."
 			}

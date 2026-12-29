@@ -98,7 +98,7 @@ func TestAnySyncAsksForTheProjects(t *testing.T) {
 	if code != 200 {
 		t.Fatal(said)
 	}
-	contains(t, "the timeline", said, `"kind":"video"`, `"kind":"audio"`, `"gap":"Not filmed yet"`, `C0001.MP4`)
+	contains(t, "the timeline", said, `"kind":"video"`, `"kind":"audio"`, `"gap":"Not recorded yet"`, `C0001.MP4`)
 	if code, _ = ask(h, here, "GET", "/api/sync/projects/nope", ""); code != 404 {
 		t.Error(code)
 	}
