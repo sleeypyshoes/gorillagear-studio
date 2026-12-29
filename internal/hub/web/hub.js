@@ -374,6 +374,7 @@ const projectPages = projectActions({ repair: (shoot) => rescuePages.recording(s
   openSync: (id) => { does.page({ to: 'sync' }); ui.go = `project:${id}`; show(); },
   openPrompter: () => openPrompter(),
   openList: (list, id) => { does.page({ to: list }); LISTS[list].at(id); show(); },
+  openScript: (s) => { does.page({ to: 'scripts' }); scriptPages.edit(s); },
   others: () => (ui.page === 'editor' ? editorPages.page() : LISTS[ui.page] && !(ui.script && !ui.kept) && projects && !projects.error ? LISTS[ui.page].page : null) });
 const openPrompter = () => { ui.way = here.here ? 'prompter' : 'remote'; return does.page({ to: 'prompter' }); };
 const openProject = (id) => { does.page({ to: 'projects' }); return does.pjopen({ id }); };
@@ -638,7 +639,7 @@ el.addEventListener('focusin', async ({ target: { dataset: d } }) => {
   if (!d.model || ui.models[d.model]) return;
   try { ui.models[d.model] = (await call(`/api/ai/providers/${d.model}/test`, {})).models; show(); } catch (e) { say(e.message); }
 });
-el.addEventListener('input', (e) => { editorPages.typing(e.target); scriptPages.typing(e.target); if (e.target.id === 'find') { ui.find = e.target.value; show(); } if (e.target.dataset.keep) { ui[e.target.dataset.keep] = e.target.value; ui.copied = false; } });
+el.addEventListener('input', (e) => { projectPages.sliding(e.target); editorPages.typing(e.target); scriptPages.typing(e.target); if (e.target.id === 'find') { ui.find = e.target.value; show(); } if (e.target.dataset.keep) { ui[e.target.dataset.keep] = e.target.value; ui.copied = false; } });
 el.addEventListener('load', (e) => { if (e.target.id === 'tryframe' && ui.tried) play(e.target, ui.tried.play); }, true);
 el.addEventListener('error', (e) => { if (e.target.dataset?.film) rescuePages.dark(e.target.dataset.film); }, true);
 el.addEventListener('submit', (e) => {

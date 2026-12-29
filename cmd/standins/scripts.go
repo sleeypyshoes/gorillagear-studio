@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -107,7 +108,31 @@ func scripts(mux *http.ServeMux) {
 		}
 		return m{"found": found}
 	})
+	var from time.Time // when what is playing would have started from the top
+	const lasts = 20.0
 	handle("POST /assist/do", func(_ *http.Request, ask map[string]string) any {
+		if ask["do"] == "play" {
+			at, _ := strconv.ParseFloat(ask["at"], 64)
+			switch ask["what"] {
+			case "read":
+				from = time.Now().Add(-time.Duration(at * float64(time.Second)))
+			case "stop":
+				from = time.Time{}
+			}
+			now := time.Since(from).Seconds()
+			if from.IsZero() || now > lasts {
+				return m{"playing": false}
+			}
+			said := m{"playing": true, "at": now, "of": lasts}
+			if ask["shape"] != "" {
+				bars := make([]int, 160)
+				for i := range bars {
+					bars[i] = 20 + i*37%80
+				}
+				said["shape"] = bars
+			}
+			return said
+		}
 		s := find(ask["filename"])
 		if s == nil {
 			return nil
@@ -136,12 +161,25 @@ func scripts(mux *http.ServeMux) {
 		}
 		return s
 	})
+	// Every recording that is asked about has its sound here
+	mux.HandleFunc("POST /bin/about", func(w http.ResponseWriter, r *http.Request) {
+		var ask struct{ Recordings []string }
+		json.NewDecoder(r.Body).Decode(&ask)
+		about := m{}
+		for _, id := range ask.Recordings {
+			about[id] = m{"stamp": id, "name": id}
+		}
+		json.NewEncoder(w).Encode(m{"recordings": about, "scripts": []string{}})
+	})
 	handle("POST /bin", func(_ *http.Request, ask map[string]string) any {
 		if ask["do"] == "restore" {
 			if s := gone[ask["id"]]; s != nil {
 				list = append(list, s)
 			}
 			return m{}
+		}
+		if ask["kind"] == "recording" {
+			return m{"id": ask["id"]}
 		}
 		s := find(ask["id"])
 		if s == nil {

@@ -26,22 +26,26 @@ export function podcastPage({ data, interview, ui, here }) {
   ui.talk = talk?.id;
   if (ui.who === 'link') return interviewPage({ data: interview, ui, here });
   if (s.phase === 'recording') return during(data, ui);
-  if (ui.who) return who(data, interview);
+  if (ui.who) return who(data, interview, ui);
   if (talk && (talk.phase !== 'over' || !s.phase)) return interviewPage({ data: interview, ui, here });
   if (s.phase === 'ready') return ui.podGo ? during(data, ui) : setUp(data, ui, here);
-  return s.phase === 'over' ? after(data, here) : who(data, interview);
+  return s.phase === 'over' ? after(data, here) : who(data, interview, ui);
 }
 
 // ---- Who's taking part
 
-function who(data, interview) {
+function who(data, interview, ui) {
   const card = (what, picture, name, under) => `<button class="who panel" data-do="${what}"><span class="who-pic">${picture}</span><span class="whot">${name}</span><span class="m">${under}</span></button>`;
   const last = data.show.setup, talk = interview.interview;
   const back = data.show.phase || talk ? button('podback', `Back to ${esc(data.show.phase ? last.name || 'the last one' : talk.name)}`, 'q') : '';
-  const again = last.device && last.people?.length ? `<section class="panel again"><div><p style="font-weight:600">Same as last time</p><p class="m">${esc(names(last.people))} in the room${last.chapters ? ', with chapters' : ''}${last.music && data.music ? ' and your music' : ''}.</p></div>${button('podagain', 'Set it up again')}</section>` : '';
-  return `<div class="titled">${px('interview', 4)}${title('Podcast', 'For podcasts, interviews and any other talk. Who’s taking part?')}</div>
-<div class="whos">${card('podroom', px('interview', 4) + px('interview', 4), 'All in the room', 'A mic each, so Studio can film whoever’s talking. You can share one too.')}
-${card('podlink', px('interview', 4) + px('laptop', 4), 'Someone by link', 'You here and one guest on another device, each recorded on their own.')}</div>${again}${back ? `<div>${back}</div>` : ''}`;
+  const near = ui.podNear ??= !!last.device; // where they were last time
+  const again = near && last.device && last.people?.length ? `<section class="panel again"><div><p style="font-weight:600">Same as last time</p><p class="m">${esc(names(last.people))} in the room${last.chapters ? ', with chapters' : ''}${last.music && data.music ? ' and your music' : ''}.</p></div>${button('podagain', 'Set it up again')}</section>` : '';
+  const at = (on, text) => `<button data-do="podnear" data-near="${on ? '1' : ''}" aria-pressed="${on === near}">${text}</button>`;
+  return `<div class="titled">${px('interview', 4)}${title('Podcast', 'For podcasts, interviews and any other talk. Where is everyone?')}</div>
+<div class="wheres" role="group" aria-label="Where everyone is">${at(false, 'Online')}${at(true, 'Same Wi-Fi')}</div>
+<div class="whos">${near ? `${card('podroom', px('interview', 4) + px('interview', 4), 'All in this room', 'A mic each, so Studio can film whoever’s talking. You can share one too.')}
+${card('podlink', px('interview', 4) + px('tablet', 4), 'A guest on this Wi-Fi', 'They join from another device here. Nothing goes over the internet.')}`
+    : card('podlink', px('interview', 4) + px('laptop', 4), 'A guest by link', 'They open it on their own phone or computer, on any network. Each of you is recorded on your own device.')}</div>${again}${back ? `<div>${back}</div>` : ''}`;
 }
 
 // ---- Setting a room up
@@ -218,6 +222,7 @@ export function podcastActions({ ui, call, refresh, show, say, data }) {
   return {
     does: {
       podwho: () => { ui.who = 'who'; ui.ivEdit = false; show(); scrollTo(0, 0); },
+      podnear: (d) => { ui.podNear = !!d.near; show(); },
       podback: () => { ui.who = ''; show(); },
       podlink: () => { ui.who = 'link'; show(); scrollTo(0, 0); },
       podroom: () => begin(true),
@@ -234,7 +239,7 @@ export function podcastActions({ ui, call, refresh, show, say, data }) {
       },
       podways: () => ways(false),
       podshare: () => { ui.podWays = false; return choose((s) => { s.people.push({ name: '', channel: s.people.at(-1).channel, camera: '' }); }); },
-      podbylink: async () => { if (await choose() && await act('leave')) { ui.podWays = false; ui.who = 'link'; show(); scrollTo(0, 0); } },
+      podbylink: async () => { if (await choose() && await act('leave')) { ui.podWays = ui.podNear = false; ui.who = 'link'; show(); scrollTo(0, 0); } },
       podless: (d) => choose((s) => { s.people.splice(Number(d.at), 1); }),
       podextra: (d) => choose((s) => { s[d.what] = !s[d.what]; }),
       poddo: (d) => act(d.what),

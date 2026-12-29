@@ -86,6 +86,14 @@ func TestARecordingIsPlayed(t *testing.T) {
 	if got := last(asked); got != `/assist/do {"do":"play","recording":"s1","what":"read"}` {
 		t.Error(got)
 	}
+	does(t, h, "/api/recordings/one/play", `{"at":12.5}`, 200)
+	if got := last(asked); got != `/assist/do {"at":12.5,"do":"play","recording":"s1","what":"read"}` {
+		t.Error(got)
+	}
+	contains(t, "how far it has got", gets(t, h, "/api/play?shape=1"), `"playing":true`)
+	if got := last(asked); got != `/assist/do {"do":"play","shape":true,"what":"where"}` {
+		t.Error(got)
+	}
 	does(t, h, "/api/play/stop", `{}`, 200)
 	if got := last(asked); got != `/assist/do {"do":"play","what":"stop"}` {
 		t.Error(got)

@@ -346,7 +346,11 @@ try {
   const back = first.sequenceID;
   await page.getByRole('button', { name: 'Editor', exact: true }).click();
   await page.waitForSelector('#ed-log');
-  const log = async () => page.locator('#ed-log .did').allInnerTexts().then((l) => l.map((t) => t.split('\n').filter(Boolean)[1]));
+  const log = async () => page.locator('#ed-log .did').allInnerTexts().then((l) => l.map((t) => t.split('\n').filter(Boolean)[0]));
+  assert.equal(await page.locator('#ed-log .did').count(), 5, 'the newest few');
+  await page.click('[data-do=edlog]');
+  await page.waitForSelector('[data-do=edlog][aria-expanded=true]');
+  assert.match(await page.locator('#ed-log .did span:last-child').first().innerText(), /^\d\d:\d\d$/);
   let done_so_far = await log();
   for (const line of ['Made a copy of “Something else” to work on', 'Cut: 1:30 became 0:05', '“Specialized "Tarmac"” at 0:02', 'Subtitles, 2 lines', 'It couldn’t change the sound of a copy in Premiere']) assert.ok(done_so_far.includes(line), `${line} in ${JSON.stringify(done_so_far)}`);
   assert.match(await page.innerText('#ed-now h2'), /Claude is/);

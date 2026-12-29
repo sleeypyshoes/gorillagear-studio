@@ -55,7 +55,7 @@ func TestFlatWithCameras(t *testing.T) {
 	if !f.Pictures() || f.FPS != 25 || f.Width != 3840 || f.Length != 40 {
 		t.Errorf("%+v", f)
 	}
-	if f.Parts[1].Gap != "Not filmed yet" || f.Parts[1].Start != 15 || f.Parts[2].Start != 25 {
+	if f.Parts[1].Gap != "Not recorded yet" || f.Parts[1].Start != 15 || f.Parts[2].Start != 25 {
 		t.Errorf("%+v", f.Parts)
 	}
 	// The cut is 12 to 17 s, then 20 to 30 s, of what was filmed. The wide began at 4 s and the close at 10 s

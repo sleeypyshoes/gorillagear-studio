@@ -46,7 +46,7 @@ export function lookActions({ ui, call, refresh, show, say, projects, org, bin, 
       if (!await tell(p.path, { look: { id: x.id, name: x.name } })) return;
       await refresh();
       const { scene, look: before } = p.was;
-      say(`Filming ${p.name} sets the lights to ${x.name}`, async () => {
+      say(`Recording ${p.name} sets the lights to ${x.name}`, async () => {
         if (await tell(p.path, scene ? { scene } : { look: before || { id: '' } })) { await refresh(); say('Undone'); }
       });
     } });

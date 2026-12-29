@@ -31,7 +31,8 @@ ${m.set ? `${dot('ok', 'It’s set up')}<div class="iv-acts">${by('own', 'Make a
 }
 
 function invite(data, ui) {
-  const head = title('A guest by link', 'Send someone a link and talk to them on the prompter. Each of you is recorded on your own device, so a bad connection doesn’t spoil it.');
+  const near = ui.podNear, head = near ? title('A guest on this Wi-Fi', 'They join from another device here and you talk to them on the prompter. Each of you is recorded on your own device.')
+    : title('A guest by link', 'Send someone a link and talk to them on the prompter. Each of you is recorded on your own device, so a bad connection doesn’t spoil it.');
   if (!data.ready) return `${head}<section class="panel iv-new"><h2>Where do your shoots go?</h2><p>The interview is saved beside them. Choose the folder in Settings first.</p><div class="iv-acts">${button('page', 'Go to Settings', 'p', ' data-to="settings" data-at="storage"')}</div></section>`;
   const typed = ui.invite || {};
   return `${head}<form class="panel iv-new" data-ask="interview" id="iv-new">
@@ -39,9 +40,9 @@ function invite(data, ui) {
 <div class="iv-two"><div class="iv-f"><label for="iv-host">Your name</label><input class="field" id="iv-host" maxlength="60" autocomplete="off" value="${esc(typed.host || data.host)}"></div>
 <div class="iv-f"><label for="iv-guest">Who’s your guest?</label><input class="field" id="iv-guest" maxlength="60" autocomplete="off" placeholder="Jo" value="${esc(typed.guest || '')}"></div></div>
 <div class="iv-f"><label for="iv-questions">Your questions, one on each line</label><textarea class="field" id="iv-questions" placeholder="How did it start?">${esc((typed.questions || []).join('\n'))}</textarea><span class="m">They show under your guest’s picture. Your guest never sees them. You can leave this empty.</span></div>
-<div class="iv-acts"><button class="b p">Make the link</button>${button('podwho', 'Back', 'q')}</div>
-<p class="m" style="font-size:14px">The link opens on any network, with no warning and nothing to set up. A free service, VDO.Ninja, introduces the two of you. The call and the recordings go straight between you where your networks allow it, so each of your devices can see the other’s internet address. Where they don’t, its relay passes them on, and it can’t see into them.</p></form>
-<div>${button('ivmeet', 'Other ways to connect', 'q')}</div>`;
+<div class="iv-acts"><button class="b p">${near ? 'Make a Wi-Fi link' : 'Make the link'}</button>${button('podwho', 'Back', 'q')}</div>
+<p class="m" style="font-size:14px">${near ? 'Nothing goes over the internet. Their browser warns them first that the connection isn’t private.' : `The link opens on any network, with no warning and nothing to set up. A free service, VDO.Ninja, introduces the two of you. The call and the recordings go straight between you where your networks allow it, so each of your devices can see the other’s internet address. Where they don’t, its relay passes them on, and it can’t see into them.`}</p></form>
+${near ? '' : `<div>${button('ivmeet', 'Other ways to connect', 'q')}</div>`}`;
 }
 
 const qr = (data) => (data.qr ? `<svg viewBox="-4 -4 ${data.qr_size + 8} ${data.qr_size + 8}" role="img" aria-label="QR code of the link" shape-rendering="crispEdges"><path d="${esc(data.qr)}" fill="#000"/></svg>` : '');
@@ -236,7 +237,7 @@ export function interviewActions({ ui, call, refresh, show, say, data }) {
     sent(id, form) {
       if (id === 'interview') {
         ui.invite = typed(form);
-        make('');
+        make(ui.podNear ? 'wifi' : '');
         return true;
       }
       if (id === 'ivmeeting') {

@@ -90,7 +90,29 @@ func (h *Hub) organiseRoutes(mux *http.ServeMux) {
 	})
 	// The prompter reads a recording out, on this machine's speakers
 	mux.HandleFunc("POST /api/recordings/{id}/play", func(w http.ResponseWriter, r *http.Request) {
-		answer(w, struct{}{}, plainRefusal(h.playRecording(r.Context(), r.PathValue("id"))))
+		var ask struct {
+			At float64 `json:"at"` // seconds in
+		}
+		err := body(r, &ask)
+		if err == nil {
+			err = plainRefusal(h.playRecording(r.Context(), r.PathValue("id"), ask.At))
+		}
+		answer(w, struct{}{}, err)
+	})
+	// What the prompter is playing and how far it has got, with how loud it is all the way along if ?shape=1 is given
+	mux.HandleFunc("GET /api/play", func(w http.ResponseWriter, r *http.Request) {
+		var now struct {
+			Playing bool    `json:"playing"`
+			At      float64 `json:"at"`
+			Of      float64 `json:"of"`
+			Shape   []int   `json:"shape,omitempty"`
+		}
+		ask := object{"do": "play", "what": "where"}
+		if r.URL.Query().Get("shape") != "" {
+			ask["shape"] = true
+		}
+		err := h.app(r.Context(), thePrompter, "POST", "/assist/do", ask, &now)
+		answer(w, now, plainRefusal(err))
 	})
 	mux.HandleFunc("POST /api/play/stop", func(w http.ResponseWriter, r *http.Request) {
 		err := h.app(r.Context(), thePrompter, "POST", "/assist/do", object{"do": "play", "what": "stop"}, nil)
@@ -98,13 +120,17 @@ func (h *Hub) organiseRoutes(mux *http.ServeMux) {
 	})
 }
 
-func (h *Hub) playRecording(ctx context.Context, id string) error {
+func (h *Hub) playRecording(ctx context.Context, id string, at float64) error {
 	got, err := h.clips(ctx, object{"recordings": []string{id}})
 	if err != nil {
 		return err
 	}
 	for _, c := range got.Recordings {
-		return h.app(ctx, thePrompter, "POST", "/assist/do", object{"do": "play", "what": "read", "recording": c.Stamp}, nil)
+		ask := object{"do": "play", "what": "read", "recording": c.Stamp}
+		if at > 0 {
+			ask["at"] = at
+		}
+		return h.app(ctx, thePrompter, "POST", "/assist/do", ask, nil)
 	}
 	return problem(http.StatusNotFound, "The prompter on this machine doesn’t have that recording’s sound.")
 }
