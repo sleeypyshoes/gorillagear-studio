@@ -42,7 +42,7 @@ export function organiser({ el, show, say, page: pageNow }) {
   }
   const get = (key) => byKey.get(key);
   const held = (key) => get(key) || o.clip?.things.find((x) => x.key === key); // what was cut or copied can be from another page
-  const alike = (x) => inside(x.parent).filter((y) => HOLDS.includes(y.kind) === HOLDS.includes(x.kind)); // what it is in one order with
+  const alike = (x) => inside(x.parent).filter((y) => y.kind === x.kind || HOLDS.includes(y.kind) && HOLDS.includes(x.kind)); // what it is in one order with
   const inside = (key) => kids.get(key) || [];
   const under = (key) => inside(key).flatMap((x) => [x, ...under(x.key)]);
   const path = (key) => { const out = []; for (let x = get(key); x; x = get(x.parent)) out.unshift(x); return out; };
@@ -439,7 +439,7 @@ export function organiser({ el, show, say, page: pageNow }) {
   function choose(of) { Object.assign(o, { pick: { keys: [], to: undefined, of }, menu: null }); show(); el.querySelector('.pickr .in2 button')?.focus(); }
 
   return {
-    o, get, inside, path, go, make, rename, duplicate, move, away, undo, many, choose,
+    o, get, inside, path, go, make, rename, duplicate, move, away, undo, many, choose, pick,
     /** Call before a page is drawn. */
     read,
     leave() { if (o.drag) drop(false); Object.assign(o, { sel: [], choosing: false, menu: null, pick: null, ren: null, q: '' }); },
@@ -450,12 +450,13 @@ export function organiser({ el, show, say, page: pageNow }) {
 
     /** The folders, down the side. */
     tree: () => (!page || page.entries ? '' : `<aside class="tree" id="tree" aria-label="Folders"><h2><span>Folders</span><button class="ic" data-org="folder" aria-label="New folder">${icon.plus}</button></h2>
-${fixed(page.all, picture(page.item, 1), 'data-org="go"', shown() === null, TOP)}${branch(null, 0)}<hr>${page.side(fixed)}</aside>`),
+${page.up ? fixed(page.up[1], picture('project', 1), page.up[2], false, '') : fixed(page.all, picture(page.item, 1), 'data-org="go"', shown() === null, TOP)}${branch(null, 0)}<hr>${page.side(fixed)}</aside>`),
 
     /** The way back up, and each step of it takes things that are dropped on it. */
     crumbs() {
       const up = path(page.at()).slice(0, -1);
-      return page.at() === null ? '' : `<nav class="crumbs" aria-label="Where this is"><button data-org="go" data-drop="${TOP}">${esc(page.name)}</button>${up.map((x) => `<span>${icon.open}</span><button data-org="go" data-key="${esc(x.key)}" data-drop="${esc(x.key)}">${esc(x.name)}</button>`).join('')}</nav>`;
+      const top = page.at() === null, root = page.up ? `<button ${page.up[2]}>${page.up[0]}</button>` : '';
+      return top && !root ? '' : `<nav class="crumbs" aria-label="Where this is">${root}${top ? '' : `${root && `<span>${icon.open}</span>`}<button data-org="go" data-drop="${TOP}">${esc(page.name)}</button>`}${up.map((x) => `<span>${icon.open}</span><button data-org="go" data-key="${esc(x.key)}" data-drop="${esc(x.key)}">${esc(x.name)}</button>`).join('')}</nav>`;
     },
     head(kind, name, under_, buttons = '') {
       const key = page.at(), ren = o.ren && o.ren === key;

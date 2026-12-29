@@ -103,7 +103,7 @@ Projects go in **folders**, up to six inside each other. Drag a project, a part 
 
 All of that is one set of parts for any page with a list: `web/organise.js`, whose first lines say what a page gives it, and `organise.go` behind it.
 
-**Scripts** has the same folders and projects, with the scripts that the prompter has. A script can be moved, copied, renamed, archived, found by a line in it, written, read on the prompter and sent to the linked machine. The prompter keeps the scripts and says which project each is in; the files stay where they are. Studio adds the folders and the order (`internal/projects/listed.go`, `internal/hub/scripts.go`). Moving a script to another project needs PiPrompter 0.41.0. A folder made on this page shows only here until a project goes in it. `web/lists.js` is what a page for things of one kind is made from, and `web/scripts.js` is the example.
+**Scripts** are in Projects too. An open project lists the ones that aren't on a part yet, **Scripts with no project** has the rest, and one search finds projects, parts, recordings, and scripts by the words in them. A script written from a part goes on that part. A script can be moved, copied, renamed, archived, found by a line in it, written, read on the prompter and sent to the linked machine. The prompter keeps the scripts and says which project each is in; the files stay where they are. Studio adds the folders and the order (`internal/projects/listed.go`, `internal/hub/scripts.go`). Moving a script to another project needs PiPrompter 0.41.0. A folder made in Scripts with no project shows only there until a project goes in it. `web/lists.js` is what a page for things of one kind is made from, and `web/scripts.js` is the example.
 
 **Looks** is the same again, on a switch beside Lights (`web/looks.js`, `internal/hub/looks.go`). Pressing one sets the lights to it, and its menu can save the lights over it or choose it for a part. Multicam keeps the looks, with a project's name at most; Studio remembers the project or folder and the order. Duplicating one needs Multicam 0.41.0.
 
@@ -205,7 +205,7 @@ The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub
 
     go build -o /tmp/standins ./cmd/standins && node internal/hub/projects.test.mjs /tmp/hub /tmp/standins
 
-Folders, dragging, the menu and the keyboard, with a mouse and a finger, and the Scripts page: `node internal/hub/organise.test.mjs /tmp/hub /tmp/standins`.
+Folders, dragging, the menu and the keyboard, with a mouse and a finger, and the scripts: `node internal/hub/organise.test.mjs /tmp/hub /tmp/standins`.
 
 The parts as sections of the page, and the Update button: `node internal/hub/sections.test.mjs /tmp/hub`. How a new version shows: `node internal/hub/update.test.mjs /tmp/hub`.
 

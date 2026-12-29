@@ -177,22 +177,29 @@ const recPress = (r) => ({ attrs: `data-do="pjplay" data-rec="${esc(r.id)}" data
 const newest = (recs) => recs.reduce((a, b) => (b.started > a.started ? b : a));
 const recRow = (x, ui, org, cls = '') => org.row(x, { cls: [cls, ui.heard?.rec === x.id && 'hear'].filter(Boolean).join(' '), press: recPress(x.of), drawing: playPress(x.of, x.name, ui, 'span') });
 
+// A script, wherever it is listed. The words that were looked for are said, if they are in it
+const scriptRow = (x, org, cls = '') => org.row(x, { cls, press: { attrs: `data-do="scopen" data-key="${esc(x.key)}"` }, drawing: picture('script', 1), ...(x.found ? { sub: `“${x.found}”` } : org.o.q && !x.parent ? { sub: 'Script in no project' } : {}),
+  act: `<button class="b sc-read" data-do="scread" data-id="${esc(x.id)}" aria-label="Read ${esc(x.name)} on the prompter">Read it</button>` });
+const onPart = (p, s) => p.parts.some((x) => x.script && x.script.filename === s.filename && x.script.source === s.source);
+
 // A line of the list, whatever it is of
 function line(x, data, ui, org) {
+  if (x.kind === 'script') return scriptRow(x, org);
   if (x.kind === 'recording') return recRow(x, ui, org);
   if (org.o.q) return org.row(x, x.kind === 'folder' ? {} : { press: { attrs: x.kind === 'part' ? `data-do="pjto" data-project="${esc(x.parent)}" data-part="${esc(x.id)}"` : `data-do="pjopen" data-id="${esc(x.id)}"` } });
   return x.kind === 'project' ? projectLine(x, data, ui, org) : org.row(x, { lead: '<span class="pj-turn"></span>', drawing: picture('folder', 1), extra: `<span class="pj-state m"><span>${esc(x.sub)}</span></span>`, cls: 'pj-top' });
 }
-const foundRows = (found, data, ui, org) => `<p class="m" role="status">${many(found.length, 'thing')} with “${esc(org.o.q.trim())}”</p>${org.list(found.map((x) => line(x, data, ui, org)).join(''), 'Nothing has that in its name.')}`;
-const FIND = 'Find a project, part or recording';
+const foundRows = (found, data, ui, org) => `<p class="m" role="status">${many(found.length, 'thing')} with “${esc(org.o.q.trim())}”</p>${org.list(FOUND.map(([kind, name]) => { const its = found.filter((x) => x.kind === kind); return its.length ? `<h2 class="pj-found">${name}</h2>${its.map((x) => line(x, data, ui, org)).join('')}` : ''; }).join(''), 'Nothing has that in its name or its script.')}`;
+const FOUND = [['folder', 'Folders'], ['project', 'Projects'], ['part', 'Parts'], ['script', 'Scripts'], ['recording', 'Recordings']];
+const FIND = 'Find a project, part, recording or words in a script';
 
 function allPage(data, linked, ui, here, org) {
   const at = org.get(ui.folder), top = !at, first = top && !data.projects.length && !data.folders?.length;
   const found = org.found();
-  const rows = found ? foundRows(found, data, ui, org) : org.list(org.sorted(at ? at.key : null).map((x) => line(x, data, ui, org)).join(''), top ? 'Your projects are all in the Archive.' : 'Nothing in this folder yet. Drag projects here, or right-click for the menu.');
+  const rows = found ? foundRows(found, data, ui, org) : org.list(org.sorted(at ? at.key : null).filter((x) => x.kind !== 'script').map((x) => line(x, data, ui, org)).join(''), top ? 'Your projects are all in the Archive.' : 'Nothing in this folder yet. Drag projects here, or right-click for the menu.');
   // Recordings from before the first project aren't asked about, but they can be found, sorted, archived and deleted
   const others = !first && data.loose.length && !toSort(data).length ? '<button class="b q" data-do="pjsort">Recordings with no part</button>' : '';
-  const kept = `<div class="pj-buttons onlysmall">${others}<button class="b q" data-do="bnopen" data-what="archive">Archive</button><button class="b q" data-do="bnopen" data-what="bin">Recycle bin</button></div>`;
+  const kept = `<div class="pj-buttons onlysmall"><button class="b q" data-do="page" data-to="scripts">Scripts with no project</button>${others}<button class="b q" data-do="bnopen" data-what="archive">Archive</button><button class="b q" data-do="bnopen" data-what="bin">Recycle bin</button></div>`;
   const device = ui.device ? deviceBar(ui) : fetchDoor(ui);
   const rest = !top || found ? '' : kept + device
     + (data.shared ? `<p class="m" style="font-size:14px">${shared(data.shared, linked)}</p>` : '')
@@ -266,10 +273,12 @@ function projectLine(x, data, ui, org) {
 function projectOpen(p, data, ui, org) {
   const recs = (key) => org.inside(key).filter((x) => x.kind === 'recording'), done = filmed(p), first = p.parts.find((x) => !x.recordings.length && !isFilming(data, p, x));
   const parts = p.parts.map((x, i) => `<div class="pj-part" id="part-${esc(x.id)}">${partRow(org.get(x.id), x, i, p, x === first && !data.filming, data, ui, org)}${ui.turn === x.id ? recs(x.id).map((y) => recRow(y, ui, org, 'in')).join('') + partScript(x) : ''}</div>`).join('');
+  const scripts = org.inside(p.id).filter((x) => x.kind === 'script' && !onPart(p, x.of));
   const loose = recs(p.id), adding = !p.parts.length || ui.addPart;
   const ready = `${p.parts.some((x) => x.scene) ? '<button class="b" data-do="pjready">Get ready to record</button>' : ''}<button class="b${done === p.parts.length ? ' p' : ''}" data-do="pjedit"${done ? '' : ' disabled'}>Ready to edit</button>`;
   return (p.parts.length ? parts : '<p class="m pj-first">What comes first in the video? Add each part, such as Intro, First ride and Verdict. You can change the order at any time.</p>')
     + (loose.length ? `<h2 class="pj-loose">Not in a part yet</h2>${loose.map((y) => recRow(y, ui, org, 'in')).join('')}` : '')
+    + (scripts.length ? `<h2 class="pj-loose">Scripts not on a part yet</h2>${scripts.map((x) => scriptRow(x, org, 'in')).join('')}` : '')
     + (adding ? add('pjadd', 'Name of the new part', p.parts.length ? 'Name of another part' : 'Name of the first part', 'Add it', !p.parts.length) : '')
     + (p.parts.length ? `<div class="pj-foot">${stepsLine(recsOf(p))}${adding ? '' : '<button class="b" data-do="pjaddpart">Add a part</button>'}${ready}</div>` : '');
 }
@@ -365,7 +374,7 @@ function scriptPanel(p, project, ui) {
   const scripts = p.script && !known.some(same) ? [p.script, ...known] : known, w = p.script && ui.words?.of === keyOf(p.script) ? ui.words : null;
   const pick = scripts.length ? `<select class="field" id="script-${id}" data-pj="script" data-part="${id}">${option('', 'No script chosen', !p.script)}${scripts.map((s) => option(JSON.stringify([s.title, s.filename, s.source]), s.title, same(s))).join('')}</select>`
     : `<p class="m pj-note" id="script-${id}">${esc(typeof ui.scripts === 'string' ? ui.scripts : ui.scripts ? 'PiPrompter has no scripts yet.' : 'Looking for your scripts')}</p>`;
-  return `<section class="panel pj-panel"><div class="pj-pick">${field(`script-${id}`, 'Script', pick)}${p.script ? `<button class="b" data-do="pjscript" data-part="${id}">Edit</button>` : `<button class="b" data-do="pjwrite" data-id="${esc(project.id)}">Write one</button>`}</div>${p.script ? `<div class="pj-said" tabindex="0" aria-label="The words of ${esc(p.script.title)}">${esc(w ? w.text ?? w.error : 'Getting its words')}</div>` : ''}</section>`;
+  return `<section class="panel pj-panel"><div class="pj-pick">${field(`script-${id}`, 'Script', pick)}${p.script ? `<button class="b" data-do="pjscript" data-part="${id}">Edit</button>` : `<button class="b" data-do="pjwrite" data-part="${id}">Write one</button>`}</div>${p.script ? `<div class="pj-said" tabindex="0" aria-label="The words of ${esc(p.script.title)}">${esc(w ? w.text ?? w.error : 'Getting its words')}</div>` : ''}</section>`;
 }
 
 /** Everything about one part, with room for it. */
@@ -417,7 +426,7 @@ function sortPage(data, ui) {
 
 // ---- Doing things
 
-export function projectActions({ repair, ui, call, refresh, show, say, data, el, here, apps, openPrompter, openCameras, openSync, openList, openScript, others }) {
+export function projectActions({ repair, ui, call, refresh, show, say, data, el, here, apps, openPrompter, openCameras, openSync, openList, openScript, scripts, others }) {
   // What a device has, asked before anything is copied
   async function lookThere(from) {
     const d = ui.device;
@@ -504,7 +513,11 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
     pjback: () => { const { project: id, part } = ui; does.pjopen({ id }); document.getElementById(`go-${part}`)?.focus({ preventScroll: true }); },
     // A part that was found, or is named somewhere else
     pjto: (d) => { org.leave(); Object.assign(ui, { kept: '', sorting: false, editing: false, project: d.project, folder: data().projects.find((x) => x.id === d.project)?.in || null }); return does.pjpart({ part: d.part }); },
-    pjwrite: (d) => openList('scripts', d.id),
+    // Written for this part, so it goes on it once it is saved
+    pjwrite: (d) => {
+      const p = project(), part = p.parts.find((x) => x.id === d.part);
+      return scripts().write({ kind: 'project', id: p.id }, part.name, async (made) => { await act(post(p.id, part.id), { script: { title: made.title, filename: made.filename, source: made.source } }); findWords(); });
+    },
     pjdetails: (d) => { ui.details = !!d.on; show(); },
     ...screen.does,
     pjmore: (d) => { ui.more = !!d.on; show(); },
@@ -641,12 +654,14 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
   };
 
   const org = organiser({ el, show, say, page: () => (ui.page !== 'projects' ? others() : data() && !data().error ? list : null) });
-  const list = projectList({ screen, repair, ui, data, here, call, refresh, say, top, bin, does, openList, org: () => org });
+  const list = projectList({ screen, repair, ui, data, here, call, refresh, say, top, bin, does, openList, scripts, org: () => org });
 
   return {
     does,
     org,
     bin,
+    /** The name of the project that is open, for a page that comes back to it. */
+    open: () => (ui.page === 'projects' && ui.project && project()?.name) || '',
     start: () => { org.leave(); screen.leave(); Object.assign(ui, { kept: '', folder: null, project: null, part: null, turn: null, addPart: false, sorting: false, editing: false, made: null }); },
 
     /** The hub has just been asked how things are. */
@@ -686,18 +701,19 @@ export function projectActions({ repair, ui, call, refresh, show, say, data, el,
 
 // ---- The list, for organise.js
 
-function projectList({ screen, repair, ui, data, here, call, refresh, say, top, bin, does, openList, org }) {
+function projectList({ screen, repair, ui, data, here, call, refresh, say, top, bin, does, openList, scripts, org }) {
   const LOOSE = 'loose';
   const recording = (r, parent) => ({ key: `${parent}~${r.id}`, kind: 'recording', id: r.id, parent, name: r.name || 'Recording', at: r.started, made: r.started, of: r,
     sub: [when(r), facts(r), r.places > 1 && `in ${r.places} parts`, !r.here && 'not on this machine right now'].filter(Boolean).join(', ') });
   const wire = (x) => ({ kind: x.kind, id: x.id, ...(x.kind === 'recording' && x.parent !== LOOSE ? { from: x.parent } : {}) });
   const failed = async (e) => { say(e.message); await refresh(); };
-  let made = null, from = null;
+  let made = null, from = [];
+  const isScript = (x) => x.kind === 'script', theirs = () => scripts().page;
 
   function nodes() {
-    const d = data();
-    if (made && from === d) return made;
-    from = d;
+    const d = data(), its = scripts().all(), q = org().o.q, now = [d, its, q, scripts().lines()];
+    if (made && now.every((x, i) => x === from[i])) return made;
+    from = now;
     const open_ = open(d), folders = d.folders || [];
     const holds = (id) => { const n = open_.filter((p) => p.in === id).length + folders.filter((f) => f.in === id).reduce((k, f) => k + holds(f.id), 0); return n; };
     made = [
@@ -706,6 +722,8 @@ function projectList({ screen, repair, ui, data, here, call, refresh, say, top, 
         ...p.parts.flatMap((x, i) => [{ key: x.id, kind: 'part', id: x.id, parent: p.id, name: x.name, at: i, sub: partSub(x, ui), of: x }, ...x.recordings.map((r) => recording(r, x.id))]),
         ...(p.loose || []).map((r) => recording(r, p.id))]),
       ...d.loose.map((r) => recording(r, LOOSE)),
+      // Those in no project have a place of their own, and are found from here
+      ...its.filter((x) => !x.of.project || open_.some((p) => p.id === x.of.project)).map((x) => ({ ...x, key: `script:${x.id}`, kind: 'script', parent: x.of.project || null, found: scripts().said(x.id, q) })),
     ];
     return made;
   }
@@ -727,26 +745,30 @@ function projectList({ screen, repair, ui, data, here, call, refresh, say, top, 
       screen.leave();
       return top();
     },
-    side: (fixed) => fixed('Not in a part yet', picture('recording', 1), 'data-do="pjsort"', ui.sorting && !ui.kept, LOOSE, data().loose.length || '')
+    side: (fixed) => fixed('Scripts with no project', px('script', 1), 'data-do="page" data-to="scripts"', false, '', scripts().loose().length || '')
+      + fixed('Not in a part yet', picture('recording', 1), 'data-do="pjsort"', ui.sorting && !ui.kept, LOOSE, data().loose.length || '')
       + fixed('Archive', px('box', 1), 'data-do="bnopen" data-what="archive"', ui.kept === 'archive', 'archive')
       + fixed('Recycle bin', px('parcel', 1), 'data-do="bnopen" data-what="bin"', ui.kept === 'bin', 'bin'),
     adds: (key) => (ui.kept || key === LOOSE ? null : nodes().find((x) => x.key === key)?.kind === 'project' ? ['New part', 'part'] : ['New project', 'project']),
     add: (kind) => { const box = kind === 'part' && document.getElementById('pjadd'); if (box) { box.focus(); box.scrollIntoView({ block: 'center' }); } return !!box; }, // its own box, for one after another
     folders: (key) => !ui.kept && key !== LOOSE && nodes().find((x) => x.key === key)?.kind !== 'project',
-    renames: (x) => x.kind !== 'recording',
+    renames: (x) => (isScript(x) ? theirs().renames(x) : x.kind !== 'recording'),
+    finds: (q) => scripts().finds(q),
+    found: (x) => !!x.found,
     // What the first click of a double click opened or closed
     shut: (x) => { ui.part = null; if (x.kind === 'project') ui.project = ui.project === x.key ? null : x.key; screen.leave(); },
 
-    first: (x) => (x.kind === 'recording' ? ['Play', () => does.pjplay({ rec: x.id, name: x.name })] : ['Open', () => (x.kind === 'part' ? does.pjto({ project: x.parent, part: x.id }) : self.go(x.key))]),
+    first: (x) => (isScript(x) ? theirs().first(x) : x.kind === 'recording' ? ['Play', () => does.pjplay({ rec: x.id, name: x.name })] : ['Open', () => (x.kind === 'part' ? does.pjto({ project: x.parent, part: x.id }) : self.go(x.key))]),
     own(list) {
       const [x] = list, h = here(), folders = h?.folders;
       if (list.length > 1) return [];
+      if (isScript(x)) return theirs().own([x]);
       if (x.kind === 'folder') return [['New project in it', () => org().make('project', x.key)], ['New folder in it', () => org().make('folder', x.key)], folders && ['Open its folder', () => does.pjfolderof({ id: x.id })]];
       if (x.kind === 'project') {
         const premiere = x.of.edit && folders && !x.of.edit.sound_only && h.editors?.here.includes('premiere');
         const on = (f) => () => { if (ui.project !== x.id) does.pjopen({ id: x.id }); return f(); };
         return [['Add a part', () => { does.pjopen({ id: x.id }); return does.pjaddpart(); }], filmed(x.of) > 0 && ['Make the edit', on(does.pjedit)], premiere && ['Open in Premiere', on(async () => { does.pjedit(); await does.pjinto({ in: 'premiere' }); })],
-          ['Its scripts', () => openList('scripts', x.id)], ['Its looks', () => openList('looks', x.id)], data().shared && !ui.fetch?.going && ['Fetch from the other machine', on(does.pjfetch)], folders && ['Open its folder', () => does.pjfolder({ id: x.id })]];
+          ['Write a script for it', () => { does.pjopen({ id: x.id }); return scripts().write({ kind: 'project', id: x.id }); }], ['Its looks', () => openList('looks', x.id)], data().shared && !ui.fetch?.going && ['Fetch from the other machine', on(does.pjfetch)], folders && ['Open its folder', () => does.pjfolder({ id: x.id })]];
       }
       if (x.kind === 'part') {
         const to = async (what, more) => { await does.pjto({ project: x.parent, part: x.id }); if (more) { ui.more = true; show(); } const f = document.getElementById(`${what}-${x.id}`); f?.scrollIntoView({ block: 'center' }); f?.focus(); };
@@ -757,8 +779,14 @@ function projectList({ screen, repair, ui, data, here, call, refresh, say, top, 
       return x.of.here && folders ? [x.of.has_edit && ['Open the edit', shoot('edit')], ['Open its folder', shoot('folder')], !practising && ['Repair a video in it', () => repair(x.of.key)]] : [];
     },
 
-    async move(list, to, before) { return !!await send('/api/move', { items: list.map(wire), to: place(to), before }); },
-    async copy(list, to, before) {
+    async move(all, to, before) {
+      const [written, list] = split(all);
+      if (written.length && !await theirs().move(written, to, before)) return false;
+      return !list.length || !!await send('/api/move', { items: list.map(wire), to: place(to), before });
+    },
+    async copy(all, to, before) {
+      const [written, list] = split(all), first = written.length ? await theirs().copy(written, to, before) : null;
+      if (written.length && !first || !list.length) return first;
       const said = await send('/api/copy', { items: list.map(wire), to: place(to), before });
       return said && (async () => {
         for (const m of said.made) {
@@ -766,15 +794,22 @@ function projectList({ screen, repair, ui, data, here, call, refresh, say, top, 
             : m.kind === 'folder' ? await send(`/api/folders/${encodeURIComponent(m.id)}/bin`, { do: 'delete' }) : await send('/api/bin', { do: 'delete', kind: m.kind, id: m.id });
           if (!ok) return false;
         }
-        return true;
+        return !first || first();
       });
     },
-    rename: (x, name) => send(x.kind === 'folder' ? `/api/folders/${encodeURIComponent(x.id)}` : x.kind === 'part' ? post(x.parent, x.id) : post(x.id), { name }),
+    rename: (x, name) => (isScript(x) ? theirs().rename(x, name) : send(x.kind === 'folder' ? `/api/folders/${encodeURIComponent(x.id)}` : x.kind === 'part' ? post(x.parent, x.id) : post(x.id), { name })),
     async make(kind, parent, name) {
       const said = await send(kind === 'folder' ? '/api/folders' : kind === 'part' ? `${post(parent)}/parts` : '/api/projects', kind === 'part' ? { name } : { name, in: parent || '' });
       return said?.id;
     },
-    away: (list, how) => bin.awayAll(list.map((x) => ({ kind: x.kind, id: x.id, name: x.name, from: x.kind === 'recording' && x.of.places > 1 ? x.parent : '', to: place(x.parent) })), how),
+    async away(all, how) {
+      const [written, list] = split(all), first = written.length ? await theirs().away(written, how) : null;
+      if (written.length && !first || !list.length) return first;
+      const back = await awayRest(list, how);
+      return back ? async () => { const ok = await back(); return (!first || await first()) && ok; } : first;
+    },
   };
+  const split = (list) => [list.filter(isScript), list.filter((x) => !isScript(x))];
+  const awayRest = (list, how) => bin.awayAll(list.map((x) => ({ kind: x.kind, id: x.id, name: x.name, from: x.kind === 'recording' && x.of.places > 1 ? x.parent : '', to: place(x.parent) })), how);
   return self;
 }
