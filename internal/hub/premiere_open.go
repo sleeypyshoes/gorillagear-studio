@@ -122,6 +122,8 @@ func (h *Hub) bring(ask bringAsk, who *asker) (*bringing, error) {
 		b.mu.Unlock()
 		if err != nil {
 			log.Print("An edit wasn't opened in Premiere: ", err)
+		} else if ask.edit != "" {
+			h.redraw(ask.edit) // the person may have worked on it since it was last drawn
 		}
 	}()
 	return b, nil
