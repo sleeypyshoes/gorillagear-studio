@@ -504,7 +504,7 @@ func (h *Hub) openShoot(r *http.Request) (Opened, error) {
 		return Opened{}, problem(http.StatusConflict, "That only opens on the machine the shoot is on.")
 	}
 	for _, s := range h.listed() {
-		if s.Key != r.PathValue("key") {
+		if !s.Is(r.PathValue("key")) {
 			continue
 		}
 		if ask.What != "edit" {
@@ -528,7 +528,7 @@ func (h *Hub) openShoot(r *http.Request) (Opened, error) {
 // tryAgain has PiPrompter do the step that stopped once more, for a shoot in its queue. It does what follows as it was set to.
 func (h *Hub) tryAgain(r *http.Request) error {
 	list := h.listed()
-	i := slices.IndexFunc(list, func(s shoots.Shoot) bool { return s.Key == r.PathValue("key") })
+	i := slices.IndexFunc(list, func(s shoots.Shoot) bool { return s.Is(r.PathValue("key")) })
 	if i < 0 {
 		return problem(http.StatusNotFound, "That shoot has moved or gone.")
 	}

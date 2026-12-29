@@ -387,7 +387,7 @@ func (a asker) organiseTools() []mcp.Tool {
 			Description: "Give a folder another name.",
 			Input:       object{"folder": text("Its id, from list_projects"), "name": text("Its new name")}, Do: withArgs(a.renameFolder)},
 		{Name: "move", Title: "Move things", Required: []string{"items"},
-			Description: "Move projects and folders into a folder, a part into another project, a recording into another part or project, or a script or a look into a project or a folder, or change the order of any of them. A part takes its recordings with it. It changes where they are listed, and can be moved back.",
+			Description: "Move projects and folders into a folder, a part into another project, a recording into another part or project, or a script or a look into a project or a folder, or change the order of any of them. A part takes its recordings with it. It changes where they are listed, and can be moved back. A project moved into a folder has its files follow on disk shortly after, and its recordings keep their keys.",
 			Input:       with(object{"items": things}), Do: withArgs(a.moveThings)},
 		{Name: "copy", Title: "Copy things", Required: []string{"items"},
 			Description: "Make another of a project, a folder with everything in it, a part, a script or a look, or list a recording in a second part. The footage is kept once, and both use the same recordings.",
@@ -481,7 +481,7 @@ func (a asker) moveThings(ctx context.Context, args toMove) (any, error) {
 	if err == nil {
 		err = a.move(ctx, m)
 	}
-	return a.did("Move "+m.said(), object{"moved": err == nil}, folderRefusal(err))
+	return a.did("Move "+m.said(), object{"moved": err == nil, "note": "A project's files follow it into the folder by themselves, one project after another. Until list_projects stops saying files_following, a path may still be the old one. A recording keeps its key."}, folderRefusal(err))
 }
 
 func (a asker) copyThings(ctx context.Context, args toMove) (any, error) {

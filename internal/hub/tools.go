@@ -358,7 +358,7 @@ func told(status string) string {
 
 func (h *Hub) shoot(key string) (shoots.Shoot, error) {
 	for _, s := range h.listed() {
-		if s.Key == key {
+		if s.Is(key) {
 			return s, nil
 		}
 	}

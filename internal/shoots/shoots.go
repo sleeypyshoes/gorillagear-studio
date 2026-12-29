@@ -39,7 +39,10 @@ const (
 const maxShoots = 50
 
 type Shoot struct {
-	Key      string   `json:"key"` // the hub's own handle for this folder
+	// The hub's own handle for this recording. It comes from the recording's own id, so it stays the same when its
+	// folder is moved or renamed; only a folder with no id of its own (clips with no shoot.json) is known by its place.
+	Key      string   `json:"key"`
+	Was      string   `json:"-"` // the handle its place alone gives: what Key was before, still answered to
 	ID       string   `json:"id"`
 	Name     string   `json:"name"`
 	Started  int64    `json:"started"`
@@ -158,11 +161,28 @@ func (l *Lister) All(roots []string) []Shoot {
 	}
 	l.seen = seen
 	slices.SortStableFunc(found, func(a, b Shoot) int { return cmp.Compare(b.Started, a.Started) })
+	// A copy of a recording's folder has the same id: the first keeps the handle, and a copy is known by its place
+	taken := map[string]bool{}
+	for i := range found {
+		if taken[found[i].Key] {
+			found[i].Key = found[i].Was
+		}
+		taken[found[i].Key] = true
+	}
 	for i := range found {
 		l.watch(&found[i], l.now())
 	}
 	return found
 }
+
+// placeKey is the handle a folder's place gives it.
+func placeKey(dir string) string {
+	sum := sha256.Sum256([]byte(dir))
+	return hex.EncodeToString(sum[:8])
+}
+
+// Is says whether key is this recording's handle, or the one its place gave it before handles followed the recording.
+func (s Shoot) Is(key string) bool { return key != "" && (s.Key == key || s.Was == key) }
 
 // stampOf changes whenever something does that read goes by. The edits and timelines are in it by name, as AnySync
 // adds them without a word in shoot.json or jobs.json. A folder's own time isn't enough: two changes can share one.
@@ -239,9 +259,12 @@ func read(dir string) (Shoot, bool) {
 	if _, err := readIn(root, "shoot.json", &file); err != nil || file.Format != "shoot" {
 		return Shoot{}, false
 	}
-	sum := sha256.Sum256([]byte(dir))
-	s := Shoot{Key: hex.EncodeToString(sum[:8]), ID: file.ID, Name: file.Name, Started: file.Started.TS, For: file.For, Interview: file.Interview, Dir: dir,
+	s := Shoot{Key: placeKey(dir), Was: placeKey(dir), ID: file.ID, Name: file.Name, Started: file.Started.TS, For: file.For, Interview: file.Interview, Dir: dir,
 		Steps: []Step{}, Notes: []string{}, Devices: []Device{}, Takes: []Take{}}
+	if file.ID != "" {
+		sum := sha256.Sum256([]byte("shoot\x00" + file.ID))
+		s.Key = hex.EncodeToString(sum[:8])
+	}
 	if s.Name == "" {
 		s.Name = filepath.Base(dir)
 	}

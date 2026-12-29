@@ -856,7 +856,7 @@ func (h *Hub) rescueFiles(r *http.Request) (rescueList, error) {
 	}
 	in := r.URL.Query().Get("in")
 	if key := r.URL.Query().Get("shoot"); key != "" {
-		i := slices.IndexFunc(h.listed(), func(s shoots.Shoot) bool { return s.Key == key })
+		i := slices.IndexFunc(h.listed(), func(s shoots.Shoot) bool { return s.Is(key) })
 		if i < 0 {
 			return out, problem(http.StatusNotFound, "That recording has moved or gone.")
 		}

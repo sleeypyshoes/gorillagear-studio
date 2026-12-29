@@ -1,8 +1,6 @@
 package shoots
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -64,8 +62,7 @@ func (l *Lister) Footage(roots []string) []Shoot {
 // lookIn reads one folder. One that was listed already stays, although it changes:
 // that may be AnySync at work in it.
 func lookIn(dir string, now time.Time, listed bool) (Shoot, bool) {
-	sum := sha256.Sum256([]byte(dir))
-	s := Shoot{Key: hex.EncodeToString(sum[:8]), Name: filepath.Base(dir), Status: Footage, Dir: dir,
+	s := Shoot{Key: placeKey(dir), Was: placeKey(dir), Name: filepath.Base(dir), Status: Footage, Dir: dir,
 		Steps: []Step{}, Notes: []string{}, Devices: []Device{}, Takes: []Take{}}
 	files, copying, own := 0, false, false
 	filepath.WalkDir(dir, func(path string, e fs.DirEntry, err error) error {

@@ -139,6 +139,14 @@ func (h *Hub) toolProjects(ctx context.Context) (any, error) {
 		}
 	}
 	out := object{"projects": list, "folders": v.Folders, "filming": v.Filming, "no_part_yet": loose, "today": v.Today, "found_in_folders": found}
+	// After a move on the page the files follow by themselves: say so while paths may still be the old ones
+	if f := h.followingNow(); f.Going || f.Waiting != "" || len(f.Failed) > 0 {
+		say := "Files of projects that were moved into a folder are still on their way to their new place, so folders and paths here may be the old ones for a moment. Look again shortly."
+		if f.Waiting != "" {
+			say = "Files of projects that were moved into a folder are waiting to follow, because " + f.Waiting + " has them open. They follow by themselves once it is closed, and paths here are the old ones until then."
+		}
+		out["files_following"] = object{"note": say, "waiting_for": f.Waiting, "could_not_move": f.Failed}
+	}
 	if f, err := h.footage(ctx); err == nil && len(f.For) > 0 && (len(f.Older) > 0 || len(f.List.Rows) > 0) {
 		clips := []object{}
 		for _, r := range f.List.Rows {
