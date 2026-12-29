@@ -55,7 +55,7 @@ async function walk(name, width, height, port) {
     await page.goto(base);
     await settings();
     await page.locator('[data-do=page][data-to=settings][data-at=storage], [data-do=setpart][data-to=storage], [data-to=storage]').first().click();
-    await press('Open');
+    await page.click('main [data-do=rsgo]');
     await has('Which cameras it knows');
     await shot('start');
 
@@ -143,8 +143,29 @@ async function walk(name, width, height, port) {
     await press('Look on the card');
     await has('Get clips back from a card');
 
-    // Clips coming in has a button only while some are, so one is made for it.
-    await page.evaluate(() => { const b = Object.assign(document.createElement('button'), { id: 'to-clips' }); b.dataset.do = 'page'; b.dataset.to = 'clips'; document.querySelector('main').append(b); b.click(); });
+    // Clips coming in is a page of Projects: a way in at any time, a line at the top while some are, and a link in Storage
+    const toProjects = async () => { if (width < 600) await page.click('[data-do=more]'); await page.locator('.nav [data-to=projects]:visible').click(); };
+    const at = () => page.evaluate(() => [...document.querySelectorAll('.nav [aria-current]')].filter((x) => x.offsetWidth).map((x) => x.dataset.to).join());
+    await toProjects();
+    await press('Bring in clips');
+    await has('Something missing?');
+    assert.equal(await at(), 'projects', 'the menu still says Projects');
+    await page.click('.top >> text=Back to Projects');
+    await has('Clips on a camera or its card?');
+    await page.route(/\/api\/state(\?on=.*)?$/, async (r) => {
+      const res = await r.fetch(), json = await res.json();
+      return r.fulfill({ response: res, json: { ...json, status: { ...json.status, clips: { line: 'Copying 3 of 12 from the A7 IV.' } } } });
+    });
+    await has('Copying 3 of 12');
+    assert.equal(await page.locator('main button', { hasText: 'Bring in clips' }).count(), 0, 'one way in at a time');
+    await shot('projects-clips');
+    await settings(); // from Projects it opens at Storage
+    await page.locator('main [data-to=clips]').click();
+    await has('Something missing?');
+    await page.click('.top >> text=Back to Settings');
+    await page.locator('main [data-to=clips]').waitFor();
+    await toProjects();
+    await press('See the clips');
     await has('Something missing?');
     await shot('clips');
     await press('Look for lost clips');

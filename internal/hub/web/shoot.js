@@ -134,5 +134,5 @@ export function emptyPanel(looking, here) {
   return `<section class="panel job"><div style="display:flex;flex-direction:column;gap:8px"><h1 class="j h" style="text-wrap:balance">${title}</h1><p class="m" style="font-size:16px">${text}</p></div><div class="cards">${cards}</div>${!looking && here ? '<div class="acts"><button class="b p" data-do="page" data-to="settings">Choose the folder</button></div>' : ''}</section>`;
 }
 
-/** The clips coming in from a card or a camera, while there are any. The page for one that went astray is behind it. */
+/** The clips coming in from a card or a camera, while there are any, on Home and at the top of Projects. The page for one that went astray is behind it. */
 export const clipsTile = (c) => (c?.line ? `<section class="panel update clips"><p><strong>Clips coming in.</strong> ${esc(c.line)}</p><button class="b" data-do="page" data-to="clips">See the clips</button></section>` : '');

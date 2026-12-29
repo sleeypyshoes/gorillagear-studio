@@ -20,7 +20,7 @@ export const ENTRIES = [
     rows: [['Use from other devices', 'phone tablet ipad laptop address network'], ['PIN', 'sign in lock security password'], ['Your Raspberry Pi', 'link other machine computer address']], words: 'wi-fi network hotspot bluetooth controller clicker pedal keyboard' },
   { id: 'copy', name: 'Copy my setup', all: true, say: 'Set Studio up once, and have it the same on every device you connect.', rows: [['Kept the same', 'sync same settings every device copy setup'], ['Hiring a device out, or giving it away?', 'take accounts keys off sign out remove sell rent']], words: 'copy setup transfer move new computer keys accounts' },
   { id: 'storage', name: 'Storage', all: true, say: 'Where your shoots are kept, and how much room is left.', parts: [{ app: 'piprompter' }],
-    rows: [['Shoots folder', 'folders drive ssd where kept'], ['Where projects are kept', 'projects folder place videos documents find files move'], ['Rescue footage', 'recover lost deleted formatted corrupted card clips repair broken video']], words: 'space clear drive usb card room' },
+    rows: [['Shoots folder', 'folders drive ssd where kept'], ['Where projects are kept', 'projects folder place videos documents find files move'], ['Clips coming in', 'ingest import copy card camera wifi'], ['Rescue footage', 'recover lost deleted formatted corrupted card clips repair broken video']], words: 'space clear drive usb card room' },
   { id: 'after', name: 'After filming', all: true, say: 'What happens to the footage once you stop.', parts: [{ app: 'piprompter' }],
     rows: [], words: 'automatic manual copy card reader camera ftp delivery upload google drive send computer sync edit' },
   { id: 'accounts', name: 'Accounts and AI', all: true, say: 'Each account is entered once, for everything. All of it is optional.', parts: [{ app: 'piprompter' }],
@@ -31,7 +31,7 @@ export const ENTRIES = [
   { id: 'cameras', name: 'Cameras and lights', say: 'Everything on a stand: add it, name it, take it off.', parts: [{ app: 'multicam' }, { app: 'piprompter' }], rows: [['On your other machine too', 'use them here carry over copy set-up move pi laptop']], words: 'camera add sony dji light battery record usb webcam' },
   { id: 'sync', name: 'Sync and edit', say: 'What the finished edit is made for.', parts: [{ app: 'anysync' }], rows: [['Which Premiere do you edit with?', 'editor premiere pro version'], ['What do you edit sound in?', 'sound editor audition reaper voiceover audio session']], words: 'proxies proxy subtitles template project folder graphics card' },
 ];
-// Not in the list: the clips coming in, which Home opens.
+// Not in the list: the clips coming in, a page of Projects.
 export const CLIPS = { id: 'clips', name: 'Clips coming in', say: 'From a card, or from a camera over Wi-Fi.', parts: [{ app: 'piprompter' }] };
 
 const OPENS = { prompter: 'prompter', cameras: 'cameras', lights: 'cameras', podcast: 'sound', sync: 'sync', editor: 'accounts', projects: 'storage' };
@@ -130,7 +130,7 @@ const own = {
   copy: (c) => (practising ? '<p>Not in the practice. Leave it first.</p>' : copyPage(c)),
   storage({ here }) {
     const s = here.settings;
-    const rescue = practising ? '' : card('Footage', row('Rescue footage', 'Lost clips, and videos that won’t play.', '<button class="b" data-do="rsgo">Open</button>'));
+    const rescue = practising ? '' : card('Footage', row('Clips coming in', 'From a card, or from a camera over Wi-Fi. They’re in Projects.', '<button class="b" data-do="page" data-to="clips">Open</button>') + row('Rescue footage', 'Lost clips, and videos that won’t play.', '<button class="b" data-do="rsgo">Open</button>'));
     if (!s) return `<p>Your folders are chosen on the machine itself.</p>${rescue}`;
     return card('Shoots', s.folders.map((f) => row(esc(f.path), f.there ? 'Your shoots are kept here.' : 'Not there right now. Is the drive plugged in?', `<button class="b q" data-do="forget" data-path="${esc(f.path)}">Take off the list</button>`)).join('')
       + row(s.folders.length ? 'Another folder' : 'Shoots folder', 'A folder your shoots are kept in.', ask('shoots', 'Shoots folder', '', here.machine.kind === 'windows' ? 'D:\\Shoots' : '~/Videos/Shoots', 'Add')))
