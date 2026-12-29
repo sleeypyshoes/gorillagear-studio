@@ -34,7 +34,7 @@ const (
 // scriptMarks is what PiPrompter 0.31.0 and newer know.
 const scriptMarks = "To cut to a camera at a word, put a mark straight before it: [camera: Wide] by its name in camera_status, [camera: 2] by its number, or [camera: auto] to let Multicam choose again. It works while Multicam's Auto is on and is never read aloud. Leave the marks out unless the person wants them. " +
 	"For words in another language, put [language: Spanish] before them, with the language's English name: it counts to the end of the paragraph, or to [language: English]. That needs PiPrompter 0.37.0 or newer. " +
-	"To change the lights at a word: [lights: Dawn] brings on a saved look by its name in studio_kit, [lights: Dawn, 4 seconds] fades it in, and [flash] is one burst of light. A look counts for all the words after its mark, so put one at the very start too, and a line read again gets the right light. light_cues puts them in a script that is there. Lights need PiPrompter 0.38.0 and Multicam 0.39.0 or newer; an older PiPrompter shows these marks as words to read."
+	"To change the lights at a word: [lights: Dawn] brings on a saved look by its name in studio_kit, [lights: Dawn, 4 seconds] fades it in, [lights: blue, 40%] or [lights: breathe, red and blue on Shelf strip] sets a colour or an animation, and [flash] is one burst of light. A look counts for all the words after its mark, so put one at the very start too, and a line read again gets the right light. light_cues puts them in a script that is there. Lights need PiPrompter 0.38.0 and Multicam 0.39.0 or newer; an older PiPrompter shows these marks as words to read."
 
 func text(what string) object { return object{"type": "string", "description": what} }
 
@@ -309,9 +309,21 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 	}
 	if h.snapshot().Link != "" {
 		if st, err := h.otherState(ctx); err != nil {
-			out["linked_machine"] = object{"machine": h.linkedName(), "problem": err.Error() + " Nothing can be seen or done there until it does."}
+			o := object{"machine": h.linkedName(), "problem": err.Error() + " Nothing can be seen or done there until it does."}
+			var s unanswered
+			if errors.As(err, &s) && len(s.Using) > 0 {
+				if s.Why == isBusy {
+					o["in_use_by"] = inUse(s.Using)
+				} else {
+					o["was_in_use_by"] = inUse(s.Using)
+				}
+			}
+			out["linked_machine"] = o
 		} else {
 			v := view(st.Machine, st.Apps, st.Shoots, st.Version)
+			if len(st.Using) > 0 {
+				v["in_use_by"] = inUse(st.Using)
+			}
 			v["note"] = "To see or do things on this one, give its name as the machine to any other tool. Left out, a tool works on " + h.Machine + "."
 			out["linked_machine"] = v
 		}

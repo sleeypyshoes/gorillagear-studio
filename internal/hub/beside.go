@@ -3,7 +3,6 @@ package hub
 import (
 	"context"
 	"crypto/rand"
-	"errors"
 	"log"
 	"net"
 	"net/http"
@@ -100,8 +99,11 @@ func (h *Hub) machineAt(id string) (base, token string, err error) {
 func (h *Hub) connected(ctx context.Context, base, token string, p suite.Pong) (beside bool, err error) {
 	s := h.snapshot()
 	name, _ := called(p.Machine, "", "")
-	if s.Link == base || s.Link == "" && !isPhone(p.Kind) || s.Link != "" && h.stillAt(ctx, s.Link, p.Machine, p.Kind) {
-		return false, h.changeSettings(func(s *Settings) { s.Link, s.LinkToken = base, token })
+	if s.Link == base || s.Link == "" && !isPhone(p.Kind) || s.Link != "" && h.isLinked(ctx, s, base, p) {
+		return false, h.changeSettings(func(s *Settings) {
+			s.Link, s.LinkToken, s.LinkName, s.LinkKind = base, token, p.Machine, p.Kind
+			s.Beside = without(s.Beside, base)
+		})
 	}
 	again := ""
 	if i := slices.IndexFunc(s.Beside, func(b Beside) bool { return b.Address == base }); i >= 0 {
@@ -122,6 +124,70 @@ func (h *Hub) connected(ctx context.Context, base, token string, p suite.Pong) (
 	})
 }
 
+// isLinked: whether the machine at base is the one that is linked already, at this address or another. A Pi that is starting again, or has
+// a new address, doesn't answer at the old one, so its name counts too. The person has just let this machine in there.
+func (h *Hub) isLinked(ctx context.Context, s Settings, base string, p suite.Pong) bool {
+	return s.LinkToken != "" && h.knowsUs(ctx, base, s.LinkToken) || h.stillAt(ctx, s.Link, p.Machine, p.Kind) || s.LinkName == p.Machine && s.LinkKind == p.Kind
+}
+
+func without(list []Beside, address string) []Beside {
+	return slices.DeleteFunc(slices.Clone(list), func(b Beside) bool { return b.Address == address })
+}
+
+// nameLinked keeps what the linked machine is called, once it has answered.
+func (h *Hub) nameLinked(link string, m Machine) {
+	if s := h.snapshot(); s.Link != link || m.Name == "" || s.LinkName == m.Name && s.LinkKind == m.Kind {
+		return
+	}
+	if err := h.changeSettings(func(s *Settings) {
+		if s.Link == link {
+			s.LinkName, s.LinkKind = m.Name, m.Kind
+		}
+	}); err != nil {
+		log.Print(err)
+	}
+}
+
+// oneEach takes a machine off the list of those beside this one if it is the linked one, come back at another address. It has to be
+// shown to be: two kits can both be called "autocue".
+func (h *Hub) oneEach(id string) {
+	s := h.snapshot()
+	i := slices.IndexFunc(s.Beside, func(b Beside) bool { return b.ID == id })
+	if s.Link == "" || i < 0 || isPhone(s.Beside[i].Kind) {
+		return
+	}
+	b := s.Beside[i]
+	key := b.Address + " " + s.Link
+	if at, ok := h.compared.Load(key); ok && time.Since(at.(time.Time)) < lookForIt {
+		return
+	}
+	h.compared.Store(key, time.Now())
+	ctx, cancel := context.WithTimeout(context.Background(), 3*linkTimeout)
+	defer cancel()
+	there, err := suite.Ping(ctx, s.Link)
+	same := b.Address == s.Link
+	if s.LinkToken != "" {
+		// Each machine has a list of its own. A proof is for a number, so one that is known by its name is asked at the other's.
+		same = same || h.knowsUs(ctx, b.Address, s.LinkToken) || b.Token != "" && h.knowsUs(ctx, s.Link, b.Token)
+	} else if here, e := suite.Ping(ctx, b.Address); err == nil && e == nil { // with no PIN it says which process it is
+		same = same || here.PID != 0 && here.PID == there.PID && here.Machine == there.Machine && here.Kind == there.Kind
+	}
+	if !same {
+		return
+	}
+	if err := h.changeSettings(func(now *Settings) {
+		if now.Link != s.Link { // changed meanwhile
+			return
+		}
+		if err != nil {
+			now.Link = b.Address
+		}
+		now.Beside = without(now.Beside, b.Address)
+	}); err != nil {
+		log.Print(err)
+	}
+}
+
 func (h *Hub) stillAt(ctx context.Context, base, machine, kind string) bool {
 	ctx, cancel := context.WithTimeout(ctx, linkTimeout)
 	defer cancel()
@@ -135,6 +201,10 @@ func (h *Hub) letGo(r *http.Request, id string) error {
 		return problem(http.StatusForbidden, "Change that on the machine itself.")
 	}
 	return h.changeSettings(func(s *Settings) {
+		if id == "other" {
+			s.Link, s.LinkToken, s.LinkName, s.LinkKind = "", "", "", ""
+			return
+		}
 		s.Beside = slices.DeleteFunc(s.Beside, func(b Beside) bool { return b.ID == id })
 	})
 }
@@ -147,7 +217,12 @@ func (h *Hub) findAgain(id string) {
 		return
 	}
 	defer h.lookingFor.Unlock()
-	all := h.snapshot().Beside
+	s := h.snapshot()
+	all := s.Beside
+	if id == "other" && s.LinkName != "" && s.LinkToken != "" { // it shares the projects and the settings, so never without a proof
+		name, _ := called(s.LinkName, "", "")
+		all = []Beside{{ID: id, Name: name, Kind: s.LinkKind, Address: s.Link, Token: s.LinkToken}}
+	}
 	i := slices.IndexFunc(all, func(b Beside) bool { return b.ID == id })
 	if i < 0 || time.Since(h.lookedFor[id]) < lookForIt {
 		return
@@ -172,7 +247,11 @@ func (h *Hub) findAgain(id string) {
 		return
 	}
 	if err := h.changeSettings(func(s *Settings) {
-		if i := slices.IndexFunc(s.Beside, func(b Beside) bool { return b.ID == id }); i >= 0 {
+		if id == "other" {
+			if s.Link == b.Address {
+				s.Link, s.Beside = at[0], without(s.Beside, at[0])
+			}
+		} else if i := slices.IndexFunc(s.Beside, func(b Beside) bool { return b.ID == id }); i >= 0 {
 			s.Beside[i].Address = at[0]
 		}
 	}); err != nil {
@@ -221,12 +300,6 @@ func (h *Hub) known(r *http.Request) (map[string]string, error) {
 		return nil, problem(http.StatusNotFound, "It isn't on the list.")
 	}
 	return map[string]string{"proof": proof}, nil
-}
-
-// notThere: nothing answered at all, as opposed to a refusal.
-func notThere(err error) bool {
-	var p Problem
-	return errors.As(err, &p) && p.Text == otherSilent
 }
 
 // How the prompter and the cameras let other devices in. Each has a switch of its own, off from the start on a phone, where nobody would

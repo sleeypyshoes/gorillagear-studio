@@ -64,7 +64,7 @@ func (h *Hub) newTools(now time.Time) map[string]string {
 
 // shown is every tool an AI gets.
 func (h *Hub) shown(who connect.AI) []mcp.Tool {
-	list := h.onEither(who, h.tools(who))
+	list := h.onEither(who, h.counted(who, h.tools(who)))
 	find := func(name string) (mcp.Tool, bool) {
 		i := slices.IndexFunc(list, func(t mcp.Tool) bool { return t.Name == name })
 		if i < 0 {

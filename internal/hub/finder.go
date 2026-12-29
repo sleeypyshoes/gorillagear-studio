@@ -123,6 +123,11 @@ func (h *Hub) found(r *http.Request) ([]Found, error) {
 			for i := range list {
 				list[i].Linked = list[i].Name == p.Machine
 			}
+		} else { // starting again, or at another address: it isn't a new one
+			s := h.snapshot()
+			for i, f := range list {
+				list[i].Linked = f.Address == link || f.Name == s.LinkName && s.LinkToken != "" && h.knowsUs(r.Context(), f.Address, s.LinkToken)
+			}
 		}
 	}
 	for i, f := range list {
