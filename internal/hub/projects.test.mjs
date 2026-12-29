@@ -186,6 +186,28 @@ async function walk(name, width, height, touch, port) {
     assert.match(await page.textContent('.pj-project'), /All 4 parts filmed/);
     await shot('projects');
 
+    // files that haven't followed a folder yet: the page says what they wait for, and Try now asks again
+    let tried = 0;
+    await page.route('**/api/folders/follow', (r) => { tried++; return r.fulfill({ json: {} }); });
+    await page.route('**/api/projects', async (r) => {
+      if (r.request().method() !== 'GET') return r.fallback();
+      const res = await r.fetch(), json = await res.json();
+      return r.fulfill({ response: res, json: { ...json, following: { waiting: 'Premiere', failed: [] } } });
+    });
+    const again = async () => { await page.reload(); if (width < 600) await page.click('[data-do=more]'); await page.locator('.nav [data-to=projects]:visible').click(); };
+    await again();
+    const waits = page.locator('.pj-bar', { hasText: 'Its files follow when Premiere is closed' });
+    await waits.waitFor();
+    await shot('files-follow');
+    await waits.locator('button', { hasText: 'Try now' }).click();
+    for (let i = 0; !tried && i < 40; i++) await page.waitForTimeout(50);
+    assert.equal(tried, 1);
+    await page.unroute('**/api/projects');
+    await page.unroute('**/api/folders/follow');
+    await again();
+    await page.waitForSelector('.pj-project');
+    assert.equal(await waits.count(), 0);
+
     // the Archive: a project put away leaves the list, is kept on a page of its own, and comes back
     const row = (name) => page.locator('.pj-bar', { hasText: name });
     await page.click('.pj-project');
