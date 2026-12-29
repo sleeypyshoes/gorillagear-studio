@@ -46,6 +46,16 @@ func TestMain(m *testing.M) {
 		case how == "dies":
 			os.Exit(1)
 		case how == "silent":
+		case how == "refuses" || how == "breaks":
+			outcome := map[string]string{"refuses": "not_applied", "breaks": "unknown"}[how]
+			said := "it went wrong"
+			if q.Params.Name == "mute_track" {
+				said = "HOST_RECOVERY_REQUIRED: look first"
+			}
+			out, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": q.ID, "result": map[string]any{"isError": true, "structuredContent": map[string]any{"ok": false, "error": said, "receipt": map[string]any{"outcome": outcome}}}})
+			fmt.Println(string(out))
+		case q.Params.Name == "set_active_sequence":
+			say(true, map[string]any{"id": q.Params.Arguments["sequence_id"], "opened": q.Params.Arguments["sequence_id"] == "shut"})
 		case q.Params.Name == "get_project_info":
 			say(true, map[string]any{"name": os.Getenv("PREMIERE_MCP_TOOL_LIST"), "path": fmt.Sprint(os.Getpid())})
 		case q.Params.Name == "import_fcp_xml" && q.Params.Arguments["mode"] == "into_open_project":
@@ -167,5 +177,36 @@ func TestWhatItIsTold(t *testing.T) {
 		return strings.HasSuffix(v, "=x") || strings.Contains(v, "unsafe") || strings.Contains(v, "PACKS") || strings.Contains(v, "NODE_OPTIONS")
 	}) {
 		t.Error(got)
+	}
+}
+
+// Editing is locked after a change that may be half done, and the lock says which it was, also after Studio was closed.
+func TestWhichChangeLockedIt(t *testing.T) {
+	at := Place{"/x.prproj", "a"}
+	p := pretend(t, "breaks")
+	if err := p.AddTrack(t.Context(), at, true); err == nil || errors.Is(err, ErrLocked) {
+		t.Error(err)
+	}
+	p.Project(t.Context()) // fails too, but only looked
+	again := pretend(t, "breaks")
+	again.Dir = p.Dir
+	var lock Locked
+	if err := again.Mute(t.Context(), at, 0, true); !errors.Is(err, ErrLocked) || !errors.As(err, &lock) || lock.Fault == nil || lock.Fault.Tool != "add_track" || lock.Fault.Said != "it went wrong" {
+		t.Error(err, lock.Fault)
+	}
+	p = pretend(t, "refuses")
+	if err := p.AddTrack(t.Context(), at, true); err == nil || p.Fault() != nil {
+		t.Error("nothing was changed, so it isn't to blame for a lock:", err, p.Fault())
+	}
+}
+
+// Only Premiere's own word that a tab was opened counts.
+func TestOpeningATimeline(t *testing.T) {
+	p := pretend(t, "b")
+	if sure, err := p.Tab(t.Context(), Place{"/x.prproj", "shut"}); !sure || err != nil {
+		t.Error(sure, err)
+	}
+	if sure, err := p.Tab(t.Context(), Place{"/x.prproj", "active"}); sure || err != nil {
+		t.Error(sure, err)
 	}
 }

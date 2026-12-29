@@ -55,6 +55,45 @@ func (f Failed) Quiet() bool {
 	return strings.Contains(string(f), "timed out after") || strings.Contains(string(f), "heartbeat")
 }
 
+// Fault is a change that failed, and that Premiere may have half done.
+type Fault struct {
+	Tool string    `json:"tool"` // the program's name for it
+	Said string    `json:"said"`
+	At   time.Time `json:"at"`
+}
+
+// Locked is ErrLocked with the change that caused it, when that is known.
+type Locked struct{ Fault *Fault }
+
+func (l Locked) Error() string        { return ErrLocked.Error() }
+func (l Locked) Is(target error) bool { return target == ErrLocked }
+
+// The lock outlives the program, and Studio, so what caused it does too.
+func (p *Program) faults() string { return filepath.Join(p.Dir, "premiere-fault.json") }
+
+func (p *Program) failed(tool, said string) {
+	if strings.HasPrefix(tool, "get_") || strings.HasPrefix(tool, "list_") || tool == "inspect_operation_recovery" {
+		return // it only looked
+	}
+	if err := suite.WriteJSON(p.faults(), Fault{tool, said, time.Now()}); err != nil {
+		log.Print(err)
+	}
+}
+
+// Fault is the last change that failed.
+func (p *Program) Fault() *Fault {
+	f, err := os.Open(p.faults())
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var got Fault
+	if suite.ReadJSON(f, &got) != nil || got.Tool == "" {
+		return nil
+	}
+	return &got
+}
+
 // Program is that program, started when it is first needed.
 type Program struct {
 	Dir string // the shared Studio folder
@@ -288,6 +327,7 @@ func (p *Program) ask(ctx context.Context, tool string, args, get any) error {
 	time.AfterFunc(idleFor+time.Second, p.rest)
 	raw, err := p.now.ask(ctx, "tools/call", map[string]any{"name": tool, "arguments": args})
 	if err != nil {
+		p.failed(tool, "")
 		var said Failed
 		// Stopped in the middle of something, it would find Premiere locked when it starts again. When nobody waits
 		// any more it is left to finish, unless it has been silent for too long
@@ -305,6 +345,9 @@ func (p *Program) ask(ctx context.Context, tool string, args, get any) error {
 			OK    bool            `json:"ok"`
 			Data  json.RawMessage `json:"data"`
 			Error string          `json:"error"`
+			Mark  struct {
+				Outcome string `json:"outcome"`
+			} `json:"receipt"`
 		} `json:"structuredContent"`
 	}
 	if json.Unmarshal(raw, &got) != nil {
@@ -312,7 +355,10 @@ func (p *Program) ask(ctx context.Context, tool string, args, get any) error {
 	}
 	if got.IsError || !got.Structured.OK {
 		if strings.Contains(got.Structured.Error, "HOST_RECOVERY_REQUIRED") {
-			return ErrLocked
+			return Locked{p.Fault()}
+		}
+		if got.Structured.Mark.Outcome != "not_applied" { // then it is known that nothing was changed, and nothing is locked
+			p.failed(tool, got.Structured.Error)
 		}
 		return Failed(got.Structured.Error)
 	}
@@ -570,14 +616,22 @@ func (a Place) with(args map[string]any) map[string]any {
 
 // Show puts a timeline on screen: Premiere edits only the one that is.
 func (p *Program) Show(ctx context.Context, at Place) error {
+	_, err := p.Tab(ctx, at)
+	return err
+}
+
+// Tab is Show, and says whether Premiere confirmed that it opened the timeline. It may not for one that was the active one
+// already, and that can be so with its tab closed.
+func (p *Program) Tab(ctx context.Context, at Place) (sure bool, err error) {
 	var got struct {
-		ID string `json:"id"`
+		ID     string `json:"id"`
+		Opened bool   `json:"opened"`
 	}
-	err := p.ask(ctx, "set_active_sequence", map[string]string{"sequence_id": at.Timeline, "expected_project_path": at.Project}, &got)
+	err = p.ask(ctx, "set_active_sequence", map[string]string{"sequence_id": at.Timeline, "expected_project_path": at.Project}, &got)
 	if err == nil && got.ID != at.Timeline {
 		err = Failed("it isn't clear which timeline is on screen")
 	}
-	return err
+	return got.Opened, err
 }
 
 // Range is a stretch of a timeline, in seconds.
