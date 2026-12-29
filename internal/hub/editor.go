@@ -778,6 +778,10 @@ func (h *Hub) finishedFolder(e edits.Edit) (string, error) {
 	beside := ""
 	if e.File != "" {
 		beside = filepath.Dir(e.File)
+		// Finished videos stay at the top of the project's folder, where they are found first
+		if top := projectAbove(e.File); top != "" {
+			beside = top
+		}
 	} else if e.Project != "" {
 		if p, err := h.shownProject(e.Project); err == nil && p.Edit != nil {
 			beside = p.Edit.Folder
