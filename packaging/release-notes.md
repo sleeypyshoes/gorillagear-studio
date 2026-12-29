@@ -1,16 +1,20 @@
-## What's new in 0.28.0
+## What's new in 0.29.0
 
-**Folders for your projects, scripts and looks**, with folders inside folders. Drag things where they belong, select several at once, and right-click anything for what you can do with it, on the videos of the Editor page too. There are new pages for Scripts and Looks. Projects you keep inside folders of your own on disk are found too, with their recordings.
+**Rescue footage.** Lost clips from a formatted card, or have a video that won't play? Settings, Storage, **Rescue footage** looks for lost clips on a card, without changing it, and repairs videos that were cut off. It works best with the Sony A7 IV so far. On a Mac it only repairs videos.
 
-**Guests from anywhere, with nothing to set up.** Make a link, send it by email, WhatsApp or message, or show the QR code. Your guest sees whichever camera is live, and you can switch during the call. Both of you are still recorded on your own devices.
+**Claude can do the hands-on work in Premiere**, on its own copy of your timeline, never on the original. It can place, move, trim and remove single clips, set their levels, find black gaps in the picture, tidy the tracks, bring in files from your computer, and save the project once you say yes. It needs **Editing in Premiere Pro**, a tick in the Windows installer.
 
-**Stop or delete one camera clip.** In the prompter's Footage list you can stop a clip on its way, leave one on its card, or delete one that's copied. A deleted clip shows in the Recycle bin by name, where you can restore it. The card itself is never changed.
+**Claude opens the app it needs by itself**, and won't start a read until a screen shows your script.
 
-**Studio has an icon of its own**, a pixel clapperboard. It stays there in the Windows taskbar, and no longer turns into Edge's. If you had pinned it, unpin it and pin it again once.
+**A line in your script can set your lights to a colour or an animation**, with no look saved first. On the Lights page, effects and animations can be taken off again.
 
-The icon was tried on GitHub's Windows machine, and the rest with automatic tests, made-up cameras and made-up footage. Calls haven't been tried on real phones or in Safari yet.
+**Batteries can be added, renamed, matched and removed**, and a low battery message says which battery it means. Home shows a linked machine once, also after it restarts, and says whether it's off, closed or busy, and who is using it.
 
-It has PiPrompter 0.41.0, Multicam 0.41.0 and AnySync 0.24.1 inside.
+All of this was tried with automatic tests, made-up cards, batteries and lights, and a stand-in for Premiere. It hasn't been tried yet with a real card, real lights or batteries, or Premiere itself.
+
+It has PiPrompter 0.42.0, Multicam 0.42.0 and AnySync 0.24.1 inside.
+
+**New since 0.27.0:** **folders** for your projects, scripts and looks, with drag and drop and a right-click menu. **Guests from anywhere, with nothing to set up**: make a link and send it. **Stop or delete one camera clip** in the prompter's Footage list. Studio has an icon of its own, a pixel clapperboard. Tried with automatic tests, made-up cameras and made-up footage only.
 
 **New since 0.26.0:** when Claude shows you a page, the Studio window you have open comes to the front, and links open in the browser your computer is set to use. The call screen has a **Close** button. Ask Claude for a look or a flash at a line of your script. Claude can start Premiere with your project open. The first line of a recording keeps its own take. Tried with automatic tests, made-up cameras and a stand-in for Premiere only.
 
@@ -59,11 +63,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.28.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.29.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.28.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.28.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.29.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.29.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.28.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.28.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.28.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.29.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.29.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.29.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
