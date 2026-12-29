@@ -1,20 +1,24 @@
-## What's new in 0.31.0
+## What's new in 0.32.0
 
-**A simpler Projects page.** Each part is one line, with a green tick once it's recorded and Play beside it. **Record** goes straight to the prompter with the script up, then you press **Start**. Playing a part opens one small player at the foot of the page, with a waveform you can press or drag. A part's script can be read on its own page. Podcast starts by asking Online or Same Wi-Fi.
+**Projects open in place**, so you can see each part, what is recorded, and whether its clips are in, synced, in Drive and backed up. Each part has its own page, and playing it shows the video, or the waveform if there is no picture.
 
-**A tidier prompter remote.** It has its own right-click menu, a double click renames things, and **Quick record** is there when nothing is open.
+**Scripts now live in Projects**, with one search for everything. Scripts without a project have their own place there.
 
-**A shoot with one camera opens as a finished Premiere project**, with the whole take and the prompter's edit in it, in place of an empty one. An untouched empty project from an older shoot is filled in the next time you sync it. This needs Premiere 2027.
+**Lights is now Room.** It has a map of your room, a list of every light and device, and one **Add a device** for Home Assistant blinds, fans, lamps and plugs. Claude can read and change the map.
 
-**The Editor page shows your tracks by their names in Premiere**, no longer calls a multicam Graphics, and **What's been done** shows the newest five, with See more.
+**Your setup on every device.** Connect another device and press Allow once. Your cameras, lights, After filming choices and accounts come along, and your choices and accounts stay the same on both. Leave your accounts out for a device that isn't only yours, and take them off in Settings, Copy my setup, before you hire one out. Two devices that are connected already are asked once which of them to go by.
 
-**Sign in to Google Drive from the Projects page**, under On every device. Settings now says where Google's client ID and secret come from, step by step.
+**Sync looks like the rest of Studio**, and each shoot opens and closes in its list.
 
-**See everything inside a Sony picture profile.** The Image tab in Cameras shows black level, gamma, knee, saturation, colour and detail. Changing them needs the Sony helper built again on your computer, and that hasn't been tried on a real camera.
+**Opening an edit in Premiere tries a second way** when Premiere doesn't take it, and tells you plainly if the project is still empty. Timelines Claude opens now come up on the screen, and a failed change says what it was. This hasn't been tried in Premiere itself.
 
-All of this was tried with automatic tests and a stand-in for Premiere. One trial project made from a real one-camera shoot was opened in Premiere itself. It hasn't been tried yet on a real Pi or phone, or with a real Google sign-in.
+**Claude can tell how far an edit is**: whether a recording's own edit is done, whether the whole project's is made, and whether its Premiere project is still empty. It can also say how each of your machines is doing: battery, power, heat, space and Wi-Fi.
 
-It has PiPrompter 0.44.0, Multicam 0.43.0 and AnySync 0.26.0 inside.
+All of this was tried with automatic tests, and between two set-ups on one computer with made-up accounts, cameras and lights. It hasn't been tried yet on real devices, or with a real Google sign-in.
+
+It has PiPrompter 0.45.0, Multicam 0.45.0 and AnySync 0.27.0 inside.
+
+**New since 0.30.0:** a simpler **Projects** page: one line per part, **Record** goes straight to the prompter, and a small player with a waveform. The prompter's remote has a right-click menu and **Quick record**. A shoot with one camera opens as a finished project in Premiere 2027. You can sign in to Google Drive from the Projects page, and see everything inside a Sony picture profile. Tried with automatic tests and a stand-in for Premiere only.
 
 **New since 0.29.0:** the call screen no longer gets stuck on a camera that won't start. **Sync opens from any device** you've let in. A new project has a folder for each editor and one for Recordings, and the folders on the Projects page are real folders on your computer. Tried with automatic tests, a made-up camera and a stand-in for Premiere only.
 
@@ -68,11 +72,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.31.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.32.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.31.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.31.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.32.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.32.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.31.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.31.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.31.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.32.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.32.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.32.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
