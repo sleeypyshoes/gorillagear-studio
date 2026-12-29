@@ -17,10 +17,10 @@ import (
 func (h *Hub) kitReads() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "studio_kit", Title: "See the lights and scenes", Reads: true,
-			Description: "The lights with how each is set and, for an LED strip, its effect and its LEDs; where each light is; the animation that is on and the saved ones; the saved looks, the scenes (lights, gimbals, sliders and live camera saved together), the saved camera moves, and the gimbals and sliders there are. Also the blinds, fans and air conditioners the person added on the Room page (blinds_and_air), with how each is now and what it can do.",
+			Description: "The lights with how each is set and, for one whose effects is true (an LED strip or an LED tube), its effect, and a strip's LEDs; where each light is; the animation that is on and the saved ones; the saved looks, the scenes (lights, gimbals, sliders and live camera saved together), the saved camera moves, and the gimbals and sliders there are. Also the blinds, fans and air conditioners the person added on the Room page (blinds_and_air), with how each is now and what it can do.",
 			Do:          plainTool(h.toolKit)},
-		{Name: "light_effects", Title: "See what an LED strip can do", Required: []string{"light"}, Reads: true,
-			Description: "The effects an LED strip offers, with what each of its settings is called there and which of its colours and whether a palette count, and the palettes. Only for a light with a strip in studio_kit.",
+		{Name: "light_effects", Title: "See what effects a light has", Required: []string{"light"}, Reads: true,
+			Description: "The effects an LED strip or an LED tube offers, with what each of its settings is called there and which of its colours and whether a palette count, and the palettes. A tube also says which flash: tell the person before you use one of those, as flashing can harm some people. Only for a light with a strip, or whose effects is true, in studio_kit.",
 			Input:       object{"light": text("The light's id, from studio_kit")}, Do: withArgs(h.lightEffects)},
 		{Name: "studio_room", Title: "See the room", Reads: true,
 			Description: "The map of the room on the Room page: each room's size, and every light, LED strip, camera and person in it, with where it is, where it points, how wide it reaches, its group, and for a light what it does there in words. Also the areas people work in, such as the desk, with the lights that light each and the cameras that see it, and which one the presenter is at. " + roomWords + " A thing whose placed is false hasn't been put where it really is, so ask the person or change it with arrange_room.",
@@ -36,10 +36,10 @@ const roomWords = "In metres: x from the left wall, y from the back wall towards
 func (a asker) kitTools() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "set_lights", Title: "Set the lights",
-			Description: "Switch one light or all of them on or off, set how bright or warm one is, what effect an LED strip plays and how, or use a saved look. An effect's name, palette and what its settings mean come from light_effects. For several lights moving together, use animate_lights. lights_back undoes it. If they should change while somebody reads a script, set light_cues before the read: don't watch the lines and switch them by hand.",
+			Description: "Switch one light or all of them on or off, set how bright or warm one is, what effect an LED strip or tube plays and how, or use a saved look. An effect's name, palette and what its settings mean come from light_effects. For several lights moving together, use animate_lights. lights_back undoes it. If they should change while somebody reads a script, set light_cues before the read: don't watch the lines and switch them by hand.",
 			Input: object{"light": text("A light's id, from studio_kit. Leave it out for all of them, which can only be switched on or off"), "on": yesNo("true is on"),
 				"brightness": number("Per cent"), "kelvin": number("Colour temperature, such as 5600. Lower is warmer"), "hue": number("0 to 360, for a coloured light"), "saturation": number("Per cent"),
-				"effect": text("LED strips only: an effect by its name. Solid is none"), "speed": number("The effect's, per cent"), "intensity": number("The effect's, per cent"), "palette": text("The effect's colours, by the palette's name"),
+				"effect": text("LED strips and tubes only: an effect by its name. Solid is none"), "speed": number("The effect's, per cent"), "intensity": number("The effect's, per cent"), "palette": text("The effect's colours, by the palette's name"),
 				"colours": colourList("The effect's second and third colour. The first is the light's own"), "reverse": yesNo("true: the effect runs the other way"), "mirror": yesNo("true: the same from both ends"), "freeze": yesNo("true: it holds still"),
 				"sound": yesNo("Whether the strip's controller listens to sound, for every strip on it. It needs a microphone there"),
 				"more":  object{"type": "object", "description": "The rest of the effect: c1, c2 and c3 in per cent and o1, o2 and o3 true or false, as light_effects names them; grouping and spacing in LEDs"},
@@ -170,7 +170,7 @@ func (h *Hub) toolKit(ctx context.Context) (any, error) {
 	for i, s := range scenes.Scenes {
 		list[i]["moves_kit"] = s["places"] != nil
 	}
-	return object{"lights": only(lights.Lights, "id", "name", "kind", "state", "status", "problem", "kelvin_range", "strip"),
+	return object{"lights": only(lights.Lights, "id", "name", "kind", "state", "status", "problem", "kelvin_range", "strip", "effects"),
 		"animation": lights.Animation, "animations": only(lights.Animations, "id", "name", "motion"), "places": lights.Places, "can_put_back": lights.Back, "pictures": lights.Pictures,
 		"blinds_and_air": only(lights.Air, "id", "name", "kind", "state", "can", "moving", "problem", "warm"),
 		"looks":          only(lights.Looks, "id", "name", "project"), "scenes": list, "moves": only(kit.Moves, "id", "name", "playing", "problem"), "moving_kit": only(kit.Devices, "id", "name", "device", "status", "problem")}, nil
