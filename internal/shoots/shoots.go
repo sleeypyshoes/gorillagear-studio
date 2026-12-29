@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -384,23 +385,30 @@ func findEdit(root *os.Root, dir string) string {
 	var when time.Time
 	empty := false // the newest so far has nothing in it
 	for _, e := range edits {
-		f, err := root.Open(e.folder)
-		if err != nil {
-			continue
+		var files []fs.DirEntry
+		if f, err := root.Open(e.folder); err == nil {
+			files, _ = f.ReadDir(-1)
+			f.Close()
 		}
-		files, _ := f.ReadDir(-1)
-		f.Close()
-		for _, file := range files {
+		look := func(in string, file fs.DirEntry) {
 			info, err := file.Info()
 			if err != nil || info.Mode()&fs.ModeSymlink != 0 || !strings.EqualFold(filepath.Ext(file.Name()), e.ext) || strings.HasPrefix(file.Name(), ".") {
-				continue
+				return
 			}
 			// AnySync can leave an empty project beside the finished one: any with something in it comes first
-			path := filepath.Join(dir, e.folder, file.Name())
+			path := filepath.Join(in, file.Name())
 			bare := e.ext == ".prproj" && blank(path)
 			if newest == "" || empty && !bare || empty == bare && info.ModTime().After(when) {
 				newest, when, empty = path, info.ModTime(), bare
 			}
+		}
+		for _, file := range files {
+			look(filepath.Join(dir, e.folder), file)
+		}
+		// Filmed for a part of a project: its cut is in that editor's folder at the top of the project's folder
+		in, its := partCuts(dir, e.folder, []string{e.ext})
+		for _, file := range its {
+			look(in, file)
 		}
 		if newest != "" {
 			return newest
@@ -417,6 +425,63 @@ func findEdit(root *os.Root, dir string) string {
 		}
 	}
 	return ""
+}
+
+// cutName is the name AnySync gave a recording's cut in its project's folder, and that folder: "1 Warm evening", or
+// "1 Warm evening take 2" for the part's second recording. It is "" for a recording with its cut inside it. The name is
+// taken only if it is the part's folder's own, so that a note carried from elsewhere names nobody else's files.
+func cutName(dir string) (project, name string) {
+	var said struct {
+		Format string `json:"format"`
+		Name   string `json:"name"`
+	}
+	raw, err := os.ReadFile(filepath.Join(dir, "Misc", "AnySync", "cut.json"))
+	if err != nil || len(raw) > 1<<20 || json.Unmarshal(raw, &said) != nil || said.Format != "cut" {
+		return "", ""
+	}
+	part := filepath.Dir(filepath.Clean(dir))
+	base := filepath.Base(part)
+	rest, more := strings.CutPrefix(said.Name, base+" take ")
+	if said.Name != base && (!more || rest == "" || len(rest) > 3 || strings.Trim(rest, "0123456789") != "") {
+		return "", ""
+	}
+	// The part has to belong to the project it is in, as AnySync asks before it writes there
+	var whole struct{ Format, ID string }
+	var one struct{ Format, Project string }
+	if raw, err := os.ReadFile(filepath.Join(filepath.Dir(part), "project.json")); err != nil || json.Unmarshal(raw, &whole) != nil {
+		return "", ""
+	}
+	if raw, err := os.ReadFile(filepath.Join(part, "part.json")); err != nil || json.Unmarshal(raw, &one) != nil {
+		return "", ""
+	}
+	if whole.Format != "project" || one.Format != "part" || whole.ID == "" || one.Project != whole.ID {
+		return "", ""
+	}
+	return filepath.Dir(part), said.Name
+}
+
+// partCuts gives the files in one editor's folder at the top of a recording's project that are that recording's: the
+// cut by its name, or that with a number, which a later sync adds in place of writing over an edit. The folder is
+// shared by every part, so nothing else in it is this recording's.
+func partCuts(dir, folder string, exts []string) (in string, its []fs.DirEntry) {
+	project, name := cutName(dir)
+	if name == "" {
+		return "", nil
+	}
+	in = filepath.Join(project, folder)
+	all, _ := os.ReadDir(in)
+	for _, file := range all {
+		ext := filepath.Ext(file.Name())
+		stem := strings.TrimSuffix(file.Name(), ext)
+		rest, numbered := strings.CutPrefix(stem, name+" ")
+		if !slices.ContainsFunc(exts, func(e string) bool { return strings.EqualFold(e, ext) }) || file.IsDir() {
+			continue
+		}
+		if stem == name || numbered && rest != "" && strings.Trim(rest, "0123456789") == "" {
+			its = append(its, file)
+		}
+	}
+	return in, its
 }
 
 // XML is where the timelines are: a shoot's own folder, or the one AnySync makes
@@ -446,6 +511,14 @@ func Timelines(dir string) []string {
 				if file.Type()&fs.ModeSymlink == 0 && !strings.HasPrefix(file.Name(), ".") {
 					found = append(found, filepath.Join(dir, folder, file.Name()))
 				}
+			}
+		}
+	}
+	for _, folder := range []string{"Premiere", "DaVinci Resolve", "Final Cut Pro"} {
+		in, its := partCuts(dir, folder, []string{".prproj", ".drp", ".fcpxml", ".fcpxmld", ".xml"})
+		for _, file := range its {
+			if file.Type()&fs.ModeSymlink == 0 {
+				found = append(found, filepath.Join(in, file.Name()))
 			}
 		}
 	}

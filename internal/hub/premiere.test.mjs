@@ -533,7 +533,7 @@ try {
   await page.click('[data-do=edpremiere]');
   await page.waitForFunction(() => /Opening Premiere/.test(document.querySelector('.ed-open')?.textContent || ''));
   await page.screenshot({ path: join(pictures, '16-opening.png') });
-  const its = join(shot_folder, 'The Last Shot.prproj');
+  const its = join(shot_folder, 'Premiere', 'The Last Shot.prproj'); // each editor has a folder of its own in the project's
   await until(() => existsSync(clicked));
   assert.equal(readFileSync(clicked, 'utf8').trim(), its);
   app.openDocument(its); closed = false;
@@ -599,7 +599,7 @@ try {
   assert.deepEqual(newest.timelines.map((t) => titled(t.timeline).length), [1, 0], JSON.stringify([captions, newest.subtitles]));
   assert.match(titled(newest.timelines[0].timeline)[0][1], /right/);
   assert.match(newest.subtitles, /^\d+ are on already/);
-  assert.equal(readdirSync(join(dirname(newest.file), 'Subtitles')).length, 2, 'and with the one the person brought in');
+  assert.equal(readdirSync(join(shot_folder, 'Studio\'s own files', 'Subtitles')).length, 2, 'and with the one the person brought in');
   assert.match((await call('premiere_subtitles', { timeline: newest.timelines[1].timeline })).refused, /already added/);
   const same = await yes({ project: mine.id });
   assert.equal(its_own.sequences.numSequences, 4, 'which is there now');

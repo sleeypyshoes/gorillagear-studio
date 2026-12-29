@@ -11,7 +11,9 @@ import (
 	"sync"
 	"time"
 
+	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/timeline"
 )
@@ -197,6 +199,10 @@ func (h *Hub) openInEditor(id, editor string) (InEditor, error) {
 	if !isThere(path) {
 		return InEditor{}, problem(http.StatusNotFound, "That edit has moved or gone.")
 	}
+	shown := p.Edit.Folder
+	if in := h.forEditor(e.id, path); in != "" {
+		path, shown = in, filepath.Dir(in)
+	}
 	at := h.editorAt(e.id)
 	if at == "" {
 		return InEditor{}, problem(http.StatusConflict, "%s isn't on this machine. The file is %s.", e.name, path)
@@ -215,9 +221,33 @@ func (h *Hub) openInEditor(id, editor string) (InEditor, error) {
 		return InEditor{}, problem(http.StatusBadGateway, "%s couldn't be started.", e.name)
 	}
 	if !out.Opened {
-		h.showFolder(p.Edit.Folder) // the steps say what to pick, folder or no folder
+		h.showFolder(shown) // the steps say what to pick, folder or no folder
 	}
 	return out, nil
+}
+
+// forEditor puts the timeline a person brings into an editor by hand in that editor's own folder, at the top of the
+// project's folder, and gives the copy: the timeline holds the whole path of each clip, so a copy works as well. It
+// gives "" for an edit that isn't in a project's folder, or for an editor with no folder of its own, and the file
+// stays where it was made.
+func (h *Hub) forEditor(editor, file string) string {
+	top := filepath.Dir(filepath.Dir(file))
+	if _, ok := editorFolders[editor]; !ok || editor == edits.Premiere || filepath.Base(filepath.Dir(file)) != shoots.EditFolder || !isThere(filepath.Join(top, "project.json")) {
+		return ""
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return ""
+	}
+	in, err := editorFolder(top, editor)
+	if err != nil {
+		return ""
+	}
+	to := filepath.Join(in, filepath.Base(file))
+	if err := os.WriteFile(to, data, 0o644); err != nil {
+		return ""
+	}
+	return to
 }
 
 func isThere(path string) bool {
