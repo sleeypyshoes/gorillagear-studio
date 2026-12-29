@@ -144,7 +144,7 @@ type joining struct {
 }
 
 // joinOther asks, and says how it is getting on. Once somebody there presses Allow the two are connected. With its PIN nobody has to.
-func (h *Hub) joinOther(r *http.Request, address, pin string) (Asked, error) {
+func (h *Hub) joinOther(r *http.Request, address, pin string, copies bool) (Asked, error) {
 	var st Asked
 	j := &h.joining
 	j.mu.Lock()
@@ -162,6 +162,13 @@ func (h *Hub) joinOther(r *http.Request, address, pin string) (Asked, error) {
 			}
 			st.State, st.Machine = "in", is.Machine
 			st.Beside, err = h.connected(r.Context(), base, token, is)
+			st.ID = h.idAt(base)
+			if err == nil && copies {
+				var there Asked // an older one doesn't say
+				if askAt(r.Context(), base, token, "/api/ask", map[string]any{"name": h.Machine, "kind": h.asDevice(), "copy": true}, &there) == nil {
+					st.Copies, st.SetUp = there.Copies, there.SetUp
+				}
+			}
 			return st, err
 		}
 		j.is = is
@@ -169,7 +176,7 @@ func (h *Hub) joinOther(r *http.Request, address, pin string) (Asked, error) {
 			j.base, j.token = base, ""
 		}
 		method = "POST"
-		send, _ = json.Marshal(map[string]string{"name": h.Machine, "kind": h.asDevice()})
+		send, _ = json.Marshal(map[string]any{"name": h.Machine, "kind": h.asDevice(), "copy": copies})
 	} else if j.base == "" {
 		return st, nil
 	}
@@ -207,9 +214,24 @@ func (h *Hub) joinOther(r *http.Request, address, pin string) (Asked, error) {
 		if st.Beside, err = h.connected(r.Context(), j.base, j.token, j.is); err != nil {
 			return st, err
 		}
+		st.ID = h.idAt(j.base)
 		j.base, j.token = "", ""
 	}
 	return st, nil
+}
+
+// idAt is what a connected machine is called here, by its address: "other" for the linked one.
+func (h *Hub) idAt(base string) string {
+	s := h.snapshot()
+	if s.Link == base {
+		return "other"
+	}
+	for _, b := range s.Beside {
+		if b.Address == base {
+			return b.ID
+		}
+	}
+	return ""
 }
 
 func (h *Hub) finderRoutes(mux *http.ServeMux) {
@@ -221,6 +243,7 @@ func (h *Hub) finderRoutes(mux *http.ServeMux) {
 		var ask struct {
 			Address string `json:"address"`
 			PIN     string `json:"pin"`
+			Copy    bool   `json:"copy"`
 		}
 		var v Asked
 		err := error(nil)
@@ -232,7 +255,8 @@ func (h *Hub) finderRoutes(mux *http.ServeMux) {
 			}
 		}
 		if err == nil {
-			v, err = h.joinOther(r, ask.Address, ask.PIN)
+			v, err = h.joinOther(r, ask.Address, ask.PIN, ask.Copy)
+			v.HereSetUp = v.Copies && h.isSetUp(r.Context())
 		}
 		answer(w, v, err)
 	}

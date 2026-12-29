@@ -101,7 +101,9 @@ func premiereSays(err error) error {
 	case errors.Is(err, premiere.ErrMissing), errors.Is(err, premiere.ErrNoNode):
 		return mcp.Refusal(sentence(err) + ".")
 	case errors.Is(err, premiere.ErrLocked):
-		return mcp.Refusal("Nothing was done. An earlier change in Premiere failed, and it may have been half done, so editing is locked. Look at the timeline and tell the person what you see. Then ask with premiere_carry_on.")
+		var lock premiere.Locked
+		errors.As(err, &lock)
+		return mcp.Refusal("Nothing was done. " + faultSays(lock.Fault) + " It may have been half done, so editing is locked. Look at the timeline and tell the person what you see. Then ask with premiere_carry_on.")
 	case errors.As(err, &said) && !said.Quiet():
 		return mcp.Refusal("Premiere couldn't do that. It said: " + clean(said.Error()))
 	case said.Quiet(), errors.Is(err, context.DeadlineExceeded), errors.Is(err, premiere.ErrStopped):
@@ -110,6 +112,35 @@ func premiereSays(err error) error {
 	}
 	log.Print(err)
 	return mcp.Refusal("The part that talks to Premiere couldn't be started.")
+}
+
+// whatFailed is each change in words. Any other is named as the program names it.
+var whatFailed = map[string]string{
+	"import_fcp_xml": "bringing an edit in", "duplicate_sequence": "copying a timeline", "create_project_backup": "backing up the project",
+	"ripple_remove_timeline_ranges": "cutting", "set_active_sequence": "opening a timeline", "create_caption_track": "adding subtitles", "add_track": "adding a track",
+	"delete_track": "taking a track away", "rename_track": "naming a track", "mute_track": "switching a track off or on", "add_title": "adding a graphic",
+	"adjust_audio_levels": "setting the sound", "move_clip": "moving a clip", "move_clip_to_track": "moving a clip to another track", "remove_from_timeline": "removing a clip",
+	"enable_disable_clip": "switching a clip off or on", "trim_clip": "trimming a clip", "set_clip_duration": "making a clip longer or shorter", "overwrite_clip": "placing a clip",
+	"set_item_in_out": "choosing a piece of a file", "import_media": "bringing files in", "create_bin": "making a folder in the project", "open_project": "opening a project",
+	"save_project": "saving the project", "add_audio_transition_to_clip": "adding a fade", "add_transition_to_clip": "adding a transition",
+	"auto_reframe_sequence": "making another shape of a timeline", "delete_sequence": "deleting a timeline Studio had made", "export_frame": "taking a still",
+	"export_as_fcp_xml": "writing a timeline to a file", "export_sequence_job_start": "making a video",
+}
+
+// faultSays is the change that failed and locked editing, for an AI.
+func faultSays(f *premiere.Fault) string {
+	if f == nil {
+		return "An earlier change in Premiere failed, and it isn't known which."
+	}
+	what := whatFailed[f.Tool]
+	if what == "" {
+		what = strings.ReplaceAll(f.Tool, "_", " ")
+	}
+	say := "An earlier change in Premiere failed: " + what + ", at " + f.At.Local().Format("15:04 on 2 January") + "."
+	if f.Said == "" {
+		return say + " Premiere never answered."
+	}
+	return say + " Premiere said: " + strings.TrimRight(clean(f.Said), ".") + "."
 }
 
 // premiereRuns is whether Premiere is running on this machine, whether Studio's panel is in it or not.

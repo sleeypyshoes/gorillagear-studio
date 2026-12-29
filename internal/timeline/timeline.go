@@ -122,6 +122,40 @@ func parse(data []byte) (*node, error) {
 	return top.kid("xmeml"), nil
 }
 
+// Name is one timeline in a file.
+type Name struct {
+	Name    string
+	Seconds float64
+}
+
+// Names are the timelines that a file brings into an editor: those in its folders, not the ones that are only inside another.
+func Names(file string) ([]Name, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, err
+	}
+	top, err := parse(data)
+	if err != nil {
+		return nil, err
+	}
+	list := []Name{}
+	var look func(*node)
+	look = func(n *node) {
+		for _, k := range n.kids {
+			switch k.name {
+			case "project", "children", "bin":
+				look(k)
+			case "sequence":
+				if fps := rate(k); fps > 0 {
+					list = append(list, Name{k.get("name"), number(k.get("duration")) / fps})
+				}
+			}
+		}
+	}
+	look(top)
+	return list, nil
+}
+
 func (n *node) write(b *bytes.Buffer) {
 	b.WriteString("<" + n.name)
 	for _, a := range n.attr {

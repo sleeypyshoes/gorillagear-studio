@@ -1,14 +1,14 @@
 {
   "piprompter": {
-    "version": "0.44.0",
-    "commit": "14122c454b2907948f86b426b7468b944b06b9d5",
+    "version": "0.45.0",
+    "commit": "40a13789726fac93b6e32ecbc83070edf2fe417f",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.44.0/PiPrompter-Setup-0.44.0.exe",
-        "sha256": "b86bea5b10b3a5c39b9a930d6b19103afdec703dcdfdf7b33c706027043c1d40"
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.45.0/PiPrompter-Setup-0.45.0.exe",
+        "sha256": "77589fc0047a12e341a791ff85bff1b020c7f9f7154f56d9349f5a7e922f4266"
       },
       "source": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.44.0/ffmpeg-source.tar.gz",
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.45.0/ffmpeg-source.tar.gz",
         "sha256": "173ba614d8636491106cba08d79db469b5dee4b479388bc4fbcead8ca1fb79b1"
       }
     },
@@ -18,7 +18,7 @@
       "name": "PiPrompter",
       "kind": "app",
       "by": "GORILLAGEAR",
-      "version": "0.44.0",
+      "version": "0.45.0",
       "api": 1,
       "repo": "https://github.com/sleeypyshoes/PiPrompter",
       "runs_on": [
@@ -57,16 +57,16 @@
     }
   },
   "multicam": {
-    "version": "0.43.0",
-    "commit": "04dc12fd137fa61e2a73b57d1a26f288d1bc9979",
+    "version": "0.45.0",
+    "commit": "9af42a00382042f51d00252fbac421e1f6a448a2",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.43.0/MulticamViewer-Setup-0.43.0.exe",
-        "sha256": "fd4e7b5ddc5b92cd9dd8ad231dffea5773950b4c498782382f106da02db039cb"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.45.0/MulticamViewer-Setup-0.45.0.exe",
+        "sha256": "350eb00e7d01f45cda3dcdd7d74365df77096a4de8afe8bef2f1ec4e8de1ff25"
       },
       "source": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.43.0/multicam-ffmpeg-source.zip",
-        "sha256": "bcc01849cc6301221d8ddfcbb5b7e7d2b7d9cecf2072ce01e74bf6fd0d84a519"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.45.0/multicam-ffmpeg-source.zip",
+        "sha256": "5683b101ad790391c0cd980cabb52d34bbad6cd8ab77073d9bbe3ef151796592"
       }
     },
     "says": {
@@ -97,24 +97,20 @@
         "windows",
         "mac"
       ],
-      "version": "0.43.0"
+      "version": "0.45.0"
     }
   },
   "anysync": {
-    "version": "0.26.0",
-    "commit": "2576fcc93a7d2f2c1f36e08f9e37fc6f72acf462",
+    "version": "0.27.0",
+    "commit": "f6ec5d8fea22923d850cda12d6aad5d7ae0dbb61",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.26.0/AnySync-Setup-0.26.0.exe",
-        "sha256": "98d78997d3ea012e39f8e8ce508beda76ebd27d10af2e0db78e3fc010b59bc55"
-      },
-      "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.26.0/AnySync-0.26.0-mac.dmg",
-        "sha256": "92170292bdbd8ae505c5c0ce94425ff68a1fb184e8d0af1e3f592477b13e1768"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.27.0/AnySync-Setup-0.27.0.exe",
+        "sha256": "f70ce4c6d2bf89fc274bee04899f32a3781b7aefa3dfa7e787b44ce82d09a475"
       },
       "pi": {
-        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.26.0/AnySync-0.26.0-pi.tar.gz",
-        "sha256": "40d25fa38e79d61d97b0a4519053526722bb3a7730d7a60e87cf997683487c66"
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.27.0/AnySync-0.27.0-pi.tar.gz",
+        "sha256": "e2f3a6bd0feb9ea2686d92f1943050e982c05f786b2e828b78c9f2ce7e7c7420"
       }
     },
     "says": {
@@ -123,7 +119,7 @@
       "name": "AnySync",
       "kind": "app",
       "by": "GORILLAGEAR",
-      "version": "0.26.0",
+      "version": "0.27.0",
       "api": 1,
       "repo": "https://github.com/sleeypyshoes/anysync",
       "runs_on": [

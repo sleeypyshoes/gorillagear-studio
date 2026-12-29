@@ -1,0 +1,8 @@
+/* Copy my setup: copy-setup.js. */
+.copy-page{display:flex;flex-direction:column;gap:18px} .copy-card,.copy-more{padding:22px 24px;display:flex;flex-direction:column;gap:14px} .copy-card h2{font-size:21px;overflow-wrap:anywhere} .copy-card h3{font-size:16px;margin:4px 0 0} .copy-card .opts,.copy-page .opts{gap:10px} .copy-say{padding:0 24px 6px}
+.copy-num{display:block;font:800 clamp(38px,9cqw,60px)/1.1 Inter,"Segoe UI",system-ui,sans-serif;letter-spacing:.03em;font-variant-numeric:tabular-nums;margin:8px 0;white-space:nowrap}
+.copy-list,.copy-left{margin:0;padding:0;display:flex;flex-direction:column;gap:10px} .copy-list{list-style:none} .copy-list li{display:flex;gap:12px} .copy-left{padding-left:20px} .okc{color:var(--ok);flex:none;margin-top:3px}
+.copy-more{display:block} .copy-more summary{font-weight:600;cursor:pointer;min-height:28px} .copy-more>:not(summary){margin-top:12px}
+@container (max-width:600px){.copy-card,.copy-more{padding:18px} .copy-say{padding:0 18px 6px} .copy-card .opts .b{flex:1 1 100%}}
+.copy-card .b,.copy-page .b,.asks .b{white-space:normal;max-width:100%;height:auto} .copy-card,.copy-card .opts,.copy-page .opts{min-width:0;flex-wrap:wrap}
+.add .copy-card{align-items:center} .add .copy-card .opts{justify-content:center}

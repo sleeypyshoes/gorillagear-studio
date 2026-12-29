@@ -57,7 +57,7 @@ if (process.argv[2] === 'stand-in') {
       // on its own it opens at the first entry, and on a phone at the list
       await menu('settings');
       if (small) { assert.equal(await page.locator('.set-body').isVisible(), false); await shot('1-list'); }
-      assert.equal(await page.locator('.set-list button').count(), 10, 'ten entries');
+      assert.equal(await page.locator('.set-list button').count(), 11, 'eleven entries');
       await page.click('.set-list [data-to=prompter]');
       await tall(1500);
       await page.waitForFunction(() => document.querySelector('#setsay').textContent === '');

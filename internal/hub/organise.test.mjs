@@ -103,7 +103,7 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
 
   // the menu, with the names of what it can do; the browser's own with Shift and in a box to type in
   await row('One').click({ button: 'right' });
-  assert.deepEqual(await page.locator('.menu button span').allTextContents().then((x) => x.filter((n) => n !== 'Open its folder')), ['Open', 'Add a part', 'Make the edit', 'Its scripts', 'Its looks', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
+  assert.deepEqual(await page.locator('.menu button span').allTextContents().then((x) => x.filter((n) => n !== 'Open its folder')), ['Open', 'Add a part', 'Make the edit', 'Write a script for it', 'Its looks', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.menu').count(), 0);
   await row('One').click({ button: 'right', modifiers: ['Shift'] });
@@ -236,33 +236,45 @@ const finger = () => machine(8530, ({ home }) => projectsPage('finger', home, { 
   assert.equal(await page.textContent('.selbar strong'), '2 selected');
 }));
 
-// The Scripts page has the same folders and projects, and a page to write on
+// Scripts that are in no project have a place of their own in Projects. The others are listed in their project, and each has a page to write on
 const scripts = () => machine(8570, ({ home }) => projectsPage('scripts', home, { viewport: { width: 1280, height: 800 } }, async ({ page, row, says, lists, press, open, asked }) => {
   const undo = async () => { await page.keyboard.press('Control+z'); await says('Undone'); };
   const sub = (text) => row(text).locator('.ws .m').textContent();
   const back = () => page.click('[data-do=scback]');
-  await page.click('.rail [data-to=scripts]');
-  const start = ['Client work', 'Two', 'One', 'Intro', 'Verdict', 'Why I bought it'];
+  const place = () => page.locator('.tree .tn', { hasText: 'Scripts with no project' }).click();
+  assert.equal(await page.locator('.rail [data-to=scripts]').count(), 0);
+  await page.waitForFunction(() => /Scripts with no project3/.test(document.querySelector('.tree').textContent.replace(/\s+/g, ' ').replace(/ 3/, '3')));
+  await place();
+  assert.equal(await page.getAttribute('.rail [data-to=projects]', 'aria-current'), 'page');
+  const start = ['Intro', 'Verdict', 'Why I bought it'];
   await lists(start);
   assert.equal(await sub('Verdict'), '180 words, about a minute');
-  assert.equal(await sub('One'), 'No scripts yet');
 
-  // into a project and a folder, in an order, and back
-  await row('Verdict').locator('.go1').focus();
-  await page.keyboard.press('Control+x');
-  await open('One');
-  await page.keyboard.press('Control+v');
+  // put in a project, where it is listed until it is on a part, and back
+  await row('Verdict').locator('.sc-put').click();
+  await page.locator('.pickr .tn', { hasText: 'One' }).click();
+  await page.click('.pickr [data-org=put]');
   await says('Verdict moved to One');
-  await lists(['Verdict']);
+  await lists(['Intro', 'Why I bought it']);
+  await page.locator('.tree .tn', { hasText: 'One' }).click();
+  const inOne = page.locator('.pj-group.on .fr.in', { hasText: 'Verdict' });
+  await inOne.waitFor();
+  assert.equal(await page.locator('.pj-group.on .pj-loose').textContent(), 'Scripts not on a part yet');
+  await inOne.locator('.go1').focus();
   await page.keyboard.press('Control+d');
-  await row('Verdict').locator('.go1').focus();
-  await page.keyboard.press('Control+d');
-  await lists(['Verdict', 'Verdict copy']);
+  await page.locator('.pj-group.on .fr.in', { hasText: 'Verdict copy' }).waitFor();
+  await page.screenshot({ path: join(pictures, 'script-in-project.png') });
   await undo();
-  await lists(['Verdict']);
-  await page.locator('.crumbs button').click();
-  assert.equal(await sub('One'), '1 script');
-  await undo();
+  await page.waitForFunction(() => document.querySelectorAll('.pj-group.on .fr.in').length === 1);
+  // opened from there, it goes back there
+  await inOne.locator('.go1').click();
+  await page.waitForSelector('#scwords');
+  assert.equal((await page.textContent('[data-do=scback]')).trim(), 'One');
+  await back();
+  await inOne.waitFor();
+  await undo(); // the move, which was made on the other page
+  await page.waitForFunction(() => !document.querySelector('.pj-group.on .fr.in'));
+  await place();
   await lists(start);
   const a = await row('Why I bought it').boundingBox(), b = await row('Intro').boundingBox();
   await page.mouse.move(a.x + 120, a.y + 30);
@@ -270,7 +282,7 @@ const scripts = () => machine(8570, ({ home }) => projectsPage('scripts', home, 
   await page.mouse.move(a.x + 140, a.y + 20, { steps: 3 });
   await page.mouse.move(b.x + 300, b.y + 4, { steps: 6 });
   await page.mouse.up();
-  await lists(['Client work', 'Two', 'One', 'Why I bought it', 'Intro', 'Verdict']);
+  await lists(['Why I bought it', 'Intro', 'Verdict']);
   await undo();
   await lists(start);
 
@@ -289,7 +301,7 @@ const scripts = () => machine(8570, ({ home }) => projectsPage('scripts', home, 
   await row('Openers').locator('[data-org=dots]').click();
   await press('Delete');
   await says('Openers is in the recycle bin');
-  await lists(['Client work', 'Two', 'One', 'Verdict', 'Why I bought it']);
+  await lists(['Verdict', 'Why I bought it']);
   await undo();
   await open('Openers');
   await lists(['Intro']);
@@ -343,12 +355,32 @@ const scripts = () => machine(8570, ({ home }) => projectsPage('scripts', home, 
   await row('Two').click({ button: 'right' });
   await press('Paste into it');
   await says('Third copied to Two');
-  await row('Two').click({ button: 'right' });
-  await press('Its scripts');
-  await lists(['Third copy']);
+  await row('Two').locator('.go1').click();
+  await page.locator('.pj-group.on .fr.in', { hasText: 'Third copy' }).waitFor();
+
+  // one search finds projects, parts, scripts by the words in them, and recordings
+  await page.fill('#orgfind', 'older than');
+  await lists(['Intro']);
+  assert.match(await sub('Intro'), /^“Crisps are older than you think/);
+  await page.fill('#orgfind', 'intro');
+  await page.waitForFunction(() => [...document.querySelectorAll('.pj-found')].map((x) => x.textContent).join().startsWith('Parts,Scripts'));
+  await page.screenshot({ path: join(pictures, 'search.png') });
+  await page.fill('#orgfind', '');
+
+  // a script written for a part goes on it
+  await page.click('.pj-group.on .pj-name >> nth=0');
+  await page.click('[data-do=pjwrite]');
+  assert.equal(await page.inputValue('#scname'), 'Intro');
+  await page.fill('#scwords', 'Hello there, part one.');
+  await page.click('[data-do=scsave]');
+  await says('is saved');
+  await back();
+  await page.waitForFunction(() => /Hello there, part one/.test(document.querySelector('.pj-said')?.textContent || ''));
+  await page.click('.rail [data-to=projects]');
 
   // read on the prompter
-  await page.click('.sc-read');
+  await place();
+  await row('Verdict').locator('.sc-read').click();
   await page.waitForSelector('.rail [data-to=prompter][aria-current=page]');
 }));
 
@@ -416,9 +448,8 @@ const looks = () => machine(8610, ({ home }) => projectsPage('looks', home, { vi
 }));
 
 const small = () => machine(8590, ({ home }) => projectsPage('scripts-phone', home, { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, async ({ page, row, lists }) => {
-  await page.tap('.nav.low [data-do=more]');
-  await page.tap('#more [data-to=scripts]');
-  await lists(['Client work', 'Two', 'One', 'Intro', 'Verdict', 'Why I bought it']);
+  await page.tap('main [data-to=scripts]');
+  await lists(['Intro', 'Verdict', 'Why I bought it']);
   await page.screenshot({ path: join(pictures, 'scripts-phone.png') });
   await row('Intro').locator('.go1').tap();
   await page.waitForSelector('#scwords');
@@ -449,8 +480,8 @@ const practice = () => machine(8550, ({ home }) => projectsPage('practice', `${h
   await lists(['Bike review', 'Bike review copy']);
   await page.keyboard.press('Control+z');
   await lists(['Bike review']);
-  await page.click('.rail [data-to=scripts]');
-  await lists(['Bikes', 'Intro', 'Verdict']);
+  await page.locator('.tree .tn', { hasText: 'Scripts with no project' }).click();
+  await lists(['Intro', 'Verdict']);
   await page.locator('.fr', { hasText: 'Intro' }).locator('.go1').focus();
   await page.keyboard.press('Control+d');
   await page.waitForFunction(() => /Intro copy/.test(document.querySelector('main').textContent));

@@ -1,6 +1,6 @@
 /* Folders, rows, the right-click menu, the bar for several and Move to (organise.js). The same on every page that has a list. */
 .hub:has(.tree){user-select:none;-webkit-user-select:none} .hub:has(.tree) :is(input,textarea,.pj-kept,.pj-words){user-select:text;-webkit-user-select:text} .hub:has(.tree) button{touch-action:manipulation}
-.tree{width:264px;flex:none;position:sticky;top:0;height:100vh;height:100dvh;overflow:auto;padding:18px 10px 14px 14px;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.tree{width:290px;flex:none;position:sticky;top:0;height:100vh;height:100dvh;overflow:auto;padding:18px 10px 14px 14px;display:flex;flex-direction:column;gap:2px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .tree h2{font-size:15px;padding:0 4px 0 10px;display:flex;align-items:center;justify-content:space-between;min-height:44px} .tree hr{width:100%;border:0;border-top:1px solid var(--line-soft);margin:10px 0;flex:none}
 .t{display:flex;align-items:center;border-radius:10px;min-height:40px;flex:none;color:var(--text)} .t:hover{background:var(--raised)} .t.on{background:var(--accent);color:var(--on-accent)} .t .m{font-size:14px;padding:0 10px;font-variant-numeric:tabular-nums} .t.on .m{color:var(--on-accent)}
 .tw{border:0;background:none;color:inherit;width:28px;height:40px;padding:0;display:flex;align-items:center;justify-content:center;cursor:pointer;flex:none} .tw svg{transition:transform .15s} .tw.o svg{transform:rotate(90deg)} .tw.none{visibility:hidden}

@@ -38,6 +38,7 @@ type Asker struct {
 	Number int    `json:"number"`
 
 	token, from  string
+	copies       bool // it asks with a copy of the set-up (copysetup.go), and shows as that
 	at, lookedAt time.Time
 }
 
@@ -109,6 +110,16 @@ func (a *askers) numbered(token string, number int) {
 	}
 }
 
+// withCopy: whether the question waits for the one about the set-up, and shows as that.
+func (a *askers) withCopy(token string, copies bool) bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if i := a.find(token); i >= 0 {
+		a.list[i].copies = copies
+	}
+	return copies
+}
+
 func (a *askers) take(match func(*Asker) bool, refuse bool) (Asker, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -134,7 +145,9 @@ func (a *askers) waiting() []Asker {
 	a.tidy()
 	list := []Asker{}
 	for _, d := range a.list {
-		list = append(list, *d)
+		if !d.copies {
+			list = append(list, *d)
+		}
 	}
 	return list
 }
@@ -176,10 +189,14 @@ func called(name, kind, agent string) (string, string) {
 
 // Asked is how a device that asked is getting on: "in", "waiting", "no", or "" for not asking.
 type Asked struct {
-	State   string `json:"state"`
-	Number  int    `json:"number,omitempty"`
-	Machine string `json:"machine"`
-	Beside  bool   `json:"beside,omitempty"` // connected, but with projects and settings of its own
+	State     string `json:"state"`
+	Number    int    `json:"number,omitempty"`
+	Machine   string `json:"machine"`
+	Beside    bool   `json:"beside,omitempty"`      // connected, but with projects and settings of its own
+	ID        string `json:"id,omitempty"`          // once connected: what this machine calls it
+	Copies    bool   `json:"copies,omitempty"`      // it knows how to copy a set-up,
+	SetUp     bool   `json:"set_up,omitempty"`      // and has one
+	HereSetUp bool   `json:"here_set_up,omitempty"` // and so has the one that asks
 }
 
 func (h *Hub) askIn(w http.ResponseWriter, r *http.Request) (Asked, error) {
@@ -187,12 +204,16 @@ func (h *Hub) askIn(w http.ResponseWriter, r *http.Request) (Asked, error) {
 	var ask struct {
 		Name string `json:"name"`
 		Kind string `json:"kind"`
+		Copy bool   `json:"copy"` // another Studio, which goes on to ask for a copy
 	}
 	if err := body(r, &ask); err != nil {
 		return st, err
 	}
 	if !h.nearby(r) {
 		return st, problem(http.StatusForbidden, "From further away, enter the PIN.")
+	}
+	if ask.Copy {
+		st.Copies, st.SetUp = true, h.isSetUp(r.Context())
 	}
 	// With no PIN it is in already. Where nobody has chosen, or the files are damaged, mayEnter says what is wrong.
 	err := h.mayEnter(r)
@@ -214,7 +235,10 @@ func (h *Hub) askIn(w http.ResponseWriter, r *http.Request) (Asked, error) {
 		return st, err
 	}
 	http.SetCookie(w, deviceCookie(token))
-	if isNew {
+	if h.askers.withCopy(token, ask.Copy) {
+		st.State = "waiting"
+		return st, nil
+	} else if isNew || d.copies {
 		go h.passToPrompter(d)
 	}
 	st.State, st.Number = "waiting", d.Number
@@ -232,7 +256,9 @@ func (h *Hub) askedIn(r *http.Request) Asked {
 		return st
 	}
 	d, waiting, refused := h.askers.look(token)
-	if waiting {
+	if waiting && d.copies {
+		st.State = "waiting"
+	} else if waiting {
 		st.State, st.Number = "waiting", d.Number
 	} else if refused {
 		st.State = "no"

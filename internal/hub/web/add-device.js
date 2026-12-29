@@ -1,6 +1,7 @@
 // "Add a device": bringing in another phone, tablet or computer, large enough to read across a room. It lies over the whole page, only
 // ever after a press, and the PIN goes again by itself. Another Studio on the same network is found, and needs neither PIN nor address.
 import { icon, px } from './art.js';
+import { copyStep, copyWhich } from './copy-setup.js';
 import { KINDS, isPhone, kindOfMachine, lettingIn, nameOf, picture, pictureOf } from './letin.js';
 import { esc } from './page.js';
 
@@ -11,7 +12,7 @@ export const addButton = (look = 'b') => `<button class="${look}" data-do="addde
 
 /** here: this machine's state. linked: the names of both machines, once there are two. waiting(): the devices that ask to come in.
  *  answer(button): Allow or Not now. connect: the address of a Studio to ask at once. */
-export function addDevice({ call, theme, here, linked, settings, waiting, answer, done, connect = null, kind = 'phone' }) {
+export function addDevice({ call, theme, here, linked, settings, waiting, answer, copies = () => '', does: hub = {}, done, connect = null, kind = 'phone' }) {
   const box = document.createElement('dialog');
   box.id = 'adddevice';
   box.className = 'add';
@@ -24,7 +25,7 @@ export function addDevice({ call, theme, here, linked, settings, waiting, answer
       left -= 1;
       if (!left) { d.pin = ''; draw(); } else { const s = box.querySelector('.add-left'); if (s) s.textContent = leaving(); }
     }
-    const now = lettingIn(waiting());
+    const now = lettingIn(waiting()) + copies();
     if (now !== askers) { askers = now; draw(); }
     if (could() && !looking && Date.now() - foundAt > LOOK * 1000) search();
   }, 1000);
@@ -70,6 +71,9 @@ export function addDevice({ call, theme, here, linked, settings, waiting, answer
   // Something with a Studio of its own. The two find each other.
   function studios() {
     if (!here.here) return `<p class="m">Two Studios are connected on the machine itself, not from here.</p>`;
+    if (join?.which) return `${copyWhich(joined(), here.machine.name, 'copygo')}<div class="opts">${b('justjoin', 'Only connect them, copy nothing', 'b q')}</div>`;
+    if (join?.copy?.get) return copyStep(join.copy);
+    if (join?.copying) return '<p class="m" role="status">One moment</p>';
     if (join?.state === 'waiting') return `<div class="add-say"><h2>Press Allow on ${esc(joined())}</h2><p>On its screen, or on a device that’s already in there. It shows this number:</p><output class="add-pin add-num" style="--len:2">${esc(join.number)}</output>${b('stopjoin', 'Stop')}</div>`;
     if (join?.state === 'in') return `<div class="add-say">${px('tick', 5)}<h2>Connected to ${esc(joined())}</h2><p class="m">${join.beside ? 'It’s on Home, under Where Studio runs. Its projects and settings are its own: bring a shoot over with “Fetch from another device”, in Projects.' : 'Your projects and settings are the same on both.'}</p></div>`;
     const list = (found || []).filter((f) => isPhone(f) === app()).map((f) => `<li class="dev">${pictureOf(f, 3)}<div><b>${esc(nameOf(f))}</b><span class="m">${f.linked ? 'Connected' : isPhone(f) ? 'On your Wi-Fi' : KINDS[kindOfMachine(f)][1]}</span></div>${f.linked ? '' : b('join', 'Connect', 'b p', ` data-address="${esc(f.address)}" data-name="${esc(nameOf(f))}"`)}</li>`).join('');
@@ -83,7 +87,7 @@ export function addDevice({ call, theme, here, linked, settings, waiting, answer
     const old = document.activeElement, held = box.contains(old) && (old.id || old.dataset.add), typing = Object.fromEntries([...box.querySelectorAll('input')].map((i) => [i.id, i.value]));
     const name = (m, words) => `<button data-add="which" data-to="${m}" aria-pressed="${which === m}">${esc(words)}</button>`;
     const two = runs() && (what === 'pi' ? `<section class="add-step add-one"><h2>Studio on your Wi-Fi</h2>${studios()}</section>` : `<section class="add-step add-one"><h2>With Studio on it</h2>${studios()}</section><h2 class="add-or">Or with only a browser</h2>`);
-    box.innerHTML = `<header class="add-top"><h1 class="j">Add a device</h1>${b('close', 'Done')}</header>${lettingIn(waiting())}
+    box.innerHTML = `<header class="add-top"><h1 class="j">Add a device</h1>${b('close', 'Done')}</header>${lettingIn(waiting())}${copies()}
 <div class="add-kinds" role="group" aria-label="What you’re adding">${Object.entries(KINDS).map(([k, [, words]]) => `<button class="b" data-add="what" data-to="${k}" aria-pressed="${what === k}">${picture(k)}<span>${words}</span></button>`).join('')}</div>
 ${linked && !runs() && !(app() && join) ? `<div class="seg two-up add-which" role="group" aria-label="To which machine"><span class="thumb" style="transform:translateX(${which ? 100 : 0}%)" aria-hidden="true"></span>${name('', linked.here)}${name('other', linked.other)}</div>` : ''}${two || ''}${what === 'pi' || app() && join ? '' : joins()}${app() && here.here ? `<section class="add-step add-one"><h2>${join ? 'With Studio running on it' : 'Or with Studio running on it'}</h2>${studios()}</section>` : ''}`;
     for (const [id, v] of Object.entries(typing)) { const i = box.querySelector(`#${id}`); if (i) i.value = v; }
@@ -115,19 +119,53 @@ ${linked && !runs() && !(app() && join) ? `<div class="seg two-up add-which" rol
     const mine = join = { address, name: name || address };
     draw();
     try {
-      let got = await call('/api/join', { address });
-      while (join === mine) {
-        Object.assign(mine, got);
-        if (got.state === 'in') { done(); draw(); return; }
-        if (got.state !== 'waiting') { mine.error = got.state === 'no' ? `Someone pressed Not now on ${mine.machine}.` : 'Nobody answered in time. Press Connect to ask again.'; draw(); return; }
-        if (mine.shown !== got.number) { mine.shown = got.number; draw(); }
-        await new Promise((ok) => setTimeout(ok, 1500));
-        if (join === mine) got = await call('/api/join');
-      }
+      let got = await call('/api/join', { address, copy: true });
+      if (join !== mine) return;
+      if (got.copies) return await together(mine, got);
+      await follow(mine, got);
     } catch (e) { if (join !== mine) return; mine.state = ''; mine.error = e.message; mine.pin = /PIN/.test(e.message); draw(); }
+  }
+  async function follow(mine, got) {
+    while (join === mine) {
+      Object.assign(mine, got);
+      if (got.state === 'in') { done(); draw(); return; }
+      if (got.state !== 'waiting') { mine.error = got.state === 'no' ? `Someone pressed Not now on ${mine.machine}.` : 'Nobody answered in time. Press Connect to ask again.'; draw(); return; }
+      if (mine.shown !== got.number) { mine.shown = got.number; draw(); }
+      await new Promise((ok) => setTimeout(ok, 1500));
+      if (join === mine) got = await call('/api/join');
+    }
+  }
+
+  // Connecting is copying the set-up too, with one yes. Whichever of the two is set up is the one to go by. If both are, the person says.
+  async function together(mine, got) {
+    Object.assign(mine, got, { copying: true });
+    if (got.set_up && got.here_set_up) { mine.which = true; draw(); } else await copyNow(!got.set_up && !!got.here_set_up);
+    while (join === mine && box.isConnected && mine.copying) { // the other one only waits for as long as this one keeps asking
+      await new Promise((ok) => setTimeout(ok, 1000));
+      if (join !== mine || !mine.copying) return;
+      try {
+        if (mine.state === 'waiting') {
+          const now = await call('/api/join');
+          if (now.state === 'in') { Object.assign(mine, now); done(); } else if (now.state !== 'waiting' && mine.which) { mine.which = mine.copying = false; mine.error = 'Nobody answered in time. Press Connect to ask again.'; draw(); return; }
+        }
+        if (!mine.which) { const was = JSON.stringify(mine.copy?.get); mine.copy = await call('/api/copy'); if (was && !mine.copy.get) { mine.copying = false; done(); draw(); return; } if (JSON.stringify(mine.copy.get) !== was) draw(); }
+      } catch { /* it asks again */ }
+    }
+  }
+  async function copyNow(gives) {
+    const mine = join;
+    mine.which = false; draw();
+    try { await call('/api/copy/start', { machine: mine.state === 'in' ? mine.id : '', gives, keep: true }); } catch (e) { mine.copying = false; mine.error = e.message; draw(); }
   }
 
   const does = {
+    justjoin: async () => {
+      const mine = join;
+      mine.which = mine.copying = false;
+      await call('/api/copy/notnow', { name: mine.machine }).catch(() => {}); // so it isn't offered on Home straight away
+      if (mine.state === 'in') { done(); draw(); return; }
+      try { await follow(mine, await call('/api/join', { address: mine.address })); } catch (e) { mine.error = e.message; draw(); }
+    },
     close: () => box.close(),
     again: look,
     what: (b) => { what = b.dataset.to; if (which && runs()) { which = ''; look(); } else draw(); if (could() && !found && !looking) search(); },
@@ -139,12 +177,21 @@ ${linked && !runs() && !(app() && join) ? `<div class="seg two-up add-which" rol
     stopjoin: () => { join = null; draw(); },
     joinpin: async () => {
       const mine = join;
-      try { Object.assign(mine, await call('/api/join', { address: mine.address, pin: box.querySelector('#joinpin').value.trim() })); done(); } catch (e) { mine.error = e.message; }
+      try {
+        const got = await call('/api/join', { address: mine.address, pin: box.querySelector('#joinpin').value.trim(), copy: true });
+        mine.pin = false; mine.error = '';
+        done();
+        if (got.copies) return await together(mine, got);
+        Object.assign(mine, got);
+      } catch (e) { mine.error = e.message; }
       draw();
     },
   };
   box.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-add]'), yes = e.target.closest('[data-do=letin]');
+    const copy = e.target.closest('[data-do^=copy],[data-do=usehere]');
+    if (copy?.dataset.do === 'copygo') { await copyNow(copy.dataset.gives === 'true'); return; }
+    if (copy) { await hub[copy.dataset.do](copy.dataset); if (join?.copying) join.copy = await call('/api/copy').catch(() => join.copy); if (join?.copy && !join.copy.get) join.copying = false; draw(); return; }
     if (yes) { await answer(yes.dataset); askers = lettingIn(waiting()); draw(); }
     if (b) does[b.dataset.add](b);
   });

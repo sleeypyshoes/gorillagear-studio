@@ -121,6 +121,7 @@ func (h *Hub) stateOn(ctx context.Context, id string) (State, error) {
 	if err == nil {
 		h.sayHello(ctx, link, token)
 		h.usedThere.Store(id, st.Using)
+		h.lastStates.Store(id, lastState{time.Now(), st})
 		if id == "other" {
 			h.nameLinked(link, st.Machine)
 		} else {

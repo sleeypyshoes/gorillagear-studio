@@ -57,7 +57,7 @@ async function walk(name, width, height, touch, port) {
     await page.waitForSelector('#pjadd');
     assert.equal(await page.evaluate(() => document.activeElement.id), 'pjadd', 'the keyboard goes on to the first part');
     for (const p of ['Intro', 'First ride', 'The bike', 'Verdict']) await add(p);
-    assert.equal(await page.evaluate(() => document.activeElement.id), 'pjadd', 'and stays there for the next');
+    await page.waitForFunction(() => document.activeElement.id === 'pjadd', null, { timeout: 2000 }).catch(() => assert.fail('and stays there for the next')); // once the new part is drawn
 
     // a part opened before Studio has found the prompter: its scripts come by themselves once it has
     await page.route('**/api/state*', async (r) => { const res = await r.fetch(), now = await res.json(); now.apps.forEach((a) => { a.installed = a.running = false; }); await r.fulfill({ response: res, json: now }); });

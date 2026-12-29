@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"net/netip"
 	"net/url"
 	"os"
@@ -110,6 +111,12 @@ func (s Store) Key(id string) (string, error) {
 func (s Store) HasKey(id string) bool {
 	key, err := s.Key(id)
 	return err == nil && key != ""
+}
+
+// Kept lists what there are keys for.
+func (s Store) Kept() ([]string, error) {
+	keys, err := s.keys()
+	return slices.Sorted(maps.Keys(keys)), err
 }
 
 // SetKey saves a key, or removes it if it is "".
