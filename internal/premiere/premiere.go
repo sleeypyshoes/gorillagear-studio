@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -25,7 +26,7 @@ import (
 // tools is everything Studio may ask it for.
 var tools = []string{"get_project_info", "list_sequences", "get_full_sequence_info", "create_project_backup", "duplicate_sequence", "import_fcp_xml",
 	"set_active_sequence", "ripple_remove_timeline_ranges", "create_caption_track", "add_track", "list_stock_titles", "add_title", "adjust_audio_levels", "mute_track", "export_frame",
-	"open_project", "save_project", "import_media", "overwrite_clip", "create_bin", "list_project_items", "set_item_in_out", "add_audio_transition_to_clip", "add_transition_to_clip",
+	"move_clip", "move_clip_to_track", "remove_from_timeline", "enable_disable_clip", "rename_track", "open_project", "save_project", "import_media", "overwrite_clip", "create_bin", "list_project_items", "set_item_in_out", "add_audio_transition_to_clip", "add_transition_to_clip",
 	"auto_reframe_sequence", "delete_sequence", "export_as_fcp_xml", "get_encoder_presets", "export_sequence_job_start", "get_export_job_status",
 	"inspect_operation_recovery", "acknowledge_operation_recovery"}
 
@@ -433,8 +434,15 @@ type Clip struct {
 	Reversed yes     `json:"reversed"`
 	Media    string  `json:"sourceMediaPath"` // empty for a timeline inside this one, and for graphics
 	Source   string  `json:"sourceName"`      // in the project
+	Item     string  `json:"sourceNodeId"`    // its id there
+	Enabled  *yes    `json:"enabled"`
 	Video    bool    `json:"-"`
 	Track    int     `json:"-"` // from 0
+	// Only with details
+	Linked  []string       `json:"linkedNodeIds"` // nil if Premiere can't say
+	DB      *float64       `json:"levelDb"`
+	Moves   bool           `json:"levelAnimated"` // the level goes up and down
+	Picture map[string]any `json:"picture"`
 }
 
 // yes is true or false, which Premiere also writes as 1 or 0.
@@ -454,39 +462,90 @@ func (y *yes) UnmarshalJSON(data []byte) error {
 
 const mostClips = 20000
 
+// Track is one track of a timeline, with what is on it.
+type Track struct {
+	Video   bool   `json:"-"`
+	Index   int    `json:"index"` // from 0
+	Name    string `json:"name"`
+	Muted   yes    `json:"isMuted"`
+	Locked  yes    `json:"isLocked"`
+	Clips   []Clip `json:"clips"`
+	Changes []struct {
+		Start float64 `json:"startSeconds"`
+		End   float64 `json:"endSeconds"`
+	} `json:"transitions"`
+}
+
+// Label is what Premiere shows beside a track: V1 is the lowest picture, A1 the first sound.
+func Label(video bool, index int) string {
+	if video {
+		return fmt.Sprintf("V%d", index+1)
+	}
+	return fmt.Sprintf("A%d", index+1)
+}
+
 // Clips is every clip on a timeline, and how many tracks of each kind it has.
 func (p *Program) Clips(ctx context.Context, id string) (clips []Clip, video, audio int, err error) {
-	type track struct {
-		Index int    `json:"index"`
-		Clips []Clip `json:"clips"`
+	tracks, err := p.Tracks(ctx, id, false)
+	for _, t := range tracks {
+		clips = append(clips, t.Clips...)
+		if t.Video {
+			video++
+		} else {
+			audio++
+		}
 	}
-	for from := 0; ; {
+	return clips, video, audio, err
+}
+
+// Tracks is a whole timeline, the pictures first. With details each clip also says what it is linked to, how loud it is and
+// how its picture is placed, which takes Premiere longer.
+func (p *Program) Tracks(ctx context.Context, id string, details bool) ([]Track, error) {
+	var all []Track
+	for from, count := 0, 0; ; {
 		var got struct {
-			Video []track `json:"videoTracks"`
-			Audio []track `json:"audioTracks"`
+			Video []Track `json:"videoTracks"`
+			Audio []Track `json:"audioTracks"`
 			Pages *struct {
 				Next *int `json:"nextOffset"`
 			} `json:"pagination"`
 		}
-		if err := p.ask(ctx, "get_full_sequence_info", map[string]any{"sequence_id": id, "clip_offset": from, "clip_limit": 200}, &got); err != nil {
-			return nil, 0, 0, err
+		ask := map[string]any{"sequence_id": id, "clip_offset": from, "clip_limit": 200}
+		if details {
+			ask["include_edit_details"] = true
 		}
-		for kind, tracks := range [][]track{got.Video, got.Audio} {
-			for _, t := range tracks {
-				for _, c := range t.Clips {
-					c.Video, c.Track = kind == 0, t.Index
-					clips = append(clips, c)
-				}
-			}
+		if err := p.ask(ctx, "get_full_sequence_info", ask, &got); err != nil {
+			return nil, err
 		}
 		if got.Pages == nil {
-			return nil, 0, 0, Failed("it didn't say whether that was the whole timeline")
+			return nil, Failed("it didn't say whether that was the whole timeline")
+		}
+		for i := range got.Video {
+			got.Video[i].Video = true
+		}
+		page := append(got.Video, got.Audio...)
+		if all == nil {
+			all = make([]Track, len(page))
+			for i, t := range page {
+				all[i] = t
+				all[i].Clips = nil
+			}
+		}
+		if len(page) != len(all) {
+			return nil, Failed("the timeline changed while it was being read")
+		}
+		for i, t := range page {
+			for _, c := range t.Clips {
+				c.Video, c.Track = t.Video, t.Index
+				all[i].Clips = append(all[i].Clips, c)
+				count++
+			}
 		}
 		if got.Pages.Next == nil {
-			return clips, len(got.Video), len(got.Audio), nil
+			return all, nil
 		}
-		if *got.Pages.Next <= from || len(clips) > mostClips {
-			return nil, 0, 0, Failed("the timeline is too long to read")
+		if *got.Pages.Next <= from || count > mostClips {
+			return nil, Failed("the timeline is too long to read")
 		}
 		from = *got.Pages.Next
 	}

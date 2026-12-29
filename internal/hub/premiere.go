@@ -35,7 +35,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 			Description: "The project open in Premiere Pro on this computer: its file and its timelines, with how long each is in seconds, which is on screen, and which are copies you may work on. studio_edits are the edits Studio has made that premiere_open_edit can bring in. Start here for anything in Premiere. If Premiere is closed, premiere_open_edit starts it.",
 			Do:          plainTool((asker{h, who}).premiereProject)},
 		{Name: "premiere_timeline", Title: "Look at a timeline", Reads: true, Required: []string{"timeline"},
-			Description: "What is on one timeline in Premiere: tracks, clips with their times and effects, transitions and markers. Long ones come in pages: pass pagination.nextOffset as from.",
+			Description: "What is on one timeline in Premiere: its settings, tracks, clips with their times and the names of their effects, transitions and markers. premiere_clips is shorter, and shows every clip at once. An index counts from 0, so 0 is V1 or A1 in Premiere: each track also has that as its label. Long ones come in pages: pass pagination.nextOffset as from.",
 			Input:       object{"timeline": text("The timeline's id, from premiere_project"), "from": object{"type": "integer", "minimum": 0, "description": "The first clip to show. Leave it out to begin at the start"}},
 			Do:          withArgs(h.premiereTimeline)},
 		{Name: "premiere_words", Title: "Read what is said", Reads: true, Required: []string{"timeline"},
@@ -47,6 +47,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 			Input:       object{"find": text("A word in the name or group, such as lower third. Leave it out for all")},
 			Do:          withArgs(h.premiereTemplates)},
 	}
+	list = append(list, h.clipTools()...)
 	if !who.Does() {
 		return list
 	}
@@ -64,6 +65,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 			Description: "Open a timeline on the screen in Premiere, any one in the project, so the person can see it. Nothing on it is changed.",
 			Input:       object{"timeline": text("The timeline's id, from premiere_project")}, Do: withArgs((asker{h, who}).premiereShow)})
 	list = append(list, (asker{h, who}).premiereEdits()...)
+	list = append(list, (asker{h, who}).clipEdits()...)
 	return append(list, (asker{h, who}).premiereVideos()...)
 }
 
@@ -172,6 +174,14 @@ func (h *Hub) premiereTimeline(ctx context.Context, args struct {
 		return nil, premiereSays(err)
 	}
 	h.readTimeline(args.Timeline)
+	for kind, video := range map[string]bool{"videoTracks": true, "audioTracks": false} {
+		list, _ := got[kind].([]any)
+		for i, t := range list {
+			if one, ok := t.(map[string]any); ok {
+				one["label"] = premiere.Label(video, i)
+			}
+		}
+	}
 	return got, nil
 }
 
