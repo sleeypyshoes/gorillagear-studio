@@ -183,6 +183,7 @@ func TestTheScreensOfTheOneThatLends(t *testing.T) {
 	}))
 	defer app.Close()
 	write(t, filepath.Join(tab.Dir, "apps", "multicam.json"), `{"id":"multicam","kind":"app","launch":[],"serves":{"port":`+app.URL[strings.LastIndex(app.URL, ":")+1:]+`}}`)
+	tab.forgetApps() // the hub may have looked just before
 	suite.RequirePIN(tab.Dir, false)
 	tab.changeSettings(func(s *Settings) { on := true; s.Open = &on })
 	if code, text := ask(tab, here, "GET", "/api/lending", ""); code != 200 || strings.Contains(text, "Desktop") || len(got) > 0 {
