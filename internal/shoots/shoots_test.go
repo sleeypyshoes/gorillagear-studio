@@ -153,3 +153,55 @@ func TestReadsWhichPartItIsFor(t *testing.T) {
 		t.Fatalf("%+v", got)
 	}
 }
+
+func TestARecordingKeepsItsKeyWhenItsFolderMoves(t *testing.T) {
+	root := t.TempDir()
+	was := filepath.Join(root, "Bike review", "1 Ride", "2026-12-27 1937 Ride")
+	if err := os.MkdirAll(was, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	about := `{"format":"shoot","version":1,"id":"3d570c28-44c2-4f50-9350-350a548d76bf","name":"Ride"}`
+	if err := os.WriteFile(filepath.Join(was, "shoot.json"), []byte(about), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before, ok := read(was)
+	if !ok || before.Key == before.Was || before.Was != placeKey(was) {
+		t.Fatalf("read: %+v %v", before, ok)
+	}
+	now := filepath.Join(root, "Old shoots", "Bike review", "1 Ride", "2026-12-27 1937 Ride")
+	if err := os.MkdirAll(filepath.Dir(now), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(was, now); err != nil {
+		t.Fatal(err)
+	}
+	after, ok := read(now)
+	if !ok || after.Key != before.Key {
+		t.Errorf("the key changed with the folder: %s, then %s", before.Key, after.Key)
+	}
+	// What it was known by before keys followed the recording is still answered to, and nothing else is
+	if !after.Is(after.Key) || !after.Is(placeKey(now)) || after.Is(before.Was) || after.Is("") {
+		t.Errorf("Is: %+v", after)
+	}
+
+	// A copy of the folder has the same id: one keeps the key, the copy is known by its place
+	copied := filepath.Join(root, "Old shoots", "Bike review", "1 Ride", "2026-12-27 1937 Ride copy")
+	if err := os.MkdirAll(copied, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(copied, "shoot.json"), []byte(about), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	list := (&Lister{}).All([]string{filepath.Dir(now)})
+	if len(list) != 2 || list[0].Key == list[1].Key || (list[0].Key != before.Key && list[1].Key != before.Key) {
+		t.Errorf("two folders of one recording: %+v", list)
+	}
+
+	// Clips with no shoot.json have only their place to go by
+	clips := filepath.Join(root, "card")
+	os.MkdirAll(clips, 0o755)
+	os.WriteFile(filepath.Join(clips, "C0001.MP4"), []byte("x"), 0o644)
+	if s, ok := lookIn(clips, time.Now().Add(time.Hour), true); ok && (s.Key != placeKey(clips) || s.Was != s.Key) {
+		t.Errorf("a folder of clips: %+v", s)
+	}
+}

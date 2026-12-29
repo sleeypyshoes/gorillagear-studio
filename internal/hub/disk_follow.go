@@ -80,13 +80,14 @@ func (h *Hub) followSoon() {
 // Following is what the page says of files that haven't followed yet.
 type Following struct {
 	Waiting string   `json:"waiting"` // what has them open: "Premiere", or the app's name. "" when nothing waits
+	Going   bool     `json:"going"`   // files are on their way now: paths read meanwhile may still be the old ones
 	Failed  []string `json:"failed"`  // each project or folder that couldn't be moved and is still where it was, and why
 }
 
 func (h *Hub) followingNow() Following {
 	h.follow.mu.Lock()
 	defer h.follow.mu.Unlock()
-	return Following{h.follow.waiting, append([]string{}, h.follow.failed...)}
+	return Following{Waiting: h.follow.waiting, Going: h.follow.going, Failed: append([]string{}, h.follow.failed...)}
 }
 
 // onDisk is where the page's folders and the projects are on disk now.

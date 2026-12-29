@@ -692,9 +692,13 @@ func (b *book) settle(list []shoots.Shoot) bool {
 		if _, done := b.placed[ID(s)]; done {
 			continue
 		}
-		if p, was := b.placed[s.Key]; was {
+		place := s.Was // what it was known by as a folder of clips
+		if place == "" {
+			place = s.Key
+		}
+		if p, was := b.placed[place]; was {
 			// It was a folder of clips when it was placed, and has a shoot.json now.
-			delete(b.placed, s.Key)
+			delete(b.placed, place)
 			b.placed[ID(s)] = p
 			moved = true
 			continue
