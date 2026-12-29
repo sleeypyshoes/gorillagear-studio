@@ -31,6 +31,11 @@ func toImport(project string, timelines []string) string {
 	return ""
 }
 
+// Empty says whether a recording's edit is a Premiere project with nothing in it yet.
+func (s Shoot) Empty() bool {
+	return strings.EqualFold(filepath.Ext(s.Edit), ".prproj") && blank(s.Edit)
+}
+
 // blank says whether a Premiere project has no clips and no timelines. One that can't be read isn't said to be.
 func blank(path string) bool {
 	f, err := os.Open(path)
