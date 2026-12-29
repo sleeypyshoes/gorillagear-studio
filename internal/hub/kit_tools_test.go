@@ -124,11 +124,14 @@ func TestAnAIAndTheMapOfTheRoom(t *testing.T) {
 	h, _ := newHub(t, suite.Windows)
 	key, looker := connectAI(t, h, connect.Do), connectAI(t, h, connect.Look)
 	asked := pretendApp(t, h, "multicam", map[string]string{
-		"/api/lights/all":     `{}`,
-		"/api/lights/k/state": `{}`,
-		"/api/looks/l1/use":   `{}`,
-		"/api/room":           `{"rooms":[{"id":"r","name":"Studio","w":5,"d":4,"h":2.4}],"now":"r","groups":[],"things":[{"id":"k","name":"Key","kind":"light","x":1,"y":3,"says":"Lights the presenter from the front"}],"back":1,"made":["n1"]}`,
-		"/api/room/back":      `{}`,
+		"/api/lights/all":       `{}`,
+		"/api/lights/k/state":   `{}`,
+		"/api/looks/l1/use":     `{}`,
+		"/api/room":             `{"rooms":[{"id":"r","name":"Studio","w":5,"d":4,"h":2.4}],"now":"r","groups":[],"things":[{"id":"k","name":"Key","kind":"light","x":1,"y":3,"says":"Lights the presenter from the front"}],"back":1,"made":["n1"],"areas":[{"id":"a1","name":"Table"},{"id":"a2","name":"Bench","scene":"s1"},{"id":"a3","name":"Desk","scene":"s2"}],"at":"a1"}`,
+		"/api/scenes":           `{"scenes":[{"id":"s1","places":{"g":{}}},{"id":"s2"}]}`,
+		"/api/room/areas/a1/go": `{"ok":true,"name":"Table","on":["Key"]}`,
+		"/api/room/areas/a3/go": `{"ok":true,"name":"Desk"}`,
+		"/api/room/back":        `{}`,
 	})
 	if said, ok := use(t, h, looker, "studio_room", `{}`); !ok || !strings.Contains(said, "from the front") || !strings.Contains(said, `"shown_now":"r"`) {
 		t.Fatal(said)
@@ -142,11 +145,25 @@ func TestAnAIAndTheMapOfTheRoom(t *testing.T) {
 		`{"things":[{"thing":"c","worn_by":""}]}`:                                                                  `/api/room {"things":{"c":{"worn":""}}}`,
 		`{"add":{"room":"Garage"},"room":{"w":6,"d":5}}`:                                                           `/api/room {"add":{"room":"Garage"},"room":{"d":5,"w":6}}`,
 		`{"show_room":"r","order":["k"],"remove":"p","group":{"id":"lights","name":"Lamps"}}`:                      `/api/room {"group":{"id":"lights","name":"Lamps"},"now":"r","order":["k"],"remove":"p"}`,
-		`{"back":true}`: `/api/room/back {}`,
+		`{"add":{"area":"Sofa"}}`:                                                                                  `/api/room {"add":{"area":"Sofa"}}`,
+		`{"area":{"id":"a1","x":2,"look":"l1"}}`:                                                                   `/api/room {"area":{"id":"a1","look":"l1","x":2}}`,
+		`{"back":true}`:                                                                                            `/api/room/back {}`,
 	} {
 		*asked = nil
 		if said, ok := use(t, h, key, "arrange_room", args); !ok || !strings.Contains(strings.Join(*asked, "\n"), want) {
 			t.Error(args, said, *asked)
+		}
+	}
+	for area, want := range map[string]string{"a1": "/api/room/areas/a1/go", " table ": "/api/room/areas/a1/go", "Desk": "/api/room/areas/a3/go"} {
+		*asked = nil
+		if said, ok := use(t, h, key, "go_to_area", `{"area":"`+area+`"}`); !ok || !strings.Contains(strings.Join(*asked, "\n"), want) {
+			t.Error(area, said, *asked)
+		}
+	}
+	for area, why := range map[string]string{"Bench": "go_to_scene with s1", "Attic": "Table, Bench, Desk"} {
+		*asked = nil
+		if said, ok := use(t, h, key, "go_to_area", `{"area":"`+area+`"}`); ok || !strings.Contains(said, why) || len(*asked) != 0 {
+			t.Error(area, said, *asked)
 		}
 	}
 	for args, want := range map[string]string{

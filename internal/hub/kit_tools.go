@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/url"
 	"slices"
+	"strings"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 )
@@ -21,7 +22,7 @@ func (h *Hub) kitReads() []mcp.Tool {
 			Description: "The effects an LED strip offers, with what each of its settings is called there and which of its colours and whether a palette count, and the palettes. Only for a light with a strip in studio_kit.",
 			Input:       object{"light": text("The light's id, from studio_kit")}, Do: withArgs(h.lightEffects)},
 		{Name: "studio_room", Title: "See the room", Reads: true,
-			Description: "The map of the room on the Room page: each room's size, and every light, LED strip, camera and person in it, with where it is, where it points, how wide it reaches, its group, and for a light what it does there in words. " + roomWords + " A thing whose placed is false hasn't been put where it really is, so ask the person or change it with arrange_room.",
+			Description: "The map of the room on the Room page: each room's size, and every light, LED strip, camera and person in it, with where it is, where it points, how wide it reaches, its group, and for a light what it does there in words. Also the areas people work in, such as the desk, with the lights that light each and the cameras that see it, and which one the presenter is at. " + roomWords + " A thing whose placed is false hasn't been put where it really is, so ask the person or change it with arrange_room.",
 			Do:          plainTool(h.theRoom)},
 	}
 }
@@ -77,13 +78,17 @@ func (a asker) kitTools() []mcp.Tool {
 					"point_at": text("The id of something to turn it towards, such as a person, in place of yaw and tilt"), "worn_by": text("For a camera: the id of the person who wears it. Empty takes it off"),
 					"room": text("The id of the room it is in"), "group": text("The id of its group"), "name": text("A new name, for a person or a camera that was added here"),
 					"drawn_as": pick("What a light looks like", "light", "softbox", "lamp", "ceiling"), "on_the_map": yesNo("false hides it on the map. It keeps its card")}}},
-				"add":       object{"type": "object", "description": "Something new, by its name. Its id comes back as made", "properties": object{"room": text("A room's name"), "person": text("A person's name"), "camera": text("The name of a camera that isn't connected"), "group": text("A group's name")}},
+				"add":       object{"type": "object", "description": "Something new, by its name. Its id comes back as made", "properties": object{"room": text("A room's name"), "person": text("A person's name"), "camera": text("The name of a camera that isn't connected"), "group": text("A group's name"), "area": text("A place in the room shown now, such as Desk. Then give it its place with area")}},
+				"area":      object{"type": "object", "description": "Change an area, with only what changes. x and y are its corner nearest the left and the back wall", "required": []string{"id"}, "properties": object{"id": text("Its id"), "name": text("Its name"), "x": number("Metres from the left wall"), "y": number("Metres from the back wall"), "w": number("Width in metres"), "d": number("Depth in metres"), "look": text("The id of a look that comes on there. Empty: the lights that light it"), "scene": text("Or the id of a scene")}},
 				"room":      object{"type": "object", "description": "Name or measure a room, with only what changes", "properties": object{"id": text("Its id. Left out: the one shown now"), "name": text("Its name"), "w": number("Width in metres"), "d": number("Depth in metres"), "h": number("Height in metres")}},
 				"show_room": text("The id of the room to show"),
 				"group":     object{"type": "object", "description": "Another name for a group", "required": []string{"id", "name"}, "properties": object{"id": text("Its id"), "name": text("Its new name")}},
 				"order":     object{"type": "array", "items": object{"type": "string"}, "description": "The ids of things in the order their cards go"},
-				"remove":    text("The id of a room, person, group or camera that was added here. Lights and connected cameras stay"),
+				"remove":    text("The id of a room, area, person, group or camera that was added here. Lights and connected cameras stay"),
 				"back":      yesNo("true, by itself: put the map back as it was before the last change")}, Do: withArgs(a.arrangeRoom)},
+		{Name: "go_to_area", Title: "Go to a place in the room", Required: []string{"area"},
+			Description: "For when the person says they are somewhere else in the room now, such as \"we're at the table\". The lights that light that area come on, the ones that were only for the last place go off, and with live switching on, a camera that sees it goes live. An area with a look or a scene of its own gets that. It can be done during a take.",
+			Input:       object{"area": text("The area's id or its name, from studio_room")}, Do: withArgs(a.goToArea)},
 		{Name: "lights_back", Title: "Put the lights back",
 			Description: "Set the lights as they were before the last change to them, whoever made it. Again goes back one more, up to 20.",
 			Do:          withArgs(func(ctx context.Context, _ struct{}) (any, error) { return a.lightsBack(ctx) })},
@@ -369,12 +374,14 @@ func (h *Hub) theRoom(ctx context.Context) (any, error) {
 		Now    string   `json:"now"`
 		Groups []object `json:"groups"`
 		Things []object `json:"things"`
+		Areas  []object `json:"areas"`
+		At     string   `json:"at"`
 		Back   any      `json:"back"`
 	}
 	if err := h.app(ctx, cameras, "GET", "/api/room", nil, &room); err != nil {
 		return nil, err
 	}
-	return object{"rooms": room.Rooms, "shown_now": room.Now, "groups": room.Groups, "things": room.Things, "can_put_back": room.Back}, nil
+	return object{"rooms": room.Rooms, "shown_now": room.Now, "groups": room.Groups, "things": room.Things, "areas": room.Areas, "at": room.At, "can_put_back": room.Back}, nil
 }
 
 func (a asker) arrangeRoom(ctx context.Context, args struct {
@@ -383,6 +390,7 @@ func (a asker) arrangeRoom(ctx context.Context, args struct {
 	Room   object   `json:"room"`
 	Show   string   `json:"show_room"`
 	Group  object   `json:"group"`
+	Area   object   `json:"area"`
 	Order  []string `json:"order"`
 	Remove string   `json:"remove"`
 	Back   bool     `json:"back"`
@@ -405,7 +413,7 @@ func (a asker) arrangeRoom(ctx context.Context, args struct {
 		}
 		send["things"] = things
 	}
-	for name, v := range map[string]object{"add": args.Add, "room": args.Room, "group": args.Group} {
+	for name, v := range map[string]object{"add": args.Add, "room": args.Room, "group": args.Group, "area": args.Area} {
 		if len(v) > 0 {
 			send[name] = v
 		}
@@ -431,6 +439,52 @@ func (a asker) arrangeRoom(ctx context.Context, args struct {
 	}
 	err := a.app(ctx, cameras, "POST", "/api/room", send, &made)
 	return a.did("Change the map of the room", object{"changed": err == nil, "made": made.Made, "next": "studio_room shows how it is now. Nothing real was moved or switched."}, err)
+}
+
+func (a asker) goToArea(ctx context.Context, args struct {
+	Area string `json:"area"`
+}) (any, error) {
+	var room struct {
+		Areas []struct {
+			ID    string `json:"id"`
+			Name  string `json:"name"`
+			Scene string `json:"scene"`
+		} `json:"areas"`
+	}
+	if err := a.app(ctx, cameras, "GET", "/api/room", nil, &room); err != nil {
+		return nil, err
+	}
+	var id, scene string
+	var names []string
+	for _, x := range room.Areas {
+		names = append(names, x.Name)
+		if x.ID == args.Area || id == "" && strings.EqualFold(x.Name, strings.TrimSpace(args.Area)) {
+			id, scene = x.ID, x.Scene
+		}
+	}
+	if id == "" {
+		return nil, mcp.Refusal("There is no such area. These are there: " + cmp.Or(strings.Join(names, ", "), "none yet; arrange_room adds one") + ".")
+	}
+	if scene != "" {
+		var there struct {
+			Scenes []struct {
+				ID     string `json:"id"`
+				Places object `json:"places"`
+			} `json:"scenes"`
+		}
+		if err := a.app(ctx, cameras, "GET", "/api/scenes", nil, &there); err != nil {
+			return nil, err
+		}
+		for _, s := range there.Scenes {
+			if s.ID == scene && s.Places != nil {
+				return nil, mcp.Refusal("That area has a scene that moves gimbals or sliders. If the person wants that, use go_to_scene with " + scene + ".")
+			}
+		}
+	}
+	var done object
+	err := a.app(ctx, cameras, "POST", "/api/room/areas/"+url.PathEscape(id)+"/go", object{}, &done)
+	delete(done, "ok")
+	return a.did("Go to a place in the room", object{"went": err == nil, "what_followed": done, "next": "lights_back puts the lights back."}, err)
 }
 
 func (a asker) lightsBack(ctx context.Context) (any, error) {
