@@ -101,12 +101,12 @@ func sameMachine(said, name string) bool {
 	return tidy(said) == tidy(name)
 }
 
-// onEither gives each tool a machine to work on, once another is linked.
+// onEither gives each tool a machine to work on, once there is another.
 func (h *Hub) onEither(who connect.AI, list []mcp.Tool) []mcp.Tool {
-	if h.snapshot().Link == "" {
+	if len(h.fars()) == 0 {
 		return list
 	}
-	machine := text("“" + h.Machine + "”, which is this one and what it is when left out, or “" + h.linkedName() + "”, the linked one")
+	machine := text("“" + h.Machine + "”, which is this one and what it is when left out, or " + h.farNames())
 	for i, t := range list {
 		both := between[t.Name]
 		if !both {
@@ -136,13 +136,20 @@ func (h *Hub) onEither(who connect.AI, list []mcp.Tool) []mcp.Tool {
 				said, err := t.Do(ctx, args)
 				return h.namedAnswer(h.Machine, said, err)
 			}
-			said, err := h.onLinked(ctx, who, t, on, args)
+			f, ok := h.farCalled(on)
+			if !ok {
+				f, ok = h.linkedAs(ctx, on)
+			}
+			if !ok {
+				return nil, mcp.Refusal("There's no machine called “" + short(on, 60) + "”. There are “" + h.Machine + "”, this one, and " + h.farNames() + ". Nothing was done.")
+			}
+			said, err := h.onFar(ctx, who, t, f, args)
 			if !t.Reads {
 				how := "Done"
 				if err != nil {
 					how = "It didn’t work"
 				}
-				h.asked.noted(who.Name, t.Title+", on "+h.linkedName(), how)
+				h.asked.noted(who.Name, t.Title+", on "+f.name, how)
 			}
 			return said, err
 		}
@@ -226,21 +233,47 @@ func undoFrom(undo string) (machine, rest string) {
 	return "", undo
 }
 
-// onLinked has the linked machine run a tool.
-func (h *Hub) onLinked(ctx context.Context, who connect.AI, t mcp.Tool, on string, args json.RawMessage) (any, error) {
+// linkedAs is the linked machine, if it says itself that this is its name: it may never have answered yet.
+func (h *Hub) linkedAs(ctx context.Context, on string) (far, bool) {
 	p, err := h.reach(ctx)
+	if err != nil || !sameMachine(on, p.Machine) && !sameMachine(on, p.Kind) {
+		return far{}, false
+	}
+	s := h.snapshot()
+	return far{id: "other", name: p.Machine, kind: p.Kind, base: s.Link, token: s.LinkToken}, true
+}
+
+// reachFar asks a machine who it is, before anything is sent to it.
+func (h *Hub) reachFar(ctx context.Context, f far) (suite.Pong, error) {
+	if f.id == "other" {
+		return h.reach(ctx)
+	}
+	ctx, cancel := context.WithTimeout(ctx, linkTimeout)
+	defer cancel()
+	p, err := suite.Ping(ctx, f.base)
+	if err != nil || p.ID != "hub" {
+		go h.findAgain(f.id)
+		return p, mcp.Refusal(f.name + " can't be reached: it is off or asleep, not on this network, or Studio isn't open on it. Studio can't wake it from here, so the person does that. Nothing was done on it, and nothing was done on " + h.Machine + " in its place.")
+	}
+	p.Machine = f.name // two iPads both call themselves "ipad"
+	return p, nil
+}
+
+// onFar has another machine run a tool: the linked one, or one beside it.
+func (h *Hub) onFar(ctx context.Context, who connect.AI, t mcp.Tool, f far, args json.RawMessage) (any, error) {
+	p, err := h.reachFar(ctx, f)
 	if err != nil {
 		return nil, err
 	}
-	if !sameMachine(on, p.Machine) && !sameMachine(on, p.Kind) {
-		return nil, mcp.Refusal("There's no machine called “" + short(on, 60) + "”. There are " + h.Machine + ", this one, and " + p.Machine + ", the linked one. Nothing was done.")
+	shares := f.id == "other" // the projects and parts, so both are to know the same ones
+	if shares {
+		h.catchUp()
 	}
-	h.catchUp() // so that both know the same projects and parts
 	var got relayedAnswer
-	if err := h.sendTo(ctx, p, runPath, relayed{t.Name, args, h.asLinked(who)}, &got); err != nil {
+	if err := h.sendAt(ctx, f.base, f.token, p, runPath, relayed{t.Name, args, h.asLinked(who)}, &got); err != nil {
 		return nil, err
 	}
-	if !t.Reads {
+	if !t.Reads && shares {
 		h.catchUp()
 	}
 	if got.Refused != "" {
@@ -277,16 +310,21 @@ func (h *Hub) catchUp() {
 // sendTo asks the linked machine, which has just answered, for something an AI wants.
 func (h *Hub) sendTo(ctx context.Context, p suite.Pong, to string, send, get any) error {
 	s := h.snapshot()
+	return h.sendAt(ctx, s.Link, s.LinkToken, p, to, send, get)
+}
+
+// sendAt is the same for any machine that this one is signed in on.
+func (h *Hub) sendAt(ctx context.Context, base, token string, p suite.Pong, to string, send, get any) error {
 	data, err := json.Marshal(send)
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, "POST", s.Link+to, bytes.NewReader(data))
+	req, err := http.NewRequestWithContext(ctx, "POST", base+to, bytes.NewReader(data))
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.AddCookie(&http.Cookie{Name: suite.CookieName, Value: s.LinkToken})
+	req.AddCookie(&http.Cookie{Name: suite.CookieName, Value: token})
 	res, err := relay.Do(req)
 	if err != nil {
 		return cutOff(p.Machine)
@@ -397,7 +435,7 @@ func (h *Hub) runFor(ctx context.Context, ask relayed) (relayedAnswer, error) {
 	if i < 0 || between[ask.Tool] {
 		return relayedAnswer{Refused: "Studio " + Version + " there has no " + short(ask.Tool, 40) + " to run."}, nil
 	}
-	said, err := tools[i].Do(ctx, ask.Args)
+	said, err := tools[i].Do(context.WithValue(ctx, farAsks{}, true), ask.Args)
 	if err != nil {
 		var known mcp.Refusal
 		if !errors.As(err, &known) {
