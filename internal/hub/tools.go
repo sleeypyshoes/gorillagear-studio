@@ -61,7 +61,7 @@ func (h *Hub) tools(who connect.AI) []mcp.Tool {
 func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 	list := []mcp.Tool{
 		{Name: "studio_status", Title: "See the suite", Reads: true,
-			Description: "The machine Studio is on and the one linked to it, how each is doing (condition: its battery and whether power is coming in, temperature, free space and Wi-Fi), what it is doing now and who is using it, their apps (installed, open, busy recording or prompting) and their latest shoots with how each is getting on. Start here.",
+			Description: "The machine Studio is on and the one linked to it, the battery of each phone and tablet that joined in and says so (devices_joined_in), how each machine is doing (condition: its battery and whether power is coming in, temperature, free space and Wi-Fi), what it is doing now and who is using it, their apps (installed, open, busy recording or prompting) and their latest shoots with how each is getting on. Start here.",
 			Do:          plainTool(h.toolStatus)},
 		{Name: "get_shoot", Title: "Look at a shoot", Reads: true, Required: []string{"shoot"},
 			Description: "One shoot on this machine: each step, what went wrong, its devices, the takes of its cameras (camera_takes), the prompter's own sound for it with each file's length and path, and the full paths of its folder, its edit and its timelines. edit_is_empty is true for a Premiere project with nothing in it yet.",
@@ -313,6 +313,9 @@ func (h *Hub) toolStatus(ctx context.Context) (any, error) {
 		return object{"machine": m.Name, "kind": m.Kind, "studio": version, "condition": conditionOf(m.Kind, apps, st), "doing_now": doingNow(m.Name, apps, list), "apps": as, "shoots": ss}
 	}
 	out := object{"this_machine": view(Machine{h.Machine, h.Kind, h.form()}, h.Apps(ctx), h.listed(), Version, h.status(ctx, suite.ShootFolders(h.Dir)))}
+	if list := h.devicesNow(); len(list) > 0 {
+		out["devices_joined_in"] = list
+	}
 	if v := h.guests.room.Look(); v != nil && v.Phase != interview.Over {
 		out["interview_now"] = object{"name": v.Name, "guest": v.Guest, "phase": phases[v.Phase], "next": "interview_status says more."}
 	}

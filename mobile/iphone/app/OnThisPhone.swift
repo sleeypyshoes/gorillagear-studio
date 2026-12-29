@@ -5,6 +5,8 @@ import UIKit
 enum OnThisPhone {
     static let address = URL(string: "http://127.0.0.1:8070")!
     private static var started = false
+    /// Studio's own folder, once it has started.
+    private(set) static var folder: URL?
 
     /// What the app's own programs and pages show each other. Every app on the phone can reach the addresses they answer on, and
     /// without the key they answer nobody there. See internal/suite/door.go.
@@ -75,6 +77,7 @@ enum OnThisPhone {
         ]
         for (name, value) in surroundings { setenv(name, value, 1) }
         started = true
+        folder = studio
         AnswerSound { SoundDoor.answer($0) }
         OwnCamera.clips = clips
         AnswerCamera { OwnCamera.answer($0) }

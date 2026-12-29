@@ -38,6 +38,7 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
     private var page: WKWebView!
     private var showing: URL?           // the Studio whose pages these are
     private var search: Task<Void, Never>?
+    private var called = (by: URL?.none, id: "")      // what Studio's own page calls this device, where there is no PIN and so no cookie to know it by
     private let field = UITextField()
 
     override var prefersStatusBarHidden: Bool { true }
@@ -84,6 +85,26 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         if last == "here" { here() } else if let at = URL(string: last), at.host != nil {
             join(Studios.joined.first { $0.base == at } ?? .init(name: at.host ?? "", base: at))
         } else { offer() }
+
+        Task { [weak self] in
+            while let self {
+                await self.sayHow()
+                try? await Task.sleep(nanoseconds: 30_000_000_000)
+            }
+        }
+    }
+
+    /// Tells Studio how this device is, twice a minute: the one here by a file, and one it has joined whichever of its pages is open.
+    private func sayHow() async {
+        guard let to = showing else { return }
+        if to == OnThisPhone.address {
+            if let folder = OnThisPhone.folder { Condition.keep(folder) }
+            return
+        }
+        guard let host = to.host, !page.isHidden else { return }
+        if let at = page.url, at.host == host, at.port == to.port, let id = try? await page.evaluateJavaScript("localStorage.getItem('deviceId') || ''") as? String { called = (to, id) }
+        let cookies = await page.configuration.websiteDataStore.httpCookieStore.allCookies().filter { $0.domain == host }
+        if showing == to { await Condition.tell(to, cookies: cookies, id: called.by == to ? called.id : "") }
     }
 
     // MARK: the first screen

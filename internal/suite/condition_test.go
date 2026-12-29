@@ -2,7 +2,10 @@ package suite
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestHeatOfAPi(t *testing.T) {
@@ -38,5 +41,44 @@ func TestPowerOfAWindowsMachine(t *testing.T) {
 		if got, _ := json.Marshal(power(c.line, c.flag, c.percent, c.seconds)); string(got) != c.want {
 			t.Errorf("%s: %s, want %s", c.name, got, c.want)
 		}
+	}
+}
+
+func TestPowerOfAMac(t *testing.T) {
+	for said, want := range map[string]string{
+		"Now drawing from 'AC Power'\n": `{"battery":null,"mains":true}`,
+		"Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t62%; charging; 1:20 remaining present: true\n":         `{"battery":62,"mains":true}`,
+		"Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t48%; discharging; 3:05 remaining present: true\n": `{"battery":48,"mains":false,"minutes_left":185}`,
+		"Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t48%; discharging; (no estimate) present: true\n":  `{"battery":48,"mains":false}`,
+		"": `{"battery":null,"mains":null}`,
+	} {
+		if got, _ := json.Marshal(macPower(said)); string(got) != want {
+			t.Errorf("%q: %s, want %s", said, got, want)
+		}
+	}
+}
+
+func TestWhatThePhoneAppWrites(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, toldFile)
+	is := func(what, text, want string) {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		p, h := FromPhoneApp(dir)
+		if got, _ := json.Marshal([]any{p, h}); string(got) != want {
+			t.Errorf("%s: %s, want %s", what, got, want)
+		}
+	}
+	is("an iPad", `{"battery":62,"charging":true,"hot":false}`, `[{"battery":62,"mains":true},{}]`)
+	is("a phone that is too hot", `{"battery":9,"charging":false,"hot":true}`, `[{"battery":9,"mains":false},{"slowed":true,"level":"hot"}]`)
+	is("one that doesn't know its battery", `{"battery":-1}`, `[null,null]`)
+	is("half a file", `{"batt`, `[null,null]`)
+	is("again", `{"battery":62}`, `[{"battery":62,"mains":null},null]`)
+	old := time.Now().Add(-10 * time.Minute)
+	os.Chtimes(path, old, old)
+	if p, h := FromPhoneApp(dir); p != nil || h != nil {
+		t.Error("from an app that has stopped:", p, h)
 	}
 }
