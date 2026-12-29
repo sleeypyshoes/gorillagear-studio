@@ -91,43 +91,79 @@ function byItself() {
   begins = setInterval(() => { if (--left > 0) { say(); return; } clearInterval(begins); if (mine) { touched = true; begin(); } }, 1000);
 }
 
+// A camera that never starts, as another program's virtual one may not, keeps every later request of the same page waiting too, the
+// microphone's as well. So each is asked for from a frame of its own, and taking that away gives the request up. Only in Chromium: an
+// app's own browser and Safari may not give a frame the camera.
+const rooms = new Set();
+async function get(kind, what) {
+  const room = navigator.userAgentData && !inApp ? document.body.appendChild(Object.assign(document.createElement('iframe'), { hidden: true })) : null;
+  if (room) rooms.add(room);
+  const asks = !onPrompter && await navigator.permissions.query({ name: kind }).then((p) => p.state === 'prompt', () => false); // it waits for the person then
+  let late, over = false;
+  try {
+    const got = (room?.contentWindow || window).navigator.mediaDevices.getUserMedia(what);
+    got.then((s) => { if (over) s.getTracks().forEach((t) => t.stop()); }, () => {});
+    return await Promise.race([got, new Promise((_, no) => { late = setTimeout(() => { over = true; no(Object.assign(new Error('It never started.'), { name: 'Stuck' })); }, asks ? 120000 : 10000); })]);
+  } catch (e) { room?.remove(); rooms.delete(room); throw e; } finally { clearTimeout(late); }
+}
+const REFUSED = () => (inApp ? 'Studio isn’t allowed to use them. Allow the camera and the microphone for Studio in this device’s Settings.' : 'The browser isn’t letting Studio use them. Press the picture of a camera or a lock in the address bar, or look in the system’s privacy settings.');
+const VIRTUAL = /virtual|\bOBS\b/i; // another program's, with a picture only while that one is sending
+const wrong = (text) => { if ($('wrong')) $('wrong').textContent = text; };
+
 async function choose() {
   const turn = ++trying;
-  const wrong = (text) => { $('wrong').textContent = text; };
   wrong('');
   $('go').disabled = true;
   release();
+  $('about').textContent = 'Starting your microphone. If the browser asks, press Allow.';
   try {
-    let stream = await navigator.mediaDevices.getUserMedia({ audio: { ...raw(), ...(kept.get('mic') && { deviceId: { ideal: kept.get('mic') } }) } });
+    const stream = await get('microphone', { audio: { ...raw(), ...(kept.get('mic') && { deviceId: { ideal: kept.get('mic') } }) } });
     const [devices] = await Promise.all([navigator.mediaDevices.enumerateDevices(), lookAtCameras()]);
-    const cams = devices.filter((d) => d.kind === 'videoinput'), mics = devices.filter((d) => d.kind === 'audioinput');
-    const pictures = [...(cameras.list.length ? [[LIVE, cameras.list.length > 1 ? 'My cameras, whichever is live' : `${cameras.list[0].name}, from Multicam`]] : []), ...cams.map((d, i) => [d.deviceId, d.label || `Camera ${i + 1}`]), [NOTHING, 'Nothing, only my voice']];
+    if (turn !== trying) { stream.getTracks().forEach((t) => t.stop()); return; }
+    const cams = devices.filter((d) => d.kind === 'videoinput').map((d, i) => [d.deviceId, d.label || `Camera ${i + 1}`]), mics = devices.filter((d) => d.kind === 'audioinput');
+    // A virtual camera is only used when it's chosen.
+    const pictures = [...(cameras.list.length ? [[LIVE, cameras.list.length > 1 ? 'My cameras, whichever is live' : `${cameras.list[0].name}, from Multicam`]] : []), ...cams.filter(([, name]) => !VIRTUAL.test(name)), [NOTHING, 'Nothing, only my voice'], ...cams.filter(([, name]) => VIRTUAL.test(name))];
     const cam = pictures.some(([id]) => id === kept.get('cam')) ? kept.get('cam') : pictures[0][0];
     const fill = (el, list, on) => { el.innerHTML = list.map(([id, name]) => `<option value="${esc(id)}"${id === on ? ' selected' : ''}>${esc(name)}</option>`).join(''); };
     fill($('mic'), mics.map((d, i) => [d.deviceId, d.label || `Microphone ${i + 1}`]), stream.getAudioTracks()[0].getSettings().deviceId);
     fill($('cam'), pictures, cam);
-    let show = null;
-    if (cam === LIVE) show = await fromMulticam();
-    else if (cam !== NOTHING) show = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { ideal: cam }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } });
-    if (turn !== trying) { [stream, show].forEach((s) => s?.getTracks().forEach((t) => t.stop())); return; }
-    mine = new MediaStream([...stream.getAudioTracks(), ...(show?.getVideoTracks() || [])]);
-    mine.own = !!show && cam !== LIVE; // its picture is only recorded here if nothing else does
-    $('see').srcObject = show;
-    $('see').hidden = !show;
-    $('about').textContent = cam === LIVE ? cameras.list.length > 1 ? 'Press a picture to change it, now or during the call. Each camera records its own full-quality file.' : 'That camera records itself, so your picture will be on the camera. Only your voice is recorded here.' : show ? 'Your picture is recorded here too.' : 'Only your voice is recorded here. If you want a picture of yourself, film it with a camera of your own.';
-    drawCameras();
-    $('go').disabled = false;
-    meter(turn);
-    byItself();
+    meter(turn, stream);
+    await see(turn, stream, cam, pictures.find(([id]) => id === cam)[1]);
   } catch (e) {
     if (turn !== trying) return;
-    wrong(e.name === 'NotAllowedError' ? inApp ? 'Studio isn’t allowed to use them. Allow the camera and the microphone for Studio in this device’s Settings.' : 'The browser isn’t letting Studio use them. Press the picture of a camera or a lock in the address bar, or look in the system’s privacy settings.' : e.name === 'NotFoundError' ? 'No microphone was found. Plug one in, then choose it.' : e.said ? e.message : 'That one couldn’t be started. If it’s in Cameras too, choose the one marked “from Multicam”. If not, close any other app that’s using it.');
+    $('about').textContent = '';
+    wrong(e.name === 'NotAllowedError' ? REFUSED() : e.name === 'NotFoundError' ? 'No microphone was found. Plug one in, then choose it.' : 'That microphone couldn’t be started. Close any other app that’s using it, or choose another one.');
     if (!$('cam').options.length) { $('cam').innerHTML = `<option value="${NOTHING}">Nothing, only my voice</option>`; }
     setTimeout(() => { if (turn === trying && !$('setup').hidden && !mine) choose(); }, 4000);
   }
 }
 
-function release() { mine?.getTracks().forEach((t) => t.stop()); picture?.stop(); mine = picture = null; }
+// The picture, once there is sound. Without one the call can begin all the same, and the camera is tried again until it does.
+async function see(turn, stream, cam, name, tries = 0) {
+  let show = null, trouble = '';
+  if (!tries && cam !== NOTHING) $('about').textContent = 'Starting the camera. If the browser asks, press Allow.';
+  try {
+    if (cam === LIVE) show = await fromMulticam();
+    else if (cam !== NOTHING) show = await get('camera', { video: { deviceId: { ideal: cam }, width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30, max: 30 } } });
+  } catch (e) {
+    trouble = e.said ? e.message : e.name === 'NotAllowedError' ? REFUSED() : VIRTUAL.test(name) ? `${name} isn’t sending a picture. Start it in the program it belongs to, or choose another camera.` : `${name} couldn’t be started. If it’s in Cameras too, choose the one marked “from Multicam”. If not, close any other app that’s using it.`;
+  }
+  if (turn !== trying || $('setup').hidden) { show?.getTracks().forEach((t) => t.stop()); show?.from?.stop(); if (turn !== trying) stream.getTracks().forEach((t) => mine?.getTracks().includes(t) || t.stop()); return; }
+  picture = show?.from || null;
+  mine = new MediaStream([...stream.getAudioTracks(), ...(show?.getVideoTracks() || [])]);
+  mine.own = !!show && cam !== LIVE; // its picture is only recorded here if nothing else does
+  $('see').srcObject = show;
+  $('see').hidden = !show;
+  $('about').textContent = trouble ? '' : cam === LIVE ? cameras.list.length > 1 ? 'Press a picture to change it, now or during the call. Each camera records its own full-quality file.' : 'That camera records itself, so your picture will be on the camera. Only your voice is recorded here.' : show ? 'Your picture is recorded here too.' : 'Only your voice is recorded here. If you want a picture of yourself, film it with a camera of your own.';
+  wrong(trouble && `${trouble} You can press Ready without it: your guest hears you but doesn’t see you.`);
+  drawCameras();
+  $('go').disabled = false;
+  if (trouble) setTimeout(() => { if (turn === trying && !$('setup').hidden) see(turn, stream, cam, name, tries + 1); }, 4000);
+  else if (show) setTimeout(() => { if (turn === trying && !$('setup').hidden && !$('see').videoWidth) wrong(`No picture is coming from ${name}. Check that it’s on, or choose another.`); }, 5000);
+  if (!trouble || tries === 2) byItself();
+}
+
+function release() { mine?.getTracks().forEach((t) => t.stop()); picture?.stop(); mine = picture = null; for (const r of rooms) r.remove(); rooms.clear(); }
 
 // ---- The host's cameras in Multicam. The guest sees whichever is live: chosen here, on the Podcast page, by Multicam or by an AI.
 
@@ -202,8 +238,7 @@ async function fromMulticam() {
     const w = img.naturalWidth, h = img.naturalHeight, fit = Math.min(canvas.width / w, canvas.height / h);
     try { if (fit * Math.max(w, h) < 1279) { pen.fillStyle = '#000'; pen.fillRect(0, 0, 1280, 720); } pen.drawImage(img, (1280 - w * fit) / 2, (720 - h * fit) / 2, w * fit, h * fit); } catch { /* between two pictures */ }
   }, 33);
-  picture = { show: (id) => show(id).catch(() => {}), stop: () => { over = true; clearInterval(drawing); drop(img); } };
-  return canvas.captureStream(30);
+  return Object.assign(canvas.captureStream(30), { from: { show: (id) => show(id).catch(() => {}), stop: () => { over = true; clearInterval(drawing); drop(img); } } });
 }
 
 // The link, for as long as the guest hasn't come by it.
@@ -221,8 +256,8 @@ async function invite() {
 const HUSHED = { quiet: 'You sound quiet. Turn your microphone up, or move closer to it.', silent: 'Nothing is coming from your microphone. Check that it’s on.' };
 const hushed = (ear) => (ear?.silent ? HUSHED.silent : ear?.quiet ? HUSHED.quiet : '');
 
-function meter(turn) {
-  const sound = new AudioContext(), ear = new Ear(sound, new MediaStream(mine.getAudioTracks()));
+function meter(turn, stream) {
+  const sound = new AudioContext(), ear = new Ear(sound, stream);
   const tick = setInterval(() => {
     if (turn !== trying || $('setup').hidden) { clearInterval(tick); sound.close(); return; }
     ear.hear();

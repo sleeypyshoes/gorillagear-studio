@@ -137,10 +137,12 @@ try {
   // The guest comes first, and waits
   const theirs = await browser.newContext({ viewport: { width: 390, height: 780 } });
   await ninja(theirs);
+  await theirs.addInitScript(() => { window.read = []; new MutationObserver(() => { const t = document.querySelector('h1')?.textContent; if (t && t !== window.read.at(-1)) window.read.push(t); }).observe(document, { childList: true, subtree: true }); });
   let g = watch(await theirs.newPage(), 'guest');
   pages.push(g);
   await g.goto(link);
   await g.getByText('You’re here first').waitFor();
+  assert.deepEqual(await g.evaluate(() => window.read), ['One moment.', 'You’re here first.'], 'nothing is said to be wrong while it’s still looking');
   await picture(g, '3-first');
 
   const mine = await browser.newContext({ viewport: { width: 1280, height: 800 } });
