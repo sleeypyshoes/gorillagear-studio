@@ -24,7 +24,7 @@ function pass(m) {
     if (m.params.name) headers['Mcp-Name'] = `=?base64?${Buffer.from(String(m.params.name)).toString('base64')}?=`;
   }
   return new Promise((resolve, reject) => {
-    const req = http.request(address, { method: 'POST', headers, timeout: 70000 }, (res) => {
+    const req = http.request(address, { method: 'POST', headers, timeout: 130000 }, (res) => {
       const parts = [];
       res.on('data', (d) => parts.push(d));
       res.on('error', reject);

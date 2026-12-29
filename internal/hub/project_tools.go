@@ -49,7 +49,7 @@ func (h *Hub) projectReads() []mcp.Tool {
 func (a asker) projectTools() []mcp.Tool {
 	return []mcp.Tool{
 		{Name: "film_part", Title: "Say which part is being filmed", Required: []string{"project", "part"},
-			Description: "Film this: every recording made from now on goes into this part, and its script goes on the prompter if it has one. It records nothing itself: start the read with control_prompter. Give an empty part to finish filming.",
+			Description: "Film this: every recording made from now on goes into this part, and its script goes on the prompter if it has one: reader_can_see_it says whether a screen really shows it. It records nothing itself: start the read with control_prompter. Give an empty part to finish filming.",
 			Input:       object{"project": text("The project's id, from list_projects"), "part": text("The part's id, or empty to finish")}, Do: withArgs(a.filmPart)},
 		{Name: "place_recording", Title: "Put a recording in a part", Required: []string{"recording"},
 			Description: "Sort a recording: put it in a part, move it to another, or take it out of its part. Nothing moves on disk, and it can be changed again. One that is for no project can be archived, with archive.",
@@ -231,8 +231,14 @@ func (a asker) filmPart(ctx context.Context, args struct {
 	if said.Set == "" {
 		lights = object{"has": "nothing", "result": "left as they were", "why_not": "This part has no look or scene. update_part gives it one."}
 	}
-	return a.did("Film a part of "+a.projectName(args.Project), object{"filming": err == nil, "script": said.Script, "why_not": said.Why, "look_or_scene": lights,
-		"next": "Nothing is recording. Start the read with control_prompter when the person is ready."}, asRefusal(err))
+	out := object{"filming": err == nil, "script": said.Script, "why_not": said.Why, "look_or_scene": lights,
+		"next": "Nothing is recording. Start the read with control_prompter when the person is ready."}
+	if said.Script == "ready" { // which only says that PiPrompter has it
+		out["script"] = "on the prompter"
+		_, can := a.bringUp(ctx)
+		can.tell(out)
+	}
+	return a.did("Film a part of "+a.projectName(args.Project), out, asRefusal(err))
 }
 
 func (a asker) placeRecording(ctx context.Context, args struct {
