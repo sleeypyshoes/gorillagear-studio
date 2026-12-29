@@ -227,7 +227,7 @@ func pretendScripts(t *testing.T, h *Hub, has map[string]string, projects string
 		case "GET /scripts":
 			all := []any{}
 			kept.Range(func(k, _ any) bool {
-				if strings.HasPrefix(k.(string), "saved ") {
+				if strings.HasPrefix(k.(string), "saved ") || k == "on screen" {
 					return true
 				}
 				all = append(all, map[string]any{"title": strings.TrimSuffix(k.(string), ".md"), "filename": k, "source": "saved", "project": "p1", "edited": 1700000000})
@@ -237,9 +237,21 @@ func pretendScripts(t *testing.T, h *Hub, has map[string]string, projects string
 			json.Unmarshal([]byte(projects), &ps)
 			out = map[string]any{"scripts": all, "projects": ps}
 		case "GET /scripts/download":
-			words, _ := kept.Load(r.URL.Query().Get("filename"))
+			words, ok := kept.Load(r.URL.Query().Get("filename"))
+			if !ok {
+				http.Error(w, "No such script", http.StatusNotFound)
+				return
+			}
 			io.WriteString(w, words.(string))
 			return
+		case "POST /scripts/open":
+			if _, ok := kept.Load(str("filename")); !ok {
+				w.WriteHeader(http.StatusNotFound)
+				io.WriteString(w, `{"error":"No such script"}`)
+				return
+			}
+			kept.Store("on screen", str("filename"))
+			out = map[string]any{"ok": true}
 		case "POST /scripts":
 			name := str("name") + ".md"
 			if f := str("folder"); f != "" {

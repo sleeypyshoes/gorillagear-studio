@@ -172,8 +172,12 @@ func TestADeviceSaysHowItIs(t *testing.T) {
 		h.told.Store(k, n)
 		return true
 	})
-	if _, s = stateOf(t, h, here); s.Joined[0].Power != nil || len(h.devicesNow()) != 0 {
+	if _, s = stateOf(t, h, here); s.Joined[0].Power != nil {
 		t.Errorf("%+v", s.Joined[0])
+	}
+	// an AI hears of it all the same, as Home does, but not that it is here
+	if now := h.devicesNow(); len(now) != 1 || now[0]["name"] != "iPad" || now[0]["here_now"] != nil || now[0]["power"] != nil {
+		t.Errorf("for an AI, later: %+v", now)
 	}
 
 	// with none, by the name its page gave itself, and only once it has said what it is

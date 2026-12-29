@@ -234,7 +234,7 @@ func (h *Hub) film(r *http.Request) (Filmed, error) {
 	if part.Script != nil {
 		err := h.quiet(r.Context())
 		if err == nil {
-			err = h.app(r.Context(), "piprompter", "POST", "/scripts/open", scriptArgs{part.Script.Filename, part.Script.Source}, nil)
+			err = h.openScript(r.Context(), scriptArgs{part.Script.Filename, part.Script.Source})
 		}
 		if v.Script = "ready"; err != nil {
 			v.Script, v.Why = "not", plainRefusal(err).Error()

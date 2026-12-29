@@ -155,7 +155,7 @@ func (h *Hub) scriptRoutes(mux *http.ServeMux) {
 		var ask scriptArgs
 		err := body(r, &ask)
 		if err == nil {
-			err = h.app(r.Context(), thePrompter, "POST", "/scripts/open", ask, nil)
+			err = h.openScript(r.Context(), ask)
 		}
 		answer(w, struct{}{}, plainRefusal(err))
 	})
@@ -179,7 +179,17 @@ func (h *Hub) wordsOf(ctx context.Context, filename, source string) (string, err
 		return "", projects.ErrGone // with no name, PiPrompter gives the one on screen
 	}
 	var words string
-	err := h.app(ctx, thePrompter, "GET", "/scripts/download?"+url.Values{"filename": {filename}, "source": {source}}.Encode(), nil, &words)
+	get := func(filename string) error {
+		return h.app(ctx, thePrompter, "GET", "/scripts/download?"+url.Values{"filename": {filename}, "source": {source}}.Encode(), nil, &words)
+	}
+	err := get(filename)
+	if err != nil && h.notHere(ctx, filename, source) { // on the linked machine, most likely: a shared project names it
+		now, err := h.fetchScript(ctx, filename)
+		if err != nil {
+			return "", err
+		}
+		return words, get(now)
+	}
 	return words, err
 }
 

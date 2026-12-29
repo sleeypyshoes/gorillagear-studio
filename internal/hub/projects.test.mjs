@@ -86,6 +86,17 @@ async function walk(name, width, height, touch, port) {
     await page.waitForSelector('.pj-open select[id^=script]');
     await page.selectOption('.pj-open select[id^=script]', { label: 'Why I bought it' });
     await page.waitForFunction(() => /older than you think|on offer|Buy it now/.test(document.querySelector('.pj-said')?.textContent)); // its words, to read here
+    // a script that a shared project names, whose words are still on the other machine: marked as not here, until it has been fetched
+    const chosen = (not) => page.waitForFunction((n) => /not here yet/.test(document.querySelector('.pj-open select[id^=script]')?.selectedOptions[0]?.textContent) !== n, not, { timeout: 8000 });
+    await page.route('**/api/scripts', async (r) => { const res = await r.fetch(), now = await res.json(); now.scripts = now.scripts.filter((x) => x.title !== 'Why I bought it'); await r.fulfill({ response: res, json: now }); });
+    await back();
+    await part('The bike');
+    await chosen(false);
+    await shot('script-elsewhere');
+    await page.unrouteAll({ behavior: 'wait' });
+    await back();
+    await part('The bike');
+    await chosen(true);
     await page.click('[data-do=pjmore]');
     await page.waitForSelector('.pj-scene');
     await page.click('.pj-scene:has-text("Bike on the stand")');
