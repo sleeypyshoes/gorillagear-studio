@@ -80,6 +80,8 @@ type Hub struct {
 	far     farLine // to a guest who comes by an ordinary link (far.go)
 	heard   heardNote
 	turnsIn time.Duration
+	opensIn int                  // how many times an app that was started is looked for
+	tried   map[string]time.Time // when an app was last started for an AI, under starting
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
@@ -184,7 +186,7 @@ func New(dir, kind, machine string) *Hub {
 	h.edits, h.eachLook, h.eachOpen = edits.Open(dir), eachLook, time.Second
 	h.signIns.now = time.Now
 	h.asked.now, h.asked.still = time.Now, func(ai string) bool { return strings.HasPrefix(ai, linkedAI) || h.connections().Still(ai) }
-	h.turnsIn = turnsIn
+	h.turnsIn, h.opensIn = turnsIn, 75
 	pages := &desktop.Pages{Dir: filepath.Join(dir, "windows")}
 	if exe, err := os.Executable(); err == nil {
 		pages.Look = desktop.Look{ID: "GORILLAGEAR.Studio", Name: "GORILLAGEAR Studio", Program: exe, Args: "--installed"} // the ID is in packaging/studio.iss too

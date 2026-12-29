@@ -354,7 +354,7 @@ func (h *Hub) startQuietly(ctx context.Context, a suite.App) (suite.App, error) 
 	name := a.Name
 	if len(a.Launch) == 0 && h.onPhone() {
 		// They all start with the phone's own app, and this one takes longer than Studio does
-		a, ok := h.waitFor(ctx, a.ID, 75)
+		a, ok := h.waitFor(ctx, a.ID, h.opensIn)
 		if !ok {
 			return a, problem(http.StatusBadGateway, "%s isn't answering. Closing Studio and opening it again usually fixes that.", name)
 		}
@@ -369,7 +369,7 @@ func (h *Hub) startQuietly(ctx context.Context, a suite.App) (suite.App, error) 
 	if h.Kind != suite.Pi {
 		h.seen.started(a.ID)
 	}
-	a, ok := h.waitFor(ctx, a.ID, 75)
+	a, ok := h.waitFor(ctx, a.ID, h.opensIn)
 	if !ok {
 		return a, problem(http.StatusGatewayTimeout, "%s is taking a while to start.", name)
 	}
