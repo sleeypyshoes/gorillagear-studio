@@ -103,7 +103,7 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
 
   // the menu, with the names of what it can do; the browser's own with Shift and in a box to type in
   await row('One').click({ button: 'right' });
-  assert.deepEqual(await page.locator('.menu button span').allTextContents().then((x) => x.filter((n) => n !== 'Open its folder')), ['Open', 'Make the edit', 'Its scripts', 'Its looks', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
+  assert.deepEqual(await page.locator('.menu button span').allTextContents().then((x) => x.filter((n) => n !== 'Open its folder')), ['Open', 'Add a part', 'Make the edit', 'Its scripts', 'Its looks', 'Rename', 'Duplicate', 'Cut', 'Copy', 'Move to…', 'Archive', 'Delete']);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.menu').count(), 0);
   await row('One').click({ button: 'right', modifiers: ['Shift'] });
@@ -141,37 +141,39 @@ const mouse = () => machine(8510, ({ home, list }) => projectsPage('mouse', home
   await lists(start);
 
   // parts and recordings
-  await open('One');
+  await open('One'); // where it is in the list, with the others still there
+  const one = (...parts) => lists([...start, ...parts]), two = (...parts) => lists([...start.slice(0, 2), ...parts, 'One']);
   await page.waitForSelector('.pj-part');
-  await lists(['Intro', 'Ride', 'Verdict']);
+  await one('Intro', 'Ride', 'Verdict');
   await row('Ride').locator('.go1').dblclick(); // which opened the part, and it is named in the list all the same
   assert.equal(await page.inputValue('#rename'), 'Ride');
   await page.keyboard.press('Escape');
-  await lists(['Intro', 'Ride', 'Verdict']);
+  await one('Intro', 'Ride', 'Verdict');
   await drag(row('Verdict'), row('Intro'), 0.1);
-  await lists(['Verdict', 'Intro', 'Ride']);
+  await one('Verdict', 'Intro', 'Ride');
   // the arrow opens a part, and its recordings can be taken from it
-  await row('Intro').locator('.pj-turn').click();
+  await row('Intro').locator('[data-do=pjtakes]').click();
   await page.waitForSelector('.fr.in');
   const [first, second] = await page.locator('.fr.in strong').allTextContents();
-  await lists(['Verdict', 'Intro', first, second, 'Ride']);
+  await one('Verdict', 'Intro', first, second, 'Ride');
   await drag(page.locator('.fr.in').first(), row('Ride'), 0.5);
-  await lists(['Verdict', 'Intro', second, 'Ride']);
+  await one('Verdict', 'Intro', second, 'Ride');
   await drag(page.locator('.fr.in').first(), tree('Two'), 0.5);
   await says(`${second} moved to Two`);
-  await lists(['Verdict', 'Intro', 'Ride']);
+  await one('Verdict', 'Intro', 'Ride');
   await row('Ride').locator('.go1').focus();
   await page.keyboard.press('Control+x');
   await tree('Two').locator('.tn').click();
   await page.keyboard.press('Control+v');
   await says('Ride moved to Two');
-  await lists(['Intro', 'Ride', 'Verdict', 'Ride', second]);
-  await page.locator('.pj-turn').last().click();
-  await lists(['Intro', 'Ride', 'Verdict', 'Ride', first, second]);
+  await two('Intro', 'Ride', 'Verdict', 'Ride', second);
+  await page.locator('[data-do=pjtakes]').last().click();
+  await two('Intro', 'Ride', 'Verdict', 'Ride', first, second);
 
   // a project copied into a folder has the same recordings, not more of them
   const before = await list();
-  await page.locator('.crumbs button').click();
+  await open('Two');
+  await lists(start);
   await row('Two').click({ button: 'right' });
   await press('Copy');
   await open('Client work');

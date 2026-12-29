@@ -239,7 +239,7 @@ export async function answer(path, send) {
   if (what === 'looks') return looks(path, send);
   if (path === '/api/scenes') return { scenes: ['Desk', 'Bike stand'].map((name) => ({ id: name, name, project: 'Bike review', picture: '', saved: 0 })), looks: looksNow().map(({ id: l, name }) => ({ id: l, name, project: '' })) };
   if (['folders', 'move', 'copy'].includes(what)) return organise(path, send);
-  if (what === 'recordings') return act === 'play' ? {} : place(id, send);
+  if (what === 'recordings') return act === 'play' ? {} : act === 'films' ? { films: [] } : place(id, send);
   if (what === 'play') return {};
   if (path === '/api/plugins') return { features: made.features.map((f) => ({ ...f })), plugins: made.plugins.map((p) => ({ ...p })), examples: [] };
   if (path === '/api/ai') return { error: 'This is where you’d add your own AI. Leave the practice first.' };

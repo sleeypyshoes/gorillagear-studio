@@ -46,6 +46,8 @@ export const icon = {
   open: line(14, '<path d="M9 5l7 7-7 7"/>', 2.4),
   plus: line(20, '<path d="M12 5v14M5 12h14"/>', 2.4),
   grip: line(20, '<path d="M9 6h.01M9 12h.01M9 18h.01M15 6h.01M15 12h.01M15 18h.01"/>', 3),
+  play: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M3 1l8 5-8 5z"/></svg>',
+  pause: '<svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2 1h3v10H2zM7 1h3v10H7z"/></svg>',
   shut: line(18, '<path d="M6 6l12 12M18 6L6 18"/>', 2.4),
   other: line(22, '<rect x="4" y="4" width="16" height="16" rx="4"/>'),
 };

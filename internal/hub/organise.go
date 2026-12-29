@@ -6,11 +6,13 @@ import (
 	"errors"
 	"net/http"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 )
 
 // Folders, and moving and copying between them, for the pages and for an AI. Everything here changes only where something is
@@ -98,6 +100,32 @@ func (h *Hub) organiseRoutes(mux *http.ServeMux) {
 			err = plainRefusal(h.playRecording(r.Context(), r.PathValue("id"), ask.At))
 		}
 		answer(w, struct{}{}, err)
+	})
+	// The clips of a recording that a page can play, by camera, and each of them: the camera's small copy where there is one
+	mux.HandleFunc("GET /api/recordings/{id}/films", func(w http.ResponseWriter, r *http.Request) {
+		films := []shoots.Films{}
+		if s, ok := h.shootOf(r.PathValue("id")); ok {
+			films = shoots.FilmsOf(s.Dir)
+		}
+		answer(w, object{"films": films}, nil)
+	})
+	mux.HandleFunc("GET /api/recordings/{id}/films/{camera}/{clip}", func(w http.ResponseWriter, r *http.Request) {
+		s, ok := h.shootOf(r.PathValue("id"))
+		camera, err1 := strconv.Atoi(r.PathValue("camera"))
+		clip, err2 := strconv.Atoi(r.PathValue("clip"))
+		if !ok || err1 != nil || err2 != nil {
+			http.NotFound(w, r)
+			return
+		}
+		film, info, err := shoots.OpenFilm(s.Dir, camera, clip)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		defer film.Close()
+		w.Header().Set("Content-Type", "video/mp4")
+		w.Header().Set("Cache-Control", "no-store")
+		http.ServeContent(w, r, "", info.ModTime(), film)
 	})
 	// What the prompter is playing and how far it has got, with how loud it is all the way along if ?shape=1 is given
 	mux.HandleFunc("GET /api/play", func(w http.ResponseWriter, r *http.Request) {
