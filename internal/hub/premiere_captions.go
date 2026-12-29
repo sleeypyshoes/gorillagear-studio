@@ -114,6 +114,10 @@ func captionsFor(list, all []premiere.Timeline, clips func(string) ([]premiere.C
 // subtitlesFolder is where the subtitle files for a Premiere project go.
 func subtitlesFolder(project string) string {
 	folder := filepath.Join(filepath.Dir(project), "Subtitles")
+	// A Studio project's own Premiere folder holds only its cuts: what Studio makes for them goes with its own files
+	if top := projectAbove(project); top != "" {
+		folder = filepath.Join(top, ownFiles, "Subtitles")
+	}
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return filepath.Dir(project)
 	}
