@@ -31,10 +31,8 @@ func TestSaysWhatToBringIntoAnEmptyProject(t *testing.T) {
 	pack(`<Project ObjectRef="1"/>`)
 	look("no timeline to bring in", "")
 	write(t, filepath.Join(dir, "XML", "Dawn synced.xml"), "")
-	write(t, filepath.Join(dir, "shoot.json"), `{"format":"shoot","version":1 }`)
 	look("AnySync's", "Dawn synced.xml")
 	write(t, filepath.Join(dir, "XML", "Dawn - Premiere.xml"), "")
-	write(t, filepath.Join(dir, "shoot.json"), `{"format":"shoot","version":1  }`)
 	look("PiPrompter's has more in it", "Dawn - Premiere.xml")
 
 	// The person brings it in and saves: nothing else in the shoot changes
@@ -78,4 +76,55 @@ func TestOpensTheProjectWithTheTimelinesInIt(t *testing.T) {
 	look("c") // not the empty one, though it is newer
 	put("e", full)
 	look("e")
+}
+
+// AnySync writes nothing in shoot.json or jobs.json, so what it adds has to be seen by itself, also in a shoot that was
+// looked at before.
+func TestSeesWhatAnySyncAddsLater(t *testing.T) {
+	root := t.TempDir()
+	project := filepath.Join(root, "Dawn")
+	part := filepath.Join(project, "1 Intro")
+	dir := filepath.Join(part, "Take 1")
+	write(t, filepath.Join(project, "project.json"), `{"format":"project","version":1,"id":"p1"}`)
+	write(t, filepath.Join(part, "part.json"), `{"format":"part","version":1,"project":"p1"}`)
+	write(t, filepath.Join(dir, "shoot.json"), `{"format":"shoot","version":1}`)
+	at := time.Now().Add(-time.Hour) // the same for all, as two changes can share a time
+	put := func(path, inside string) {
+		t.Helper()
+		var b bytes.Buffer
+		w := gzip.NewWriter(&b)
+		w.Write([]byte(`<?xml version="1.0"?><PremiereData Version="3">` + inside + `</PremiereData>`))
+		w.Close()
+		write(t, path, b.String())
+		os.Chtimes(path, at, at)
+		os.Chtimes(filepath.Dir(path), at, at)
+	}
+	var l Lister // one for all, as in Studio
+	look := func(what, want string, empty bool) {
+		t.Helper()
+		list := l.List([]string{root})
+		if len(list) != 1 {
+			t.Fatalf("%s: %d shoots", what, len(list))
+		}
+		if got := list[0]; got.Edit != want || got.Empty() != empty {
+			t.Errorf("%s: got %q, empty %v, want %q", what, got.Edit, got.Empty(), want)
+		}
+	}
+	const empty, full = `<Project ObjectRef="1"/>`, `<Project ObjectRef="1"/><Sequence ObjectUID="a"/>`
+	look("no edit yet", "", false)
+	one, two := filepath.Join(dir, "Premiere", "Take 1.prproj"), filepath.Join(dir, "Premiere", "Take 1 2.prproj")
+	put(one, empty)
+	look("the first one", one, true)
+	put(two, full)
+	look("a finished one beside it", two, false)
+
+	os.RemoveAll(filepath.Join(dir, "Premiere"))
+	look("taken away", "", false)
+	one, two = filepath.Join(project, "Premiere", "1 Intro.prproj"), filepath.Join(project, "Premiere", "1 Intro 2.prproj")
+	put(one, empty)
+	look("not known to be this one's", "", false)
+	write(t, filepath.Join(dir, "Misc", "AnySync", "cut.json"), `{"format":"cut","name":"1 Intro"}`)
+	look("a part's cut", one, true)
+	put(two, full)
+	look("a finished cut beside it", two, false)
 }
