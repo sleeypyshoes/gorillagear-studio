@@ -18,7 +18,12 @@ export const appSection = (app) => SECTIONS.find((s) => s.app === app)?.id;
 
 const TRIES = 2; // times a part that stopped is started again by itself
 const frames = new Map(); // name -> { el, url, state: 'starting' | 'open' | 'stopped', why, tries }
-const ALLOW = 'autoplay; clipboard-write; fullscreen; gamepad; screen-wake-lock';
+const ALLOW = 'autoplay; clipboard-write; fullscreen; gamepad; screen-wake-lock; window-management';
+
+/** With a second screen on Windows the controller is the presenter's, for the prompter there. The prompter's own pages see to that
+ * themselves, and need window-management for it: without that a page in a frame isn't told of the second screen. */
+const twoScreens = () => /Windows/.test(navigator.userAgent) && window.screen.isExtended === true;
+const padsFor = (app) => (app === 'multicam' && twoScreens() ? ALLOW.replace(' gamepad;', '') : ALLOW);
 
 /** Which frame a section shows. The prompter has two: its own screen, and the remote that runs it. */
 const frameName = (s, ui) => (s.app === 'piprompter' ? `piprompter-${ui.way}` : s.app);
@@ -63,7 +68,7 @@ async function open(name, s, ui, { call, show }) {
     f.state = 'open';
     if (!f.el) {
       f.el = document.createElement('iframe');
-      f.el.allow = ALLOW;
+      f.el.allow = padsFor(s.app);
       f.el.name = 'studio'; // how the page in it knows where it is (in-studio.js in each app)
       f.el.title = s.name;
       f.el.dataset.name = name;
@@ -138,6 +143,7 @@ export const sectionActions = ({ ui, call, show, say, openApp }) => ({
       if (url) { visit(url); return; }
       ui.way = 'remote';
       drop('piprompter-prompter');
+      if (frames.get('multicam')?.el && frames.get('multicam').el.allow !== padsFor('multicam')) drop('multicam'); // opened before the screen was plugged in
       say('The script is on its own screen. F11 or the mouse at the top brings it back to a window.');
     } catch (e) { say(e.message); }
   },

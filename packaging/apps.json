@@ -1,14 +1,14 @@
 {
   "piprompter": {
-    "version": "0.49.0",
-    "commit": "3fa24cafc933273537cead24401d25e4bc37d290",
+    "version": "0.49.2",
+    "commit": "2ecc1f8cec52b04394f85fd84dcd9006f5c75fea",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.49.0/PiPrompter-Setup-0.49.0.exe",
-        "sha256": "ad14cd4c8c06a829646af5cfb764cc5d951ce8f65d3d19e9eb024055a6289e7c"
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.49.2/PiPrompter-Setup-0.49.2.exe",
+        "sha256": "79d376bade8b8765a693b93af96b0429fb8a43449b84f735159a6baf86925726"
       },
       "source": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.49.0/ffmpeg-source.tar.gz",
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.49.2/ffmpeg-source.tar.gz",
         "sha256": "173ba614d8636491106cba08d79db469b5dee4b479388bc4fbcead8ca1fb79b1"
       }
     },
@@ -18,7 +18,7 @@
       "name": "PiPrompter",
       "kind": "app",
       "by": "GORILLAGEAR",
-      "version": "0.49.0",
+      "version": "0.49.2",
       "api": 1,
       "repo": "https://github.com/sleeypyshoes/PiPrompter",
       "runs_on": [
@@ -63,6 +63,14 @@
       "windows": {
         "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.52.0/MulticamViewer-Setup-0.52.0.exe",
         "sha256": "e5cf79b9e91149e62305572d46a66abfa2a5bcf544c39aad93979cf4e1e25442"
+      },
+      "mac-apple": {
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.52.0/Multicam-0.52.0-mac-apple.dmg",
+        "sha256": "69511a3dee4242481e28e360d0742df3a7f37654d2fd0a0865009683175cc4d7"
+      },
+      "mac-intel": {
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.52.0/Multicam-0.52.0-mac-intel.dmg",
+        "sha256": "5f8ea9296302acafb453b86abe733ef6951a72ef926009605767d787c35b45e6"
       },
       "source": {
         "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.52.0/multicam-ffmpeg-source.zip",

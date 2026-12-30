@@ -1,0 +1,204 @@
+// The room builder, a page of its own in Studio, in a real browser: the way to it in the menu, and the page itself under the rules Studio
+// sets for what one of its pages may load. It talks to nothing in Studio: no route of the hub's is asked for once the page is open.
+//   node internal/hub/room.test.mjs <the hub, built> <the stand-ins, built> [folder for pictures]
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [hub, standins, pictures = join(tmpdir(), 'room')] = process.argv.slice(2);
+mkdirSync(pictures, { recursive: true });
+const dir = mkdtempSync(join(tmpdir(), 'hub-room-')), home = 'http://127.0.0.1:8097/';
+const running = [spawn(standins, ['-dir', dir, '-scene', 'ready'], { stdio: 'ignore' }), spawn(hub, ['--service', '--port', '8097', '--dir', join(dir, 'studio')], { stdio: 'ignore' })];
+// A drawing in 3D needs a graphics card, or these, which draw it without one.
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+try {
+  for (let i = 0; ; i++) { try { if ((await (await fetch(`${home}api/state`)).json()).shoots.length) break; } catch (e) { if (i > 80) throw e; } if (i > 80) throw new Error('the stand-ins never showed'); await new Promise((r) => setTimeout(r, 250)); }
+  const wrong = []; // everything a page complains of: an error, a file that didn't come, a thing Studio's rules refused
+  const open = async (width, height, { busy = [], kind = 'windows', hire = true, touch = false } = {}) => {
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2, hasTouch: touch });
+    page.on('pageerror', (e) => wrong.push(`error: ${e.message}`));
+    page.on('console', (m) => { if (m.type() === 'error') wrong.push(`console: ${m.text()}`); });
+    page.on('requestfailed', (r) => wrong.push(`failed: ${r.url()} ${r.failure()?.errorText}`));
+    page.on('response', (r) => { if (r.status() >= 400) wrong.push(`${r.status()}: ${r.url()}`); });
+    await page.addInitScript(() => document.addEventListener('securitypolicyviolation', (e) => console.error(`refused by the page's rules: ${e.violatedDirective} ${e.blockedURI}`)));
+    await page.route('**/api/state*', async (route) => {
+      const response = await route.fetch(), json = await response.json();
+      json.machine.kind = kind;
+      json.hire = hire;
+      json.apps.forEach((a) => { a.busy = a.id === 'multicam' ? busy : []; });
+      await route.fulfill({ response, json });
+    });
+    await page.goto(home);
+    await page.waitForSelector('.job h1');
+    return page;
+  };
+  const picture = (page, name) => page.screenshot({ path: join(pictures, `${name}.png`) });
+  const seen = (page, what) => page.locator(what).filter({ visible: true }).count();
+  const fits = async (page) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing runs off the side');
+  const inRoom = (page) => page.locator('#pieces li').count();
+
+  // The way in: in the menu, same window, and not on a short window's missing list
+  let page = await open(1280, 800);
+  await picture(page, '1-menu');
+  assert.equal(await seen(page, '.rail a.ri[href="/room/"]:not([target])'), 1);
+  await page.close();
+  page = await open(1366, 650);
+  assert.equal(await seen(page, '.rail a.ri[href="/room/"]'), 1, 'still there on a laptop');
+  await picture(page, '2-menu-laptop');
+  await page.close();
+
+  // Never while anything records, and not on a Pi's own screen
+  page = await open(1280, 800, { busy: ['recording'] });
+  assert.equal(await seen(page, 'a[href^="/room/"]'), 0);
+  await page.close();
+  page = await open(1280, 800, { kind: 'pi' });
+  assert.equal(await seen(page, 'a[href^="/room/"]'), 0);
+  await page.close();
+
+  // On a phone it is under More
+  page = await open(390, 800);
+  assert.equal(await seen(page, 'a[href^="/room/"]'), 0);
+  await page.click('.nav.low [data-do=more]');
+  assert.equal(await seen(page, '.more a.ri[href="/room/"]'), 1);
+  await picture(page, '3-menu-phone');
+  await page.close();
+
+  // The page: everything it needs comes from Studio itself, under Studio's rules, with nothing refused
+  page = await open(1280, 800);
+  const asked = [];
+  page.on('request', (r) => asked.push(new URL(r.url())));
+  // A game controller is plugged in with a button held down: in Studio it is the presenter's, for the prompter, so this page leaves it alone
+  // And every sound the page could make is kept in view: its music players and its sound effects' mixer
+  await page.addInitScript(() => {
+    window.players = new Set(); window.mixers = [];
+    const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.players.add(this); return play.call(this); };
+    const Mixer = window.AudioContext; window.AudioContext = class extends Mixer { constructor(...a) { super(...a); window.mixers.push(this); } };
+    window.heard = () => [...window.players].some((p) => !p.paused) || window.mixers.some((m) => m.state === 'running');
+  });
+  let recording = [], down = false;
+  await page.route('**/api/state*', async (route) => {
+    if (down) return route.fulfill({ status: 503, body: 'no' });
+    const response = await route.fetch(), json = await response.json();
+    json.machine.kind = 'windows';
+    json.apps.forEach((a) => { a.busy = a.id === 'piprompter' ? recording : []; });
+    await route.fulfill({ response, json });
+  });
+  await page.addInitScript(() => { window.padAsked = 0; navigator.getGamepads = () => { window.padAsked++; return [{ index: 0, connected: true, id: 'Xbox Wireless Controller', mapping: 'standard', axes: [1, 0, 1, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: true, value: 1 })) }]; }; });
+  const [answer] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === '/room/'), page.click('.rail a.ri[href="/room/"]')]);
+  assert.match(answer.headers()['content-security-policy'], /script-src 'self'/, 'the page is under the rules');
+  await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+  assert.equal(await seen(page, '#back'), 1, 'a way back');
+  assert.equal(await seen(page, '#build'), 0, 'no Claude');
+  // The radio is off until it is switched on by hand: a click in the page starts nothing
+  const says = () => page.locator('#mute-says').textContent();
+  await page.click('h1');
+  await page.waitForTimeout(600);
+  assert.equal(await says(), 'Radio off');
+  assert.equal(await page.evaluate(() => window.players.size), 0, 'no music started by itself');
+  await page.click('#mute');
+  await page.waitForFunction(() => [...window.players].some((p) => !p.paused), null, { timeout: 10000 });
+  // Only music that is free for anyone to use, every tune of it there, and Next moves on
+  assert.equal(await seen(page, '#mute') + await seen(page, '#skip'), 2, 'the radio and its Next');
+  const tunes = new Set();
+  for (let i = 0; i < 14; i++) { await page.click('#skip'); tunes.add(await page.locator('#mute-says').textContent()); }
+  assert.equal(tunes.size, 14, 'fourteen tunes in turn');
+  assert.ok([...tunes].every((t) => t.startsWith('Gorilla FM: ') && !/elevator|whiskey|alley/i.test(t)), [...tunes].join(', '));
+  for (const gone of ['waiting-music', 'whiskey-waltz', 'alley-catz']) assert.equal((await fetch(`${home}room/sounds/${gone}.mp3`)).status, 404, `${gone} is not in Studio`);
+  // A read or a recording starts while the radio plays: the page goes silent at once, music and sound effects, and the radio stays off after
+  await page.click('#shelf button'); await page.keyboard.press('Escape'); // a sound effect or two, so their mixer is running
+  assert.ok(await page.evaluate(() => window.heard()), 'it can be heard before');
+  recording = ['recording'];
+  await page.waitForFunction(() => !window.heard() && document.getElementById('mute-says').textContent === 'Radio off', null, { timeout: 6000 });
+  await page.click('#mute');
+  await page.click('#shelf button'); await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  assert.ok(!await page.evaluate(() => window.heard()) && await says() === 'Radio off', 'nothing switches it on during a take');
+  recording = [];
+  await page.waitForTimeout(4500);
+  assert.ok(await says() === 'Radio off' && !await page.evaluate(() => [...window.players].some((p) => !p.paused)), 'the radio stays off after the take');
+  await page.click('#mute');
+  await page.waitForFunction(() => [...window.players].some((p) => !p.paused), null, { timeout: 10000 });
+  // Studio stops answering: silent too
+  down = true;
+  await page.waitForFunction(() => !window.heard() && document.getElementById('mute-says').textContent === 'Radio off', null, { timeout: 6000 });
+  down = false;
+  await page.waitForTimeout(2500);
+  for (let i = wrong.length; i--;) if (/api\/state|503/.test(wrong[i])) wrong.splice(i, 1); // that silence was asked for here
+  assert.equal(await says(), 'Radio off');
+  // A fresh load has it off again, even when it was on
+  await page.click('#mute');
+  await page.waitForFunction(() => [...window.players].some((p) => !p.paused), null, { timeout: 10000 });
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+  await page.click('h1');
+  await page.waitForTimeout(600);
+  assert.ok(await says() === 'Radio off' && !await page.evaluate(() => window.heard()), 'off again on a fresh load');
+  // Shelves built to size, and LED strips, are on the shelf
+  await page.fill('#shelf-find', 'led strip');
+  assert.deepEqual(await page.locator('#shelf button').filter({ visible: true }).allTextContents().then((all) => all.map((t) => t.trim())), ['Shelves with LED strips', 'LED strip']);
+  await page.fill('#shelf-find', '');
+  assert.equal(await seen(page, '#hire-open'), 1);
+  assert.ok(await page.locator('#shelf').getByText('GORILLAGEAR kit').count());
+  await page.click('#example');
+  await page.waitForFunction(() => document.querySelectorAll('#pieces li').length > 5, null, { timeout: 30000 });
+  await page.waitForTimeout(2500); // the models come in, and the room is kept a moment after the last change
+  const pieces = await inRoom(page);
+  await picture(page, '4-room');
+  assert.equal(await page.evaluate(() => window.padAsked), 0, 'the controller was never read');
+  assert.equal(await seen(page, '#pad'), 0);
+  await page.click('.menu:has(.pad-keys) summary');
+  assert.equal(await seen(page, '.pad-keys') + await seen(page, '.pad-off'), 0, 'and Keys says nothing of one');
+  await page.keyboard.press('Escape');
+  await page.click('.menu:has(.pad-keys) summary');
+  assert.ok(!asked.some((u) => u.origin !== new URL(home).origin), 'nothing asked of anywhere else');
+  assert.ok(!asked.some((u) => u.pathname.startsWith('/api/') && !u.pathname.startsWith('/api/state')), 'nothing asked of Studio');
+  assert.ok(asked.some((u) => u.pathname.endsWith('.glb')), 'the models came');
+  assert.ok(asked.filter((u) => u.pathname.startsWith('/room/sounds/radio/')).length >= 14, 'the tunes came');
+  await page.reload();
+  await page.waitForFunction((n) => document.querySelectorAll('#pieces li').length === n, pieces, { timeout: 30000 });
+  // GORILLAGEAR's own studio, from its model, and the view cube beside it
+  await page.click('#studio');
+  await page.waitForFunction(() => document.querySelectorAll('#pieces li').length > 15, null, { timeout: 30000 });
+  await page.waitForTimeout(2500);
+  await picture(page, '4b-studio-001');
+  await page.click('#cube .f-top', { position: { x: 29, y: 29 } });
+  await page.click('#cube-right');
+  await page.click('#cube-home');
+  await page.waitForTimeout(900);
+  await Promise.all([page.waitForURL(home), page.click('#back')]);
+  await page.waitForSelector('.rail');
+  await page.close();
+
+  // The hire links' one switch reaches it
+  page = await open(1280, 800, { hire: false });
+  assert.equal(await seen(page, '.rail a.ri[href="/room/?hire=0"]'), 1);
+  await page.click('.rail a.ri[href^="/room/"]');
+  await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+  assert.equal(await seen(page, '#hire-open'), 0);
+  assert.equal(await page.locator('#shelf').getByText('GORILLAGEAR kit').count(), 0);
+  await page.close();
+
+  // A small tablet, upright and on its side
+  for (const [w, h, name] of [[744, 1133, '5-tablet'], [1133, 744, '6-tablet-wide']]) {
+    page = await open(w, h, { touch: true });
+    await page.click('.rail a.ri[href="/room/"]');
+    await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+    await page.click('#example');
+    await page.waitForFunction(() => document.querySelectorAll('#pieces li').length > 5, null, { timeout: 30000 });
+    await page.waitForTimeout(2000);
+    await picture(page, name);
+    await fits(page);
+    await page.close();
+  }
+
+  assert.deepEqual(wrong, []);
+  console.log(`ok: the room builder in Studio. Pictures in ${pictures}`);
+} finally {
+  await browser.close();
+  running.forEach((p) => p.kill());
+  rmSync(dir, { recursive: true, force: true });
+}
