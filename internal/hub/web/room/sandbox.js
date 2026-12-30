@@ -1813,6 +1813,25 @@ function decode(n) {
   sound.decodeAudioData(b).then((a) => { clips[n] = a; }, () => {});
 }
 let sound = null;
+// Inside Studio (data-quiet names Studio's own state) the page must never be heard in a take: the laptop it is open on may be
+// recording its own microphone. So there the radio starts switched off, and while anything reads or records, or Studio doesn't
+// answer, nothing here makes a sound and the radio is switched off for good, until it is switched on again by hand.
+let hush = Boolean(HAS.quiet);
+function quiet(now) {
+  if (now === hush) return;
+  hush = now;
+  try { if (sound) { if (now) sound.suspend(); else sound.resume(); } } catch (e) { /* no sound here */ }
+  if (now && $("music").checked) { $("music").checked = false; tell("Studio is reading or recording, so the radio is off and the room is silent.", 5000); }
+  music();
+}
+async function listen() {
+  let busy = true;
+  try {
+    const answer = await fetch(HAS.quiet, { cache: "no-store" });
+    if (answer.ok) busy = ((await answer.json()).apps || []).some((a) => (a.busy || []).length > 0);
+  } catch (e) { /* no answer counts as busy */ }
+  quiet(busy);
+}
 // The music from Gorilla Box, quietly: one tune after another, and round again. A page may only make a sound
 // once it has been clicked or typed in, so it starts then if it couldn't start by itself.
 // It is a little radio station: the Gorilla Box tunes where this copy has them, then chill tracks that are free for anybody
@@ -1833,6 +1852,7 @@ let tuneWeb = null;   // only if this page may not play a music file: the same m
 const tuneFile = () => asset(`sounds/${TUNES[tuneAt][0]}.mp3`);
 function music() {
   if (!TUNES.length) return;
+  if (hush && $("music").checked) $("music").checked = false;
   const wanted = $("music").checked, on = wanted && !document.hidden, loud = num($("music-vol").value, 0, 100, 25) / 100 * 0.6;
   if ($("mute").getAttribute("aria-pressed") !== String(wanted)) $("mute").setAttribute("aria-pressed", String(wanted));
   const says = wanted ? `${RADIO}: ${TUNES[tuneAt][1]}` : "Radio off";
@@ -1879,6 +1899,7 @@ function nextTune() {
   music();
 }
 function loadMusic() {
+  if (HAS.quiet) { $("music").checked = false; listen(); setInterval(listen, 2000); }
   if (!TUNES.length) {
     // This copy has no music in it, so nothing offers any.
     for (const id of ["mute", "skip"]) $(id).hidden = true;
@@ -1892,13 +1913,15 @@ function loadMusic() {
   for (const e of ["pointerdown", "keydown"]) addEventListener(e, music, { once: true });
   $("music").addEventListener("change", music);
   $("music-vol").addEventListener("input", music);
-  $("mute").addEventListener("click", () => { $("music").checked = !$("music").checked; music(); tell($("music").checked ? `${RADIO} on: ${playing()}.` : `${RADIO} off.`, 2500); });
+  $("mute").addEventListener("click", () => {
+    if (hush) { tell("Studio is reading or recording, or isn't answering, so the radio stays off.", 4000); return; }
+    $("music").checked = !$("music").checked; music(); tell($("music").checked ? `${RADIO} on: ${playing()}.` : `${RADIO} off.`, 2500); });
   $("skip").addEventListener("click", () => { nextTune(); tell(`Now playing on ${RADIO}: ${playing()}.`, 3000); });
   document.addEventListener("visibilitychange", music);
 }
 // Play one of them: how loud (1 is as recorded), after how many seconds, and how fast (which also lifts its pitch).
 function sfx(name, loud = 1, then = 0, rate = 1) {
-  if (!$("sound").checked) return;
+  if (!$("sound").checked || hush) return;
   try {
     if (!sound) { sound = new AudioContext(); for (const n of Object.keys(files)) decode(n); }
     const a = clips[name];
@@ -1911,7 +1934,7 @@ function sfx(name, loud = 1, then = 0, rate = 1) {
   } catch (e) { /* no sound here */ }
 }
 function blip(pitch, long = 0.07, then = 0) {
-  if (!$("sound").checked) return;
+  if (!$("sound").checked || hush) return;
   try {
     if (!sound) { sound = new AudioContext(); for (const n of Object.keys(files)) decode(n); }
     const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime + then;

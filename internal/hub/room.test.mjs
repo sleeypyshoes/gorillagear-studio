@@ -72,21 +72,71 @@ try {
   const asked = [];
   page.on('request', (r) => asked.push(new URL(r.url())));
   // A game controller is plugged in with a button held down: in Studio it is the presenter's, for the prompter, so this page leaves it alone
+  // And every sound the page could make is kept in view: its music players and its sound effects' mixer
+  await page.addInitScript(() => {
+    window.players = new Set(); window.mixers = [];
+    const play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { window.players.add(this); return play.call(this); };
+    const Mixer = window.AudioContext; window.AudioContext = class extends Mixer { constructor(...a) { super(...a); window.mixers.push(this); } };
+    window.heard = () => [...window.players].some((p) => !p.paused) || window.mixers.some((m) => m.state === 'running');
+  });
+  let recording = [], down = false;
+  await page.route('**/api/state*', async (route) => {
+    if (down) return route.fulfill({ status: 503, body: 'no' });
+    const response = await route.fetch(), json = await response.json();
+    json.machine.kind = 'windows';
+    json.apps.forEach((a) => { a.busy = a.id === 'piprompter' ? recording : []; });
+    await route.fulfill({ response, json });
+  });
   await page.addInitScript(() => { window.padAsked = 0; navigator.getGamepads = () => { window.padAsked++; return [{ index: 0, connected: true, id: 'Xbox Wireless Controller', mapping: 'standard', axes: [1, 0, 1, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: true, value: 1 })) }]; }; });
   const [answer] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === '/room/'), page.click('.rail a.ri[href="/room/"]')]);
   assert.match(answer.headers()['content-security-policy'], /script-src 'self'/, 'the page is under the rules');
   await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
   assert.equal(await seen(page, '#back'), 1, 'a way back');
   assert.equal(await seen(page, '#build'), 0, 'no Claude');
-  // The radio: only music that is free for anyone to use, every tune of it there, and Next moves on
+  // The radio is off until it is switched on by hand: a click in the page starts nothing
+  const says = () => page.locator('#mute-says').textContent();
+  await page.click('h1');
+  await page.waitForTimeout(600);
+  assert.equal(await says(), 'Radio off');
+  assert.equal(await page.evaluate(() => window.players.size), 0, 'no music started by itself');
+  await page.click('#mute');
+  await page.waitForFunction(() => [...window.players].some((p) => !p.paused), null, { timeout: 10000 });
+  // Only music that is free for anyone to use, every tune of it there, and Next moves on
   assert.equal(await seen(page, '#mute') + await seen(page, '#skip'), 2, 'the radio and its Next');
   const tunes = new Set();
   for (let i = 0; i < 14; i++) { await page.click('#skip'); tunes.add(await page.locator('#mute-says').textContent()); }
   assert.equal(tunes.size, 14, 'fourteen tunes in turn');
   assert.ok([...tunes].every((t) => t.startsWith('Gorilla FM: ') && !/elevator|whiskey|alley/i.test(t)), [...tunes].join(', '));
   for (const gone of ['waiting-music', 'whiskey-waltz', 'alley-catz']) assert.equal((await fetch(`${home}room/sounds/${gone}.mp3`)).status, 404, `${gone} is not in Studio`);
+  // A read or a recording starts while the radio plays: the page goes silent at once, music and sound effects, and the radio stays off after
+  await page.click('#shelf button'); await page.keyboard.press('Escape'); // a sound effect or two, so their mixer is running
+  assert.ok(await page.evaluate(() => window.heard()), 'it can be heard before');
+  recording = ['recording'];
+  await page.waitForFunction(() => !window.heard() && document.getElementById('mute-says').textContent === 'Radio off', null, { timeout: 6000 });
   await page.click('#mute');
-  assert.equal(await page.locator('#mute-says').textContent(), 'Radio off');
+  await page.click('#shelf button'); await page.keyboard.press('Escape');
+  await page.waitForTimeout(400);
+  assert.ok(!await page.evaluate(() => window.heard()) && await says() === 'Radio off', 'nothing switches it on during a take');
+  recording = [];
+  await page.waitForTimeout(4500);
+  assert.ok(await says() === 'Radio off' && !await page.evaluate(() => [...window.players].some((p) => !p.paused)), 'the radio stays off after the take');
+  await page.click('#mute');
+  await page.waitForFunction(() => [...window.players].some((p) => !p.paused), null, { timeout: 10000 });
+  // Studio stops answering: silent too
+  down = true;
+  await page.waitForFunction(() => !window.heard() && document.getElementById('mute-says').textContent === 'Radio off', null, { timeout: 6000 });
+  down = false;
+  await page.waitForTimeout(2500);
+  for (let i = wrong.length; i--;) if (/api\/state|503/.test(wrong[i])) wrong.splice(i, 1); // that silence was asked for here
+  assert.equal(await says(), 'Radio off');
+  // A fresh load has it off again, even when it was on
+  await page.click('#mute');
+  await page.waitForFunction(() => [...window.players].some((p) => !p.paused), null, { timeout: 10000 });
+  await page.reload();
+  await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+  await page.click('h1');
+  await page.waitForTimeout(600);
+  assert.ok(await says() === 'Radio off' && !await page.evaluate(() => window.heard()), 'off again on a fresh load');
   // Shelves built to size, and LED strips, are on the shelf
   await page.fill('#shelf-find', 'led strip');
   assert.deepEqual(await page.locator('#shelf button').filter({ visible: true }).allTextContents().then((all) => all.map((t) => t.trim())), ['Shelves with LED strips', 'LED strip']);
