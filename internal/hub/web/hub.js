@@ -1,3 +1,4 @@
+import { altEnter } from './alt-enter.js';
 import { icon, logo, px } from './art.js';
 import { behaveActions } from './behave.js';
 import { AIS, asking } from './connect.js';
@@ -572,12 +573,20 @@ const does = {
   },
 };
 
+const fullKey = () => { if (!(stuck && windowIsFull())) does.full(); };
+altEnter(fullKey);
+addEventListener('message', (e) => { // the same keys in one of the parts (in-studio.js). The press there counts for this page too
+  if (e.data?.type !== 'studio-full') return;
+  const frame = [...document.querySelectorAll('iframe[name=studio]')].find((f) => f.contentWindow === e.source);
+  if (frame && new URL(frame.src).origin === e.origin) fullKey();
+});
+
 // The button's name follows what the window is, and it goes where there is no way out (a kiosk).
 let stuck = false;
 function nameFull() {
   const on = !!document.fullscreenElement || windowIsFull(), name = on ? 'Exit full screen' : 'Full screen';
   for (const b of document.querySelectorAll('[data-do=full]')) {
-    b.title = name;
+    b.title = `${name} (Alt+Enter)`;
     b.setAttribute('aria-label', name);
     b.hidden = stuck && windowIsFull();
   }

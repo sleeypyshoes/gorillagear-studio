@@ -1,5 +1,6 @@
 // The call screen: the guest's picture with the questions under it, on Studio's own machine or on the device the host is using. It is the
 // host's end of the call, and records the host and a copy of the call's sound. The copy is what the two recordings are lined up by.
+import { altEnter } from './alt-enter.js';
 import { Across } from './interview-across.js';
 import { asker, Call, clock, Ear, stayAwake } from './interview-call.js';
 import { FarHost } from './interview-far.js';
@@ -478,6 +479,7 @@ $('cams').addEventListener('click', (e) => { const b = e.target.closest('[data-d
 $('bar').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) { doing[b.dataset.do](); b.blur(); } });
 $('end').addEventListener('click', (e) => { const b = e.target.closest('[data-do]'); if (b) doing[b.dataset.do](); });
 addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.repeat && !document.fullscreenElement) { e.preventDefault(); if (inApp) doing.leave(); else if (!leaving) doing.close(); } });
+altEnter(() => doing.full());
 // A clicker or a pedal goes through the questions.
 addEventListener('keydown', (e) => {
   if (!$('setup').hidden || !$('end').hidden || e.target.closest?.('button')) return;

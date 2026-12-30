@@ -2557,6 +2557,19 @@ function pad(now) {
   PAD.was = down;
 }
 
+// Alt+Enter is full screen, as on Studio's other pages (../alt-enter.js), but written out here: this page is also one file by itself.
+function fullKey(e) {
+  if (e.key !== "Enter" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.repeat) return;
+  const page = document.documentElement;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  // Full screen by F11 it is the window that is, and only asking for a size brings it back
+  else if (matchMedia("(display-mode: fullscreen)").matches) resizeTo(Math.round(screen.availWidth * 0.8), Math.round(screen.availHeight * 0.8));
+  else page.requestFullscreen?.().catch(() => {});
+}
+
 function keys(e) {
   const f = e.target, typing = f.tagName === "TEXTAREA" || f.tagName === "SELECT" || (f.tagName === "INPUT" && !/^(checkbox|button|file|range)$/.test(f.type));
   if (e.ctrlKey || e.metaKey) {
@@ -3309,6 +3322,7 @@ function fields() {
   $("set-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { saveSetup(); e.preventDefault(); } });
   $("quick-three").addEventListener("click", QUICK.three);
   $("quick-two").addEventListener("click", QUICK.two);
+  addEventListener("keydown", fullKey, true);
   addEventListener("keydown", keys);
   $("example").addEventListener("click", example);
   $("studio").addEventListener("click", studio);
