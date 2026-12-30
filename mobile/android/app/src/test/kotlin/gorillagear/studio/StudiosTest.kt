@@ -23,6 +23,14 @@ class StudiosTest {
         for (no in listOf("https://gorillagear.uk/studio", "http://127.0.0.1:8070/", "http://localhost:8070/", "http://127.1.1.1/", "http://[::1]:8070/", "mailto:a@b.uk")) assertNull(no, Studios.door(no))
     }
 
+    @Test fun `an app's page on another machine belongs to the Studio beside it`() {
+        fun doors(page: String) = Studios.doors(page).map { it.base }
+        assertEquals(listOf("http://10.43.0.1:8080", "http://10.43.0.1:8070"), doors("http://10.43.0.1:8080/?x=1"))
+        assertEquals(listOf("http://10.43.0.1:8070"), doors("http://10.43.0.1:8070/"))
+        assertEquals(emptyList<String>(), doors("http://127.0.0.1:8080/"))
+        assertEquals(emptyList<String>(), doors("https://gorillagear.uk/studio"))
+    }
+
     @Test fun `a machine is remembered once, by its newest address`() {
         fun at(host: String, name: String) = Found(name, Studios.parse(host)!!)
         var kept: String? = null

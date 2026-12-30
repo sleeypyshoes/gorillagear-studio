@@ -106,12 +106,14 @@ const tile = (kind, name, what, more = '') => `<li class="dev">${picture(kind, 3
 /** What the phone app says of itself, if this is in it: it keeps a Studio of its own, and a list of those it was let in to. */
 export const inApp = (nav = navigator) => { const m = /GorillaGearSwitch\/1(?: \(([^)]{1,20})\))?/.exec(nav.userAgent); return m && (m[1] || 'device'); };
 
-/** On a phone, tablet or computer that only joins in: which Studio it is looking at, and the others it can go to. Each lets it in once. */
+/** Which Studio this device is looking at, and the others it can go to: on one that only joins in, and in the phone app, whose own
+ *  Studio has no other way over to the Pi. Each lets it in once. */
 export function whichStudio(here, found) {
   const app = inApp();
-  if (here.here || !found.length && !app) return '';
+  if (!app && (here.here || !found.length)) return '';
+  const own = here.here; // the app looks at this device's own Studio
   const to = (href, drawn, name) => `<a class="b" href="${esc(href)}">${drawn}<span>${esc(name)}</span></a>`;
-  return `<nav class="panel switch" aria-label="Which Studio"><span class="b p" aria-current="page">${pictureOf(here.machine)}<span>${esc(nameOf(here.machine))}</span></span>${found.map((f) => to(`${f.address}/`, pictureOf(f), nameOf(f))).join('')}${app ? to('gorillagear://here', picture(thisDevice()[0]), `This ${app}`) + to('gorillagear://studios', '', 'Other Studios') : ''}</nav>`;
+  return `<nav class="panel switch" aria-label="Which Studio"><span class="b p" aria-current="page">${pictureOf(here.machine)}<span>${own ? `This ${esc(app)}` : esc(nameOf(here.machine))}</span></span>${found.map((f) => to(`${f.address}/`, pictureOf(f), nameOf(f))).join('')}${app && !own ? to('gorillagear://here', picture(thisDevice()[0]), `This ${app}`) : ''}${app ? to('gorillagear://studios', '', 'Other Studios') : ''}</nav>`;
 }
 
 const lately = (d) => d.you || Date.now() - d.seen < 24 * 3600e3;
