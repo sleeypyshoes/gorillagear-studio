@@ -18,10 +18,23 @@ export const appSection = (app) => SECTIONS.find((s) => s.app === app)?.id;
 
 const TRIES = 2; // times a part that stopped is started again by itself
 const frames = new Map(); // name -> { el, url, state: 'starting' | 'open' | 'stopped', why, tries }
-const ALLOW = 'autoplay; clipboard-write; fullscreen; gamepad; screen-wake-lock';
+const ALLOW = 'autoplay; clipboard-write; fullscreen; gamepad; screen-wake-lock; window-management';
+
+/** With a second screen the controller is the presenter's, for the prompter there. The prompter's own pages see to that themselves. */
+const padsFor = (app) => (app === 'multicam' && twoScreens() ? ALLOW.replace(' gamepad;', '') : ALLOW);
 
 /** Which frame a section shows. The prompter has two: its own screen, and the remote that runs it. */
 const frameName = (s, ui) => (s.app === 'piprompter' ? `piprompter-${ui.way}` : s.app);
+
+/** Whether the script goes to the other screen, where there are two: it does until this one is picked, and the last pick is kept. */
+const onOther = () => localStorage.getItem('script-screen') !== 'this';
+const twoScreens = () => /Windows/.test(navigator.userAgent) && window.screen.isExtended === true; // only there can the prompter's window be put on one
+
+/** Which screen that is. The prompter counts the main one as 1. Its corner is at 0, but for a taskbar or a Dock. */
+function scriptScreen() {
+  const near = (n) => n >= 0 && n < 200, mine = near(window.screen.availLeft ?? 0) && near(window.screen.availTop ?? 0) ? 1 : 2;
+  return twoScreens() && onOther() ? 3 - mine : mine;
+}
 
 /** Whether the section on the page is there to be seen. */
 export const sectionOpen = (ui) => { const f = frames.get(frameName(sectionOf(ui.page), ui)); return !!f && f.state === 'open' && !!f.loaded; };
@@ -45,9 +58,8 @@ export function sectionPage(s, ui, here) {
   if (s.id === 'lights') return lightsBar('lights') + body;
   if (s.app !== 'piprompter' || !a?.installed) return body;
   const way = (id, name) => `<button data-do="way" data-to="${id}" aria-pressed="${ui.way === id}">${name}</button>`;
-  // The prompter counts the main screen as 1. Its corner is at 0, but for a taskbar or a Dock.
-  const near = (n) => n >= 0 && n < 200, mine = near(window.screen.availLeft ?? 0) && near(window.screen.availTop ?? 0) ? 1 : 2;
-  const screen = here.here ? `<button class="b" data-do="script" data-screen="${mine}">${icon.full}<span>Script full screen</span></button>${here.windows && window.screen.isExtended ? `<button class="b" data-do="script" data-screen="${3 - mine}">On the other screen</button>` : ''}` : '';
+  const other = here.windows && twoScreens() ? `<button class="b" data-do="script" data-swap="1">${onOther() ? 'On this screen' : 'On the other screen'}</button>` : '';
+  const screen = here.here ? `<button class="b" data-do="script">${icon.full}<span>Script full screen</span></button>${other}` : '';
   return `<div class="sec-bar"><div class="seg two-up" role="group" aria-label="Which one"><span class="thumb" style="transform:translateX(${ui.way === 'remote' ? 100 : 0}%)" aria-hidden="true"></span>${way('prompter', 'Prompter')}${way('remote', 'Remote')}</div><div class="opts">${screen}</div></div>${body}`;
 }
 
@@ -62,7 +74,7 @@ async function open(name, s, ui, { call, show }) {
     f.state = 'open';
     if (!f.el) {
       f.el = document.createElement('iframe');
-      f.el.allow = ALLOW;
+      f.el.allow = padsFor(s.app);
       f.el.name = 'studio'; // how the page in it knows where it is (in-studio.js in each app)
       f.el.title = s.name;
       f.el.dataset.name = name;
@@ -133,10 +145,12 @@ export const sectionActions = ({ ui, call, show, say, openApp }) => ({
   // phone there is only this screen: the prompter takes it over, and its Home button comes back.
   script: async (d) => {
     try {
-      const { url } = await call('/api/apps/piprompter/open', { mode: 'fullscreen', view: 'prompter', screen: Number(d.screen) });
+      if (d.swap) localStorage.setItem('script-screen', onOther() ? 'this' : 'other');
+      const { url } = await call('/api/apps/piprompter/open', { mode: 'fullscreen', view: 'prompter', screen: scriptScreen() });
       if (url) { visit(url); return; }
       ui.way = 'remote';
       drop('piprompter-prompter');
+      if (frames.get('multicam')?.el && frames.get('multicam').el.allow !== padsFor('multicam')) drop('multicam'); // opened before the screen was plugged in
       say('The script is on its own screen. F11 or the mouse at the top brings it back to a window.');
     } catch (e) { say(e.message); }
   },
