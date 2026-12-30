@@ -1,3 +1,4 @@
+import { altEnter } from './alt-enter.js';
 import { icon, logo, px } from './art.js';
 import { behaveActions } from './behave.js';
 import { AIS, asking } from './connect.js';
@@ -283,9 +284,13 @@ function show() {
   const parts = Object.fromEntries(SECTIONS.map((s) => [s.id, item(s.id, s.name, icon[s.icon], busy(s.app, 'recording') && s.id !== 'lights' ? 'Recording' : '')]));
   const pages = { home: item('home', 'Home', icon.home), projects: item('projects', 'Projects', icon.projects), podcast: item('podcast', 'Podcast', icon.interview), editor: item('editor', 'Editor', icon.editor), settings: item('settings', 'Settings', icon.settings, '', updateReady(here)) };
   const hire = mayHire(here, pair(list)) ? hireItem(here, ui.page) : '';
+  // The room builder is a page of its own, so the way to it goes while anything records or a script runs: leaving this page would close the
+  // sections in it. A Pi's own screen has no use for it. It is told when the hire links are off, and then says nothing of hire either.
+  const room = here.here && here.machine.kind === 'pi' || pair(list).some((m) => m.apps.some((a) => a.busy.length)) ? ''
+    : `<a class="ri" href="/room/${here.hire ? '' : '?hire=0'}" title="Room builder: plan the room, cameras and lights in 3D">${icon.room}<span>3D room</span></a>`;
   const more = ['lights', 'looks', 'podcast', 'sync', 'editor', 'settings', 'rescue', 'hire'];
-  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.podcast}${parts.sync}${pages.editor}<hr class="gap">${hire}${addButton('ri')}${pages.settings}</nav>`;
-  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span>${updateReady(here) ? `<i class="fresh" role="img" aria-label="${esc(updateReady(here))}"></i>` : ''}</button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.podcast}${parts.sync}${pages.editor}${pages.settings}${addButton('ri')}${hire}</div>` : ''}`;
+  const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.podcast}${parts.sync}${pages.editor}${room}<hr class="gap">${hire}${addButton('ri')}${pages.settings}</nav>`;
+  const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span>${updateReady(here) ? `<i class="fresh" role="img" aria-label="${esc(updateReady(here))}"></i>` : ''}</button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.podcast}${parts.sync}${pages.editor}${pages.settings}${addButton('ri')}${room}${hire}</div>` : ''}`;
   const on = others(list).filter((m) => !m.off);
   const link = lost ? ['var(--error-text)', 'Hub not answering'] : on.length && !other?.error ? ['var(--ok)', `${on.length > 2 ? `${on.length} machines` : on.map((m) => m.kind === 'pi' ? 'Pi' : isPhone(m) ? m.label : m.name).join(' and ')} connected`] : other ? ['var(--warn)', { busy: 'Other machine busy', closed: 'Studio closed on the other machine' }[other.away] || 'Other machine not answering'] : null;
   el.dataset.ggTheme = here.theme;
@@ -580,12 +585,20 @@ const does = {
   },
 };
 
+const fullKey = () => { if (!(stuck && windowIsFull())) does.full(); };
+altEnter(fullKey);
+addEventListener('message', (e) => { // the same keys in one of the parts (in-studio.js). The press there counts for this page too
+  if (e.data?.type !== 'studio-full') return;
+  const frame = [...document.querySelectorAll('iframe[name=studio]')].find((f) => f.contentWindow === e.source);
+  if (frame && new URL(frame.src).origin === e.origin) fullKey();
+});
+
 // The button's name follows what the window is, and it goes where there is no way out (a kiosk).
 let stuck = false;
 function nameFull() {
   const on = !!document.fullscreenElement || windowIsFull(), name = on ? 'Exit full screen' : 'Full screen';
   for (const b of document.querySelectorAll('[data-do=full]')) {
-    b.title = name;
+    b.title = `${name} (Alt+Enter)`;
     b.setAttribute('aria-label', name);
     b.hidden = stuck && windowIsFull();
   }

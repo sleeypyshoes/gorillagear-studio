@@ -73,6 +73,17 @@ enum Studios {
         return u.url
     }
 
+    /// The Studio a page of another machine belongs to: at the page's own address, or beside it where the page is one of its apps', such as
+    /// its cameras on port 8080. The app then stays the window for all of that machine.
+    static func behind(_ page: URL) async -> Found? {
+        guard let door = door(page) else { return nil }
+        if let there = await ask(door) { return there }
+        guard door.scheme == "http", door.port != port, var u = URLComponents(url: door, resolvingAgainstBaseURL: false) else { return nil }
+        u.port = port
+        guard let front = u.url else { return nil }
+        return await ask(front)
+    }
+
     static func isSelf(_ host: String) -> Bool { host == "localhost" || host.hasSuffix(".localhost") || host == "0.0.0.0" || host.hasPrefix("127.") || host.contains(":") }
 
     /// The Studios among this phone's neighbours on the Wi-Fi.

@@ -35,7 +35,7 @@ const DefaultPort = 8070
 
 var (
 	// Kept alone on its line: the release reads it. packaging/try_pi.sh builds others, to update between.
-	Version = "0.37.0"
+	Version = "0.40.2"
 )
 
 // Settings are the hub's own, kept in hub.json in the shared folder.
@@ -81,7 +81,8 @@ type Hub struct {
 	windows onScreen
 	far     farLine // to a guest who comes by an ordinary link (far.go)
 	heard   heardNote
-	copying copying // copysetup.go
+	copying copying  // copysetup.go
+	finds   kitFinds // what an AI found to add (addkit_tools.go)
 	turnsIn time.Duration
 	opensIn int                  // how many times an app that was started is looked for
 	tried   map[string]time.Time // when an app was last started for an AI, under starting

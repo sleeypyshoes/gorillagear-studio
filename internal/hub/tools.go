@@ -111,6 +111,7 @@ func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 	list = append(list, ask.settingsTools()...)
 	list = append(list, ask.behaveTools()...)
 	list = append(list, ask.kitTools()...)
+	list = append(list, ask.addKitTools()...)
 	list = append(list, ask.interviewTools(recording)...)
 	list = append(list, ask.setupTools()...)
 	list = append(list, ask.binTools()...)
