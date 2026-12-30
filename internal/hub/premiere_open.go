@@ -37,6 +37,7 @@ type bringAsk struct {
 	project  string // Studio's
 	edit     string // the one on the page, when a person pressed the button
 	shoot    string // the Premiere project of a single shoot, which has just been opened: it gets its subtitles
+	whole    bool   // that is a whole project's, with a timeline for each part
 	video    string // one of that edit's, only to be looked at
 	timeline string // which that is
 	open     bool   // into the project that is open in Premiere, not its own
@@ -249,7 +250,7 @@ func (h *Hub) bringIn(ctx context.Context, b *bringing, who *asker) (brought, er
 		return brought{}, edits.Problem("Editing in Premiere is switched off. It’s in Settings, under Accounts and AI.")
 	}
 	if b.shoot != "" {
-		return h.captionShoot(ctx, b.shoot)
+		return h.captionShoot(ctx, b.shoot, b.whole)
 	}
 	if b.timeline != "" || b.project == "" { // it was started from a project of Premiere's
 		return h.bringBack(ctx, b)
@@ -418,7 +419,7 @@ func (h *Hub) opensMade(p projects.Shown, b *bringing, ai bool) bool {
 // openMade opens a finished Premiere project that AnySync made of an edit. Nothing has to be brought in: it has the timelines already.
 func (h *Hub) openMade(ctx context.Context, b *bringing, p projects.Shown, file, xml string, who *asker) (brought, error) {
 	b.saying("Opening Premiere")
-	untouched := justMade(file, "", xml)
+	untouched := asWritten(p, file)
 	open, err := h.openPremiere(ctx, file)
 	if err != nil {
 		return brought{}, err
@@ -469,10 +470,7 @@ func (h *Hub) openMade(ctx context.Context, b *bringing, p projects.Shown, file,
 	if untouched { // Premiere can't say whether a timeline has subtitles, so one that was saved since is left as it is
 		b.saying("Adding the subtitles")
 		all := out.timelines
-		// Those that the parts are cut from don't need any: they would show through in the parts
-		out.timelines = slices.DeleteFunc(slices.Clone(all), func(t premiere.Timeline) bool {
-			return strings.HasSuffix(t.Name, " - Multicam") || strings.HasSuffix(t.Name, " - Everything in sync")
-		})
+		out.timelines = withWords(all)
 		h.captionBrought(ctx, open.Path, &out, who)
 		out.timelines = all
 	}

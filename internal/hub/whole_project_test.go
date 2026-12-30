@@ -8,9 +8,12 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/edits"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
 )
 
@@ -87,6 +90,20 @@ func TestAnySyncMakesTheWholeEdit(t *testing.T) {
 		t.Error("that project is the one to open")
 	}
 
+	if !asWritten(p, file) {
+		t.Error("it is as it was made, so its parts get their subtitles")
+	}
+	write(t, strings.TrimSuffix(file, ".prproj")+".prlock", "")
+	if asWritten(p, file) {
+		t.Error("it is open, so it may have been worked in")
+	}
+	os.Remove(strings.TrimSuffix(file, ".prproj") + ".prlock")
+	saved := time.UnixMilli(p.Edit.At).Add(time.Minute)
+	os.Chtimes(file, saved, saved)
+	if asWritten(p, file) {
+		t.Error("it was saved since, so it is the person's")
+	}
+
 	// The person works in one of an earlier edit: it stays theirs, until they ask for the newer
 	old := filepath.Join(t.TempDir(), "Mine.prproj")
 	write(t, old, "work")
@@ -127,5 +144,36 @@ func TestTheWholeEditWithoutAnySync(t *testing.T) {
 				t.Errorf("%+v", p.Edit)
 			}
 		})
+	}
+}
+
+// Every part of a whole project gets its own subtitles, though its sound is two timelines down, and what it is cut from gets none.
+func TestEveryPartGetsSubtitles(t *testing.T) {
+	all := []premiere.Timeline{{ID: "top", Name: "Birds", Length: 20}}
+	clips := map[string][]premiere.Clip{}
+	for i, name := range []string{"1. Intro", "2. The bird"} {
+		sync := premiere.Timeline{ID: "sync" + name, Name: name + " - Everything in sync", Length: 60}
+		multi := premiere.Timeline{ID: "multi" + name, Name: name + " - Multicam", Length: 60}
+		all = append(all, premiere.Timeline{ID: name, Name: name, Length: 10}, sync, multi)
+		at := float64(i * 10)
+		clips["top"] = append(clips["top"], premiere.Clip{Source: name, Start: at, End: at + 10, Video: true}, premiere.Clip{Source: name, Start: at, End: at + 10})
+		clips[name] = []premiere.Clip{{Source: multi.Name, Start: 0, End: 10, In: 5, Video: true}, {Source: sync.Name, Start: 0, End: 10, In: 5}}
+		clips[sync.ID] = []premiere.Clip{{Name: name + ".wav", Media: "/" + name + ".wav", Start: 0, End: 60}}
+		clips[multi.ID] = []premiere.Clip{{Name: name + ".mp4", Media: "/" + name + ".mp4", Start: 0, End: 60, Video: true}}
+	}
+	got, err := captionsFor(withWords(all), all, func(id string) ([]premiere.Clip, error) { return clips[id], nil }, func(file string) []shoots.Line {
+		return []shoots.Line{{Start: 6, End: 8, Text: "Words of " + file}}
+	})
+	if err != nil || len(got) != 3 {
+		t.Fatal(got, err)
+	}
+	for _, c := range got {
+		if c.timeline.ID == "top" {
+			if len(c.lines) != 0 || !c.inside {
+				t.Error("the whole one shows those of its parts:", c)
+			}
+		} else if len(c.lines) != 1 || c.lines[0].Start != 1 {
+			t.Error(c.timeline.Name, "has", c.lines)
+		}
 	}
 }
