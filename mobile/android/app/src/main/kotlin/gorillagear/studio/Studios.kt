@@ -37,6 +37,10 @@ object Studios {
         return at.copy(port = URI(page).port.takeIf { it > 0 })
     }
 
+    /** Where the Studio of another machine's page may be: at the page's own address, or beside it where the page is one of its apps', such
+     *  as its cameras on port 8080. The app then stays the window for all of that machine. */
+    fun doors(page: String): List<Address> = door(page)?.let { if (it.scheme == "http" && it.port != PORT) listOf(it, it.copy(port = PORT)) else listOf(it) }.orEmpty()
+
     fun isSelf(host: String) = host == "localhost" || host.endsWith(".localhost") || host == "0.0.0.0" || host.startsWith("127.") || ':' in host
 
     /** Studios joined before, the last one first, as they are kept. */

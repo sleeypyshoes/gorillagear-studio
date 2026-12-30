@@ -47,6 +47,20 @@ try {
   assert.equal(await page.evaluate(() => window.before), true, 'an answer that was cut off is no reason to start again');
   await page.unroute('**/api/state?*');
 
+  // In the app this device's own Studio leads to the Pi's. In a browser on it there is no such app to switch
+  assert.equal(await page.locator('.switch').count(), 0);
+  const app = await (await browser.newContext({ viewport: { width: 744, height: 1133 }, hasTouch: true, userAgent: 'Mozilla/5.0 (iPad) GorillaGearSwitch/1 (iPad)' })).newPage();
+  await app.route('**/api/found', (r) => r.fulfill({ json: { studios: [{ name: 'autocue', kind: 'pi', address: 'http://10.43.0.1:8070' }] } }));
+  await app.goto(home);
+  const which = app.getByRole('navigation', { name: 'Which Studio' });
+  assert.equal(await which.getByRole('link', { name: 'autocue' }).getAttribute('href'), 'http://10.43.0.1:8070/');
+  assert.equal(await which.getByRole('link', { name: 'Other Studios' }).getAttribute('href'), 'gorillagear://studios');
+  assert.equal((await which.locator('[aria-current=page]').innerText()).trim(), 'This iPad');
+  assert.equal(await which.getByRole('link').count(), 2, 'nothing leads to where it is already');
+  await app.keyboard.press('Escape');
+  await app.screenshot({ path: join(pictures, '1-home-app.png') });
+  await app.close();
+
   const said = page.waitForResponse((r) => r.url().includes('/api/shoots/'));
   await page.click('[data-what=folder]');
   assert.match((await (await said).json()).url, /^shareddocuments:\/\/\/.*\/Documents\/Shoots\/Bike%20review$/);
