@@ -61,7 +61,8 @@ type relayedAnswer struct {
 // linkedName is what to call the linked machine: its own name once it has answered, and until then its address.
 func (h *Hub) linkedName() string {
 	link := h.snapshot().Link
-	if name := h.snapshot().LinkName; name != "" {
+	if s := h.snapshot(); s.LinkCalled != "" || s.LinkName != "" {
+		name := cmp.Or(s.LinkCalled, s.LinkName)
 		return name
 	}
 	h.linkedMu.Lock()
@@ -79,21 +80,28 @@ func (h *Hub) linkedName() string {
 type linkedMachine struct{ at, name string }
 
 // reach asks the linked machine who it is, before anything is sent to it.
-func (h *Hub) reach(ctx context.Context) (suite.Pong, error) {
+func (h *Hub) reachLinked(ctx context.Context) (suite.Pong, error) {
 	link := h.snapshot().Link
 	if link == "" {
-		return suite.Pong{}, mcp.Refusal("No other machine is linked to " + h.Machine + ". Link one in Studio: Settings, Wi-Fi and devices. Nothing was done.")
+		return suite.Pong{}, mcp.Refusal("No other machine is linked to " + h.name() + ". Link one in Studio: Settings, Wi-Fi and devices. Nothing was done.")
 	}
 	ctx, cancel := context.WithTimeout(ctx, linkTimeout)
 	defer cancel()
 	p, err := suite.Ping(ctx, link)
 	if err != nil || p.ID != "hub" {
-		return p, mcp.Refusal(h.linkedName() + " can't be reached: it is off, not on this network, or Studio isn't running there. Nothing was done on it, and nothing was done on " + h.Machine + " in its place.")
+		return p, mcp.Refusal(h.linkedName() + " can't be reached: it is off, not on this network, or Studio isn't running there. Nothing was done on it, and nothing was done on " + h.name() + " in its place.")
 	}
 	h.linkedMu.Lock()
 	h.linked = linkedMachine{link, p.Machine}
 	h.linkedMu.Unlock()
 	return p, nil
+}
+
+// reach is the same, with the name that a person knows it by.
+func (h *Hub) reach(ctx context.Context) (suite.Pong, error) {
+	p, err := h.reachLinked(ctx)
+	p.Machine = cmp.Or(chosenName(p.Called), p.Machine)
+	return p, err
 }
 
 func sameMachine(said, name string) bool {
@@ -106,7 +114,7 @@ func (h *Hub) onEither(who connect.AI, list []mcp.Tool) []mcp.Tool {
 	if len(h.fars()) == 0 {
 		return list
 	}
-	machine := text("“" + h.Machine + "”, which is this one and what it is when left out, or " + h.farNames())
+	machine := text("“" + h.name() + "”, which is this one and what it is when left out, or " + h.farNames())
 	for i, t := range list {
 		both := between[t.Name]
 		if !both {
@@ -126,7 +134,7 @@ func (h *Hub) onEither(who connect.AI, list []mcp.Tool) []mcp.Tool {
 					on = from
 				}
 			}
-			if both || on == "" || sameMachine(on, h.Machine) {
+			if both || on == "" || h.isMe(on) {
 				switch t.Name { // a project that was started on the other machine is known here too
 				case "list_projects":
 					h.meet()
@@ -134,14 +142,14 @@ func (h *Hub) onEither(who connect.AI, list []mcp.Tool) []mcp.Tool {
 					h.catchUp()
 				}
 				said, err := t.Do(ctx, args)
-				return h.namedAnswer(h.Machine, said, err)
+				return h.namedAnswer(h.name(), said, err)
 			}
 			f, ok := h.farCalled(on)
 			if !ok {
 				f, ok = h.linkedAs(ctx, on)
 			}
 			if !ok {
-				return nil, mcp.Refusal("There's no machine called “" + short(on, 60) + "”. There are “" + h.Machine + "”, this one, and " + h.farNames() + ". Nothing was done.")
+				return nil, mcp.Refusal("There's no machine called “" + short(on, 60) + "”. There are “" + h.name() + "”, this one, and " + h.farNames() + ". Nothing was done.")
 			}
 			said, err := h.onFar(ctx, who, t, f, args)
 			if !t.Reads {
@@ -235,12 +243,12 @@ func undoFrom(undo string) (machine, rest string) {
 
 // linkedAs is the linked machine, if it says itself that this is its name: it may never have answered yet.
 func (h *Hub) linkedAs(ctx context.Context, on string) (far, bool) {
-	p, err := h.reach(ctx)
-	if err != nil || !sameMachine(on, p.Machine) && !sameMachine(on, p.Kind) {
+	p, err := h.reachLinked(ctx)
+	if err != nil || !sameMachine(on, p.Machine) && !sameMachine(on, chosenName(p.Called)) && !sameMachine(on, p.Kind) {
 		return far{}, false
 	}
 	s := h.snapshot()
-	return far{id: "other", name: p.Machine, kind: p.Kind, base: s.Link, token: s.LinkToken}, true
+	return far{id: "other", name: cmp.Or(chosenName(p.Called), p.Machine), own: p.Machine, kind: p.Kind, base: s.Link, token: s.LinkToken}, true
 }
 
 // reachFar asks a machine who it is, before anything is sent to it.
@@ -253,7 +261,7 @@ func (h *Hub) reachFar(ctx context.Context, f far) (suite.Pong, error) {
 	p, err := suite.Ping(ctx, f.base)
 	if err != nil || p.ID != "hub" {
 		go h.findAgain(f.id)
-		return p, mcp.Refusal(f.name + " can't be reached: it is off or asleep, not on this network, or Studio isn't open on it. Studio can't wake it from here, so the person does that. Nothing was done on it, and nothing was done on " + h.Machine + " in its place.")
+		return p, mcp.Refusal(f.name + " can't be reached: it is off or asleep, not on this network, or Studio isn't open on it. Studio can't wake it from here, so the person does that. Nothing was done on it, and nothing was done on " + h.name() + " in its place.")
 	}
 	p.Machine = f.name // two iPads both call themselves "ipad"
 	return p, nil
@@ -295,7 +303,7 @@ func (h *Hub) onFar(ctx context.Context, who connect.AI, t mcp.Tool, f far, args
 }
 
 func (h *Hub) asLinked(who connect.AI) relayedAI {
-	return relayedAI{who.ID, who.Name + " on " + h.Machine, who.Can}
+	return relayedAI{who.ID, who.Name + " on " + h.name(), who.Can}
 }
 
 // catchUp has both machines know the same running orders. If it can't be done, the tool says what it is missing.
@@ -333,9 +341,9 @@ func (h *Hub) sendAt(ctx context.Context, base, token string, p suite.Pong, to s
 	switch res.StatusCode {
 	case http.StatusOK:
 	case http.StatusNotFound, http.StatusMethodNotAllowed:
-		return mcp.Refusal("Studio on " + p.Machine + " is " + p.Version + ", which is too old to be run from here. Update it there: it needs the same version as " + h.Machine + ", " + Version + ". Nothing was done.")
+		return mcp.Refusal("Studio on " + p.Machine + " is " + p.Version + ", which is too old to be run from here. Update it there: it needs the same version as " + h.name() + ", " + Version + ". Nothing was done.")
 	case http.StatusUnauthorized:
-		return mcp.Refusal(p.Machine + " has to know " + h.Machine + " first. The person turns on the PIN in Studio on " + p.Machine + ", then enters it in Studio on " + h.Machine + ", both in Settings, Wi-Fi and devices. It can go off again afterwards. Nothing was done.")
+		return mcp.Refusal(p.Machine + " has to know " + h.name() + " first. The person turns on the PIN in Studio on " + p.Machine + ", then enters it in Studio on " + h.name() + ", both in Settings, Wi-Fi and devices. It can go off again afterwards. Nothing was done.")
 	default:
 		var problem Problem
 		if errors.As(otherProblem(res), &problem) {
@@ -461,7 +469,7 @@ func (a asker) sendTools() []mcp.Tool {
 		{Name: "copy_script", Title: "Copy a script from one machine to the other", Required: []string{"filename", "from"},
 			Description: "Copy a saved script from either machine to the other as it is: its words, name, folder, project and the date it was last edited. Nothing is retyped, so use this to move a script, never read_script and add_script. A script of the same name on the other machine that says something else is left alone, and you are told, unless you give replace. It doesn't go on the prompter's screen.",
 			Input: object{"filename": text("From list_scripts on the machine it is on. Only one whose source is saved"),
-				"from": text("The machine the script is on: “" + a.Machine + "”, which is this one, or “" + a.linkedName() + "”, the linked one. It is copied to the other"), "replace": replace}, Do: withArgs(a.copyScript)},
+				"from": text("The machine the script is on: “" + a.name() + "”, which is this one, or “" + a.linkedName() + "”, the linked one. It is copied to the other"), "replace": replace}, Do: withArgs(a.copyScript)},
 		{Name: "send_project", Title: "Send a project to the linked machine", Required: []string{"project"},
 			Description: "Get a project ready to film on the other, linked machine: its parts in order, with their days, and all of its scripts. Recordings and edits aren't sent: fetch_project brings those to this machine from the other one. A script of the same name there that says something else is left alone, and you are told, unless you give replace.",
 			Input:       object{"project": text("The project's id, from list_projects"), "replace": replace}, Do: withArgs(a.sendProject)},
@@ -557,7 +565,7 @@ func (a asker) takeScript(ctx context.Context, sent sentScript) (takenScript, er
 func (a asker) sendOne(ctx context.Context, p suite.Pong, filename, project string, replace bool) (object, error) {
 	words, err := a.scriptWords(ctx, filename)
 	if err != nil {
-		return nil, mcp.Refusal("The script “" + short(filename, 80) + "” couldn't be read on " + a.Machine + ". It has to be a saved one, and Prompter has to be open.")
+		return nil, mcp.Refusal("The script “" + short(filename, 80) + "” couldn't be read on " + a.name() + ". It has to be a saved one, and Prompter has to be open.")
 	}
 	var got takenScript
 	if err := a.sendTo(ctx, p, scriptPath, sentScript{filename, words, project, replace, a.asLinked(a.who), a.scriptEdited(ctx, filename)}, &got); err != nil {
@@ -641,7 +649,7 @@ func (a asker) giveScript(ctx context.Context, filename string) (sentScript, err
 	}
 	words, err := a.scriptWords(ctx, filename)
 	if err != nil {
-		return sentScript{}, mcp.Refusal("The script “" + short(filename, 80) + "” couldn't be read on " + a.Machine + ". It has to be a saved one, and Prompter has to be open.")
+		return sentScript{}, mcp.Refusal("The script “" + short(filename, 80) + "” couldn't be read on " + a.name() + ". It has to be a saved one, and Prompter has to be open.")
 	}
 	project := ""
 	if p, err := a.scriptProjects(ctx); err == nil {
@@ -661,13 +669,13 @@ func (a asker) copyScript(ctx context.Context, args struct {
 		return nil, err
 	}
 	switch {
-	case args.From == "" || sameMachine(args.From, a.Machine):
+	case args.From == "" || a.isMe(args.From):
 		return a.sendScript(ctx, struct {
 			Filename string `json:"filename"`
 			Replace  bool   `json:"replace"`
 		}{args.Filename, args.Replace})
-	case !sameMachine(args.From, p.Machine) && !sameMachine(args.From, p.Kind):
-		return nil, mcp.Refusal("There's no machine called “" + short(args.From, 60) + "”. There are " + a.Machine + ", this one, and " + p.Machine + ", the linked one. Nothing was done.")
+	case !sameMachine(args.From, p.Machine) && !sameMachine(args.From, a.snapshot().LinkName) && !sameMachine(args.From, p.Kind):
+		return nil, mcp.Refusal("There's no machine called “" + short(args.From, 60) + "”. There are " + a.name() + ", this one, and " + p.Machine + ", the linked one. Nothing was done.")
 	case strings.TrimSpace(args.Filename) == "":
 		return nil, mcp.Refusal("Say which script.")
 	}
@@ -684,7 +692,7 @@ func (a asker) copyScript(ctx context.Context, args struct {
 	}
 	state := map[string]string{scriptNew: "copied", scriptSame: "here already, with the same words", scriptReplaced: "replaced the one here",
 		scriptDiffers: "not copied: one of that name is here and says something else"}[got.State]
-	out := object{"script": args.Filename, "state": state, "copied_from": p.Machine, "copied_to": a.Machine}
+	out := object{"script": args.Filename, "state": state, "copied_from": p.Machine, "copied_to": a.name()}
 	if given.Edited > 0 && got.State != scriptDiffers {
 		out["last_edited"] = time.Unix(given.Edited, 0).UTC().Format(time.RFC3339)
 	}
@@ -697,9 +705,9 @@ func (a asker) copyScript(ctx context.Context, args struct {
 	}
 	switch got.State {
 	case scriptDiffers:
-		out["next"] = "Tell the person that " + a.Machine + " has another script of that name, and that nothing was changed. If they want it replaced, ask again with replace."
+		out["next"] = "Tell the person that " + a.name() + " has another script of that name, and that nothing was changed. If they want it replaced, ask again with replace."
 	default:
-		out["next"] = "It is on both machines now. To use it on " + a.Machine + ", leave machine out of film_part or show_script."
+		out["next"] = "It is on both machines now. To use it on " + a.name() + ", leave machine out of film_part or show_script."
 	}
 	return a.did("Copy the script “"+short(args.Filename, 60)+"” from "+p.Machine, out, nil)
 }
@@ -781,7 +789,7 @@ func (a asker) sendProject(ctx context.Context, args struct {
 		differs = differs || one["state"] == scriptDiffers
 		scripts = append(scripts, one)
 	}
-	out := object{"project": project, "sent_to": p.Machine, "parts": len(order.Parts), "scripts": scripts, "not_sent": "Recordings and edits stay on " + a.Machine + ".",
+	out := object{"project": project, "sent_to": p.Machine, "parts": len(order.Parts), "scripts": scripts, "not_sent": "Recordings and edits stay on " + a.name() + ".",
 		"next": advice(p.Machine, differs)}
 	if wrong > 0 {
 		out["problems"] = "The parts are there, but not every script. Tell the person which."

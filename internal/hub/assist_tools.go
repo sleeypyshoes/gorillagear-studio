@@ -110,7 +110,8 @@ func (a asker) assistTools(recording string) []mcp.Tool {
 		{Name: "open_page", Title: "Show a screen of Studio", Required: []string{"page"},
 			Description: "Turn Studio's window on this machine to any of its screens, for the person to see. It uses the window that is open, also one in a browser, and opens one only if there is none: window in the answer says which it was. prompter is the script as it is read; remote is what runs the prompter, with the takes. It works while recording too. Only say that it is showing when the answer does: showing is true once the screen itself has said so.",
 			Input: object{"page": pick("Which screen. clips is the clips coming in from a card or camera, rescue is getting lost clips back and repairing videos", screenNames...), "settings": pick("With settings: which entry of it", settingsEntries...),
-				"setting": text("With settings: a setting there to go to, by its name, such as Voice control"), "new_window": yesNo("Open Studio's own window afresh. Only when the person can't find the one that is open")}, Do: withArgs(a.openPageFor)},
+				"setting": text("With settings: a setting there to go to, by its name, such as Voice control"), "new_window": yesNo("Open Studio's own window afresh. Only when the person can't find the one that is open"),
+				"screen": text("Another device's screen, by its name in devices_joined_in of studio_status, such as a tablet that looks at this Studio. Left out: this machine's own. One that is asleep can't be woken from here, and the answer says so")}, Do: withArgs(a.openPageFor)},
 	}
 }
 
@@ -632,7 +633,7 @@ func (a asker) assistDo(ctx context.Context, do string, with object, get any) er
 		if a.who.Name == "" { // the person themselves
 			return mcp.Refusal("The prompter on this machine is too old for that: it needs " + needs + " or newer. Update it in Settings.")
 		}
-		return mcp.Refusal("PiPrompter on " + a.Machine + " is too old for that: it needs " + needs + " or newer. Tell the person to update it there.")
+		return mcp.Refusal("PiPrompter on " + a.name() + " is too old for that: it needs " + needs + " or newer. Tell the person to update it there.")
 	}
 	return err
 }
@@ -702,8 +703,8 @@ func (a asker) undo(ctx context.Context, args struct {
 	Undo string `json:"undo"`
 }) (any, error) {
 	from, undo := undoFrom(args.Undo)
-	if from != "" && !sameMachine(from, a.Machine) {
-		return nil, mcp.Refusal("That was done on " + from + ", which isn't linked to " + a.Machine + " now. Nothing was done.")
+	if from != "" && !a.isMe(from) {
+		return nil, mcp.Refusal("That was done on " + from + ", which isn't linked to " + a.name() + " now. Nothing was done.")
 	}
 	args.Undo = undo
 	is := strings.Split(args.Undo, "|")

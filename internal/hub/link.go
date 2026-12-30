@@ -124,7 +124,9 @@ func (h *Hub) stateOn(ctx context.Context, id string) (State, error) {
 		h.lastStates.Store(id, lastState{time.Now(), st})
 		if id == "other" {
 			h.nameLinked(link, st.Machine)
+			h.calledNow(id, st.Machine.Called)
 		} else {
+			h.calledNow(id, st.Machine.Called)
 			go h.oneEach(id)
 		}
 	} else if s := (unanswered{}); errors.As(err, &s) {

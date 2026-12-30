@@ -26,7 +26,7 @@ function wifi(w) {
 }
 
 // Another machine's battery is up here only when it runs low, and says whose it is.
-const farBatteries = (m) => (m.status?.batteries || []).filter((b) => b.level).map((b) => battery({ ...b, name: `${m.kind === 'pi' && !m.label.includes(',') ? 'Pi' : m.label}: ${b.name === 'Pi' ? 'own battery' : b.name}` }, ' far'));
+const farBatteries = (m) => (m.status?.batteries || []).filter((b) => b.level).map((b) => battery({ ...b, name: `${!m.called && m.kind === 'pi' && !m.label.includes(',') ? 'Pi' : m.label}: ${b.name === 'Pi' ? 'own battery' : b.name}` }, ' far'));
 
 /** How this machine is doing, and never another in its place. An older hub says nothing at all. */
 export function statusBar(s, others = []) {

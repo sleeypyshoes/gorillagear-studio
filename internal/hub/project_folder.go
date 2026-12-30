@@ -195,7 +195,7 @@ func (a asker) openProjectFolder(_ context.Context, args struct {
 	if err != nil {
 		return nil, plainRefusal(projectProblem(err))
 	}
-	out := object{"folder": folder, "on": a.Machine, "shown": false}
+	out := object{"folder": folder, "on": a.name(), "shown": false}
 	if (args.Show == nil || *args.Show) && a.hasScreen() && !a.onPhone() {
 		out["shown"] = a.openFile(folder) == nil
 	}

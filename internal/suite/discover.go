@@ -15,20 +15,22 @@ import (
 
 // Pong is the answer to GET /api/ping.
 type Pong struct {
-	App      string   `json:"app"`
-	ID       string   `json:"id"`
-	Suite    int      `json:"suite"`
-	Version  string   `json:"version"`
-	API      int      `json:"api"`
-	Machine  string   `json:"machine"`
-	Kind     string   `json:"machine_kind,omitempty"`
-	Form     string   `json:"machine_form,omitempty"` // the hub on a phone or a tablet: which of the two
-	TS       int64    `json:"ts"`
-	PID      int      `json:"pid,omitempty"`
-	Busy     []string `json:"busy"`
-	HereOnly bool     `json:"here_only,omitempty"`      // it answers this machine only
-	Through  bool     `json:"through_studio,omitempty"` // but Studio may let other devices through to it
-	Open     bool     `json:"open"`                     // the hub: other devices may use it, so an app can point them to it
+	App       string   `json:"app"`
+	ID        string   `json:"id"`
+	Suite     int      `json:"suite"`
+	Version   string   `json:"version"`
+	API       int      `json:"api"`
+	Machine   string   `json:"machine"`
+	Called    string   `json:"machine_called,omitempty"` // the hub: the name a person gave it, to show
+	MachineID string   `json:"machine_id,omitempty"`     // the hub: stays the same whatever it is called
+	Kind      string   `json:"machine_kind,omitempty"`
+	Form      string   `json:"machine_form,omitempty"` // the hub on a phone or a tablet: which of the two
+	TS        int64    `json:"ts"`
+	PID       int      `json:"pid,omitempty"`
+	Busy      []string `json:"busy"`
+	HereOnly  bool     `json:"here_only,omitempty"`      // it answers this machine only
+	Through   bool     `json:"through_studio,omitempty"` // but Studio may let other devices through to it
+	Open      bool     `json:"open"`                     // the hub: other devices may use it, so an app can point them to it
 }
 
 // Client talks to other apps. It never uses a proxy or follows a redirect.

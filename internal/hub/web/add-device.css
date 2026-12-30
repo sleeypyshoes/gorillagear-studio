@@ -26,3 +26,16 @@
 @container (max-width:700px){.add-kinds{gap:6px}.add-kinds .b{flex:1 1 30%;flex-direction:column;gap:4px;font-size:13px;min-height:62px;padding:6px 4px;white-space:normal}.devs{padding:18px}}
 /* the one in Home's top bar is never only its picture, whatever the room */
 .hub .top .add-home{width:auto!important;flex:none;padding:0 16px;white-space:nowrap}
+/* Which device this is, and the devices that look in (letin.js) */
+.looking{display:flex;align-items:center;gap:18px;padding:16px 22px} .looking>div{flex:1;min-width:0} .looking b{display:block;font-size:16px;overflow-wrap:anywhere} .looking .m{font-size:14px}
+.devs-top p{margin:2px 0 0;font-size:14px} .devs>ul>.dev:not(.dev-add){align-self:start} .dev-dots{flex:none;align-self:flex-start;display:grid;place-items:center;width:44px;height:44px;margin:-6px 0 0;padding:0;border:0;border-radius:12px;background:none;color:var(--muted);cursor:pointer} .dev-dots svg{transform:rotate(90deg)} .dev-dots:is(:hover,[aria-expanded=true]){background:var(--raised);color:var(--text)}
+#devmenu{animation:dev-in .14s ease-out} .hub #devmenu .wake{white-space:normal;line-height:1.35} #devmenu button{min-height:44px} .dev>div>.dev-name{width:100%;flex:none}
+/* Where should the script show? (where.js) */
+.where{box-sizing:border-box;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);margin:auto;padding:28px;border:0;border-radius:24px;background:var(--panel);color:var(--text);font:16px/1.4 Inter,"Segoe UI",system-ui,sans-serif;overflow:auto;animation:dev-in .14s ease-out} .where::backdrop{background:rgba(0,0,0,.65)}
+.where h2{margin:0;font-size:21px} .where p{margin:4px 0 0;overflow-wrap:anywhere} .where-list{margin:18px 0 22px} .where-row{display:flex;align-items:center;gap:16px;min-height:60px;border-top:1px solid var(--line);cursor:pointer} .where-row>span:not(.px){flex:1;min-width:0;padding:8px 0} .where-row b{display:block;overflow-wrap:anywhere} .where-row .m{display:block;font-size:14px}
+.where .where-also{margin:-8px 0 20px;font-size:14px} .where-row.off{cursor:default} .where-row.off>.px,.where-row.off b{opacity:.55} .where-row input{appearance:none;flex:none;width:28px;height:28px;margin:0;border:2px solid var(--muted);border-radius:8px;display:grid;place-items:center;cursor:inherit} .where-row input:checked{background:var(--accent);border-color:var(--accent)} .where-row input:checked::after{content:"";width:7px;height:13px;margin-top:-4px;border:solid var(--on-accent);border-width:0 3px 3px 0;transform:rotate(45deg)} .where-row input:disabled{opacity:.4} .where .opts{justify-content:flex-end} .where :focus-visible{outline:3px solid var(--focus);outline-offset:2px} .where .b:disabled{opacity:.5}
+@keyframes dev-in{from{opacity:0;transform:translateY(4px)}} @media (prefers-reduced-motion:reduce){.where,#devmenu{animation:none}}
+@media (max-width:480px){.where{padding:20px} .where .opts .b{flex:1}}
+/* What the picked server is called (open-apps.js) */
+.quick-say{margin:-8px 0 4px;font-size:14px} .mach-name{display:flex;align-items:center;gap:10px;min-height:48px;min-width:0} .mach-name b{flex:1;min-width:0;overflow-wrap:anywhere} .mach-name .field{flex:1;min-width:0;width:0} .mach-name .b{flex:none;min-height:44px}
+@container (max-width:980px){.quick .quick-say,.quick .mach-name{flex:1 0 100%} .quick .quick-say{margin:-6px 0 0}}

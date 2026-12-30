@@ -12,7 +12,7 @@ const count = (text) => text.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w))
 const idOf = (s) => `${s.source}/${s.filename}`;
 const refOf = (id) => { const i = id.indexOf('/'); return { source: id.slice(0, i), filename: id.slice(i + 1) }; };
 
-export function scriptActions({ ui, call, refresh, show, say, projects, here, org, bin, openPrompter, openProject, turnTo, turnBack }) {
+export function scriptActions({ ui, call, refresh, show, say, projects, here, org, bin, openPrompter, showScript, openProject, turnTo, turnBack }) {
   Object.assign(ui, { script: null });
   ui.at ||= {};
   let list = [], problem = '', looked = 0, finding = 0;
@@ -125,7 +125,13 @@ export function scriptActions({ ui, call, refresh, show, say, projects, here, or
     },
     async scread(d) {
       if (ui.script && unsaved() && !await does.scsave()) return;
-      try { await call('/api/scripts/read', refOf(ui.script?.id || d.id)); } catch (e) { say(e.message); return; }
+      const id = ui.script?.id || d.id;
+      try {
+        const asked = await showScript(refOf(id), ui.script?.name || list.find((x) => idOf(x) === id)?.title || '');
+        if (!asked) return;
+        if (asked === 'done') { ui.script = null; show(); return; }
+        await call('/api/scripts/read', refOf(id));
+      } catch (e) { say(e.message); return; }
       ui.script = null;
       openPrompter();
     },

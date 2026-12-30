@@ -7,7 +7,8 @@ import { copyActions, copyAsks, copyOffer, copyStep } from './copy-setup.js';
 import { tryKit } from './kit.js';
 import { addButton, addDevice } from './add-device.js';
 import { editorActions, editorDrawn, editorPage } from './editor.js';
-import { devices, door, hello, isPhone, kindOfMachine, lettingIn, oldOnes, sent, studiosIn, joinedNow, typeOf, whichStudio, waitingOnes } from './letin.js';
+import { askWhere, screensOf, showOn } from './where.js';
+import { deviceMenu, devices, door, hello, isPhone, kindOfMachine, lettingIn, lookingAt, nameOf, oldOnes, ownId, sent, studiosIn, joinedNow, typeOf, whichStudio, waitingOnes } from './letin.js';
 import { sendLinksOut } from './links.js';
 import { hireHint, hireItem, hirePage, mayHire } from './hire.js';
 import { interviewActions } from './interview.js';
@@ -93,7 +94,7 @@ function turnTo(go) {
 
 async function refresh() {
   try {
-    const now = await call(`/api/state${here?.here ? `?on=${onScreen()}&window=${me}${own ? '&own=1' : ''}` : ''}`);
+    const now = await call(`/api/state${practising ? '' : !here ? '' : here.here ? `?on=${onScreen()}&window=${me}${own ? '&own=1' : ''}` : `?on=${onScreen()}&device=${ownId()}`}`);
     if (here && here.version !== now.version) { location.reload(); return; } // Studio was updated, and this page with it
     here = now;
     lost = false;
@@ -201,6 +202,7 @@ function machines() {
   for (const m of list) {
     const type = typeOf(m), alike = list.filter((x) => typeOf(x) === type).length > 1;
     seen[type] = (seen[type] || 0) + 1;
+    if (m.called) { m.label = m.called; continue; }
     m.label = !alike ? type : isPhone(m) ? seen[type] > 1 ? `${type} ${seen[type]}` : type : m.name;
     if (alike && !isPhone(m) && m.at && list.some((x) => x !== m && x.name === m.name)) m.label = `${m.name}, ${m.at}`; // two kits with one name
   }
@@ -254,7 +256,7 @@ function home(all) {
     ? shootPanel({ shoot, all: shoots, status: statusOf(shoot, list), owner: owner(shoot, list), canOpen: shoot.on.here && here.folders, canTry: shoot.on.here && !practising, hint: mayHire(here, list) ? hireHint(here, shoot, statusOf(shoot, list)) : '' })
     : emptyPanel(list.some((m) => m.own ? here.looking : m.looking), here.here);
   const near = practising || !here.here ? [] : found.filter((f) => !f.linked && !(here.beside || []).some((b) => b.address === f.address));
-  return (practising ? '' : whichStudio(here, found)) + clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: all, picked: pickedOf(all), doing, here, found: near, from: practising ? [] : studiosIn(here, all), opened: ui.condition?.[pickedOf(all).id + (pickedOf(all).off ? ' off' : '')] })}</div>${practising ? '' : devices(here, other, all, ui)}`;
+  return (practising ? '' : whichStudio(here, found) + lookingAt(here)) + clipsTile(here.status?.clips) + `<div class="home">${panel}${openApps({ machines: all, picked: pickedOf(all), doing, here, found: near, from: practising ? [] : studiosIn(here, all), naming: ui.nameMachine === pickedOf(all).id, opened: ui.condition?.[pickedOf(all).id + (pickedOf(all).off ? ' off' : '')] })}</div>${practising ? '' : devices(here, other, all, ui)}`;
 }
 
 function switcher(list) {
@@ -280,7 +282,7 @@ function show() {
   const rail = `<nav class="rail nav" aria-label="Studio">${pages.home}${pages.projects}<hr>${parts.prompter}${parts.cameras}${parts.lights}${pages.podcast}${parts.sync}${pages.editor}${room}<hr class="gap">${hire}${addButton('ri')}${pages.settings}</nav>`;
   const low = `<nav class="nav low" aria-label="Studio">${pages.home}${pages.projects}${parts.prompter}${parts.cameras}<button class="ri" data-do="more" aria-expanded="${ui.more}"${more.includes(ui.page) ? ' aria-current="page"' : ''}>${icon.more}<span>More</span>${updateReady(here) ? `<i class="fresh" role="img" aria-label="${esc(updateReady(here))}"></i>` : ''}</button></nav>${ui.more ? `<div class="more nav" id="more">${parts.lights}${pages.podcast}${parts.sync}${pages.editor}${pages.settings}${addButton('ri')}${room}${hire}</div>` : ''}`;
   const on = others(list).filter((m) => !m.off);
-  const link = lost ? ['var(--error-text)', 'Hub not answering'] : on.length && !other?.error ? ['var(--ok)', `${on.length > 2 ? `${on.length} machines` : on.map((m) => m.kind === 'pi' ? 'Pi' : isPhone(m) ? m.label : m.name).join(' and ')} connected`] : other ? ['var(--warn)', { busy: 'Other machine busy', closed: 'Studio closed on the other machine' }[other.away] || 'Other machine not answering'] : null;
+  const link = lost ? ['var(--error-text)', 'Hub not answering'] : on.length && !other?.error ? ['var(--ok)', `${on.length > 2 ? `${on.length} machines` : on.map((m) => m.called || (m.kind === 'pi' ? 'Pi' : isPhone(m) ? m.label : m.name)).join(' and ')} connected`] : other ? ['var(--warn)', { busy: 'Other machine busy', closed: 'Studio closed on the other machine' }[other.away] || 'Other machine not answering'] : null;
   el.dataset.ggTheme = here.theme;
   showMe.check();
   const { strip, card } = showMe.html(ui);
@@ -293,7 +295,7 @@ function show() {
   const folders = updating ? '' : org.tree(); // drawn first: the page then says which lines it has
   draw(el, `${rail}${folders}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(own.status, others(list))}<div class="tools">${tools}</div></header>
 <main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${practising ? '' : troubleStrip(list, joinedNow(here, list), !!section && recording(own)) + copyAsks(here) + (here.here && !inSettings('copy') ? copyStep(here.copy) : '') + (ui.page === 'home' ? copyOffer(here.copy) : '')}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org, connector }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'rescue' ? rescuePage(rescuing, ui) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here, org }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector, projects }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
-<div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">${ui.undoes}</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${updating ? '' : org.over()}${card}`);
+<div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">${ui.undoes}</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${updating ? '' : org.over() + (ui.page === 'home' ? deviceMenu(here, ui) : '')}${card}`);
   org.drawn();
   if (!updating) sectionsDrawn(ui, here, { call, show, settings });
   partsDrawn(updating ? null : ui.page === 'clips' ? CLIPS : ui.page === 'settings' && !ui.find.trim() ? entryOf(ui.set) : null, here, { call, show, settings, find: ui.look });
@@ -389,8 +391,24 @@ const projectPages = projectActions({ repair: (shoot) => rescuePages.recording(s
   scripts: () => scriptPages,
   others: () => (ui.page === 'editor' ? editorPages.page() : LISTS[ui.page] && !(ui.script && !ui.kept) && projects && !projects.error ? LISTS[ui.page].page : null) });
 const openPrompter = () => { ui.way = here.here ? 'prompter' : 'remote'; return does.page({ to: 'prompter' }); };
+/** After a script was put up: on the screens the person wants it on. script: { filename, source }, to copy to a Studio of its own. */
+async function showScript(script, title) {
+  const rows = practising ? [] : screensOf(here, machines(), !!script), own = rows.find((r) => r.mine);
+  if (rows.filter((r) => r.awake).length < 2) return true;
+  const to = await askWhere({ rows, title, theme: here.theme, also: here.machine.kind === 'pi' && !here.screen ? `It also goes to the prompter screen on ${nameOf(here.machine)} itself, if that has one.` : '' });
+  if (!to) return false;
+  if (script && to.on.some((r) => !r.machine)) await call('/api/scripts/read', script);
+  ui.way = own && to.on.includes(own) ? 'prompter' : 'remote';
+  if (to.on.some((r) => !r.machine)) does.page({ to: 'prompter' }); // it is run from here, if it isn't read here
+  const far = to.on.filter((r) => !r.mine);
+  if (!far.length && !to.off.some((r) => !r.mine)) return 'done';
+  say(far.length ? `Asking ${far.map((r) => r.name).join(' and ')}` : 'One moment');
+  const wrong = await showOn(to, call, script);
+  say(wrong.length ? wrong.join(' ') : `The script shows on ${to.on.map((r) => r.name).join(' and ')}`);
+  return 'done';
+}
 const openProject = (id) => { does.page({ to: 'projects' }); return does.pjopen({ id }); };
-const scriptPages = scriptActions({ ui, call, refresh, show, say, openPrompter, openProject, projects: () => projects, here: () => here, org: () => projectPages.org, bin: projectPages.bin,
+const scriptPages = scriptActions({ ui, call, refresh, show, say, openPrompter, showScript, openProject, projects: () => projects, here: () => here, org: () => projectPages.org, bin: projectPages.bin,
   // Written on a page of its own, which goes back to where it was opened from
   turnTo: () => { if (ui.page === 'scripts') return; const back = projectPages.open() || 'Projects'; does.page({ to: 'scripts' }); ui.back = back; },
   turnBack: () => { if (!ui.back) return false; Object.assign(ui, { page: 'projects', back: '' }); show(); refresh(); scrollTo(0, 0); return true; } });
@@ -443,7 +461,7 @@ const does = {
   adddevice: ({ connect = null, kind = 'phone' } = {}) => {
     ui.more = false;
     if (practising) return say('This is where you’d add a phone or tablet. Leave the practice first.');
-    addDevice({ call, theme: here.theme, here, settings, connect, kind, waiting: () => waitingOnes(here, others(machines())), answer: does.letin, copies: () => copyAsks(here), does, done: () => { lookedAt = 0; return refresh(); }, linked: other?.machine ? { here: here.machine.name, other: other.machine.name } : null });
+    addDevice({ call, theme: here.theme, here, settings, connect, kind, waiting: () => waitingOnes(here, others(machines())), answer: does.letin, copies: () => copyAsks(here), does, done: () => { lookedAt = 0; return refresh(); }, linked: other?.machine ? { here: nameOf(here.machine), other: nameOf(other.machine) } : null });
     show();
   },
   toapps: () => { toSettings(ui, 'machine'); show(); refresh(); scrollTo(0, 0); },
@@ -511,7 +529,24 @@ const does = {
     show();
   },
   heardit: (d) => { heardIt(d.key); show(); },
-  machine: (d) => { ui.picked = d.to; show(); },
+  machine: (d) => { ui.picked = d.to; ui.nameMachine = null; show(); },
+  namemachine: () => { ui.nameMachine = pickedOf(machines()).id; show(); document.getElementById('machname')?.select(); },
+  whereto: async () => { try { if (await showScript(null, '') === true) say('No other screen is awake'); } catch (e) { say(e.message); } },
+  devmenu: (d) => {
+    if (ui.devMenu?.id === d.id) { ui.devMenu = null; show(); return; }
+    const b = [...document.querySelectorAll('.dev-dots')].find((x) => x.dataset.id === d.id).getBoundingClientRect();
+    ui.devMenu = { id: d.id, right: Math.max(8, innerWidth - b.right), bottom: Math.max(8, Math.min(innerHeight - b.top + 6, innerHeight - 380)) };
+    show();
+    document.querySelector('#devmenu button')?.focus();
+  },
+  devshut: () => { ui.devMenu = null; show(); },
+  showon: async (d) => {
+    const on = here.joined.find((x) => x.ids.includes(d.id));
+    ui.devMenu = null;
+    say(`Asking ${on.name}`);
+    try { await call('/api/devices/show', { ids: on.ids, page: d.page }); say(`${on.name} shows ${{ prompter: 'the prompter', remote: 'the remote', cameras: 'Cameras', home: 'Home' }[d.page]} now`); } catch (e) { say(e.message); }
+    await refresh();
+  },
   open: (d) => openApp(d.app, d.mode, d.view),
   shoot: (d) => call(`/api/shoots/${d.key}/open`, { what: d.what }).then(({ url }) => url && visit(url)).catch((e) => say(e.message)),
   tryagain: (d) => call(`/api/shoots/${d.key}/again`, {}).then(() => { say('Trying again'); refresh(); }).catch((e) => say(e.message)),
@@ -558,8 +593,8 @@ const does = {
   pinoff: () => change('/api/pin', { on: false }),
   newpin: () => { ui.setPin = true; show(); },
   alldevices: () => { ui.devices = !ui.devices; ui.naming = null; show(); },
-  namedevice: (d) => { ui.naming = d.id; show(); document.getElementById('devname')?.select(); },
-  signout: (d) => { if (!here.signed_in || confirm(`Sign ${d.name} out? It then needs an Allow or the PIN to come back.`)) return change('/api/devices/remove', { ids: d.ids.split(' ') }); },
+  namedevice: (d) => { ui.devMenu = null; ui.naming = d.id; show(); document.getElementById('devname')?.select(); },
+  signout: (d) => { ui.devMenu = null; show(); if (!here.signed_in || confirm(`Sign ${d.name} out? It then needs an Allow or the PIN to come back.`)) return change('/api/devices/remove', { ids: d.ids.split(' ') }); },
   signoutold: () => {
     const old = oldOnes(here, other);
     if (!here.signed_in || confirm(`Sign out ${old.length} devices that haven’t been here for a day or more? Any you still use then needs an Allow or the PIN to come back.\n\n${old.map((d) => d.name).join(', ')}`)) return change('/api/devices/remove', { ids: old.flatMap((d) => d.ids) });
@@ -694,6 +729,10 @@ el.addEventListener('submit', (e) => {
   }
   if (id.startsWith('sound-') && value) change(`/api/ai/sound/${id.slice(6)}`, { key: value, region: e.target.elements[`region-${id.slice(6)}`]?.value || '' });
   if (id === 'devname') { ui.naming = null; if (value) change('/api/devices/name', { ids: e.target.dataset.ids.split(' '), name: value }); else show(); }
+  if (id === 'machname') {
+    const at = e.target.dataset.id;
+    call(`/api/machines/${encodeURIComponent(at)}/name`, { name: value }).then(() => { ui.nameMachine = null; if (at !== 'this') return new Promise((ok) => setTimeout(ok, 100)); }, (err) => say(err.message)).then(refresh);
+  }
   if (id === 'newpin') change('/api/pin', { pin: value, on: true });
   if (id === 'linkpin') save({ link: here.settings.link, link_pin: value }, 'Linked');
   if (id === 'projectsplace') { if (value) save({ projects: value }, 'New projects will be kept there').then((ok) => { if (ok) e.target.reset(); }); };

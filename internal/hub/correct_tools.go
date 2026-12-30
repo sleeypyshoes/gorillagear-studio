@@ -321,7 +321,7 @@ func (h *Hub) lost(ctx context.Context) func(filename, source string) string {
 		if err != nil || slices.ContainsFunc(list, func(s listedScript) bool { return s.Filename == filename && s.Source == source }) {
 			return ""
 		}
-		why := "This script isn't on " + h.Machine + ", so it can't be shown or read here. It was deleted or renamed, or is on another machine."
+		why := "This script isn't on " + h.name() + ", so it can't be shown or read here. It was deleted or renamed, or is on another machine."
 		if h.snapshot().Link != "" {
 			why += " list_scripts for the linked machine says whether it is there."
 		}
