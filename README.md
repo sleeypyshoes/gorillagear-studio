@@ -200,6 +200,7 @@ The frame is named `studio`, and its address is the part's own page with `settin
 | Studio, to the settings | `{type: 'studio-view', top, height}` | Which of the tall page can be seen, so that a question or a message goes there |
 | Studio, to a part's ordinary page | `{type: 'studio', shown, go, settings: true}` | This Studio has the one Settings, so the page can leave its own out |
 | Studio, to any page of a part | `{type: 'studio', links: true}`, with the rest | This is Studio's own window, so the page hands its web links over |
+| Any page of a part | `{type: 'studio-full'}` | Alt+Enter was pressed: turn full screen on or off for the whole of Studio |
 | Any page of a part | `{type: 'studio-link', url}` | Open this in the person's own browser |
 | The settings | `{type: 'studio-settings', height}` | How tall they are. 0 is none in this entry |
 | The settings | `{type: 'studio-settings', has: [{entry, name, words}]}` | Every setting there is, for the search |
@@ -222,7 +223,7 @@ The same goes for connecting an AI: `node internal/hub/connect.test.mjs /tmp/hub
 
 Folders, dragging, the menu and the keyboard, with a mouse and a finger, and the scripts: `node internal/hub/organise.test.mjs /tmp/hub /tmp/standins`.
 
-The parts as sections of the page, and the Update button: `node internal/hub/sections.test.mjs /tmp/hub`. How a new version shows: `node internal/hub/update.test.mjs /tmp/hub`.
+The parts as sections of the page, and the Update button: `node internal/hub/sections.test.mjs /tmp/hub`. How a new version shows: `node internal/hub/update.test.mjs /tmp/hub`. Alt+Enter on every page: `node internal/hub/alt-enter.test.mjs /tmp/hub`.
 
 Studio as the app on an iPhone or iPad shows it, all in one window: `node internal/hub/phone.test.mjs /tmp/hub`.
 
