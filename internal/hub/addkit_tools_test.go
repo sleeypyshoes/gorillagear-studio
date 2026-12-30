@@ -335,10 +335,14 @@ func TestALightThatJoinsSlowlyIsWaitedFor(t *testing.T) {
 		t.Error("it ended without the light:", err)
 	}
 	answers["GET /api/lights"] = `{"lights":[],"progress":{"words":"Connecting"}}`
-	ctx, stop := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	// Forty looks a millisecond apart take at least 40 ms, so 5 ms always ends first.
+	ctx, stop := context.WithTimeout(context.Background(), 5*time.Millisecond)
 	defer stop()
 	if _, err := a.joined(ctx, before, "Tube", late); err == nil || !strings.Contains(err.Error(), "longer than usual") {
 		t.Error("still joining when the time was up:", err)
+	}
+	if _, err := a.joined(context.Background(), before, "Tube", late); err == nil || !strings.Contains(err.Error(), "longer than usual") {
+		t.Error("still joining after every look:", err)
 	}
 	if _, err := a.joined(context.Background(), before, "Tube", mcp.Refusal("Multicam said: That light isn't there any more")); err == nil || !strings.Contains(err.Error(), "isn't there") {
 		t.Error("its own refusal is the answer:", err)

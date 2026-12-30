@@ -530,10 +530,11 @@ func (a asker) joined(ctx context.Context, before kitHere, name string, why erro
 	if r, ok := why.(mcp.Refusal); !ok || !strings.HasSuffix(string(r), "didn't answer.") {
 		return "", why
 	}
+	longer := mcp.Refusal("The light is taking longer than usual to join. Look at studio_kit in a minute: if it is there, it worked.")
 	for range 40 {
 		select {
 		case <-ctx.Done():
-			return "", mcp.Refusal("The light is taking longer than usual to join. Look at studio_kit in a minute: if it is there, it worked.")
+			return "", longer
 		case <-time.After(a.eachJoin()):
 		}
 		var now kitHere
@@ -549,7 +550,7 @@ func (a asker) joined(ctx context.Context, before kitHere, name string, why erro
 			return "", mcp.Refusal("The light didn't join. Move it closer, check that it is on and free, then look again with find_kit.")
 		}
 	}
-	return "", why
+	return "", longer // every look found it still joining, or Multicam silent
 }
 
 func (a asker) eachJoin() time.Duration {
