@@ -1,12 +1,16 @@
-## What's new in 0.40.1
+## What's new in 0.40.2
 
-**A 3D room builder**, on the menu as **3D room**. Build a room from furniture, put cameras, lights and people in it, look through each camera and see where the light lands, or press **Load GORILLAGEAR Studio 001** for our real studio. It's for planning: it doesn't move or switch anything real. Your room is kept in the browser you made it in. The link goes away while anything is recording.
+**The controller stays with the presenter.** On Windows with a second screen, open the script there with **On the other screen**, and the controller works it whatever you click on the laptop. Studio's own window leaves the controller alone. With one screen, everything works as before.
 
-**The prompter's front page is the right way up on your iPad, phone or computer**, even when the prompter's own screen is flipped for the glass.
+**Your laptop stays the right way up** when the script on the second screen is flipped for the glass.
 
-Tried with automatic tests and a pretend iPad. It hasn't been tried yet on a real iPad or Raspberry Pi.
+**The newest 3D room**: shelves you build to your own size, LED strips that fix onto shelves, desks and walls, and a radio, Gorilla FM, with fourteen free tracks. The radio is off until you switch it on, and goes silent when Studio reads or records. The room leaves a game controller alone.
 
-It has PiPrompter 0.49.1, Multicam 0.52.0 and AnySync 0.28.0 inside.
+Tried with automatic tests, a pretend controller and pretend screens. It hasn't been tried yet with a real controller on two real screens.
+
+It has PiPrompter 0.49.2, Multicam 0.52.0 and AnySync 0.28.0 inside.
+
+**New in 0.40.1:** **a 3D room builder**, on the menu as **3D room**, for planning a room with its cameras and lights. It doesn't move or switch anything real. **The prompter's front page is the right way up on your iPad, phone or computer**, even when the prompter's own screen is flipped for the glass.
 
 **New in 0.40.0:** **a script that is on your other machine opens here too**, and Studio tells you which machine to turn on if it can't fetch it. An iPad needs the newest Studio app for this as well. **Claude sees every connected iPad, phone and computer.** **A USB adapter with no microphone in it says "Waiting for a mic"**: say something and it clears. **Cameras are found on the Pi's own hotspot**, even while the Pi is on another Wi-Fi. **DJI cameras** have ISO on auto exposure, exposure compensation, and stabilisation and field of view under the picture, and their Wi-Fi password needs typing only once. On a real DJI Action 5 Pro, only reading its settings has been tried.
 
@@ -76,11 +80,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.40.1.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.40.2.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.40.1-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.40.1-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.40.2-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.40.2-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.40.1-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.40.1-pi.tar.gz`, then `GORILLAGEAR-Studio-0.40.1-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.40.2-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.40.2-pi.tar.gz`, then `GORILLAGEAR-Studio-0.40.2-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 

@@ -21,7 +21,7 @@ h1,h2,p { margin:0; }
 .pt h1 { font-size:21px; }
 .tag { font-size:13px; font-weight:600; color:var(--accent-text); background:var(--raised); border-radius:12px; padding:3px 10px; }
 .top > p { color:var(--muted); font-size:14px; line-height:1.35; flex:1 1 240px; min-width:0; }
-.tops { display:flex; gap:8px; margin-left:auto; }
+.tops { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-left:auto; max-width:100%; }
 
 .cols { flex:1; min-height:0; display:flex; gap:14px; padding:0 14px 14px; }
 aside { width:360px; flex:none; overflow:auto; display:flex; flex-direction:column; gap:6px; scrollbar-width:thin; scrollbar-color:var(--raised-2) transparent; }
@@ -387,3 +387,13 @@ header.top .back:hover { background:var(--line); }
 
 /* Hire links switched off in Studio: nothing here speaks of hire. */
 [data-hire="off"] :is(#hire-open, #f-hire, label:has(> #p-hire-cam), label:has(> #p-hire-light)) { display:none !important; }
+
+.pad { cursor:default; color:var(--ok, #56d38a); }
+.keys .pad-keys b { font-weight:700; }
+.pad-off { display:none; color:var(--muted); }
+[data-pad="off"] .pad-keys { display:none; }
+[data-pad="off"] .pad-off { display:block; }
+[data-pad="none"] .pad-keys, [data-pad="none"] .pad-off { display:none; }
+#mute-says { display:inline-block; max-width:24ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; }
+/* The line of buttons at the top wraps where the window is narrow, and the tune's name is cut shorter there. */
+@media (max-width:820px) { #mute-says { max-width:15ch; } }
