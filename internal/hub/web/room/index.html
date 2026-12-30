@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-tunes="" data-studio="GORILLAGEAR Studio 001" data-back="/">
+<html lang="en" data-tunes="radio" data-studio="GORILLAGEAR Studio 001" data-back="/" data-pad="none">
 <head>
 <meta charset="utf-8">
 <title>Room builder</title>
@@ -14,7 +14,8 @@
   <p>Build your room, then set up cameras and lights in it and see each shot. Nothing here touches Studio or your real lights.</p>
   <div class="tops">
   <button id="hire-open" class="top hire" type="button" title="Everything in the room that GORILLAGEAR hires out, with day prices">Hire this set-up</button>
-  <button id="mute" class="top" type="button" aria-pressed="true" title="Music on or off (M)"><span aria-hidden="true">♪</span> <span id="mute-says">Music on</span></button>
+  <span id="pad" class="top pad" hidden>Controller on</span>
+  <button id="mute" class="top" type="button" aria-pressed="true" title="Music on or off (M)"><span aria-hidden="true">♪</span> <span id="mute-says">Gorilla FM</span></button>
   <button id="skip" class="top" type="button" title="Play the next tune">Next tune</button>
   <details class="menu">
     <summary>Display</summary>
@@ -65,6 +66,14 @@
       <p><kbd>C</kbd> look through the camera, and back</p>
       <p><kbd>L</kbd> lock or unlock the furniture</p>
       <p><kbd>M</kbd> music on or off</p>
+      <p class="pad-off">This screen doesn't let the page see a game controller.</p>
+      <p class="pad-keys"><b>With an Xbox controller</b></p>
+      <p class="pad-keys"><kbd>LB</kbd> <kbd>RB</kbd> choose the piece before or after</p>
+      <p class="pad-keys"><kbd>Left stick</kbd> move it, <kbd>✛</kbd> up and down raise and lower it</p>
+      <p class="pad-keys"><kbd>Right stick</kbd> turn and tip the room, <kbd>LT</kbd> <kbd>RT</kbd> zoom</p>
+      <p class="pad-keys"><kbd>A</kbd> sit or stand, switch a light, look through a camera</p>
+      <p class="pad-keys"><kbd>X</kbd> turn it, <kbd>Y</kbd> duplicate it, <kbd>B</kbd> let go</p>
+      <p class="pad-keys"><kbd>View</kbd> undo, <kbd>Menu</kbd> reset the view</p>
       <p><kbd>Esc</kbd> let go, or back to the room</p>
     </div>
   </details>
@@ -144,6 +153,21 @@
         <label id="f-seat">Seat height, m<input id="p-seat" type="number" min="0.1" max="1.5" step="0.05"></label>
         <p class="hint">Drop a person on a sofa or chair and they sit down in a proper place, facing the right way. A ring shows where.</p>
       </div>
+      <div id="f-built">
+        <div class="row3">
+          <label>Shelves<input id="p-shelves" type="number" min="1" max="10" step="1"></label>
+          <label>Sections<input id="p-cols" type="number" min="1" max="6" step="1"></label>
+          <label class="tick"><input id="p-back" type="checkbox"> Back panel</label>
+        </div>
+        <label>LED strips<select id="p-led"></select></label>
+      </div>
+      <div id="f-led">
+        <div class="ticks" id="f-led-on"><label class="tick"><input id="p-led-on" type="checkbox"> Switched on</label></div>
+        <label>LED brightness <b id="p-led-power-says"></b><input id="p-led-power" type="range" min="5" max="100" step="1"></label>
+        <div id="f-glow" class="colour"><span>LED colour</span><div id="glows" class="swatches boxes" aria-label="LED colour"></div></div>
+        <label id="f-side">Runs along<select id="p-side"><option value="front">The front edge</option><option value="back">The back, to light the wall</option></select></label>
+        <p class="hint" id="led-hint"></p>
+      </div>
       <div id="f-colour" class="colour">
         <span>Colour</span>
         <div id="boxes" class="swatches boxes" aria-label="Colour"></div>
@@ -221,7 +245,7 @@
     <ul id="unsure" class="unsure"></ul>
     </div>
   </details>
-  <p class="credit">Furniture models are from Kenney's Furniture Kit and the jointed figure is from KayKit, both free for anyone to use (CC0). The sounds are from Studio's own free sound effects (CC0). People, cameras, lights, doors and windows are drawn here. "Load GORILLAGEAR Studio 001" shows GORILLAGEAR's own studio, from its 3D model. The 3D drawing is done by three.js (MIT).</p>
+  <p class="credit">Furniture models are from Kenney's Furniture Kit and the jointed figure is from KayKit, both free for anyone to use (CC0). The sounds are from Studio's own free sound effects (CC0). The music on Gorilla FM is free for anyone to use (CC0): eleven tracks from Soundza's SoundKit, and "City Sunshine", "Screen Saver" and "Study and Relax" by Kevin MacLeod, from FreePD. People, cameras, lights, doors and windows are drawn here. "Load GORILLAGEAR Studio 001" shows GORILLAGEAR's own studio, from its 3D model. The 3D drawing is done by three.js (MIT).</p>
 </aside>
 <main>
   <div class="bar">

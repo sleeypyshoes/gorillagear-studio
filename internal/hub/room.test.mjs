@@ -71,11 +71,26 @@ try {
   page = await open(1280, 800);
   const asked = [];
   page.on('request', (r) => asked.push(new URL(r.url())));
+  // A game controller is plugged in with a button held down: in Studio it is the presenter's, for the prompter, so this page leaves it alone
+  await page.addInitScript(() => { window.padAsked = 0; navigator.getGamepads = () => { window.padAsked++; return [{ index: 0, connected: true, id: 'Xbox Wireless Controller', mapping: 'standard', axes: [1, 0, 1, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: true, value: 1 })) }]; }; });
   const [answer] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === '/room/'), page.click('.rail a.ri[href="/room/"]')]);
   assert.match(answer.headers()['content-security-policy'], /script-src 'self'/, 'the page is under the rules');
   await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
   assert.equal(await seen(page, '#back'), 1, 'a way back');
-  assert.equal(await seen(page, '#mute') + await seen(page, '#skip') + await seen(page, '#build'), 0, 'no music, and no Claude');
+  assert.equal(await seen(page, '#build'), 0, 'no Claude');
+  // The radio: only music that is free for anyone to use, every tune of it there, and Next moves on
+  assert.equal(await seen(page, '#mute') + await seen(page, '#skip'), 2, 'the radio and its Next');
+  const tunes = new Set();
+  for (let i = 0; i < 14; i++) { await page.click('#skip'); tunes.add(await page.locator('#mute-says').textContent()); }
+  assert.equal(tunes.size, 14, 'fourteen tunes in turn');
+  assert.ok([...tunes].every((t) => t.startsWith('Gorilla FM: ') && !/elevator|whiskey|alley/i.test(t)), [...tunes].join(', '));
+  for (const gone of ['waiting-music', 'whiskey-waltz', 'alley-catz']) assert.equal((await fetch(`${home}room/sounds/${gone}.mp3`)).status, 404, `${gone} is not in Studio`);
+  await page.click('#mute');
+  assert.equal(await page.locator('#mute-says').textContent(), 'Radio off');
+  // Shelves built to size, and LED strips, are on the shelf
+  await page.fill('#shelf-find', 'led strip');
+  assert.deepEqual(await page.locator('#shelf button').filter({ visible: true }).allTextContents().then((all) => all.map((t) => t.trim())), ['Shelves with LED strips', 'LED strip']);
+  await page.fill('#shelf-find', '');
   assert.equal(await seen(page, '#hire-open'), 1);
   assert.ok(await page.locator('#shelf').getByText('GORILLAGEAR kit').count());
   await page.click('#example');
@@ -83,9 +98,16 @@ try {
   await page.waitForTimeout(2500); // the models come in, and the room is kept a moment after the last change
   const pieces = await inRoom(page);
   await picture(page, '4-room');
+  assert.equal(await page.evaluate(() => window.padAsked), 0, 'the controller was never read');
+  assert.equal(await seen(page, '#pad'), 0);
+  await page.click('.menu:has(.pad-keys) summary');
+  assert.equal(await seen(page, '.pad-keys') + await seen(page, '.pad-off'), 0, 'and Keys says nothing of one');
+  await page.keyboard.press('Escape');
+  await page.click('.menu:has(.pad-keys) summary');
   assert.ok(!asked.some((u) => u.origin !== new URL(home).origin), 'nothing asked of anywhere else');
   assert.ok(!asked.some((u) => u.pathname.startsWith('/api/') && !u.pathname.startsWith('/api/state')), 'nothing asked of Studio');
-  assert.ok(asked.some((u) => u.pathname.endsWith('.glb')) && asked.some((u) => u.pathname.endsWith('.mp3') || u.pathname.includes('/room/sounds/')) || asked.some((u) => u.pathname.endsWith('.glb')), 'the models came');
+  assert.ok(asked.some((u) => u.pathname.endsWith('.glb')), 'the models came');
+  assert.ok(asked.filter((u) => u.pathname.startsWith('/room/sounds/radio/')).length >= 14, 'the tunes came');
   await page.reload();
   await page.waitForFunction((n) => document.querySelectorAll('#pieces li').length === n, pieces, { timeout: 30000 });
   // GORILLAGEAR's own studio, from its model, and the view cube beside it
