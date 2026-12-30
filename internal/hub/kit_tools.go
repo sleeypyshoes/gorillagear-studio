@@ -568,7 +568,7 @@ func (a asker) setAir(ctx context.Context, args struct {
 		}
 	}
 	if id == "" {
-		return nil, mcp.Refusal("There is no such blind, fan or air conditioner. These are there: " + cmp.Or(strings.Join(names, ", "), "none yet; the person adds them from Home Assistant on the Room page") + ".")
+		return nil, mcp.Refusal("There is no such blind, fan or air conditioner. These are there: " + cmp.Or(strings.Join(names, ", "), "none yet: find_kit looks for them in Home Assistant and add_kit adds one") + ".")
 	}
 	send := object{}
 	if args.Stop {
