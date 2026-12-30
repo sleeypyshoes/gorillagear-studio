@@ -23,8 +23,11 @@ type Joined struct {
 	Kind    string   `json:"kind"`
 	Seen    int64    `json:"seen"`
 	Address string   `json:"address,omitempty"`
-	Studio  bool     `json:"studio"` // a Studio of its own, linked to this one
-	You     bool     `json:"you"`    // the page is open on it
+	Studio  bool     `json:"studio"`       // a Studio of its own, linked to this one
+	You     bool     `json:"you"`          // the page is open on it
+	On      string   `json:"on,omitempty"` // what it has on its screen: shown.go
+	Awake   bool     `json:"awake,omitempty"`
+	Slept   int64    `json:"slept,omitempty"` // when it was last heard, if it was awake since Studio started
 	// how it is, if it says so and is here now
 	Power *suite.Power `json:"power,omitempty"`
 	Heat  *suite.Heat  `json:"heat,omitempty"`
@@ -119,7 +122,7 @@ func (h *Hub) joined(r *http.Request) []Joined {
 		for _, d := range h.visited() {
 			rows = append(rows, Joined{IDs: []string{d.ID}, Name: d.Name, Kind: d.Kind, Seen: d.Seen, Address: d.Address})
 		}
-		return h.withCondition(asDevices(rows))
+		return h.withPages(h.withCondition(asDevices(rows)))
 	}
 	you := ""
 	if r != nil { // an AI asks from no device
@@ -129,7 +132,7 @@ func (h *Hub) joined(r *http.Request) []Joined {
 	for _, d := range list {
 		rows = append(rows, Joined{IDs: []string{d.ID}, Name: d.Name, Kind: d.Kind, Seen: d.Seen, Address: d.Address, Studio: d.Studio, You: you != "" && d.ID == you})
 	}
-	return h.withCondition(asDevices(rows))
+	return h.withPages(h.withCondition(asDevices(rows)))
 }
 
 // hello is a device's page saying what it is, once each time it opens. A linked Studio says it too.

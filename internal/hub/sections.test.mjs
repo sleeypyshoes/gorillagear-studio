@@ -118,6 +118,7 @@ if (process.argv[2] === 'stand-in') { // an app: it says how it was started, and
     version = '0.9.1'; update = { done: '0.9.1' };
     await page.getByText('Studio is now 0.9.1.').waitFor();
     assert.equal(await page.evaluate(() => window.before), undefined, 'the page is the new one too');
+    {
     // Windows with a second screen: the script goes there, unless this one was picked, and the controller stays with it
     const wide = await browser.newContext({ viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0.0.0' });
     await wide.addInitScript(() => { localStorage.setItem('showme', '1'); Object.defineProperty(Screen.prototype, 'isExtended', { get: () => !window.oneScreen, configurable: true }); });
@@ -145,6 +146,29 @@ if (process.argv[2] === 'stand-in') { // an app: it says how it was started, and
     assert.deepEqual(allows.find((x) => x[0] === 'multicam'), ['multicam', false, true]);
     assert.ok(allows.filter((x) => x[0].startsWith('piprompter')).every((x) => x[1] && x[2]));
     await wide.close();
+    }
+    {
+    // Windows with a second screen: the controller is for the script there, so the Cameras page has none, opened before it was plugged in or after
+    const wide = await browser.newContext({ viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/140.0.0.0' });
+    await wide.addInitScript(() => { window.two = false; Object.defineProperty(Screen.prototype, 'isExtended', { get: () => window.two, configurable: true }); });
+    const desk = await wide.newPage(), sent = [];
+    await desk.route('**/api/apps/piprompter/open', (route) => { sent.push(route.request().postDataJSON().screen); return route.fulfill({ json: {} }); });
+    await desk.goto(home);
+    await desk.waitForSelector('.rail');
+    await desk.keyboard.press('Escape');
+    const allows = async (app) => { await desk.waitForFunction((x) => [...document.querySelectorAll('#frames iframe')].some((f) => f.dataset.name.startsWith(x)), app); return desk.evaluate((x) => { const f = [...document.querySelectorAll('#frames iframe')].find((y) => y.dataset.name.startsWith(x)); return ['gamepad', 'window-management'].map((y) => f.allow.includes(y)); }, app); };
+    await desk.click('.rail [data-to=cameras]');
+    assert.deepEqual(await allows('multicam'), [true, true], 'one screen: as before');
+    await desk.evaluate(() => { window.two = true; });
+    await desk.click('.rail [data-to=prompter]');
+    assert.deepEqual(await allows('piprompter'), [true, true]);
+    await desk.getByRole('button', { name: 'Script full screen', exact: true }).click();
+    await desk.waitForFunction(() => ![...document.querySelectorAll('#frames iframe')].some((f) => f.dataset.name === 'multicam'));
+    await desk.click('.rail [data-to=cameras]');
+    assert.deepEqual(await allows('multicam'), [false, true]);
+    assert.deepEqual(sent, [2]);
+    await wide.close();
+    }
 
     assert.deepEqual(errors, []);
     console.log('ok');

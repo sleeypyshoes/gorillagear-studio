@@ -32,7 +32,7 @@ export function addDevice({ call, theme, here, linked, settings, waiting, answer
   const leaving = () => `Hides in ${left} second${left === 1 ? '' : 's'}`;
   const runs = () => what === 'computer' || what === 'pi';
   const app = () => what === 'phone' || what === 'tablet'; // it only joins in, or runs a Studio of its own with the app
-  const joined = () => app() && join.name !== join.address ? `the ${join.name}` : join.machine; // a phone's own name is only its model
+  const joined = () => join.called ? join.called : app() && join.name !== join.address ? `the ${join.name}` : join.machine; // a phone's own name is only its model
   const could = () => here.here && (runs() || app());
 
   const b = (does, words, look = 'b', more = '') => `<button class="${look}" data-add="${does}"${more}>${words}</button>`;
@@ -71,11 +71,11 @@ export function addDevice({ call, theme, here, linked, settings, waiting, answer
   // Something with a Studio of its own. The two find each other.
   function studios() {
     if (!here.here) return `<p class="m">Two Studios are connected on the machine itself, not from here.</p>`;
-    if (join?.which) return `${copyWhich(joined(), here.machine.name, 'copygo')}<div class="opts">${b('justjoin', 'Only connect them, copy nothing', 'b q')}</div>`;
+    if (join?.which) return `${copyWhich(joined(), nameOf(here.machine), 'copygo')}<div class="opts">${b('justjoin', 'Only connect them, copy nothing', 'b q')}</div>`;
     if (join?.copy?.get) return copyStep(join.copy);
     if (join?.copying) return '<p class="m" role="status">One moment</p>';
     if (join?.state === 'waiting') return `<div class="add-say"><h2>Press Allow on ${esc(joined())}</h2><p>On its screen, or on a device that’s already in there. It shows this number:</p><output class="add-pin add-num" style="--len:2">${esc(join.number)}</output>${b('stopjoin', 'Stop')}</div>`;
-    if (join?.state === 'in') return `<div class="add-say">${px('tick', 5)}<h2>Connected to ${esc(joined())}</h2><p class="m">${join.beside ? 'It’s on Home, under Where Studio runs. Its projects and settings are its own: bring a shoot over with “Fetch from another device”, in Projects.' : 'Your projects and settings are the same on both.'}</p></div>`;
+    if (join?.state === 'in') return `<div class="add-say">${px('tick', 5)}<h2>Connected to ${esc(joined())}</h2><p class="m">${join.beside ? 'It’s on Home, under Servers. Its projects and settings are its own: bring a shoot over with “Fetch from another device”, in Projects.' : 'Your projects and settings are the same on both.'}</p></div>`;
     const list = (found || []).filter((f) => isPhone(f) === app()).map((f) => `<li class="dev">${pictureOf(f, 3)}<div><b>${esc(nameOf(f))}</b><span class="m">${f.linked ? 'Connected' : isPhone(f) ? 'On your Wi-Fi' : KINDS[kindOfMachine(f)][1]}</span></div>${f.linked ? '' : b('join', 'Connect', 'b p', ` data-address="${esc(f.address)}" data-name="${esc(nameOf(f))}"`)}</li>`).join('');
     const none = !found ? '<p class="m" role="status">Looking on your Wi-Fi…</p>' : list ? '' : app() ? `<p class="m">Open the Studio app on the ${what} and choose Run Studio on it. There, press Add a device, then Let them in. It then shows here.</p>` : `<p class="m" role="status">None found yet. Studio has to be open on it, on the same Wi-Fi${what === 'computer' ? ', with “Use from other devices” turned on in its Settings' : ''}. Still looking.</p>`;
     const old = here.linked && !app() ? '<p class="m">This machine shares its projects and settings with one already. Another one keeps its own.</p>' : '';
@@ -129,7 +129,7 @@ ${linked && !runs() && !(app() && join) ? `<div class="seg two-up add-which" rol
     while (join === mine) {
       Object.assign(mine, got);
       if (got.state === 'in') { done(); draw(); return; }
-      if (got.state !== 'waiting') { mine.error = got.state === 'no' ? `Someone pressed Not now on ${mine.machine}.` : 'Nobody answered in time. Press Connect to ask again.'; draw(); return; }
+      if (got.state !== 'waiting') { mine.error = got.state === 'no' ? `Someone pressed Not now on ${mine.called || mine.machine}.` : 'Nobody answered in time. Press Connect to ask again.'; draw(); return; }
       if (mine.shown !== got.number) { mine.shown = got.number; draw(); }
       await new Promise((ok) => setTimeout(ok, 1500));
       if (join === mine) got = await call('/api/join');

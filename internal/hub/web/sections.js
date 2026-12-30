@@ -20,7 +20,9 @@ const TRIES = 2; // times a part that stopped is started again by itself
 const frames = new Map(); // name -> { el, url, state: 'starting' | 'open' | 'stopped', why, tries }
 const ALLOW = 'autoplay; clipboard-write; fullscreen; gamepad; screen-wake-lock; window-management';
 
-/** With a second screen the controller is the presenter's, for the prompter there. The prompter's own pages see to that themselves. */
+/** With a second screen on Windows the controller is the presenter's, for the prompter there. The prompter's own pages see to that
+ * themselves, and need window-management for it: without that a page in a frame isn't told of the second screen. */
+const twoScreens = () => /Windows/.test(navigator.userAgent) && window.screen.isExtended === true;
 const padsFor = (app) => (app === 'multicam' && twoScreens() ? ALLOW.replace(' gamepad;', '') : ALLOW);
 
 /** Which frame a section shows. The prompter has two: its own screen, and the remote that runs it. */
@@ -28,7 +30,6 @@ const frameName = (s, ui) => (s.app === 'piprompter' ? `piprompter-${ui.way}` : 
 
 /** Whether the script goes to the other screen, where there are two: it does until this one is picked, and the last pick is kept. */
 const onOther = () => localStorage.getItem('script-screen') !== 'this';
-const twoScreens = () => /Windows/.test(navigator.userAgent) && window.screen.isExtended === true; // only there can the prompter's window be put on one
 
 /** Which screen that is. The prompter counts the main one as 1. Its corner is at 0, but for a taskbar or a Dock. */
 function scriptScreen() {
@@ -60,7 +61,8 @@ export function sectionPage(s, ui, here) {
   const way = (id, name) => `<button data-do="way" data-to="${id}" aria-pressed="${ui.way === id}">${name}</button>`;
   const other = here.windows && twoScreens() ? `<button class="b" data-do="script" data-swap="1">${onOther() ? 'On this screen' : 'On the other screen'}</button>` : '';
   const screen = here.here ? `<button class="b" data-do="script">${icon.full}<span>Script full screen</span></button>${other}` : '';
-  return `<div class="sec-bar"><div class="seg two-up" role="group" aria-label="Which one"><span class="thumb" style="transform:translateX(${ui.way === 'remote' ? 100 : 0}%)" aria-hidden="true"></span>${way('prompter', 'Prompter')}${way('remote', 'Remote')}</div><div class="opts">${screen}</div></div>${body}`;
+  const where = `<button class="b" data-do="whereto">${icon.tablet || icon.full}<span>Choose screens</span></button>`;
+  return `<div class="sec-bar"><div class="seg two-up" role="group" aria-label="Which one"><span class="thumb" style="transform:translateX(${ui.way === 'remote' ? 100 : 0}%)" aria-hidden="true"></span>${way('prompter', 'Prompter')}${way('remote', 'Remote')}</div><div class="opts">${where}${screen}</div></div>${body}`;
 }
 
 async function open(name, s, ui, { call, show }) {

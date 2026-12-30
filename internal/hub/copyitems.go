@@ -149,7 +149,7 @@ func (h *Hub) copyItems(ctx context.Context, groups []string, open bool) (map[st
 			}
 		}
 		if err := h.aiItems(put); err != nil {
-			failed[copyAccounts] = "The AIs' keys couldn't be read on " + h.Machine + "."
+			failed[copyAccounts] = "The AIs' keys couldn't be read on " + h.name() + "."
 		}
 	}
 	if slices.Contains(groups, copyPlugins) {
@@ -409,7 +409,7 @@ func (h *Hub) removeAccounts(ctx context.Context) error {
 		}
 	}
 	if len(left) > 0 {
-		return problem(http.StatusConflict, "Not everything came off %s, so don't hand it over yet. %s", h.Machine, strings.Join(left, " "))
+		return problem(http.StatusConflict, "Not everything came off %s, so don't hand it over yet. %s", h.name(), strings.Join(left, " "))
 	}
 	return nil
 }

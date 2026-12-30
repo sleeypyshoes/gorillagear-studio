@@ -92,7 +92,7 @@ func (a asker) adjustSync(ctx context.Context, args struct {
 		return nil, errNoAnySync
 	}
 	if older(app.Version, movesFrom) {
-		return nil, mcp.Refusal(fmt.Sprintf("AnySync %s on %s is too old for that: it needs %s or newer. Tell the person to update it there.", app.Version, a.Machine, movesFrom))
+		return nil, mcp.Refusal(fmt.Sprintf("AnySync %s on %s is too old for that: it needs %s or newer. Tell the person to update it there.", app.Version, a.name(), movesFrom))
 	}
 	made := lastSynced(s.Dir)
 	if made.IsZero() {

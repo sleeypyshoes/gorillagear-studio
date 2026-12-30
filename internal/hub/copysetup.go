@@ -252,7 +252,7 @@ func (h *Hub) copyAsked(r *http.Request) (copyKey, error) {
 	defer c.mu.Unlock()
 	c.tidy()
 	if _, refused := c.no[a.from]; refused {
-		return copyKey{}, problem(http.StatusTooManyRequests, "Someone pressed Not now on %s. Try again in a couple of minutes.", h.Machine)
+		return copyKey{}, problem(http.StatusTooManyRequests, "Someone pressed Not now on %s. Try again in a couple of minutes.", h.name())
 	}
 	// One that starts again has one question, not two.
 	c.asks = slices.DeleteFunc(c.asks, func(o *copyAsk) bool {
@@ -265,7 +265,7 @@ func (h *Hub) copyAsked(r *http.Request) (copyKey, error) {
 		}
 	}
 	if still >= copyMost {
-		return copyKey{}, problem(http.StatusTooManyRequests, "Too many devices are asking %s just now. Try again in a few minutes.", h.Machine)
+		return copyKey{}, problem(http.StatusTooManyRequests, "Too many devices are asking %s just now. Try again in a few minutes.", h.name())
 	}
 	c.asks = append(c.asks, a)
 	return copyKey{ID: a.ID, Key: key.PublicKey().Bytes()}, nil
@@ -349,7 +349,7 @@ func (h *Hub) copyAnswer(id string, yes, keys bool, by string, local bool) error
 	}
 	// It is signed in here, but the yes has to come from somebody at this end.
 	if !local && by == a.from {
-		return problem(http.StatusForbidden, "Press Allow on %s itself, or on another device that's already in.", h.Machine)
+		return problem(http.StatusForbidden, "Press Allow on %s itself, or on another device that's already in.", h.name())
 	}
 	if !yes {
 		if a.state = "no"; c.no == nil {
@@ -425,7 +425,7 @@ func (h *Hub) copyPack(a *copyAsk, groups []string) {
 	defer h.copying.mu.Unlock()
 	if err != nil {
 		log.Printf("packing the set-up: %v", err)
-		a.state, a.why = "failed", "It couldn't be put together on "+h.Machine+". Try again."
+		a.state, a.why = "failed", "It couldn't be put together on "+h.name()+". Try again."
 		return
 	}
 	a.state, a.sealed, a.at = "ready", sealed, time.Now()
@@ -646,7 +646,7 @@ func (h *Hub) copyStart(r *http.Request) error {
 		return err
 	}
 	if !isLocal(r) {
-		return problem(http.StatusForbidden, "Do that on %s itself, as accounts are copied.", h.Machine)
+		return problem(http.StatusForbidden, "Do that on %s itself, as accounts are copied.", h.name())
 	}
 	if ask.Groups == nil {
 		ask.Groups = copyGroups
@@ -706,7 +706,7 @@ func (h *Hub) copyMatched(r *http.Request) error {
 		return err
 	}
 	if !isLocal(r) {
-		return problem(http.StatusForbidden, "Do that on %s itself, as accounts are copied.", h.Machine)
+		return problem(http.StatusForbidden, "Do that on %s itself, as accounts are copied.", h.name())
 	}
 	c := &h.copying
 	c.mu.Lock()
@@ -1110,10 +1110,11 @@ func (h *Hub) accountsOff(ctx context.Context) error {
 // ---- What the page shows
 
 type copySource struct {
-	ID   string `json:"id"`
-	Name string `json:"name"`
-	Kind string `json:"kind"`
-	Form string `json:"form,omitempty"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	Kind   string `json:"kind"`
+	Form   string `json:"form,omitempty"`
+	Called string `json:"called,omitempty"`
 }
 
 type copyKept struct {
@@ -1125,23 +1126,24 @@ type copyKept struct {
 }
 
 type copyState struct {
-	Here    bool         `json:"here"`
-	Machine string       `json:"machine"`
-	From    []copySource `json:"from"`
-	Get     *getting     `json:"get,omitempty"`
-	Kept    []copyKept   `json:"kept"`
-	Back    string       `json:"back,omitempty"`  // the machine that was copied from, if that can be undone
-	Offer   string       `json:"offer,omitempty"` // the linked machine, if nobody has said yet whether the two are to be the same
+	Here        bool         `json:"here"`
+	Machine     string       `json:"machine"`
+	From        []copySource `json:"from"`
+	Get         *getting     `json:"get,omitempty"`
+	Kept        []copyKept   `json:"kept"`
+	Back        string       `json:"back,omitempty"`         // the machine that was copied from, if that can be undone
+	OfferCalled string       `json:"offer_called,omitempty"` // the same, by the name a person gave it
+	Offer       string       `json:"offer,omitempty"`        // the linked machine, if nobody has said yet whether the two are to be the same
 }
 
 func (h *Hub) copyState(r *http.Request) copyState {
 	s := h.snapshot()
 	st := copyState{Here: isLocal(r), Machine: h.Machine, From: []copySource{}, Kept: []copyKept{}}
 	if s.Link != "" {
-		st.From = append(st.From, copySource{"other", cmp.Or(s.LinkName, "The other machine"), s.LinkKind, ""})
+		st.From = append(st.From, copySource{"other", cmp.Or(s.LinkName, "The other machine"), s.LinkKind, "", s.LinkCalled})
 	}
 	for _, b := range s.Beside {
-		st.From = append(st.From, copySource{b.ID, b.Name, b.Kind, b.Form})
+		st.From = append(st.From, copySource{b.ID, b.Name, b.Kind, b.Form, b.Called})
 	}
 	if !h.mayLetIn(r) {
 		return st
@@ -1154,7 +1156,7 @@ func (h *Hub) copyState(r *http.Request) copyState {
 	h.copying.mu.Unlock()
 	k := h.copiesNow()
 	if s.Link != "" && s.LinkName != "" && st.Here && !slices.Contains(k.Asked, s.LinkName) && !slices.ContainsFunc(k.Peers, func(p copyPeer) bool { return p.Name == s.LinkName }) {
-		st.Offer = s.LinkName
+		st.Offer, st.OfferCalled = s.LinkName, s.LinkCalled
 	}
 	for _, p := range k.Peers {
 		st.Kept = append(st.Kept, copyKept{p.ID, p.Name, p.Groups, p.At, p.Error})
@@ -1200,7 +1202,7 @@ func (h *Hub) copyRoutes(mux *http.ServeMux) {
 			return h.copySummary(r.Context()), nil
 		}
 		if !isLocal(r) {
-			return nil, problem(http.StatusForbidden, "Do that on %s itself.", h.Machine)
+			return nil, problem(http.StatusForbidden, "Do that on %s itself.", h.name())
 		}
 		var there copySummary
 		err := h.askSlow(r.Context(), ask.Machine, "/api/copy/what", map[string]string{"machine": "this"}, &there)
@@ -1215,7 +1217,7 @@ func (h *Hub) copyRoutes(mux *http.ServeMux) {
 	own := func(do func(r *http.Request) error) http.HandlerFunc {
 		return near(func(r *http.Request) (any, error) {
 			if !h.mayLetIn(r) {
-				return nil, problem(http.StatusForbidden, "Do that on %s itself.", h.Machine)
+				return nil, problem(http.StatusForbidden, "Do that on %s itself.", h.name())
 			}
 			return struct{}{}, do(r)
 		})

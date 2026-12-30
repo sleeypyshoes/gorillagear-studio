@@ -21,28 +21,33 @@ import (
 // PiPrompter knows nothing of that one, so it is asked itself.
 
 // far is another machine that runs Studio, and what an AI calls it.
-type far struct{ id, name, kind, form, base, token string }
+type far struct {
+	id, name    string
+	own         string // the name the network knows it by
+	kind, form  string
+	base, token string
+}
 
 // fars are the linked machine and those beside it. A phone's name is only its model, so those of one name get numbers.
 func (h *Hub) fars() []far {
 	s := h.snapshot()
 	var list []far
 	if s.Link != "" {
-		list = append(list, far{id: "other", name: h.linkedName(), kind: s.LinkKind, base: s.Link, token: s.LinkToken})
+		list = append(list, far{id: "other", name: h.linkedName(), own: s.LinkName, kind: s.LinkKind, base: s.Link, token: s.LinkToken})
 	}
 	for _, b := range s.Beside {
 		if b.Form == "" && strings.Contains(strings.ToLower(b.Name), "ipad") { // an older app says so only by its name
 			b.Form = "tablet"
 		}
-		list = append(list, far{id: b.ID, name: b.Name, kind: b.Kind, form: b.Form, base: b.Address, token: b.Token})
+		list = append(list, far{id: b.ID, name: cmp.Or(b.Called, b.Name), own: b.Name, kind: b.Kind, form: b.Form, base: b.Address, token: b.Token})
 	}
 	alike := func(name string) (n int) {
 		for _, b := range s.Beside {
-			if sameMachine(b.Name, name) {
+			if sameMachine(cmp.Or(b.Called, b.Name), name) {
 				n++
 			}
 		}
-		if sameMachine(name, h.Machine) || s.Link != "" && sameMachine(name, list[0].name) {
+		if h.isMe(name) || s.Link != "" && sameMachine(name, list[0].name) {
 			n++
 		}
 		return n
@@ -66,7 +71,7 @@ func (h *Hub) farCalled(on string) (far, bool) {
 		if sameMachine(on, f.name) {
 			return f, true
 		}
-		if sameMachine(on, f.kind) || sameMachine(on, sortOf(f.kind, f.form)) {
+		if sameMachine(on, f.own) || sameMachine(on, f.kind) || sameMachine(on, sortOf(f.kind, f.form)) {
 			alike = append(alike, f)
 		}
 	}
@@ -120,7 +125,7 @@ func (h *Hub) otherPrompters(ctx context.Context) []object {
 }
 
 func (h *Hub) prompterOn(ctx context.Context, f far) object {
-	o := object{"name": f.name, "type": sortOf(f.kind, f.form), "answering": false}
+	o := object{"name": f.name, "role": "server", "type": sortOf(f.kind, f.form), "answering": false}
 	st, err := h.stateOn(ctx, f.id)
 	if err != nil {
 		o["problem"] = err.Error()
@@ -165,9 +170,14 @@ func (h *Hub) devicesNow() []object {
 		if d.Studio && isOne(list, d) {
 			continue // told of as a machine
 		}
-		o := object{"name": d.Name, "kind": d.Kind, "last_opened_studio": time.UnixMilli(d.Seen).Format("2 January 15:04"), "runs": "nothing itself: it looks at the Studio on " + h.Machine}
+		o := object{"name": d.Name, "role": "client", "kind": d.Kind, "last_opened_studio": time.UnixMilli(d.Seen).Format("2 January 15:04"), "runs": "nothing itself: it looks at the Studio on " + h.name()}
+		if d.Awake {
+			o["awake"], o["shows"] = true, screenSaid(d.On)
+		} else if d.Slept > 0 {
+			o["awake"], o["asleep_since"] = false, time.UnixMilli(d.Slept).Format("15:04")
+		}
 		if d.Studio {
-			o["runs"] = "a Studio of its own, that " + h.Machine + " isn't connected to. To see or run it from here, the person presses Add a device on Home."
+			o["runs"] = "a Studio of its own, that " + h.name() + " isn't connected to. To see or run it from here, the person presses Add a device on Home."
 		}
 		if d.Power != nil || d.Heat != nil {
 			c := condition(Status{Power: d.Power, Heat: d.Heat})
@@ -184,7 +194,7 @@ func (h *Hub) devicesNow() []object {
 func isOne(list []far, d Joined) bool {
 	for _, f := range list {
 		u, err := url.Parse(f.base)
-		if err == nil && d.Address != "" && u.Hostname() == d.Address || sameMachine(d.Name, f.name) {
+		if err == nil && d.Address != "" && u.Hostname() == d.Address || sameMachine(d.Name, f.name) || sameMachine(d.Name, f.own) {
 			return true
 		}
 	}
@@ -206,7 +216,7 @@ func (h *Hub) besideNow(ctx context.Context, view func(Machine, []suite.App, []s
 		}
 		o := view(st.Machine, st.Apps, st.Shoots, st.Version, st.Status)
 		o["machine"], o["type"] = f.name, sortOf(f.kind, f.form)
-		o["note"] = "It runs a Studio of its own: its scripts, prompter and cameras aren't those of " + h.Machine + ". To see or do things on it, give its name as the machine."
+		o["note"] = "It runs a Studio of its own: its scripts, prompter and cameras aren't those of " + h.name() + ". To see or do things on it, give its name as the machine."
 		return o
 	})
 }

@@ -43,6 +43,7 @@ const KINDS = {
   "round table": ["Round table", "tableRound", 0.9, 0.9, 0.75, 0, "#8a6f52"],
   "bedside": ["Bedside table", "cabinetBedDrawerTable", 0.45, 0.4, 0.5, 0, "#9a7d5c"],
   "shelves": ["Shelves", "bookcaseOpen", 0.8, 0.35, 1.8, 0, "#9a7d5c"],
+  "shelving": ["Shelves, built to size", "", 1.2, 0.35, 1.8, 0, "#9a7d5c"],
   "cabinet": ["Cabinet", "bookcaseClosedWide", 1.2, 0.4, 1.0, 0, "#9a7d5c"],
   "tv unit": ["TV unit", "cabinetTelevisionDoors", 1.6, 0.4, 0.5, 0, "#9a7d5c"],
   "tv": ["TV", "televisionModern", 1.2, 0.12, 0.7, 0.5, "#22222a"],
@@ -53,6 +54,7 @@ const KINDS = {
   "books": ["Books", "books", 0.25, 0.15, 0.2, 0.75, "#a0584f"],
   "speaker": ["Speaker", "speaker", 0.25, 0.25, 1.0, 0, "#2c2c34"],
   "floor lamp": ["Floor lamp", "lampRoundFloor", 0.35, 0.35, 1.6, 0, "#d9cfae"],
+  "led strip": ["LED strip", "", 1.0, 0.03, 0.03, 0, "#a05bff"],
   "plant": ["Plant", "pottedPlant", 0.5, 0.5, 1.1, 0, "#4f8a55"],
   "rug": ["Rug", "rugRectangle", 2.0, 1.4, 0.02, 0, "#7a5f8f"],
   "round rug": ["Round rug", "rugRound", 1.5, 1.5, 0.02, 0, "#7a5f8f"],
@@ -119,9 +121,9 @@ const SHELF = [
     ["light", "LED panel", { type: "panel" }], ["light", "Tube light", { type: "tube", h: 0.17, power: 60 }], ["person", "Person"]]],
   ["Seats", [["sofa"], ["corner sofa"], ["armchair"], ["chair"], ["desk chair"], ["bed"]]],
   ["Tables", [["desk"], ["table"], ["coffee table"], ["round table"], ["bedside"]]],
-  ["Storage", [["shelves"], ["cabinet"], ["tv unit"]]],
+  ["Storage", [["shelving"], ["shelving", "Shelves with LED strips", { led: "shelves" }], ["shelves"], ["cabinet"], ["tv unit"]]],
   ["On top", [["tv"], ["monitor"], ["keyboard"], ["table lamp"], ["small plant"], ["books"], ["speaker"]]],
-  ["Around", [["floor lamp"], ["plant"], ["rug"], ["round rug"], ["block"]]],
+  ["Around", [["led strip"], ["floor lamp"], ["plant"], ["rug"], ["round rug"], ["block"]]],
 ];
 const GEAR = { camera: true, light: true };
 // Where what a camera points at sits in its shot: "thirds" chooses for itself, the rest name a row (top, middle,
@@ -196,6 +198,33 @@ function group() {
   mark(); draw();
 }
 
+// Shelves built to size: how many shelves, how many sections side by side, a back or none, and LED strips of their own.
+const LEDS = { none: "None", shelves: "Under each shelf", back: "Round the back, to light the wall" };
+const GLOWS = [["#a05bff", "Purple"], ["#4a7dff", "Blue"], ["#2fd0c4", "Teal"], ["#3fd06a", "Green"], ["#ffd23a", "Yellow"], ["#ff8a3c", "Orange"], ["#ff4a4a", "Red"], ["#ff6fb8", "Pink"], ["#ffe2b0", "Warm white"], ["#eaf2ff", "Cool white"]];
+const hex = (v, or) => (/^#[0-9a-f]{6}$/i.test(v || "") ? v.toLowerCase() : or);
+function built(p, more = {}) {
+  p.shelves = Math.round(num(more.shelves, 1, 10, 4));
+  p.cols = Math.round(num(more.cols, 1, 6, 1));
+  p.back = more.back !== false;
+  p.led = LEDS[more.led] ? more.led : "none";
+  p.glow = hex(more.glow, "#a05bff");
+  p.power = Math.round(num(more.power, 5, 100, 70));
+}
+// An LED strip is as long as its width. Dropped on furniture it fixes along that piece's front or back and goes where it goes.
+function stripped(p, more = {}) {
+  p.power = Math.round(num(more.power, 5, 100, 70));
+  p.on = more.on !== false;
+  p.fixed = Number.isInteger(more.fixed) && more.fixed > 0 ? more.fixed : 0;
+  p.side = more.side === "back" ? "back" : "front";
+}
+const boardOf = (p) => Math.min(0.03, p.w / 8, p.h / 8);
+// The top face of each board of built shelves, from the bottom one to the top, above the piece's foot.
+const levelsOf = (p) => { const t = boardOf(p), foot = Math.min(0.05, p.h / 6); return Array.from({ length: p.shelves + 1 }, (_, i) => foot + t + (p.h - t - foot) * i / p.shelves); };
+const shine = (colour, power) => `#${new THREE.Color(colour).multiplyScalar(0.55 + 0.45 * power / 100).getHexString()}`;
+// The pieces that glow with LEDs, in order: only the first eight light the room, the rest just glow.
+const ledLit = (p) => (p.kind === "shelving" && p.led !== "none") || (p.kind === "led strip" && p.on);
+const ledShines = (p) => ledLit(p) && state.pieces.filter(ledLit).indexOf(p) < 8;
+
 function piece(kind, more = {}) {
   if (!KINDS[kind]) kind = "block";
   const k = KINDS[kind], r = state.room, gear = GEAR[kind], fine = free({ kind }) ? 1 : 15;
@@ -250,6 +279,8 @@ function piece(kind, more = {}) {
     // Who or what they keep looking at, if anything.
     p.at = Number.isInteger(more.at) ? more.at : 0;
   }
+  if (kind === "shelving") built(p, more);
+  if (kind === "led strip") stripped(p, more);
   // A piece from somebody's own 3D model keeps that model's shape.
   if (typeof more.file === "string" && models[more.file]) p.file = more.file;
   p.x = round(num(more.x, 0, r.w, r.w / 2));
@@ -417,6 +448,7 @@ function faceAt(p) {
 const canPoint = (p) => !!GEAR[p.kind] || p.kind === "person";
 function follow() {
   seated();
+  fixedStrips();
   for (const p of state.pieces) { if (!p.at) continue; if (GEAR[p.kind]) aimAt(p); else if (p.kind === "person") faceAt(p); }
 }
 
@@ -497,6 +529,7 @@ function start3d() {
   renderer.setAnimationLoop((now) => {
     cast(now);
     glide(now);
+    pad(now);
     for (const p of state.pieces) {
       const g = three.nodes.get(p.id);
       if (!g) continue;
@@ -972,6 +1005,8 @@ const glow = (p) => p.on ? `#${new THREE.Color(p.colour).multiplyScalar(0.45 + 0
 function shape(p) {
   if (p.kind === "person") return person(p);
   if (GEAR[p.kind]) return gearShape(p, state.room.h - p.z, p.kind === "light" ? glow(p) : "");
+  if (p.kind === "shelving") return shelving(p);
+  if (p.kind === "led strip") return glowing(new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), new THREE.MeshBasicMaterial({ color: p.on ? shine(p.colour, p.power) : "#3a3848" })), 0, p.h / 2, 0);
   const file = p.file || KINDS[p.kind][1];
   if (file && models[file]) {
     const m = models[file].clone(true);
@@ -988,6 +1023,34 @@ function shape(p) {
   const b = new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), flat(p.colour, glass ? { transparent: true, opacity: 0.55 } : {}));
   b.position.y = p.h / 2;
   return b;
+}
+function glowing(b, x, y, z) { b.position.set(x, y, z); b.userData.glow = true; return b; }
+// Shelves built to size. The front is the open side.
+function shelving(p) {
+  const g = new THREE.Group(), t = boardOf(p), wood = flat(p.colour), dark = flat(`#${new THREE.Color(p.colour).multiplyScalar(0.7).getHexString()}`);
+  const board = (w, h, d, x, y, z, m = wood) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.add(b); };
+  const inner = Math.max(0.02, p.w - 2 * t), tops = levelsOf(p), foot = tops[0] - t, lit = p.led !== "none" && new THREE.MeshBasicMaterial({ color: shine(p.glow, p.power) });
+  board(t, p.h, p.d, -p.w / 2 + t / 2, p.h / 2, 0); board(t, p.h, p.d, p.w / 2 - t / 2, p.h / 2, 0);
+  for (const top of tops) board(inner, t, p.d, 0, top - t / 2, 0);
+  for (let c = 1; c < p.cols; c++) board(t, p.h - foot - 2 * t, p.d - 0.01, -inner / 2 + inner * c / p.cols, foot + (p.h - foot) / 2, 0.005);
+  if (foot > 0.01) board(inner, foot, 0.012, 0, foot / 2, p.d / 2 - 0.03, dark);
+  if (p.back) board(inner, p.h - foot, 0.008, 0, foot + (p.h - foot) / 2, -p.d / 2 + 0.004, dark);
+  if (lit && p.led === "shelves") for (const top of tops.slice(1)) g.add(glowing(new THREE.Mesh(new THREE.BoxGeometry(inner, 0.012, 0.012), lit), 0, top - t - 0.006, p.d / 2 - 0.03));
+  if (lit && p.led === "back") {
+    const z = -p.d / 2 - 0.008, up = p.h - foot - 0.06;
+    for (const x of [-p.w / 2 + 0.03, p.w / 2 - 0.03]) g.add(glowing(new THREE.Mesh(new THREE.BoxGeometry(0.012, up, 0.012), lit), x, foot + 0.03 + up / 2, z));
+    g.add(glowing(new THREE.Mesh(new THREE.BoxGeometry(p.w - 0.06, 0.012, 0.012), lit), 0, p.h - 0.03, z));
+  }
+  return g;
+}
+// The light LEDs throw: soft, all round, and never a shadow of its own.
+function ledLight(p, g) {
+  const add = (colour, power, x, y, z, share = 1) => { const l = new THREE.PointLight(colour, power / 100 * 0.3 * POWER * share, 5, 1.6); l.position.set(x, y, z); g.add(l); };
+  if (p.kind === "shelving") add(p.glow, p.power, 0, p.h * 0.6, p.led === "back" ? -p.d / 2 - 0.12 : p.d / 2 + 0.15);
+  else {
+    const n = Math.min(3, Math.max(1, Math.round(p.w / 1.2))), z = !p.fixed ? 0 : p.side === "back" ? -0.1 : 0.1;
+    for (let i = 0; i < n; i++) add(p.colour, p.power, p.w * ((i + 0.5) / n - 0.5), p.h / 2, z, 1 / n);
+  }
 }
 const kit = (p) => !free(p) && !!(p.file ? models[p.file] : models[KINDS[p.kind][1]]);
 // Whether a piece's colour shows: a model from the kit keeps its own colours.
@@ -1008,6 +1071,8 @@ function own(g) {
 function shapeKey(p) {
   const a = [p.kind, p.w, p.d, p.h, p.file || "", p.colour, kit(p)];
   if (p.kind === "person") a.push(...(model() ? ["dummy"] : [$("person").value, p.pose, p.seat]));
+  if (p.kind === "shelving") a.push(p.shelves, p.cols, p.back, p.led, p.glow, p.power, ledShines(p));
+  if (p.kind === "led strip") a.push(p.on, p.power, p.fixed ? p.side : "", ledShines(p));
   if (GEAR[p.kind]) a.push($("aims").checked, p.id === state.live, p.z, state.room.w, state.room.d);
   if (p.kind === "camera") a.push(p.lens, p.prompter);
   if (p.kind === "light") a.push(p.type, p.spread, p.power, p.on, p.stand, p.reach, state.room.h, $("shadows").checked);
@@ -1019,7 +1084,7 @@ function build(p) {
   g.add(body);
   g.userData.body = body;
   g.userData.mine = !kit(p) && !body.userData.actor;   // its shapes were made for it alone, so they go when it goes
-  body.traverse((o) => { if (o.isMesh) { o.castShadow = p.kind !== "window"; o.receiveShadow = true; } });
+  body.traverse((o) => { if (o.isMesh) { o.castShadow = p.kind !== "window" && !o.userData.glow; o.receiveShadow = !o.userData.glow; } });
   if (GEAR[p.kind]) {
     const head = g.userData.head = body.userData.head;
     g.userData.base = body.userData.base;
@@ -1031,7 +1096,7 @@ function build(p) {
     }
     if ($("aims").checked && (p.kind === "camera" || p.on)) g.add(g.userData.reach = reach(p));
   } else if (p.kind === "person") { g.userData.rig = body.userData.rig; g.userData.actor = body.userData.actor; }
-  else own(g);
+  else { own(g); if (ledShines(p)) ledLight(p, g); }
   return g;
 }
 function drop(g) {
@@ -1133,7 +1198,38 @@ function toWall(p) {
 }
 // Puts a piece's back left corner on a crossing of the squares, so furniture lines up with the walls and each other.
 // Only when it is moved: turning a piece, or changing its size, leaves it where it stands.
+// What a strip lights best from behind: the wall behind a desk or a screen.
+const BACKED = { desk: 1, table: 1, tv: 1, monitor: 1, bed: 1, sofa: 1, "corner sofa": 1, "tv unit": 1 };
+const hostFor = (p) => state.pieces.filter((q) => q !== p && !free(q) && !onWall(q) && !q.kind.endsWith("rug") && q.kind !== "led strip" && q.h > 0.15 && over(q, p.x, p.y)).sort((a, b) => a.w * a.d - b.w * b.d)[0];
+function fixStrip(p) {
+  const q = hostFor(p);
+  if (q) {
+    if (p.fixed === q.id) return;
+    p.fixed = q.id;
+    p.side = BACKED[q.kind] ? "back" : "front";
+    const under = q.kind === "shelving" ? levelsOf(q).at(-1) - boardOf(q) : q.kind === "tv" || q.kind === "monitor" ? q.h / 2 : q.h - 0.04;
+    p.z = round(Math.max(0, q.z + under - p.h));
+    tell(`Fixed along the ${p.side} of the ${q.name.toLowerCase()}. It goes where that goes. Drag it off to free it.`, 4500);
+    return;
+  }
+  p.fixed = 0;
+  const was = { x: p.x, y: p.y, turn: p.turn };
+  toWall(p);
+  if (Math.hypot(p.x - was.x, p.y - was.y) > 0.3) Object.assign(p, was);
+}
+// Every fixed strip sits on its piece's edge, as long as that piece is wide. A strip whose piece has gone is free again.
+function fixedStrips() {
+  for (const p of state.pieces) {
+    if (p.kind !== "led strip" || !p.fixed) continue;
+    const q = byId(p.fixed);
+    if (!q || q === p) { p.fixed = 0; continue; }
+    const t = rad(q.turn), off = p.side === "back" ? -(q.d / 2 + 0.02) : q.d / 2 - 0.03;
+    p.x = round(q.x - Math.sin(t) * off); p.y = round(q.y + Math.cos(t) * off);
+    p.turn = q.turn; p.w = round(Math.max(0.1, q.w - 0.06));
+  }
+}
 function snap(p) {
+  if (p.kind === "led strip") { fixStrip(p); return; }
   if (onWall(p)) { toWall(p); return; }
   const sq = square();
   if (!sq || free(p)) return;
@@ -1717,9 +1813,38 @@ function decode(n) {
   sound.decodeAudioData(b).then((a) => { clips[n] = a; }, () => {});
 }
 let sound = null;
+// Inside Studio (data-quiet names Studio's own state) the page must never be heard in a take: the laptop it is open on may be
+// recording its own microphone. So there the radio starts switched off, and while anything reads or records, or Studio doesn't
+// answer, nothing here makes a sound and the radio is switched off for good, until it is switched on again by hand.
+let hush = Boolean(HAS.quiet);
+function quiet(now) {
+  if (now === hush) return;
+  hush = now;
+  try { if (sound) { if (now) sound.suspend(); else sound.resume(); } } catch (e) { /* no sound here */ }
+  if (now && $("music").checked) { $("music").checked = false; tell("Studio is reading or recording, so the radio is off and the room is silent.", 5000); }
+  music();
+}
+async function listen() {
+  let busy = true;
+  try {
+    const answer = await fetch(HAS.quiet, { cache: "no-store" });
+    if (answer.ok) busy = ((await answer.json()).apps || []).some((a) => (a.busy || []).length > 0);
+  } catch (e) { /* no answer counts as busy */ }
+  quiet(busy);
+}
 // The music from Gorilla Box, quietly: one tune after another, and round again. A page may only make a sound
 // once it has been clicked or typed in, so it starts then if it couldn't start by itself.
-const TUNES = [["waiting-music", "Elevator music"], ["whiskey-waltz", "Whiskey Waltz"], ["alley-catz", "Alley Catz"]].filter(([file]) => (HAS.tunes || "").split(",").includes(file));
+// It is a little radio station: the Gorilla Box tunes where this copy has them, then chill tracks that are free for anybody
+// to use (CC0, from Soundza's SoundKit and FreePD), in a new order each visit, with a jingle between them.
+const RADIO = "Gorilla FM";
+const FREE = [["a-place-i-call-home", "A Place I Call Home"], ["casual-afternoon", "Casual Afternoon"], ["city-sunshine", "City Sunshine", "Kevin MacLeod"], ["first-light-particles", "First Light Particles"],
+  ["hot-spring-town", "Hot Spring Town"], ["magic-town", "Magic Town"], ["peaceful-days", "Peaceful Days"], ["prairie-nights", "Prairie Nights"], ["sand-castles", "Sand Castles"],
+  ["screen-saver", "Screen Saver", "Kevin MacLeod"], ["study-and-relax", "Study and Relax", "Kevin MacLeod"], ["summer-memories", "Summer Memories"], ["where-time-stands-still", "Where Time Stands Still"], ["where-was-i", "Where Was I"]];
+const TUNES = ((has) => [...[["waiting-music", "Elevator music"], ["whiskey-waltz", "Whiskey Waltz"], ["alley-catz", "Alley Catz"]].filter(([file]) => has.includes(file)),
+  ...(has.includes("radio") ? FREE.map(([file, title, by]) => [`radio/${file}`, title, by]) : [])])((HAS.tunes || "").split(","));
+// The first tune stays first. The rest come in a different order every time.
+for (let i = TUNES.length - 1; i > 1; i--) { const j = 1 + Math.floor(Math.random() * i); [TUNES[i], TUNES[j]] = [TUNES[j], TUNES[i]]; }
+const playing = () => `${TUNES[tuneAt][1]}${TUNES[tuneAt][2] ? `, by ${TUNES[tuneAt][2]}` : ""}`;
 const tune = new Audio();
 tune.preload = "auto";
 let tuneAt = 0;
@@ -1727,13 +1852,14 @@ let tuneWeb = null;   // only if this page may not play a music file: the same m
 const tuneFile = () => asset(`sounds/${TUNES[tuneAt][0]}.mp3`);
 function music() {
   if (!TUNES.length) return;
+  if (hush && $("music").checked) $("music").checked = false;
   const wanted = $("music").checked, on = wanted && !document.hidden, loud = num($("music-vol").value, 0, 100, 25) / 100 * 0.6;
-  if ($("mute").getAttribute("aria-pressed") !== String(wanted)) {
-    $("mute").setAttribute("aria-pressed", String(wanted));
-    $("mute-says").textContent = wanted ? "Music on" : "Music off";
-  }
+  if ($("mute").getAttribute("aria-pressed") !== String(wanted)) $("mute").setAttribute("aria-pressed", String(wanted));
+  const says = wanted ? `${RADIO}: ${TUNES[tuneAt][1]}` : "Radio off";
+  if ($("mute-says").textContent !== says) $("mute-says").textContent = says;
+  $("mute").title = wanted ? `${RADIO} is playing ${playing()}. Click to switch it off (M).` : `Switch ${RADIO} on (M)`;
   $("skip").hidden = !wanted;
-  $("skip").title = `Now: ${TUNES[tuneAt][1]}. Play the next tune.`;
+  $("skip").title = `Now: ${playing()}. Play the next tune.`;
   if (tuneWeb) {
     try {
       if (!sound) { sound = new AudioContext(); for (const n of Object.keys(files)) decode(n); }
@@ -1747,7 +1873,7 @@ function music() {
           if (n !== tuneAt) { music(); return; }
           const from = tuneWeb.from = sound.createBufferSource();
           from.buffer = clip;
-          from.onended = () => { if (tuneWeb.from === from) { tuneWeb.from = null; nextTune(); } };
+          from.onended = () => { if (tuneWeb.from === from) { tuneWeb.from = null; tuneEnded(); } };
           from.connect(tuneWeb.gain); from.start();
         }).catch(() => { tuneWeb.busy = false; });
       }
@@ -1757,14 +1883,23 @@ function music() {
   tune.volume = loud;
   if (on) tune.play().catch(() => {}); else tune.pause();
 }
+// A tune that plays to its end is followed by the station's jingle, then the next one.
+let tuneGap = 0;
+function tuneEnded() {
+  if ($("music").checked && !document.hidden) sfx("plucked-strings-jingle", 0.45);
+  clearTimeout(tuneGap);
+  tuneGap = setTimeout(nextTune, 1600);
+}
 // On to the next tune, and back to the first after the last.
 function nextTune() {
+  clearTimeout(tuneGap);
   tuneAt = (tuneAt + 1) % TUNES.length;
   if (tuneWeb) { const was = tuneWeb.from; tuneWeb.from = null; if (was) { try { was.stop(); } catch (e) { /* it had ended */ } } }
   else tune.src = tuneFile();
   music();
 }
 function loadMusic() {
+  if (HAS.quiet) { $("music").checked = false; listen(); setInterval(listen, 2000); }
   if (!TUNES.length) {
     // This copy has no music in it, so nothing offers any.
     for (const id of ["mute", "skip"]) $(id).hidden = true;
@@ -1772,19 +1907,21 @@ function loadMusic() {
     return;
   }
   tune.addEventListener("error", () => { if (!tuneWeb) { tuneWeb = {}; if (sound || navigator.userActivation?.hasBeenActive) music(); } });
-  tune.addEventListener("ended", nextTune);
+  tune.addEventListener("ended", tuneEnded);
   tune.src = tuneFile();
   music();
   for (const e of ["pointerdown", "keydown"]) addEventListener(e, music, { once: true });
   $("music").addEventListener("change", music);
   $("music-vol").addEventListener("input", music);
-  $("mute").addEventListener("click", () => { $("music").checked = !$("music").checked; music(); tell($("music").checked ? `Music on: ${TUNES[tuneAt][1]}.` : "Music off.", 2000); });
-  $("skip").addEventListener("click", () => { nextTune(); tell(`Now playing: ${TUNES[tuneAt][1]}.`, 2500); });
+  $("mute").addEventListener("click", () => {
+    if (hush) { tell("Studio is reading or recording, or isn't answering, so the radio stays off.", 4000); return; }
+    $("music").checked = !$("music").checked; music(); tell($("music").checked ? `${RADIO} on: ${playing()}.` : `${RADIO} off.`, 2500); });
+  $("skip").addEventListener("click", () => { nextTune(); tell(`Now playing on ${RADIO}: ${playing()}.`, 3000); });
   document.addEventListener("visibilitychange", music);
 }
 // Play one of them: how loud (1 is as recorded), after how many seconds, and how fast (which also lifts its pitch).
 function sfx(name, loud = 1, then = 0, rate = 1) {
-  if (!$("sound").checked) return;
+  if (!$("sound").checked || hush) return;
   try {
     if (!sound) { sound = new AudioContext(); for (const n of Object.keys(files)) decode(n); }
     const a = clips[name];
@@ -1797,7 +1934,7 @@ function sfx(name, loud = 1, then = 0, rate = 1) {
   } catch (e) { /* no sound here */ }
 }
 function blip(pitch, long = 0.07, then = 0) {
-  if (!$("sound").checked) return;
+  if (!$("sound").checked || hush) return;
   try {
     if (!sound) { sound = new AudioContext(); for (const n of Object.keys(files)) decode(n); }
     const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime + then;
@@ -1888,6 +2025,8 @@ function worth(p) {
   if (p.kind === "light") return [`light/${p.type}/${p.stand}/${p.hire}`, 20 + ({ boom: 10, ceiling: 5 }[p.stand] || 0)];
   if (p.kind === "person") return ["person", 15];
   if (onWall(p)) return [p.kind, 5];
+  if (p.kind === "shelving") return [`shelving/${p.led === "none" ? 0 : 1}`, p.led === "none" ? 15 : 25];
+  if (p.kind === "led strip") return ["led strip", 15];
   return [p.kind, 10];
 }
 // A new piece put down: full points the first time, half the next, and so on down to 1.
@@ -2342,6 +2481,93 @@ function shelf() {
   }
   box.replaceChildren(...out);
   if (small) { small.dispose(); small.forceContextLoss(); }
+}
+
+// ---------- a game controller ----------
+// An Xbox controller, or any with the usual layout, does what the keys and the mouse do. The page looks at it once for
+// each picture drawn, and only while this window is the one in use.
+// data-pad="none" on the page leaves a controller alone: where the page lives beside a prompter, the controller is the presenter's.
+const PAD = { was: [], next: 0, at: 0, seen: -1, off: HAS.pad === "none" };
+const padKey = (key, more = {}) => keys({ key, target: document.body, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {}, ...more });
+function rumble(strong = 0.3, ms = 60) {
+  try { navigator.getGamepads?.()[PAD.seen]?.vibrationActuator?.playEffect?.("dual-rumble", { duration: ms, weakMagnitude: strong, strongMagnitude: strong / 2 }); } catch (e) { /* no rumble here */ }
+}
+function padSays(on, name = "") {
+  const chip = $("pad");
+  if (!chip) return;
+  chip.hidden = !on;
+  chip.title = on ? `${name || "A controller"} is connected. Open Keys for what each button does.` : "";
+}
+// A push of the stick is one step of the arrow key that goes most nearly that way on the screen, however the room is turned.
+function padMove(x, y) {
+  const cam = three.camera, o = new THREE.Vector3(0, 0, 0).project(cam);
+  let best = "", most = 0.3;
+  for (const [key, wx, wz] of [["ArrowRight", 1, 0], ["ArrowLeft", -1, 0], ["ArrowDown", 0, 1], ["ArrowUp", 0, -1]]) {
+    const v = new THREE.Vector3(wx, 0, wz).project(cam), dx = v.x - o.x, dy = v.y - o.y, len = Math.hypot(dx, dy) || 1, dot = (dx * x - dy * y) / len;
+    if (dot > most) { most = dot; best = key; }
+  }
+  if (best) padKey(best);
+}
+function pad(now) {
+  if (PAD.off || !three || !document.hasFocus()) return;
+  let gp = null;
+  try { gp = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected && g.buttons.length >= 16) || null; }
+  catch (e) { PAD.off = true; document.documentElement.dataset.pad = "off"; padSays(false); return; }   // the page it is shown in doesn't let it see controllers
+  if (!gp) { if (PAD.seen >= 0) { PAD.seen = -1; PAD.was = []; padSays(false); tell("Controller gone. The mouse and keys still work.", 3000); } return; }
+  if (PAD.seen !== gp.index) { PAD.seen = gp.index; padSays(true, gp.id.replace(/\s*\(.*$/, "")); tell("Controller connected. Left stick moves the chosen piece, right stick turns the room. Open Keys for the rest.", 6000); rumble(0.5, 120); }
+  const dt = Math.min(now - (PAD.at || now), 50) / 1000; PAD.at = now;
+  const dead = (v) => (Math.abs(v) < 0.22 ? 0 : (v - Math.sign(v) * 0.22) / 0.78), down = gp.buttons.map((b) => b.pressed || b.value > 0.5), hit = (i) => down[i] && !PAD.was[i];
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") && document.activeElement.type !== "range";
+  if (typing || document.querySelector("dialog[open]")) { PAD.was = down; return; }
+  const p = chosen(), rx = dead(gp.axes[2] || 0), ry = dead(gp.axes[3] || 0), lx = dead(gp.axes[0] || 0), ly = dead(gp.axes[1] || 0), zoom = (gp.buttons[7]?.value || 0) - (gp.buttons[6]?.value || 0);
+  // The right stick turns and tips the room, the triggers zoom. Looking through a camera they are left alone.
+  if (state.view !== "cam" && (rx || ry || Math.abs(zoom) > 0.05)) {
+    if (state.view !== "angle") { if (state.view === "front") state.angle = state.side * Math.PI / 2; else if (state.view === "top") state.tilt = 1.2; setView("angle"); }
+    EYE.glide = false;
+    state.angle -= rx * dt * 1.9;
+    state.tilt = num(state.tilt - ry * dt * 1.1, 0.2, 1.45, state.tilt);
+    if (Math.abs(zoom) > 0.05) state.zoom = num(state.zoom * (1 + zoom * dt * 1.0), 0.6, 8, 1);
+    frame();
+  }
+  // The left stick or the cross moves the chosen piece, a step at a time and faster the harder it is pushed.
+  const cross = [(down[15] ? 1 : 0) - (down[14] ? 1 : 0), (down[13] ? 1 : 0) - (down[12] ? 1 : 0)], push = Math.hypot(lx, ly);
+  if (p && !state.carry && push && now >= PAD.next) { PAD.next = now + 260 - 200 * Math.min(1, push); padMove(lx, ly); }
+  if (!push) PAD.next = Math.min(PAD.next, now);
+  const n = state.pieces.length;
+  if (n && (hit(4) || hit(5))) { state.sel = ((state.sel < 0 ? (hit(5) ? -1 : 0) : state.sel) + (hit(5) ? 1 : -1) + n) % n; state.more = new Set(); sfx("soft-tap", 0.6); draw(); }
+  if (hit(0)) {            // A: what the piece does. With nothing chosen, the first piece.
+    if (!p) { if (n) { state.sel = 0; draw(); } }
+    else if (p.kind === "person") padKey("s");
+    else if (p.kind === "camera") { if (state.view !== "cam") cut(cameras().indexOf(p)); through(); }
+    else if (p.kind === "light" || p.kind === "led strip") { p.on = !p.on; sfx("light-switch-click"); mark(); draw(); }
+    else padKey("r");
+  }
+  if (hit(1)) padKey("Escape");                                // B: let go, or back out
+  if (hit(2) && p) padKey("r", { shiftKey: !GEAR[p.kind] });   // X: turn it a little
+  if (hit(3) && p) copy();                                     // Y: another one the same
+  if (p && !fixed(p) && (hit(12) || hit(13)) && !push) {       // up and down on the cross: higher and lower
+    const by = hit(12) ? 0.05 : -0.05;
+    if (GEAR[p.kind]) p.h = round(num(p.h + by, 0.15, Math.max(0.15, state.room.h - p.z - 0.1), p.h)); else if (p.kind !== "person") p.z = round(num(p.z + by, 0, 6, p.z));
+    mark(); draw();
+  }
+  if (hit(8)) travel(-1);                                      // View: undo
+  if (hit(9)) $("cube-home").click();                          // Menu: the view back to how it opens
+  if (hit(11) && state.view !== "cam") setView(state.view === "top" ? "angle" : "top");
+  if (hit(10)) through();
+  PAD.was = down;
+}
+
+// Alt+Enter is full screen, as on Studio's other pages (../alt-enter.js), but written out here: this page is also one file by itself.
+function fullKey(e) {
+  if (e.key !== "Enter" || !e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  if (e.repeat) return;
+  const page = document.documentElement;
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  // Full screen by F11 it is the window that is, and only asking for a size brings it back
+  else if (matchMedia("(display-mode: fullscreen)").matches) resizeTo(Math.round(screen.availWidth * 0.8), Math.round(screen.availHeight * 0.8));
+  else page.requestFullscreen?.().catch(() => {});
 }
 
 function keys(e) {
@@ -2877,6 +3103,20 @@ function list() {
     for (const b of document.querySelectorAll("#poses button")) b.setAttribute("aria-pressed", String(b.dataset.pose === p.pose));
     show("f-seat", sitting(p)); set("p-seat", p.seat);
   }
+  const shelves = p.kind === "shelving", led = p.kind === "led strip";
+  show("f-built", shelves);
+  if (shelves) { set("p-shelves", p.shelves); set("p-cols", p.cols); set("p-back", p.back); set("p-led", p.led); }
+  show("f-led", led || (shelves && p.led !== "none"));
+  if (led || shelves) {
+    show("f-led-on", led); show("f-glow", shelves); show("f-side", led && !!byId(p.fixed));
+    if (led) { set("p-led-on", p.on); set("p-side", p.side); }
+    set("p-led-power", p.power); $("p-led-power-says").textContent = `${p.power}%`;
+    for (const b of document.querySelectorAll("#glows button")) b.setAttribute("aria-pressed", String(b.dataset.colour === p.glow));
+    const host = led && byId(p.fixed);
+    $("led-hint").textContent = shelves ? "The LED strips are part of these shelves and go where they go."
+      : host ? `Fixed to the ${host.name.toLowerCase()}, and as long as it is wide. "Stands this far off the floor" below moves it up or down, to another shelf. Drag it off to free it.`
+      : "Drop it on shelves, a desk, a TV or a cabinet and it fixes along the edge. Near a wall it lies flat on the wall. Its width is its length.";
+  }
   show("f-colour", tinted(p)); set("p-colour", p.colour);
   let boxed = false;
   for (const b of document.querySelectorAll("#boxes button")) { const on = b.dataset.colour === p.colour; boxed = boxed || on; b.setAttribute("aria-pressed", String(on)); }
@@ -2896,6 +3136,7 @@ function fields() {
     if (p.name === was[0]) p.name = k[0];
     Object.assign(p, { kind: v, w: k[2], d: k[3], h: k[4], z: k[5], colour: k[6] });
     delete p.file;
+    if (v === "shelving") built(p, p); else if (v === "led strip") stripped(p, p);
   });
   $("p-hire-cam").replaceChildren(new Option("Any camera", ""), ...HIRE_CAMS.map((k) => new Option(`${HIRE[k][0]}, to hire`, k)));
   $("p-hire-light").replaceChildren(new Option("Any light", ""), ...HIRE_LIGHTS.map((k) => new Option(`${HIRE[k][0]}, to hire`, k)));
@@ -2912,6 +3153,19 @@ function fields() {
     catch (e) { t.hidden = false; t.focus(); t.select(); $("hire-copy").textContent = "Press Ctrl+C to copy it"; }
     setTimeout(() => { $("hire-copy").textContent = "Copy the list"; }, 3000);
   });
+  change("p-shelves", (p, v) => { p.shelves = Math.round(num(v, 1, 10, p.shelves)); });
+  change("p-cols", (p, v) => { p.cols = Math.round(num(v, 1, 6, p.cols)); });
+  change("p-back", (p, v) => { p.back = v; mark(); });
+  $("p-led").replaceChildren(...Object.entries(LEDS).map(([k, name]) => new Option(name, k)));
+  change("p-led", (p, v) => { if (LEDS[v]) { p.led = v; sfx("light-switch-click"); mark(); } });
+  change("p-led-on", (p, v) => { p.on = v; sfx("light-switch-click"); mark(); });
+  change("p-led-power", (p, v) => { p.power = Math.round(num(v, 5, 100, p.power)); });
+  change("p-side", (p, v) => { p.side = v === "back" ? "back" : "front"; mark(); });
+  $("glows").replaceChildren(...GLOWS.map(([colour, name]) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.colour = colour; b.title = name; b.setAttribute("aria-label", name); b.style.background = colour;
+    return b;
+  }));
   change("p-w", (p, v) => { p.w = num(v, 0.02, 20, p.w); });
   change("p-d", (p, v) => { p.d = num(v, 0.02, 20, p.d); });
   change("p-h", (p, v) => { p.h = num(v, 0.01, 6, p.h); });
@@ -2990,6 +3244,7 @@ function fields() {
     return b;
   }));
   press("#boxes button", (p, b) => { p.colour = b.dataset.colour; sfx("soft-tap", 0.7); });
+  press("#glows button", (p, b) => { p.glow = b.dataset.colour; sfx("soft-tap", 0.7); });
   for (const b of document.querySelectorAll("#poses button")) b.addEventListener("click", () => { const p = chosen(); if (p && p.kind === "person" && p.pose !== b.dataset.pose) sitOrStand(p); });
   for (const b of document.querySelectorAll("#swatches button")) b.style.background = b.dataset.colour;
   $("p-look").addEventListener("click", through);
@@ -3067,6 +3322,7 @@ function fields() {
   $("set-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { saveSetup(); e.preventDefault(); } });
   $("quick-three").addEventListener("click", QUICK.three);
   $("quick-two").addEventListener("click", QUICK.two);
+  addEventListener("keydown", fullKey, true);
   addEventListener("keydown", keys);
   $("example").addEventListener("click", example);
   $("studio").addEventListener("click", studio);
@@ -3189,7 +3445,7 @@ Reply with only JSON, in this shape:
 
 "moves", "add" and "remove" may each be left out or empty.
 - In a move, "id" is the piece's id from the list. Give "x" and "y" and "turn" for where it ends up. For a camera or light you may also give "height" (metres off the floor) and "pointsAt" (the id of the person or piece it should keep pointing at, or 0 to leave its turn as you gave it). Leave out pieces that stay where they are. Never invent an id.
-- "add" is for new pieces they ask for, such as another chair, a plant, a second camera or a light. Add only what they ask for. Furniture: "kind" is one of the kinds below, with a short plain name, its size (w, d, h), z (how far its bottom is off the floor: 0, or the height of the desk or shelf it stands on), its turn and its main colour. Use "block" for anything else, with a name and a colour.
+- "add" is for new pieces they ask for, such as another chair, a plant, a second camera or a light. Add only what they ask for. Furniture: "kind" is one of the kinds below, with a short plain name, its size (w, d, h), z (how far its bottom is off the floor: 0, or the height of the desk or shelf it stands on), its turn and its main colour. Use "block" for anything else, with a name and a colour. Shelves made to measure are "shelving": give w, d, h, "shelves" (1 to 10), "cols" (sections side by side, 1 to 6), "back" (true or false) and "led" ("none", "shelves" for a strip under each shelf, or "back" to light the wall behind), with "glow" (the LED colour) and "power" (5 to 100). An "led strip" is as long as its w; give its colour, "power", and z for how high it is. Put its x and y on a piece of furniture and it fixes along that piece's edge.
   A camera: {"kind":"camera","name":"Camera 3","x":1.0,"y":3.0,"turn":180,"height":1.5,"lens":35,"stands":"tripod","pointsAt":4}. "stands" is tripod, gimbal, slider, boom or ceiling.
   A light: {"kind":"light","name":"Fill light","x":1.0,"y":2.0,"turn":200,"height":1.9,"type":"softbox","stands":"floor","pointsAt":4}. "type" is softbox, cob (a bare spotlight), lantern, panel or tube. "stands" is floor, boom or ceiling.
   A person: {"kind":"person","name":"Guest","x":2.0,"y":1.0,"turn":0}. Put them at a seat's x and y to sit them on it.
