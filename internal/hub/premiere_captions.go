@@ -185,12 +185,15 @@ const asMade = 2 * time.Minute
 // justMade says whether a shoot's Premiere project is as AnySync made it: not open now, and not saved by Premiere since. Only
 // then are subtitles added by themselves, as Premiere can't say whether a timeline has any, and the person's own work is
 // left alone.
-func justMade(project, shoot string) bool {
+func justMade(project, shoot string, beside ...string) bool {
 	made, err := os.Stat(project)
 	if err != nil || !strings.EqualFold(filepath.Ext(project), ".prproj") || isThere(project[:len(project)-len(".prproj")]+".prlock") {
 		return false
 	}
-	return slices.ContainsFunc(shoots.Timelines(shoot), func(file string) bool {
+	if shoot != "" {
+		beside = append(beside, shoots.Timelines(shoot)...)
+	}
+	return slices.ContainsFunc(beside, func(file string) bool {
 		at, err := os.Stat(file)
 		return err == nil && strings.EqualFold(filepath.Ext(file), ".xml") && made.ModTime().Sub(at.ModTime()).Abs() < asMade
 	})

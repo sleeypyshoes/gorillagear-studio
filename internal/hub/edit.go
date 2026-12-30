@@ -2,6 +2,7 @@ package hub
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -66,8 +67,10 @@ type LeftOut struct {
 // Edited is what the person should know about an edit that was made, or is being made.
 type Edited struct {
 	timeline.Report
-	Left   []LeftOut `json:"left"`   // what isn't in it, and why
-	Making []string  `json:"making"` // parts whose own edits are being made first. The project's follows by itself
+	Left   []LeftOut `json:"left"`            // what isn't in it, and why
+	Making []string  `json:"making"`          // parts whose own edits are being made first. The project's follows by itself
+	Whole  bool      `json:"whole,omitempty"` // those are all edited, and it is the project's own that is being made
+	Notes  []string  `json:"notes,omitempty"` // what AnySync says about it
 }
 
 // chosen is what goes into the next edit of a project: all of it, or what was filmed since the last one.
@@ -104,7 +107,7 @@ func (h *Hub) makeEdit(r *http.Request, most time.Duration) (Edited, error) {
 		return Edited{}, err
 	}
 	if w == nil {
-		return h.joinEdit(id, ask.Fresh, nil)
+		return h.joinEdit(r.Context(), id, ask.Fresh, nil)
 	}
 	return h.waitForEdit(r.Context(), w, most)
 }
@@ -112,7 +115,7 @@ func (h *Hub) makeEdit(r *http.Request, most time.Duration) (Edited, error) {
 // joinEdit writes a project's timelines, in order, into one new file. After the
 // first, it only holds what was filmed since, unless a fresh one is asked for.
 // It never writes over a file. why says what went wrong with a recording that has no timeline, by its id.
-func (h *Hub) joinEdit(id string, fresh bool, why map[string]string) (Edited, error) {
+func (h *Hub) joinEdit(ctx context.Context, id string, fresh bool, why map[string]string) (Edited, error) {
 	none := Edited{}
 	h.editMu.Lock()
 	defer h.editMu.Unlock()
@@ -163,14 +166,23 @@ func (h *Hub) joinEdit(id string, fresh bool, why map[string]string) (Edited, er
 			break
 		}
 	}
-	file, err := writeNew(folder, fileName(name, 100), ".xml", data)
-	if err != nil {
-		return none, problem(http.StatusInternalServerError, "The edit couldn't be saved. Is the disk full, or read-only?")
+	made := projects.Made{Folder: folder, Added: !whole}
+	flat, flatErr := timeline.Flatten(name, parts)
+	if flatErr == nil && flat.Pictures() {
+		if files, err := h.makeWhole(ctx, name, picked, dirs, rep.Used, flat, folder, whole); err != nil {
+			logWhole(err)
+		} else {
+			made.File, made.Premiere, rep.Notes = files.plain, files.premiere, files.notes
+		}
 	}
-	made := projects.Made{Folder: folder, File: file}
-	if flat, err := timeline.Flatten(name, parts); err == nil && !flat.Pictures() {
+	if made.File == "" {
+		if made.File, err = writeNew(folder, fileName(name, 100), ".xml", data); err != nil {
+			return none, problem(http.StatusInternalServerError, "The edit couldn't be saved. Is the disk full, or read-only?")
+		}
+	}
+	if flatErr == nil && !flat.Pictures() {
 		made.SoundOnly = true
-		if made.Session, err = h.writeSession(flat, folder, file); err != nil {
+		if made.Session, err = h.writeSession(flat, folder, made.File); err != nil {
 			return none, problem(http.StatusInternalServerError, "The edit couldn't be saved. Is the disk full, or read-only?")
 		}
 	}

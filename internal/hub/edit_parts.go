@@ -26,7 +26,8 @@ var lookAtEdits = 2 * time.Second // shorter in tests
 
 // editWork is a project's edit that waits for its recordings' own.
 type editWork struct {
-	Parts   []string `json:"parts"` // the ones being waited for
+	Parts   []string `json:"parts"`           // the ones being waited for
+	Whole   bool     `json:"whole,omitempty"` // they are all edited, and the project's own edit is being made of them
 	Done    bool     `json:"done"`
 	Problem string   `json:"problem,omitempty"`
 	Report  *Edited  `json:"report,omitempty"`
@@ -101,11 +102,13 @@ func (h *Hub) beginEdit(id string, fresh bool) (*editWork, error) {
 	if err != nil {
 		return nil, err
 	}
-	if len(list) == 0 {
-		delete(h.works, id)
-		return nil, nil
-	}
 	w := &editWork{Parts: partsNamed(list), fresh: fresh, over: make(chan struct{})}
+	if len(list) == 0 {
+		if w.Parts, w.Whole = h.takesAWhile(id, fresh), true; len(w.Parts) == 0 {
+			delete(h.works, id)
+			return nil, nil
+		}
+	}
 	if h.works == nil {
 		h.works = map[string]*editWork{}
 	}
@@ -127,7 +130,7 @@ func (h *Hub) waitForEdit(ctx context.Context, w *editWork, most time.Duration) 
 		w.ai = !w.Done
 	}
 	if !w.Done {
-		return Edited{Left: []LeftOut{}, Making: slices.Clone(w.Parts)}, nil
+		return Edited{Left: []LeftOut{}, Making: slices.Clone(w.Parts), Whole: w.Whole}, nil
 	}
 	return *w.Report, w.err
 }
@@ -150,7 +153,7 @@ func (h *Hub) editsNow() map[string]editWork {
 	defer h.worksMu.Unlock()
 	out := map[string]editWork{}
 	for id, w := range h.works {
-		out[id] = editWork{Parts: slices.Clone(w.Parts), Done: w.Done, Problem: w.Problem, Report: w.Report}
+		out[id] = editWork{Parts: slices.Clone(w.Parts), Whole: w.Whole, Done: w.Done, Problem: w.Problem, Report: w.Report}
 	}
 	return out
 }
@@ -173,7 +176,12 @@ func (h *Hub) finishEdit(id string, w *editWork, list []unedited) {
 	h.worksMu.Lock()
 	fresh := w.fresh
 	h.worksMu.Unlock()
-	report, err := h.joinEdit(id, fresh, why)
+	if names := h.takesAWhile(id, fresh); len(names) > 0 {
+		h.worksMu.Lock()
+		w.Parts, w.Whole = names, true
+		h.worksMu.Unlock()
+	}
+	report, err := h.joinEdit(ctx, id, fresh, why)
 	h.worksMu.Lock()
 	defer h.worksMu.Unlock()
 	w.Done, w.Report, w.err = true, &report, err

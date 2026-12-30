@@ -73,7 +73,9 @@ type Made struct {
 	File       string   `json:"file"`
 	Recordings []string `json:"recordings"`
 	SoundOnly  bool     `json:"sound_only,omitempty"`
-	Session    string   `json:"session,omitempty"` // the same for a sound editor, beside File
+	Session    string   `json:"session,omitempty"`  // the same for a sound editor, beside File
+	Premiere   string   `json:"premiere,omitempty"` // a finished Premiere project of it, beside File
+	Added      bool     `json:"added,omitempty"`    // only what was filmed since the edit before
 }
 
 type Part struct {
@@ -445,6 +447,7 @@ func (s Store) Moved(from, to string) error {
 				m.Folder, _ = moving.Under(m.Folder, from, to)
 				m.File, _ = moving.Under(m.File, from, to)
 				m.Session, _ = moving.Under(m.Session, from, to)
+				m.Premiere, _ = moving.Under(m.Premiere, from, to)
 				b.projects[i].Edit = &m
 			}
 		}

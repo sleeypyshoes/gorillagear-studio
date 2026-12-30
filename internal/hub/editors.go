@@ -195,7 +195,10 @@ func (h *Hub) openInEditor(id, editor string) (InEditor, error) {
 	if file == "" {
 		return InEditor{}, problem(http.StatusConflict, "This edit was made for another program. Pick %s in Settings, Sync and edit, then make a new edit of the whole video.", e.name)
 	}
-	path := filepath.Join(p.Edit.Folder, file)
+	path, project := filepath.Join(p.Edit.Folder, file), false
+	if e.id == "premiere" && p.Edit.Premiere != "" && isThere(filepath.Join(p.Edit.Folder, p.Edit.Premiere)) {
+		path, project = filepath.Join(p.Edit.Folder, p.Edit.Premiere), true
+	}
 	if !isThere(path) {
 		return InEditor{}, problem(http.StatusNotFound, "That edit has moved or gone.")
 	}
@@ -207,7 +210,7 @@ func (h *Hub) openInEditor(id, editor string) (InEditor, error) {
 	if at == "" {
 		return InEditor{}, problem(http.StatusConflict, "%s isn't on this machine. The file is %s.", e.name, path)
 	}
-	out := InEditor{Editor: e.name, File: path, Opened: e.session != ""}
+	out := InEditor{Editor: e.name, File: path, Opened: e.session != "" || project}
 	args := []string{}
 	if out.Opened {
 		args = append(args, path)

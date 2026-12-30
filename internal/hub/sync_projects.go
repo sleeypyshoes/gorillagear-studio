@@ -30,6 +30,7 @@ type syncPart struct {
 	Name       string          `json:"name"`
 	Number     int             `json:"number"`
 	Recordings []syncRecording `json:"recordings"`
+	Kind       string          `json:"kind"`
 }
 
 type syncRecording struct {
@@ -63,7 +64,7 @@ func (h *Hub) syncProjects() ([]syncProject, error) {
 	for _, p := range v.Projects {
 		sp := syncProject{ID: p.ID, Name: p.Name, Archived: p.Archived, Parts: []syncPart{}}
 		for i, part := range p.Parts {
-			to := syncPart{ID: part.ID, Name: part.Name, Number: i + 1, Recordings: []syncRecording{}}
+			to := syncPart{ID: part.ID, Name: part.Name, Kind: part.Kind, Number: i + 1, Recordings: []syncRecording{}}
 			for _, rec := range part.Recordings {
 				s := at[rec.ID]
 				r := syncRecording{ID: rec.ID, Name: rec.Name, Started: rec.Started, Dir: s.Dir, Status: rec.Status, Pictures: hasPictures(s), Edited: s.Dir != "" && timeline.Has(s.Dir)}
