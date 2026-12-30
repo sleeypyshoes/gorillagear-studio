@@ -112,6 +112,7 @@ func (h *Hub) routes() http.Handler {
 	h.finderRoutes(mux)
 	h.setupRoutes(mux)
 	h.copyRoutes(mux)
+	h.roomRoutes(mux)
 	h.aiRoutes(mux)
 	h.connectorRoutes(mux)
 	h.machineRoutes(mux)

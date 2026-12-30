@@ -2722,7 +2722,7 @@ function ownStore() {
   };
 }
 async function storage() {
-  db = window.claude?.use ? await window.claude.use("db").catch(() => null) : ownStore();
+  db = window.claude?.use ? await window.claude.use("db").catch(() => null) : window.ROOM_STORE ? window.ROOM_STORE(ownStore()) : ownStore();
   setups();
   if (!db) { $("keep-says").textContent = "This screen can't keep things for next time, so set-ups last until you close the page."; return; }
   $("keep-says").textContent = "Looking for your room from last time.";
@@ -2760,7 +2760,7 @@ async function storage() {
       }
     }
     stored = true;
-    $("keep-says").textContent = "Your room and your set-ups are kept for next time.";
+    $("keep-says").textContent = db.says || "Your room and your set-ups are kept for next time.";
   } catch (e) {
     $("keep-says").textContent = "Your saved room couldn't be reached just now, so this visit isn't being kept.";
   }

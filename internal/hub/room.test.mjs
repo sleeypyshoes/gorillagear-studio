@@ -1,5 +1,5 @@
 // The room builder, a page of its own in Studio, in a real browser: the way to it in the menu, and the page itself under the rules Studio
-// sets for what one of its pages may load. It talks to nothing in Studio: no route of the hub's is asked for once the page is open.
+// sets for what one of its pages may load. All it asks of Studio is whether anything records, and its rooms (room-store.test.mjs).
 //   node internal/hub/room.test.mjs <the hub, built> <the stand-ins, built> [folder for pictures]
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -155,7 +155,7 @@ try {
   await page.keyboard.press('Escape');
   await page.click('.menu:has(.pad-keys) summary');
   assert.ok(!asked.some((u) => u.origin !== new URL(home).origin), 'nothing asked of anywhere else');
-  assert.ok(!asked.some((u) => u.pathname.startsWith('/api/') && !u.pathname.startsWith('/api/state')), 'nothing asked of Studio');
+  assert.ok(!asked.some((u) => u.pathname.startsWith('/api/') && !/^\/api\/(state|rooms)/.test(u.pathname)), 'nothing else asked of Studio');
   assert.ok(asked.some((u) => u.pathname.endsWith('.glb')), 'the models came');
   assert.ok(asked.filter((u) => u.pathname.startsWith('/room/sounds/radio/')).length >= 14, 'the tunes came');
   await page.reload();
