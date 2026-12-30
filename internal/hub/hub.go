@@ -43,8 +43,11 @@ type Settings struct {
 	Open *bool  `json:"open_to_network,omitempty"` // nil: a Pi is open, a computer isn't
 	Link string `json:"link,omitempty"`            // the other machine's hub
 	// What that machine is called, so that it is known again at another address.
-	LinkName string `json:"link_name,omitempty"`
-	LinkKind string `json:"link_kind,omitempty"`
+	LinkName   string `json:"link_name,omitempty"`
+	LinkKind   string `json:"link_kind,omitempty"`
+	LinkCalled string `json:"link_called,omitempty"` // by a person: names.go
+	Called     string `json:"called,omitempty"`      // this machine, by a person
+	ID         string `json:"id,omitempty"`          // this machine's, for good
 	// What signs this hub in to the other one, if that has a PIN.
 	LinkToken   string   `json:"link_token,omitempty"`
 	Beside      []Beside `json:"beside,omitempty"`       // more machines with Studio on them: beside.go
@@ -75,17 +78,18 @@ type Hub struct {
 	starting sync.Mutex // held while an app is started for a section
 	ordering sync.Mutex // held while Multicam is told a running order, so that the newest is the last it hears
 
-	telling sync.Mutex // the same, for PiPrompter and the projects
-	asking  sync.Mutex // the same, for PiPrompter and what an AI wants a yes for
-	goTo    *Go        // the screen Studio's windows were turned to last (screens.go)
-	windows onScreen
-	far     farLine // to a guest who comes by an ordinary link (far.go)
-	heard   heardNote
-	copying copying  // copysetup.go
-	finds   kitFinds // what an AI found to add (addkit_tools.go)
-	turnsIn time.Duration
-	opensIn int                  // how many times an app that was started is looked for
-	tried   map[string]time.Time // when an app was last started for an AI, under starting
+	telling     sync.Mutex // the same, for PiPrompter and the projects
+	asking      sync.Mutex // the same, for PiPrompter and what an AI wants a yes for
+	goTo        *Go        // the screen Studio's windows were turned to last (screens.go)
+	windows     onScreen
+	devicePages devicePages // shown.go
+	far         farLine     // to a guest who comes by an ordinary link (far.go)
+	heard       heardNote
+	copying     copying  // copysetup.go
+	finds       kitFinds // what an AI found to add (addkit_tools.go)
+	turnsIn     time.Duration
+	opensIn     int                  // how many times an app that was started is looked for
+	tried       map[string]time.Time // when an app was last started for an AI, under starting
 
 	premiere *premiere.Program // the way to Premiere Pro, on a computer that has it
 	copiesMu sync.Mutex
@@ -267,6 +271,7 @@ func (h *Hub) Port() int {
 
 // Listen takes the first free port, starting at the one given.
 func (h *Hub) Listen(port int) error {
+	h.machineID() // before anybody can ask for it
 	host := h.host(h.snapshot())
 	var err error
 	for p := port; p < port+10; p++ {

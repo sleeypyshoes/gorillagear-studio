@@ -23,6 +23,7 @@ import (
 type Beside struct {
 	ID      string `json:"id"` // ours for it: two iPads are both called "ipad"
 	Name    string `json:"name"`
+	Called  string `json:"called,omitempty"` // by a person: names.go
 	Kind    string `json:"kind"`
 	Form    string `json:"form,omitempty"`
 	Address string `json:"address"`
@@ -33,6 +34,7 @@ type Beside struct {
 type besideShown struct {
 	ID      string `json:"id"`
 	Name    string `json:"name"`
+	Called  string `json:"called,omitempty"`
 	Kind    string `json:"kind"`
 	Form    string `json:"form,omitempty"`
 	Address string `json:"address,omitempty"`
@@ -41,7 +43,7 @@ type besideShown struct {
 func (h *Hub) besides(address bool) []besideShown {
 	list := []besideShown{}
 	for _, b := range h.snapshot().Beside {
-		s := besideShown{b.ID, b.Name, b.Kind, b.Form, ""}
+		s := besideShown{ID: b.ID, Name: b.Name, Called: b.Called, Kind: b.Kind, Form: b.Form}
 		if address {
 			s.Address = b.Address
 		}
@@ -101,7 +103,7 @@ func (h *Hub) connected(ctx context.Context, base, token string, p suite.Pong) (
 	name, _ := called(p.Machine, "", "")
 	if s.Link == base || s.Link == "" && !isPhone(p.Kind) || s.Link != "" && h.isLinked(ctx, s, base, p) {
 		return false, h.changeSettings(func(s *Settings) {
-			s.Link, s.LinkToken, s.LinkName, s.LinkKind = base, token, p.Machine, p.Kind
+			s.Link, s.LinkToken, s.LinkName, s.LinkKind, s.LinkCalled = base, token, p.Machine, p.Kind, chosenName(p.Called)
 			s.Beside = without(s.Beside, base)
 		})
 	}
@@ -114,7 +116,7 @@ func (h *Hub) connected(ctx context.Context, base, token string, p suite.Pong) (
 		again = s.Beside[i].ID
 	}
 	return true, h.changeSettings(func(s *Settings) {
-		now := Beside{ID: again, Name: name, Kind: p.Kind, Form: p.Form, Address: base, Token: token}
+		now := Beside{ID: again, Name: name, Called: chosenName(p.Called), Kind: p.Kind, Form: p.Form, Address: base, Token: token}
 		if i := slices.IndexFunc(s.Beside, func(b Beside) bool { return b.ID == again }); i >= 0 {
 			s.Beside[i] = now
 			return
@@ -202,7 +204,7 @@ func (h *Hub) letGo(r *http.Request, id string) error {
 	}
 	return h.changeSettings(func(s *Settings) {
 		if id == "other" {
-			s.Link, s.LinkToken, s.LinkName, s.LinkKind = "", "", "", ""
+			s.Link, s.LinkToken, s.LinkName, s.LinkKind, s.LinkCalled = "", "", "", "", ""
 			return
 		}
 		s.Beside = slices.DeleteFunc(s.Beside, func(b Beside) bool { return b.ID == id })

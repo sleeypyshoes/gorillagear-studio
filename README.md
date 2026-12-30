@@ -249,6 +249,14 @@ A phone's web pages can't ask it for its battery, so the Studio app does (`Condi
 
 The page, with four Studios in a browser: `node internal/hub/beside.test.mjs /tmp/hub`.
 
+### Names, and what each screen shows
+
+A machine has the name its system gives it, and may have one a person chose (`names.go`, `called` in the settings, `POST /api/machines/{id}/name`). Everything a person or an AI reads says the chosen one, and tools take either. The system's own name still finds the machine on the network. So does the id in `/api/ping` (`machine_id`), which never changes, so nothing is lost by a rename. Two machines can't have the same name.
+
+Home lists what runs Studio under **Servers**, and what only looks at one under **Looking at** and its name. A device that has the page open says what it shows each time it asks for `/api/state` (`shown.go`). That is how Studio can turn it to the prompter, the remote, the cameras or Home (`POST /api/devices/show`, or `open_page` with `screen`), and how opening a script can ask which screens it should show on. A device is turned only once it says it is there, and never while the script is being read on it. A device that has gone quiet is asleep. A page can't wake it, so Studio says so.
+
+In a browser: `node internal/hub/names.test.mjs /tmp/hub`.
+
 The batteries, Wi-Fi and time along the top, at every width: `node internal/hub/status.test.mjs /tmp/hub /tmp/standins`.
 
 A shoot's timeline on Home, with every camera on it: `node internal/hub/timeline.test.mjs /tmp/hub /tmp/standins`.

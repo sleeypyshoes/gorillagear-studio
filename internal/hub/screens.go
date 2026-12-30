@@ -249,6 +249,7 @@ func (a asker) openPageFor(ctx context.Context, args struct {
 	Entry   string `json:"settings"`
 	Setting string `json:"setting"`
 	New     bool   `json:"new_window"`
+	Screen  string `json:"screen"`
 }) (any, error) {
 	to, ok := screens[args.Page]
 	if !ok {
@@ -259,6 +260,12 @@ func (a asker) openPageFor(ctx context.Context, args struct {
 			return nil, mcp.Refusal("For a place in Settings, give the page settings, and settings as one of: " + strings.Join(settingsEntries, ", ") + ".")
 		}
 		to.Set, to.Find = args.Entry, short(args.Setting, 80)
+	}
+	if args.Screen != "" && !a.isMe(args.Screen) {
+		if to.Set != "" {
+			return nil, mcp.Refusal("Settings opens at a place only on this machine's own screen. Leave settings out for another.")
+		}
+		return a.showOn(ctx, args.Screen, args.Page)
 	}
 	return a.turnToPage(ctx, to, args.Page, args.New)
 }
@@ -282,7 +289,7 @@ func (a asker) turnToPage(ctx context.Context, to Go, page string, fresh bool) (
 	switch {
 	case !a.hasScreen():
 		seen = false
-		out["why"] = a.Machine + " has no screen that Studio can open its window on. A browser that has Studio open there turns to it."
+		out["why"] = a.name() + " has no screen that Studio can open its window on. A browser that has Studio open there turns to it."
 	case fresh:
 		seen = false
 		open()
@@ -293,7 +300,7 @@ func (a asker) turnToPage(ctx context.Context, to Go, page string, fresh bool) (
 		out["window"] = "the one that was open already, brought to the front"
 	case browser && !own:
 		out["window"] = "the one that was open already, in a browser"
-		out["why"] = "Studio is open in a browser on " + a.Machine + ", behind something or in another tab, and only the person can bring that to the front. It turns to the page when they do: ask them to go to it. If they can't find it, use open_page again with new_window."
+		out["why"] = "Studio is open in a browser on " + a.name() + ", behind something or in another tab, and only the person can bring that to the front. It turns to the page when they do: ask them to go to it. If they can't find it, use open_page again with new_window."
 		a.turnFor(browserWaits)
 		return a.did("Show "+page, out, nil)
 	default:
@@ -336,9 +343,9 @@ func (a asker) turnToPage(ctx context.Context, to Go, page string, fresh bool) (
 	if out["showing"] == true {
 		delete(out, "why")
 	} else if a.windows.since(anyScreen, asked) {
-		out["why"] = "Studio is open on " + a.Machine + ", but that page isn't showing yet. It may still be starting. Don't tell the person that it is there: look again with open_page."
+		out["why"] = "Studio is open on " + a.name() + ", but that page isn't showing yet. It may still be starting. Don't tell the person that it is there: look again with open_page."
 	} else if out["why"] == nil {
-		out["why"] = "No window of Studio on " + a.Machine + " has said that it is showing. It may still be opening, or be behind another window. Don't tell the person that it is there: ask what they see, or look again with open_page."
+		out["why"] = "No window of Studio on " + a.name() + " has said that it is showing. It may still be opening, or be behind another window. Don't tell the person that it is there: ask what they see, or look again with open_page."
 	}
 	return a.did("Show "+page, out, nil)
 }

@@ -99,6 +99,29 @@ func TestBorrowACameraOfAnIPad(t *testing.T) {
 	}
 }
 
+// Both ends show the names people gave the two machines.
+func TestLendingGoesByTheNamesPeopleGave(t *testing.T) {
+	pc, _ := newHub(t, suite.Windows)
+	tab, _ := ipad(t)
+	asked := lentMulticam(t, tab)
+	joinWithPIN(t, pc, tab.Port(), "1357")
+	id := pc.snapshot().Beside[0].ID
+	pc.changeSettings(func(s *Settings) { s.Called = "Desktop" })
+	pc.calledNow(id, "Front of house")
+	code, text := ask(pc, here, "GET", "/api/borrow", "", borrowMark, "1")
+	if code != 200 || !strings.Contains(text, `"name":"Front of house"`) || !strings.Contains(text, `"name":"Desktop"`) {
+		t.Errorf("%d %s", code, text)
+	}
+	ask(pc, here, "GET", "/api/borrow/"+id+"/cameras", "", borrowMark, "1")
+	if got := asked(); len(got) != 1 || !strings.HasSuffix(got[0], " called Desktop") {
+		t.Errorf("%q", got)
+	}
+	// Multicam here still knows it by the name it had before
+	if now, err := pc.lender(id, "iPad"); now != id || err != nil {
+		t.Errorf("%s %v", now, err)
+	}
+}
+
 // Only Multicam on the machine itself may borrow, and nobody gets out of the part of the other one that is for lending.
 func TestBorrowingIsForMulticamHere(t *testing.T) {
 	pc, _ := newHub(t, suite.Windows)

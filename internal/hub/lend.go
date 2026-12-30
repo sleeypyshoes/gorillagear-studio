@@ -2,6 +2,7 @@ package hub
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -59,6 +60,11 @@ func plainName(name, kind, form string) string {
 	return name
 }
 
+// lendsAs is what this machine is called on the others: as somebody named it, or plainly.
+func (h *Hub) lendsAs() string {
+	return cmp.Or(h.snapshot().Called, plainName(h.Machine, h.Kind, h.form()))
+}
+
 // toBorrowFrom is every machine this one is connected to.
 func (h *Hub) toBorrowFrom() []machineToBorrow {
 	s, list := h.snapshot(), []machineToBorrow{}
@@ -67,10 +73,10 @@ func (h *Hub) toBorrowFrom() []machineToBorrow {
 		if u, err := url.Parse(s.Link); name == "" && err == nil {
 			name = u.Hostname()
 		}
-		list = append(list, machineToBorrow{"other", plainName(name, s.LinkKind, ""), s.LinkKind, ""})
+		list = append(list, machineToBorrow{"other", cmp.Or(s.LinkCalled, plainName(name, s.LinkKind, "")), s.LinkKind, ""})
 	}
 	for _, b := range s.Beside {
-		list = append(list, machineToBorrow{b.ID, plainName(b.Name, b.Kind, b.Form), b.Kind, b.Form})
+		list = append(list, machineToBorrow{b.ID, cmp.Or(b.Called, plainName(b.Name, b.Kind, b.Form)), b.Kind, b.Form})
 	}
 	return list
 }
@@ -159,7 +165,7 @@ func (h *Hub) borrowProxy() http.Handler {
 			for _, own := range []string{"Cookie", "Origin", "Referer", borrowMark, borrowCalls, lendWho} {
 				p.Out.Header.Del(own)
 			}
-			p.Out.Header.Set(lendName, url.PathEscape(plainName(h.Machine, h.Kind, h.form())))
+			p.Out.Header.Set(lendName, url.PathEscape(h.lendsAs()))
 			if to.token != "" {
 				p.Out.AddCookie(&http.Cookie{Name: suite.CookieName, Value: to.token})
 			}
@@ -210,7 +216,7 @@ func (h *Hub) lent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !isLocal(r) && said.ID == h.asksAs(r) {
-			answer(w, nil, problem(http.StatusForbidden, "The machine that asks can't answer itself. Press Allow on %s.", h.Machine))
+			answer(w, nil, problem(http.StatusForbidden, "The machine that asks can't answer itself. Press Allow on %s.", h.name()))
 			return
 		}
 	}
@@ -234,7 +240,7 @@ func (h *Hub) lent(w http.ResponseWriter, r *http.Request) {
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			if !errors.Is(err, context.Canceled) {
-				answer(w, nil, problem(http.StatusBadGateway, "The cameras on %s aren't answering.", h.Machine))
+				answer(w, nil, problem(http.StatusBadGateway, "The cameras on %s aren't answering.", h.name()))
 			}
 		},
 	}
@@ -260,7 +266,7 @@ func (h *Hub) lend(w http.ResponseWriter, r *http.Request) {
 		}
 		h.forgetApps()
 		if a, ok = find(h.Apps(ctx), cameras); !ok || a.Port == 0 {
-			answer(w, nil, problem(http.StatusBadGateway, "The cameras on %s didn't open.", h.Machine))
+			answer(w, nil, problem(http.StatusBadGateway, "The cameras on %s didn't open.", h.name()))
 			return
 		}
 	}
@@ -293,7 +299,7 @@ func (h *Hub) lend(w http.ResponseWriter, r *http.Request) {
 		},
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 			if !errors.Is(err, context.Canceled) {
-				answer(w, nil, problem(http.StatusBadGateway, "The cameras on %s aren't answering.", h.Machine))
+				answer(w, nil, problem(http.StatusBadGateway, "The cameras on %s aren't answering.", h.name()))
 			}
 		},
 	}
@@ -312,7 +318,7 @@ func (h *Hub) lendRoutes(mux *http.ServeMux) {
 		if !isLocal(r) || r.Header.Get(borrowMark) == "" {
 			err = problem(http.StatusForbidden, "Only for Multicam on this machine.")
 		}
-		answer(w, map[string]any{"name": plainName(h.Machine, h.Kind, h.form()), "machines": h.toBorrowFrom()}, err)
+		answer(w, map[string]any{"name": h.lendsAs(), "machines": h.toBorrowFrom()}, err)
 	})
 	mux.HandleFunc("GET /api/lending", h.lent)
 	mux.HandleFunc("POST /api/lending", h.lent)

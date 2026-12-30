@@ -192,6 +192,7 @@ type Asked struct {
 	State     string `json:"state"`
 	Number    int    `json:"number,omitempty"`
 	Machine   string `json:"machine"`
+	Called    string `json:"called,omitempty"`      // to show, if a person named it
 	Beside    bool   `json:"beside,omitempty"`      // connected, but with projects and settings of its own
 	ID        string `json:"id,omitempty"`          // once connected: what this machine calls it
 	Copies    bool   `json:"copies,omitempty"`      // it knows how to copy a set-up,
@@ -200,7 +201,7 @@ type Asked struct {
 }
 
 func (h *Hub) askIn(w http.ResponseWriter, r *http.Request) (Asked, error) {
-	st := Asked{Machine: h.Machine}
+	st := Asked{Machine: h.Machine, Called: h.snapshot().Called}
 	var ask struct {
 		Name string `json:"name"`
 		Kind string `json:"kind"`
@@ -246,7 +247,7 @@ func (h *Hub) askIn(w http.ResponseWriter, r *http.Request) (Asked, error) {
 }
 
 func (h *Hub) askedIn(r *http.Request) Asked {
-	st, token := Asked{Machine: h.Machine}, tokenOf(r)
+	st, token := Asked{Machine: h.Machine, Called: h.snapshot().Called}, tokenOf(r)
 	if isLocal(r) || h.mayEnter(r) == nil {
 		st.State = "in"
 		// PiPrompter may have let it in, which knows its name but not what it is

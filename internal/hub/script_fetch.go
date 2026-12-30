@@ -26,7 +26,7 @@ func (h *Hub) notHere(ctx context.Context, filename, source string) bool {
 
 // fetchScript fetches a saved script from the linked machine, and says what it is called here.
 func (h *Hub) fetchScript(ctx context.Context, filename string) (string, error) {
-	isnt := "This script isn't on " + h.Machine
+	isnt := "This script isn't on " + h.name()
 	if h.snapshot().Link == "" {
 		return "", mcp.Refusal(isnt + ". It was deleted or renamed, or is on another machine. Choose another script.")
 	}
@@ -36,7 +36,7 @@ func (h *Hub) fetchScript(ctx context.Context, filename string) (string, error) 
 		return "", mcp.Refusal(isnt + " yet, and " + there + " can't be reached to fetch it. Turn " + there + " on, with Studio open and on the same Wi-Fi, then try again.")
 	}
 	var given sentScript
-	by := relayedAI{ID: "studio", Name: "Studio on " + h.Machine, Can: connect.Look}
+	by := relayedAI{ID: "studio", Name: "Studio on " + h.name(), Can: connect.Look}
 	if err := h.sendTo(ctx, p, givePath, object{"filename": filename, "by": by}, &given); err != nil {
 		var said mcp.Refusal
 		if errors.As(err, &said) && strings.Contains(string(said), string(noSuchScript)) {

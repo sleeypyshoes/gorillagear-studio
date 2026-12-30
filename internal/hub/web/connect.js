@@ -104,6 +104,6 @@ function ready(c, ui) {
 
 /** What the AIs want a yes for, on this machine and the linked one. */
 export function asking(here, other) {
-  const all = [...(here.requests || []).map((r) => ({ ...r, on: 'this' })), ...(other?.requests || []).map((r) => ({ ...r, on: 'other', where: other.machine.name }))];
+  const all = [...(here.requests || []).map((r) => ({ ...r, on: 'this' })), ...(other?.requests || []).map((r) => ({ ...r, on: 'other', where: other.machine.called || other.machine.name }))];
   return all.map((r) => `<section class="panel asks" id="ask-${esc(r.id)}" role="alert"><div style="flex:1 1 300px;min-width:0"><h2 style="font-size:21px;overflow-wrap:anywhere">${esc(r.by)} wants to ${esc(r.what)}${r.where ? ` on ${esc(r.where)}` : ''}.</h2>${r.note ? `<p class="m">${esc(r.note)}</p>` : ''}</div><div class="opts"><button class="b p" data-do="reply" data-id="${esc(r.id)}" data-on="${r.on}" data-yes="true">Yes, do it</button>${r.always ? `<button class="b" data-do="reply" data-id="${esc(r.id)}" data-on="${r.on}" data-yes="true" data-always="true">Always do what I ask</button>` : ''}<button class="b" data-do="reply" data-id="${esc(r.id)}" data-on="${r.on}" data-yes="false">No</button></div></section>`).join('');
 }

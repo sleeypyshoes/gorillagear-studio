@@ -26,6 +26,7 @@ const (
 // Found is another Studio on this network.
 type Found struct {
 	Name    string `json:"name"`
+	Called  string `json:"called,omitempty"`
 	Kind    string `json:"kind"`
 	Form    string `json:"form,omitempty"`
 	Address string `json:"address"`
@@ -98,7 +99,7 @@ func (h *Hub) lookAround(ctx context.Context) []Found {
 			defer mu.Unlock()
 			// one with a cable and Wi-Fi answers at both, but two iPads have one name
 			if isPhone(p.Kind) || !slices.ContainsFunc(list, func(o Found) bool { return o.Name == name }) {
-				list = append(list, Found{Name: name, Kind: p.Kind, Form: p.Form, Address: "http://" + at})
+				list = append(list, Found{Name: name, Called: chosenName(p.Called), Kind: p.Kind, Form: p.Form, Address: "http://" + at})
 			}
 		}()
 	}

@@ -190,7 +190,7 @@ func (h *Hub) rescueRoutes(mux *http.ServeMux) {
 func (h *Hub) rescueDo(r *http.Request, ask rescueAsk) (any, error) {
 	here, done := isLocal(r) && !h.onPhone(), struct{}{}
 	if !here && (ask.Path != "" || ask.Good != "") {
-		return nil, problem(http.StatusForbidden, "Choose files and folders on %s itself.", h.Machine)
+		return nil, problem(http.StatusForbidden, "Choose files and folders on %s itself.", h.name())
 	}
 	switch ask.Do {
 	case "look":
@@ -305,7 +305,7 @@ func (h *Hub) rescuePage(r *http.Request) rescuePage {
 	defer s.mu.Unlock()
 	p := rescuePage{Phase: s.phase, Can: can, Cards: []rescueCard{}, Done: s.done, All: s.all, Clips: s.clips, Of: s.of, Problem: s.wrong, Days: []rescueDay{},
 		Unknown: s.found.Unknown, Bad: s.found.Bad, Where: where, Saved: s.saved, Fixing: filepath.Base(s.fix), FixDone: s.fixDone, FixAll: s.fixAll, Fixed: s.fixed,
-		Rest: s.card != nil, Choose: isLocal(r) && !h.onPhone(), Folders: h.showsFolders(r), Machine: h.Machine}
+		Rest: s.card != nil, Choose: isLocal(r) && !h.onPhone(), Folders: h.showsFolders(r), Machine: h.name()}
 	if s.fix == "" {
 		p.Fixing = ""
 	}
@@ -852,7 +852,7 @@ type rescueList struct {
 func (h *Hub) rescueFiles(r *http.Request) (rescueList, error) {
 	out := rescueList{Entries: []rescueEntry{}}
 	if !isLocal(r) || h.onPhone() {
-		return out, problem(http.StatusForbidden, "Choose files and folders on %s itself.", h.Machine)
+		return out, problem(http.StatusForbidden, "Choose files and folders on %s itself.", h.name())
 	}
 	in := r.URL.Query().Get("in")
 	if key := r.URL.Query().Get("shoot"); key != "" {

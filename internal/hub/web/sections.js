@@ -53,7 +53,8 @@ export function sectionPage(s, ui, here) {
   // The prompter counts the main screen as 1. Its corner is at 0, but for a taskbar or a Dock.
   const near = (n) => n >= 0 && n < 200, mine = near(window.screen.availLeft ?? 0) && near(window.screen.availTop ?? 0) ? 1 : 2;
   const screen = here.here ? `<button class="b" data-do="script" data-screen="${mine}">${icon.full}<span>Script full screen</span></button>${here.windows && window.screen.isExtended ? `<button class="b" data-do="script" data-screen="${3 - mine}">On the other screen</button>` : ''}` : '';
-  return `<div class="sec-bar"><div class="seg two-up" role="group" aria-label="Which one"><span class="thumb" style="transform:translateX(${ui.way === 'remote' ? 100 : 0}%)" aria-hidden="true"></span>${way('prompter', 'Prompter')}${way('remote', 'Remote')}</div><div class="opts">${screen}</div></div>${body}`;
+  const where = `<button class="b" data-do="whereto">${icon.tablet || icon.full}<span>Choose screens</span></button>`;
+  return `<div class="sec-bar"><div class="seg two-up" role="group" aria-label="Which one"><span class="thumb" style="transform:translateX(${ui.way === 'remote' ? 100 : 0}%)" aria-hidden="true"></span>${way('prompter', 'Prompter')}${way('remote', 'Remote')}</div><div class="opts">${where}${screen}</div></div>${body}`;
 }
 
 async function open(name, s, ui, { call, show }) {

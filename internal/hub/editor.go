@@ -139,7 +139,7 @@ type editorProject struct {
 }
 
 func (h *Hub) editorState(r *http.Request) editorState {
-	st := editorState{Machine: h.Machine, Helpers: []editorHelper{}, Projects: []editorProject{}, Edits: h.edits.List(), Busy: h.edit.busy.Load(),
+	st := editorState{Machine: h.name(), Helpers: []editorHelper{}, Projects: []editorProject{}, Edits: h.edits.List(), Busy: h.edit.busy.Load(),
 		Folder: h.showsFolders(r), Places: edits.Places, Postiz: h.postizState(r), At: time.Now().UnixMilli()}
 	st.Premiere.Installed, st.Premiere.On = h.premiere.Installed(), h.premiere.On()
 	if c, err := h.connections().Settings(); err == nil && c.On {
