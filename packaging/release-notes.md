@@ -1,6 +1,18 @@
-## What's new in 0.42.0
+## What's new in 0.43.0
 
-**What you say in your own words stays in the edit.** If you tell a line in your own words, what you said now stays in the edit and the subtitles, and the line is still listed to read again. It used to be taken for a false start and left out.
+**Use the cameras of your other devices.** In Cameras, press **Add a camera** to see those of the machines you're connected to, such as an iPad, a laptop's webcam or a webcam plugged into the Pi. The other device asks first, and shows when its camera is in use. What an iPad or webcam films comes over by itself. Both machines need this version, and an iPad needs the next version of its app.
+
+**Set up a shoot in your 3D room.** The Room page can show your real lights and cameras inside a room from the 3D room builder. Pick the room, and your whole plan is put down at once, matched to your kit by name. Press anything to turn, raise, tilt or move it, look through a camera with its real picture over the 3D view, and lock the shot in. Flash a light to see which one it is, make a look or a scene of the plan, and save the room as it really stood. Moving things here tells Studio where they are. Nothing real moves.
+
+**Your 3D rooms are kept by Studio**, so every device that opens it sees the same ones, and they go along with **Copy my setup**. Rooms already in your browser are copied in once.
+
+**Claude can compare the room with the cameras** and show where it thinks things really stand, for you to accept or not.
+
+Tried with automatic tests and made-up cameras and lights, never yet on real kit, a real iPad or a real Pi, or in a real chat with Claude.
+
+It has PiPrompter 0.53.0, Multicam 0.54.0 and AnySync 0.28.1 inside.
+
+**New in 0.42.0:** **What you say in your own words stays in the edit.** If you tell a line in your own words, what you said now stays in the edit and the subtitles, and the line is still listed to read again. It used to be taken for a false start and left out.
 
 **Recordings you already have don't change by themselves.** To put one right, have its takes fitted to what was heard, then make its edit again. Fitting can be undone, and edits already made stay as they are.
 
@@ -10,11 +22,7 @@
 
 **On a Raspberry Pi, choose what each network device does**, on a new Network page: which one is the hotspot, and which has the internet. This has never been run on a real Pi, and it also changes how the Pi joins Wi-Fi by itself. Be beside the Pi, with a screen, the first time. A change goes back after two minutes unless you press **Keep it**.
 
-Tried with automatic tests, not yet with a live read, a real microphone or two real screens.
-
-It has PiPrompter 0.52.0, Multicam 0.53.0 and AnySync 0.28.1 inside.
-
-**New in 0.41.0:** **Copying footage goes on by itself.** If a camera or its card is pulled out in the middle, that recording and the ones after it carry on when it's plugged back in, and copying no longer waits for an edit to finish.
+**New since 0.40.2:** **Copying footage goes on by itself.** If a camera or its card is pulled out in the middle, that recording and the ones after it carry on when it's plugged back in, and copying no longer waits for an edit to finish.
 
 **It says when a camera's clips are missing**, where it used to say "all checked". Keep every card as it is until it says they're in. It goes by camera, so it can't tell if one clip of several is missing.
 
@@ -100,11 +108,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.42.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.43.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.42.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.42.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.43.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.43.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.42.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.42.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.42.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.43.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.43.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.43.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
