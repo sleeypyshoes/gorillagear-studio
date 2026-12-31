@@ -102,6 +102,10 @@ func (h *Hub) closeIdle() {
 		if !a.Running || !slices.Contains(parts, a.ID) {
 			continue
 		}
+		if a.ID == cameras && h.lending() { // another machine looks through one of them
+			left = append(left, a.ID)
+			continue
+		}
 		if busy, understood := suite.Quit(ctx, a, false, true); busy != "" || !understood {
 			left = append(left, a.ID)
 		}
