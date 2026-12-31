@@ -482,3 +482,6 @@ body.no-shelf #shelf, body.no-shelf #view-says { display:none; }
 /* Looking through a camera or light, the Light check key is one short row at the top right, clear of the shot's title, the move pad and messages. */
 #view.looking #check-key { left:auto; right:10px; top:6px; max-width:calc(100% - 20px); padding:6px 10px; flex-wrap:nowrap; gap:4px 10px; font-size:12px; }
 #view.looking #check-key small { display:none; }
+/* The icon sits dead centre of its round button whatever the hidden word beside it does to the layout. */
+#tools > button:is(.round, #t-see, #t-rig, #t-at, #t-frame, #t-sit, #t-run, #t-dress, #t-on, #t-off, #t-group, #t-set, #t-rest-open) { position:relative; overflow:hidden; letter-spacing:0; }
+#tools > button:is(.round, #t-see, #t-rig, #t-at, #t-frame, #t-sit, #t-run, #t-dress, #t-on, #t-off, #t-group, #t-set, #t-rest-open)::before { position:absolute; left:50%; top:50%; margin:-9px 0 0 -9px; }

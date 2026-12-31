@@ -4945,10 +4945,10 @@ function fields() {
   });
   $("t-sit").addEventListener("click", () => { const p = chosen(); if (p && p.kind === "person") sitOrStand(p); });
   // The mannequin maker: dress the chosen person, and the look is saved on them. Things you win go by the room's own badges and level.
-  const dress = () => { const p = chosen(); if (!p || p.kind !== "person") return;
+  const wear = () => { const p = chosen(); if (!p || p.kind !== "person") return;
     openDresser({ look: p.look, colour: p.colour, name: p.name, height: p.h / 1.7, won: [...won], level: levelOf(points), onSave: (o) => { const q = byId(p.id); if (!q) return;
       const l = cleanLook(o.look); if (l) q.look = l; else delete q.look; if (/^#[0-9a-f]{6}$/i.test(o.colour)) q.colour = o.colour; q.name = String(o.name || q.name).slice(0, 40); if (o.height) q.h = round(num(o.height * 1.7, 0.01, 6, q.h)); mark(); draw(); } }); };
-  $("t-wear").addEventListener("click", dress); $("p-dress").addEventListener("click", dress);
+  $("t-wear").addEventListener("click", wear); $("p-dress").addEventListener("click", wear);
   $("t-part").addEventListener("click", () => {
     state.turns = state.turns === "head" ? "rig" : "head";
     sfx("soft-keyboard-click", 0.5);
