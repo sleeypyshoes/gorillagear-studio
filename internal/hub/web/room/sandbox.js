@@ -2072,6 +2072,8 @@ function lockNext() {
 }
 function pointed(p, q) {
   stopAiming();
+  // On a shoot the real thing is aimed once and stays: it can't follow anyone by itself.
+  if (SHOOT && q) { p.at = q.id; if (p.kind === "camera") aimAt(p); follow(); p.at = 0; mark(); draw(); return; }
   p.at = q ? q.id : 0;
   // A camera that has just been given a target brings up the grid, to say where in the shot it goes.
   state.framing = q && p.kind === "camera" ? p.id : 0;
@@ -2271,7 +2273,9 @@ function drag(canvas) {
     shining = null;
     spot.classList.remove("held"); hover(null);
     if (!moved || !p) return;
-    if (q) { p.at = q.id; if (p.kind === "camera") aimAt(p); tell(p.kind === "camera" ? `${p.name} keeps pointing at ${q.name}.` : `${p.name} keeps shining on ${q.name}.`); }
+    // On a shoot the real camera or light is aimed once: it can't follow anyone by itself, so the model doesn't either.
+    if (q && SHOOT) { p.at = q.id; if (p.kind === "camera") aimAt(p); follow(); p.at = 0; }
+    else if (q) { p.at = q.id; if (p.kind === "camera") aimAt(p); tell(p.kind === "camera" ? `${p.name} keeps pointing at ${q.name}.` : `${p.name} keeps shining on ${q.name}.`); }
     sfx("book-put-down", 0.7); follow(); mark(); draw();
   };
   spot.addEventListener("pointerup", spotDown);

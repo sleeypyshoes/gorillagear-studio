@@ -139,12 +139,14 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(pictures, '7-there.png') });
 
-  // As in the builder: the buttons on a chosen light raise, tilt and turn it, and Multicam keeps that. Nothing real moves
+  // As in the builder: the keys and buttons on a chosen light raise, tilt and turn it, and Multicam keeps that. Nothing real moves
   await multi.click('[data-key=plan-done]');
   const thing = async (id) => (await theRoom()).things.find((t) => t.id === id), k0 = await thing(key);
   if (!(await room.locator('#tools').isVisible())) await room.click('.shoot .chip:has-text("Key light")');
   await room.waitForSelector('#tools:visible');
-  await room.click('#t-raise'); await room.click('#t-raise'); await room.click('#t-up'); await room.click('#t-right');
+  // Height and tilt by their keys (their sliders are in Settings), the turn by its button
+  for (const key of ['r', 'r', 't']) await room.evaluate((key) => { dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })); }, key);
+  await room.click('#t-right');
   const k1 = await until(async () => { const t = await thing(key); return t.yaw !== k0.yaw && t; }, 'what the buttons did arrives');
   assert.deepEqual([Math.round((k1.z - k0.z) * 100), k1.tilt - k0.tilt, (k1.yaw - k0.yaw + 360) % 360, k1.x, k1.y], [10, 2, 5, k0.x, k0.y]);
   assert.match(await room.locator('.shoot .says').textContent(), /Key light: 2\.00 m high/);
