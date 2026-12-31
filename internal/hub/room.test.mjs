@@ -43,8 +43,8 @@ try {
   // The page is there once its shelf has drawn. The gorilla offers to show a newcomer round, once: told no thanks, he stays away.
   const arrive = async (page) => {
     await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
-    await page.waitForTimeout(1500);
     const no = page.locator('#guide button').filter({ hasText: /^(No thanks|Stop)$/, visible: true });
+    for (let i = 0; i < 16 && !await no.count(); i++) await page.waitForTimeout(250);   // he comes once the rooms have been read
     const offered = await no.count();
     if (offered) await no.click();
     return !!offered;
