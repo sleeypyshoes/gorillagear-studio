@@ -12,12 +12,14 @@ function el(tag, more = {}, ...kids) {
 const STUDIO = document.documentElement.dataset.studio;
 const parts = new Map(), ids = new Map();   // a real thing's id -> its piece's id in the room, and back
 const plans = new Map();   // the set-up's own lights, cameras and people: what the plan calls each -> its piece, with what stands there really left out
-let boss = "", told = null, model = null, rooms = null, choosing = false, again = 0, whole = null, shotOf = "";
+let boss = "", told = null, model = null, rooms = null, choosing = false, again = 0, whole = null, shotOf = "", down = false, waits = false, note = "";
 
 // Multicam is this machine too, on a port of its own. The first message that fits says which, and only it is answered.
 const say = (m) => window.parent.postMessage({ ...m }, boss || "*");
 addEventListener("message", (e) => {
-  if (e.source !== window.parent || e.data?.type !== "room3d" || new URL(e.origin).hostname !== location.hostname) return;
+  if (e.source !== window.parent || !e.data || new URL(e.origin).hostname !== location.hostname) return;
+  if (e.data.type === "room3d-save" && boss === e.origin) { asShot(); return; }
+  if (e.data.type !== "room3d") return;
   boss = e.origin;
   told = e.data;
   show().then(() => { if (told.shots) shots(told.shots); else shotOf = ""; });
@@ -84,11 +86,31 @@ function pieceOf(t) {
   return piece("person", at);
 }
 hook.real = (p) => { const t = told?.things.find((x) => x.id === ids.get(p.id)); return !!t && t.kind !== "blind" && t.kind !== "strip"; };
-/** It stays where it was put, until Multicam says where it is. */
-function moved(t, p) { t.x = p.x; t.y = p.y; say({ type: "room3d-move", id: t.id, x: p.x, y: p.y }); }
+// Moved, turned, raised, tilted or zoomed here, as in the builder: Multicam is told what changed, and keeps it. Nothing real moves by it.
+const was = new Map(), sent = new Map();   // how each piece was when Multicam last said, and what it was told since that may not have come back yet
+const snap = (p) => ({ x: p.x, y: p.y, h: p.h, turn: p.turn, tilt: p.tilt || 0, lens: p.lens });
+const round = (v, to = 100) => Math.round(v * to) / to;
+let later = 0;
+function tellMoves() {
+  clearTimeout(later); later = 0;
+  for (const t of told?.things || []) {
+    const p = state.pieces.find((q) => q.id === parts.get(t.id)), b = was.get(t.id), m = {};
+    if (!p || !b || !hook.real(p)) continue;
+    if (p.x !== b.x || p.y !== b.y) { m.x = round(p.x); m.y = round(p.y); }
+    if (p.turn !== b.turn) m.yaw = Math.round(((p.turn - 180) % 360 + 360) % 360);
+    if (t.kind !== "person" && p.h !== b.h) m.z = round(Math.max(0, t.z + p.h - b.h));
+    if (t.kind !== "person" && (p.tilt || 0) !== b.tilt) m.tilt = Math.round(p.tilt || 0);
+    if (t.kind === "camera" && p.lens !== b.lens) m.spread = round(Math.min(170, Math.max(5, 360 / Math.PI * Math.atan(18 / p.lens))), 10);
+    if (!Object.keys(m).length) continue;
+    Object.assign(t, m); was.set(t.id, snap(p)); sent.set(t.id, { vals: { ...sent.get(t.id)?.vals, ...m }, at: performance.now() });
+    say({ type: "room3d-move", id: t.id, ...m });
+    setTimeout(show, 1300);   // if it couldn't be kept, it goes back to where Multicam has it
+  }
+}
+hook.changed = () => { clearTimeout(later); later = setTimeout(tellMoves, 200); status(); };
 hook.letGo = (p, slidTo) => {
   const id = ids.get(p.id);
-  if (id && slidTo) moved(told.things.find((t) => t.id === id), p); else if (id) say({ type: "room3d-press", id });
+  if (id && slidTo) { tellMoves(); if (told.open !== id) say({ type: "room3d-press", id }); } else if (id) say({ type: "room3d-press", id });
   setTimeout(show, 0);   // what was told while it was held
 };
 function furnish(o, id) {
@@ -157,7 +179,9 @@ function pale() {
   }
 }
 async function show() {
-  if (!told || state.hand) return;
+  if (!told || state.hand || down) { waits = true; return; }
+  waits = false;
+  if (later) tellMoves();   // what was changed here a moment ago is told first, or what is drawn now would undo it
   const id = told.room.model, turn = ++again;
   if (id && id !== model && !choosing) {
     let o = null;
@@ -175,16 +199,21 @@ async function show() {
   state.pieces = state.pieces.filter((p) => !ids.has(p.id) || there.has(ids.get(p.id)));
   for (const [t, p] of parts) if (!there.has(t)) { parts.delete(t); ids.delete(p); }
   for (const t of told.things) {
-    const p = pieceOf(t), was = state.pieces.findIndex((q) => q.id === p.id && p.id);
-    if (was < 0) { state.pieces.push(p); adopt(p); parts.set(t.id, p.id); ids.set(p.id, t.id); } else state.pieces[was] = p;
+    const mine = sent.get(t.id);   // what was told a moment ago may be older than what was done here
+    if (mine && performance.now() - mine.at < 1200) Object.assign(t, mine.vals); else sent.delete(t.id);
+    const p = pieceOf(t), old = state.pieces.findIndex((q) => q.id === p.id && p.id);
+    if (old < 0) { state.pieces.push(p); adopt(p); parts.set(t.id, p.id); ids.set(p.id, t.id); } else state.pieces[old] = p;
     settle(p, true);
+    was.set(t.id, snap(p));
   }
   const faint = new Set(told.faint || []);
   for (const [key, p] of plans) {
     const at = state.pieces.indexOf(p);
     if (faint.has(key) && at < 0) { p.id = 0; state.pieces.push(p); adopt(p); } else if (!faint.has(key) && at >= 0) state.pieces.splice(at, 1);
   }
-  state.sel = state.pieces.findIndex((p) => p.id === parts.get(told.open) && p.id);
+  const cam = state.view === "cam" && state.pieces.findIndex((p) => p.id === state.live);
+  state.sel = cam !== false && cam >= 0 ? cam : state.pieces.findIndex((p) => p.id === parts.get(told.open) && p.id);
+  if (state.pieces[state.sel]?.kind === "camera") state.live = state.pieces[state.sel].id;
   draw(); chips();
 }
 
@@ -194,10 +223,19 @@ const where = el("button", { type: "button", class: "where", title: "Choose anot
 const says = el("p", { class: "says" });
 over.append(names, where, says, sheet);
 function paper(what) { sheet.hidden = !what; if (what) sheet.replaceChildren(what); for (const e of [names, where, says, $("cube-box")]) e.hidden = !!what; }
+const metres = (v) => `${v.toFixed(2)} m`;
+/** The line at the bottom: what was just said, else how the chosen one stands, else what to do. */
+function status() {
+  if (!told) return;
+  const waiting = told.things.filter((t) => !t.placed).length, p = state.pieces[state.sel], t = p && told.things.find((x) => x.id === ids.get(p.id));
+  const how = t && hook.real(p) && (t.kind === "person" ? `${t.name}. Drag to move, the round arrows turn.`
+    : `${t.name}: ${metres(t.z + p.h - (was.get(t.id)?.h ?? p.h))} high, ${!Math.round(p.tilt || 0) ? "level" : `tilted ${Math.abs(Math.round(p.tilt))}° ${p.tilt > 0 ? "up" : "down"}`}${t.kind === "camera" ? `, ${Math.round(p.lens)} mm` : ""}. Tell Studio where the real one is: nothing real moves.`);
+  const text = note || how || (told.planning ? (told.faint.length ? "What is faint is your plan. Put the real one there, then press It's there." : "Everything in your plan is in the room. Drag anything that has moved.") : waiting ? `${waiting === 1 ? "1 thing isn't" : `${waiting} things aren't`} placed yet. Drag each to where it really stands.` : "Press a light to change the real one. Drag anything that has moved.");
+  if (says.textContent !== text) says.textContent = text;
+}
 function chips() {
   where.textContent = `${told.room.name} ▾`;
-  const waiting = told.things.filter((t) => !t.placed).length;
-  says.textContent = told.planning ? (told.faint.length ? "What is faint is your plan. Put the real one there, then press It's there." : "Everything in your plan is in the room. Drag anything that has moved.") : waiting ? `${waiting === 1 ? "1 thing isn't" : `${waiting} things aren't`} placed yet. Drag each to where it really stands.` : "Press a light to change the real one. Drag anything that has moved.";
+  status();
   const on = document.activeElement?.dataset?.id;
   names.replaceChildren(...told.things.map((t) => { const dot = t.kind === "person" || t.kind === "camera" ? null : el("i"); if (dot && t.on) dot.style.background = t.colour;
     return el("button", { type: "button", class: `chip${t.placed ? "" : " unplaced"}`, "data-id": t.id, "aria-pressed": String(t.id === told.open), onclick: () => { if (!slid) say({ type: "room3d-press", id: t.id }); }, onpointerdown: (e) => slide(e, t.id) }, dot, t.name); }));
@@ -224,21 +262,121 @@ function slide(e, id) {
     p.x = Math.min(state.room.w, Math.max(0, x + to.x - from.x)); p.y = Math.min(state.room.d, Math.max(0, y + to.z - from.z));
     draw();
   });
-  const end = (m) => { stop.abort(); state.hand = 0; if (slid && m.type === "pointerup") moved(t, p); setTimeout(show, 50); };   // after the click, which needs the name that is there now
+  const end = (m) => { stop.abort(); state.hand = 0; if (slid && m.type === "pointerup") tellMoves(); setTimeout(show, 50); };   // after the click, which needs the name that is there now
   on("pointerup", end); on("pointercancel", end);
 }
+// ---------- the builder's own handles, for what is real ----------
+const chosen = () => { const p = state.pieces[state.sel]; return p && hook.real(p) ? p : null; };
+const liveCam = () => (state.view === "cam" ? state.pieces.find((p) => p.id === state.live && p.kind === "camera" && hook.real(p)) : null);
+/** One small change to the chosen piece, or to the camera being looked through. */
+function nudge(f) {
+  const p = liveCam() || chosen();
+  if (!p) return;
+  f(p); p.at = 0;
+  draw(); hook.changed();
+}
+const within = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const raise = (by) => nudge((p) => { if (p.kind !== "person") p.h = within(p.h + by, 0.1, state.room.h); });
+const tilt = (by) => nudge((p) => { if (p.kind !== "person") p.tilt = within((p.tilt || 0) + by, -90, 60); });
+const turn = (by) => nudge((p) => { p.turn = ((p.turn + by) % 360 + 360) % 360; });
+/** Forwards and sideways as the screen has them: through a camera that is the way it looks, else the way the room is seen. */
+function step(fwd, side, by = 0.05) {
+  nudge((p) => {
+    const a = p.turn * Math.PI / 180, d = three.camera.getWorldDirection(new THREE.Vector3()), far = Math.hypot(d.x, d.z);
+    const f = liveCam() ? [-Math.sin(a), Math.cos(a)] : far > 0.05 ? [d.x / far, d.z / far] : [0, -1];
+    p.x = within(p.x + (f[0] * fwd - f[1] * side) * by, 0, state.room.w); p.y = within(p.y + (f[1] * fwd + f[0] * side) * by, 0, state.room.d);
+  });
+}
+function peer(p) {
+  if (p) { state.live = p.id; state.sel = state.pieces.indexOf(p); setView("cam"); } else if (state.view === "cam") setView(state.back === "cam" ? "angle" : state.back);
+  draw(); status();
+}
+function lockIn() {
+  const p = liveCam(), t = p && told.things.find((x) => x.id === ids.get(p.id));
+  tellMoves(); peer(null);
+  if (t) tell(`${t.name} is kept as you saw it. Set the real one up to match.`);
+}
+let quiet = 0;
+function tell(text, ms = 6000) { note = text; clearTimeout(quiet); if (text) quiet = setTimeout(() => { note = ""; status(); }, ms); status(); }
+hook.tell = (text) => { if (state.aiming || !text) tell(text, 15000); };   // only what the builder says about pointing: the rest is for building
+const tool = (id, says, title, f) => el("button", { id, type: "button", title, onclick: f }, says);
+$("t-right").before(tool("t-lower", "Lower", "Lower it 5 cm (F)", () => raise(-0.05)), tool("t-raise", "Raise", "Raise it 5 cm (R)", () => raise(0.05)),
+  tool("t-down", "Tilt ↓", "Tilt it down (G)", () => tilt(-2)), tool("t-up", "Tilt ↑", "Tilt it up (T)", () => tilt(2)),
+  tool("t-through", "Look through", "See what this camera sees, and move it from there", () => peer(chosen())));
+$("t-name").addEventListener("pointerdown", (e) => { const id = ids.get(chosen()?.id); if (id) slide(e, id); });   // its name moves it, as the names of the others do
+// Through a camera: move it from where it looks, with its real picture over the room's, then keep it
+let mix = 50, seen = "";
+const moves = [["left", "←", "Move it left (A)", 0, -1], ["fwd", "↑", "Move it forwards (W)", 1, 0], ["back", "↓", "Move it back (S)", -1, 0], ["right", "→", "Move it right (D)", 0, 1]];
+const real = el("input", { type: "range", min: 0, max: 100, value: mix, "aria-label": "How much of the real picture shows", oninput: (e) => { mix = Number(e.target.value); seen = ""; } });
+const realRow = el("label", { class: "mix" }, el("span", {}, "Real picture"), real), noReal = el("span", { class: "mix" }, "No live picture from this camera.");
+const looking = el("div", { class: "looking", hidden: true },
+  el("div", { class: "pad", role: "group", "aria-label": "Move the camera" }, moves.map(([id, glyph, title, f, s]) => el("button", { type: "button", "data-go": id, title, "aria-label": title, onpointerdown: (e) => hold(e, () => step(f, s, 0.03)) }, glyph)),
+    el("button", { type: "button", title: "Lower it (F)", onpointerdown: (e) => hold(e, () => raise(-0.02)) }, "Lower"), el("button", { type: "button", title: "Raise it (R)", onpointerdown: (e) => hold(e, () => raise(0.02)) }, "Raise")),
+  realRow, noReal, el("small", {}, "Drag the picture to turn and tilt. Scroll or pinch to zoom."),
+  el("button", { type: "button", class: "main", "data-key": "lock", onclick: lockIn }, "Lock it in"));
+over.append(looking);
+/** A button that is held keeps going. */
+function hold(e, f) {
+  if (e.button) return;
+  f();
+  const again = setInterval(f, 70), stop = () => { clearInterval(again); removeEventListener("pointerup", stop); removeEventListener("pointercancel", stop); };
+  addEventListener("pointerup", stop); addEventListener("pointercancel", stop);
+}
+addEventListener("keydown", (e) => {
+  if (e.target.closest?.("input, select, textarea") || e.ctrlKey || e.metaKey || e.altKey || !sheet.hidden || !(liveCam() || chosen())) return;
+  const k = e.key.length === 1 ? e.key.toLowerCase() : e.key, fine = e.shiftKey ? 0.2 : 1;
+  const does = { ArrowUp: () => step(1, 0, 0.05 * fine), w: () => step(1, 0, 0.05 * fine), ArrowDown: () => step(-1, 0, 0.05 * fine), s: () => step(-1, 0, 0.05 * fine), ArrowLeft: () => step(0, -1, 0.05 * fine), a: () => step(0, -1, 0.05 * fine),
+    ArrowRight: () => step(0, 1, 0.05 * fine), d: () => step(0, 1, 0.05 * fine), q: () => turn(-5 * fine), e: () => turn(5 * fine), r: () => raise(0.05 * fine), f: () => raise(-0.05 * fine), t: () => tilt(2 * fine), g: () => tilt(-2 * fine),
+    Escape: () => { if (liveCam()) lockIn(); } }[k];
+  if (does) { e.preventDefault(); does(); }
+});
+// Nothing is drawn again under a finger: what Multicam said meanwhile waits until it lets go
+three?.renderer.domElement.addEventListener("pointerdown", () => { down = true; });
+for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => { if (!down) return; down = false; if (waits) setTimeout(show, 60); });
+/** Multicam lays the camera's real picture over its shot here, so it is told where that is. */
+function viewed() {
+  const p = liveCam(), t = p && told?.things.find((x) => x.id === ids.get(p.id)), box = p && !$("shot").hidden ? $("shot").getBoundingClientRect() : null;
+  const now = box ? `${t.id} ${mix} ${[box.left, box.top, box.width, box.height].map(Math.round)}` : "";
+  if (looking.hidden !== !p) { looking.hidden = !p; status(); }
+  if (p) { realRow.hidden = !t.live; noReal.hidden = !!t.live; }
+  for (const e of [names, where, says, $("cube-box")]) e.style.visibility = p ? "hidden" : "";
+  if (now === seen) return;
+  seen = now;
+  say({ type: "room3d-view", id: box ? t.id : "", mix: mix / 100, rect: box ? [box.left / innerWidth, box.top / innerHeight, box.width / innerWidth, box.height / innerHeight] : null });
+}
 hook.after = () => {
-  pale();
+  pale(); viewed();
+  // The builder's buttons sit on the chosen piece, where its name would be. Only what is real has them
+  const c = chosen(), tools = $("tools"), kit = c && c.kind !== "person";
+  if (!c && !tools.hidden) tools.hidden = true;
+  for (const [id, on] of [["t-lower", kit], ["t-raise", kit], ["t-down", kit], ["t-up", kit], ["t-through", c?.kind === "camera"]]) if ($(id).hidden !== !on) $(id).hidden = !on;
   if (names.hidden) return;
   const v = $("view"), w = v.clientWidth, h = v.clientHeight;
   for (const b of names.children) {
     const p = state.pieces.find((q) => q.id === (b.dataset.plan ? plans.get(b.dataset.plan)?.id : parts.get(b.dataset.id)));
-    if (!p) { b.hidden = true; continue; }
+    if (!p || p === c && !tools.hidden) { b.hidden = true; continue; }
+    b.hidden = false;
     spot.set(p.x, p.z + top(p) + 0.1, p.y).project(three.camera);
     const half = b.offsetWidth / 2 + 4;
     b.style.left = `${Math.min(w - half, Math.max(half, (spot.x + 1) / 2 * w))}px`; b.style.top = `${(1 - spot.y) / 2 * h}px`;
   }
 };
+/** The room as it really stood, kept as a set-up of its own. The plan it came from stays as it was made. */
+async function asShot() {
+  if (!whole || !told || !model) return;
+  const kit = ["camera", "light", "person"], real = told.things.filter((t) => kit.includes(t.kind) && t.placed).map((t) => {
+    const p = state.pieces.find((q) => q.id === parts.get(t.id)), plan = plans.get(told.match?.[t.id]);
+    if (!p) return null;
+    const now = { id: 0, at: 0, x: p.x, y: p.y, z: p.z, turn: p.turn, ...(t.kind === "person" ? {} : { h: p.h, tilt: p.tilt || 0 }), ...(t.kind === "camera" ? { lens: Math.round(p.lens) } : {}),
+      ...(t.kind === "light" ? { on: t.on, power: t.power || plan?.power, colour: t.colour || plan?.colour } : {}) };
+    return plan ? { ...plan, ...now } : { ...p, ...now, name: t.name };
+  }).filter(Boolean);
+  const day = new Date(), name = `${told.room.name}, as shot ${day.getDate()} ${day.toLocaleString("en-GB", { month: "short" })}`.slice(0, 60);
+  const id = `shot${model.replace(/[^a-z0-9]/g, "").slice(0, 24)}${day.toISOString().slice(0, 10).replace(/-/g, "")}`;
+  const room = { ...whole, id, name, pieces: [...whole.pieces.filter((q) => q && !kit.includes(q.kind)), ...real] };
+  const ok = await fetch(`/api/rooms/setups/${id}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name, room }) }).then((r) => r.ok).catch(() => false);
+  say({ type: "room3d-saved", name: ok ? name : "" });
+}
 // The room may have been changed in the builder meanwhile, on another device
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { model = rooms = null; show(); } });
 paper(el("div", {}, el("p", {}, "Opening the room.")));

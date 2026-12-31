@@ -306,8 +306,9 @@ function fresh(kind, base) {
 const cameras = () => state.pieces.filter((p) => p.kind === "camera");
 // The camera whose picture shows. There is always one if the room has a camera.
 function onAir() {
-  if (SHOOT) return null;
   let c = byId(state.live);
+  // On a shoot only a real camera that somebody chose: nothing shows its shot until then
+  if (SHOOT) return c && c.kind === "camera" && hook.real?.(c) ? c : null;
   if (!c || c.kind !== "camera") { c = cameras()[0]; state.live = c ? c.id : 0; }
   return c || null;
 }
@@ -549,7 +550,8 @@ function start3d() {
     for (const b of three.boxes || []) b.update();
     if (three.over) three.over.update();
     paint();
-    if (SHOOT) hook.after?.(); else labels();
+    labels();
+    if (SHOOT) hook.after?.();
   });
   drag(renderer.domElement);
   loadModels();
@@ -1952,7 +1954,7 @@ function blip(pitch, long = 0.07, then = 0) {
 let toast = 0;
 // A short note over the room, where you are looking.
 function tell(text, ms = 4500) {
-  if (SHOOT) return;
+  if (SHOOT) { hook.tell?.(text); return; }
   const t = $("toast");
   t.textContent = text;
   t.hidden = !text;
@@ -2651,7 +2653,8 @@ const past = [];
 let step = -1;
 // Call after anything the person did that changed the room: it becomes one step that Undo takes back.
 function mark() {
-  if (state.carry || SHOOT) return;
+  if (state.carry) return;
+  if (SHOOT) { hook.changed?.(); return; }   // nothing is kept here: Multicam is told what moved
   const s = whole();
   if (s === past[step]) return;
   past.length = step + 1;

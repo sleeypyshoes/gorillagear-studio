@@ -1,5 +1,5 @@
 /* The page as only the room, inside Studio's Room page (shoot.js). The builder around it is there, unseen: the room needs its settings. */
-[data-use=shoot] :is(.top, aside, .bar, #view-says, #shelf, #tools, #who, #framing, #foot, #cams, #finder, #shot, #toast, #badge, #labels) { display:none !important; }
+[data-use=shoot] :is(.top, aside, .bar, #view-says, #shelf, #framing, #foot, #cams, #toast, #badge, #labels, #t-edit, #t-type, #t-frame, #t-sit, #t-part, #t-run, #t-group, #t-more) { display:none !important; }
 [data-use=shoot] .cols { padding:0; }
 [data-use=shoot] body { height:100%; }
 [data-use=shoot] #view { border-radius:0; min-height:0; }
@@ -30,3 +30,13 @@
 .shoot .rooms svg { width:100%; aspect-ratio:16/9; }
 .shoot .rooms small { color:var(--muted); font-weight:400; }
 .shoot .buttons { display:flex; flex-wrap:wrap; gap:10px; }
+[data-use=shoot] #tools { z-index:6; flex-wrap:wrap; justify-content:center; max-width:calc(100% - 16px); }
+[data-use=shoot] #t-name { padding:0 6px; font-weight:600; cursor:grab; touch-action:none; }
+[data-use=shoot] #who { z-index:6; }
+.shoot .looking { position:absolute; left:10px; bottom:10px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; width:max-content; max-width:min(calc(100% - 20px), max(66%, 330px)); padding:8px 12px; border-radius:14px; background:var(--veil); }
+.shoot .looking[hidden] { display:none; }
+.shoot .looking .pad { display:flex; gap:4px; }
+.shoot .looking .pad button { min-width:44px; padding:0 10px; touch-action:none; }
+.shoot .looking .mix { display:flex; align-items:center; gap:8px; font-size:13px; }
+.shoot .looking .mix[hidden] { display:none; }
+.shoot .looking small { flex-basis:100%; color:var(--muted); order:9; }

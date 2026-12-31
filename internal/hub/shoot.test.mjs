@@ -56,14 +56,19 @@ try {
   assert.deepEqual([now.name, now.w, now.d, now.h], ['Podcast corner', 6, 4, 3]);
   await room.waitForSelector('.shoot .chip:has-text("Key light")');
   const chips = await room.locator('.shoot .chip').allTextContents();
-  assert.ok(chips.includes('Presenter') && !chips.includes('Planned light') && !chips.includes('Host'), chips.join());
+  assert.ok(chips.includes('Presenter') && !chips.includes('Host'), chips.join());
+  // The whole plan is put down at once: the only person is the plan's, and stands where it has them. Two lights and two cameras nobody can tell apart stay faint
+  const host = await until(async () => { const t = (await theRoom()).things.find((x) => x.kind === 'person'); return t.x === 3 && t; }, 'the plan is put down as the room is picked');
+  assert.equal((await theRoom()).rooms[0].match['person:Host'], host.id);
+  assert.deepEqual((await room.locator('.shoot .chip.faint').allTextContents()).sort(), ['Planned light', 'Wide']);
   await page.waitForTimeout(1500);
   await page.screenshot({ path: join(pictures, '2-room.png') });
 
   // Pressing a light opens it beside the room, and what is changed there shows in the room
   await room.click('.shoot .chip:has-text("Key light")');
   await multi.waitForSelector(`.room-open[data-thing="${key}"]`);
-  await room.waitForSelector('.shoot .chip[aria-pressed=true]:has-text("Key light")');
+  await room.waitForSelector('.shoot .chip[aria-pressed=true]:has-text("Key light")', { state: 'attached' });
+  assert.equal(await room.locator('#t-name').textContent(), 'Key light', "the builder's buttons are on it, with its name");
   const dot = () => room.locator('.shoot .chip:has-text("Key light") i').getAttribute('style');
   const was = await dot();
   assert.ok(was);
@@ -73,7 +78,7 @@ try {
 
   // Dragging it by its name says where it stands
   const before = (await theRoom()).things.find((t) => t.id === key);
-  const spot = await room.locator('.shoot .chip:has-text("Key light")').boundingBox();
+  const spot = await room.locator('#t-name').boundingBox();
   await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
   await page.mouse.down();
   await page.mouse.move(spot.x + spot.width / 2 + 40, spot.y + spot.height / 2 + 30, { steps: 6 });
@@ -103,7 +108,7 @@ try {
   assert.deepEqual([put.x, put.y], [1, 1]);
   await multi.waitForSelector('[data-planned="light:Planned light"].there');
   await until(async () => !(await room.locator('.shoot .chip.faint:has-text("Planned light")').count()), 'and it is no longer faint');
-  await press('person:Host', 'plan-there');
+  await multi.waitForSelector('[data-planned="person:Host"].there');
 
   // Lining up a camera: its planned shot, drawn by the room, beside or over its live picture
   await real('camera:Wide').selectOption({ label: 'Camera 1' });
@@ -134,7 +139,51 @@ try {
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(pictures, '7-there.png') });
 
+  // As in the builder: the buttons on a chosen light raise, tilt and turn it, and Multicam keeps that. Nothing real moves
+  await multi.click('[data-key=plan-done]');
+  const thing = async (id) => (await theRoom()).things.find((t) => t.id === id), k0 = await thing(key);
+  if (!(await room.locator('#tools').isVisible())) await room.click('.shoot .chip:has-text("Key light")');
+  await room.waitForSelector('#tools:visible');
+  await room.click('#t-raise'); await room.click('#t-raise'); await room.click('#t-up'); await room.click('#t-right');
+  const k1 = await until(async () => { const t = await thing(key); return t.yaw !== k0.yaw && t; }, 'what the buttons did arrives');
+  assert.deepEqual([Math.round((k1.z - k0.z) * 100), k1.tilt - k0.tilt, (k1.yaw - k0.yaw + 360) % 360, k1.x, k1.y], [10, 2, 5, k0.x, k0.y]);
+  assert.match(await room.locator('.shoot .says').textContent(), /Key light: 2\.00 m high/);
+  // In its own card: which piece of the plan it is, and Flash
+  assert.equal(await multi.locator('[data-key=card-plan]').inputValue(), '', 'not in the plan yet');
+  await multi.waitForSelector('[data-key=card-flash]');
+  // Through a camera: its real picture lies over the room's, it is moved from where it looks, and locked in
+  await room.locator('.shoot .chip:has-text("Camera 1")').click();
+  await room.click('#t-through');
+  await room.waitForSelector('.shoot .looking:visible');
+  await multi.waitForSelector('.room3d-real');
+  const c0 = await thing('1') || (await theRoom()).things.find((t) => t.name === 'Camera 1');
+  assert.equal(await multi.locator('.room3d-real').evaluate((c) => getComputedStyle(c).opacity), '0.5');
+  await until(async () => await colours('.room3d-real') > 20, 'the real picture is in it');
+  const lies = await multi.locator('.room3d-real').boundingBox(), shot = await room.locator('#shot').boundingBox();
+  assert.ok(Math.abs(lies.x - shot.x) < 3 && Math.abs(lies.y - shot.y) < 3 && Math.abs(lies.width - shot.width) < 3, `it lies on the shot: ${JSON.stringify([lies, shot])}`);
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: join(pictures, '13-through.png') });
+  await page.mouse.move(shot.x + shot.width / 2, shot.y + shot.height / 2);
+  await page.mouse.down(); await page.mouse.move(shot.x + shot.width / 2 + 80, shot.y + shot.height / 2 + 20, { steps: 5 }); await page.mouse.up();
+  await room.locator('.looking [data-go=fwd]').click();
+  await room.locator('.looking .mix input').fill('80');
+  await until(async () => (await multi.locator('.room3d-real').evaluate((c) => getComputedStyle(c).opacity)) === '0.8', 'how much of it shows');
+  await room.click('[data-key=lock]');
+  const c1 = await until(async () => { const t = (await theRoom()).things.find((x) => x.name === 'Camera 1'); return t.yaw !== c0.yaw && (t.x !== c0.x || t.y !== c0.y) && t; }, 'locked in, it is kept as it was seen');
+  assert.ok(c1.tilt !== c0.tilt, 'tilted too');
+  await until(async () => !(await multi.locator('.room3d-real').count()), 'and the real picture is taken off');
+  assert.ok(!(await room.locator('.shoot .looking').isVisible()));
+  // Saved as shot: a set-up of its own with the real things where they stand, under the plan's names. The plan is as it was made
+  await multi.click('[data-key=as-shot]');
+  const shotAs = await until(async () => (await call(home, 'api/rooms')).setups.find((s) => s.name.startsWith('Podcast corner, as shot')), 'it is kept');
+  const cam = shotAs.room.pieces.find((p) => p.kind === 'camera' && p.name === 'Wide');
+  assert.ok(cam && Math.abs(cam.x - c1.x) < 0.02 && Math.abs(cam.y - c1.y) < 0.02 && shotAs.room.pieces.some((p) => p.kind === 'sofa'), JSON.stringify(shotAs.room.pieces.map((p) => [p.kind, p.name, p.x, p.y])));
+  assert.equal(JSON.stringify((await call(home, 'api/rooms')).setups.find((s) => s.id === 'podcast1').room.pieces), JSON.stringify(pieces), 'the plan is untouched');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(pictures, '14-as-shot.png') });
+
   // Its lighting as a look: the room shows it, and the real light changes only when somebody goes to it
+  await multi.click('[data-key=plan]');
   await multi.click('[data-key=plan-look]');
   await multi.waitForSelector('.room-look:has-text("Podcast corner")');
   const light = async () => (await call(cams, '/api/lights')).lights.find((l) => l.id === colour.id).state, still = await light();
@@ -186,7 +235,7 @@ try {
   // The room was deleted in the builder: it asks again
   await call(home, 'api/rooms/setups/podcast1/remove', {});
   await room.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
-  await room.waitForSelector('text=Build your room first');
+  await room.waitForSelector('text=Which room are you in?');      // the one saved as shot is still there
   assert.deepEqual(wrong, []);
 
   // Only this machine's own pages may show it in a frame, and only as the room
