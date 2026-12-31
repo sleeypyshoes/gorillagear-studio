@@ -87,10 +87,13 @@ for what in Script Home Interview; do
   sleep 2
   picture "ipad-$what"
 done
-for _ in $(seq 180); do if grep -q "TOUR over" ipad.txt; then break; fi; sleep 1; done
+for _ in $(seq 180); do if grep -qE "TOUR (Asked for its camera|over)" ipad.txt; then break; fi; sleep 1; done
+sleep 1
+picture ipad-Asked
+for _ in $(seq 90); do if grep -q "TOUR over" ipad.txt; then break; fi; sleep 1; done
 sleep 4
 picture ipad-Files
-for what in Script Home Interview Recording Back List "This iPad again"; do grep -q "TOUR $what ok" ipad.txt && got=0 || got=1; say $got "$what, all in the one window (ipad)"; done
+for what in Script Home Interview Recording Back List "This iPad again" "Asked for its camera" "Question gone" Lent; do grep -q "TOUR $what ok" ipad.txt && got=0 || got=1; say $got "$what, all in the one window (ipad)"; done
 grep -q "HANDED shareddocuments ok" ipad.txt && got=0 || got=1; say $got "a shoot's folder is shown in Files (ipad)"
 grep -E "TOUR|HANDING|HANDED|ASKED|WENT|FAILED|ENDED" ipad.txt | cut -c1-600
 for port in 8070 8000 8080 8060; do answers $port > /dev/null && got=0 || got=1; say $got "$port still answers (ipad)"; done

@@ -459,6 +459,28 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         await pause(5)
         _ = await press("#bar [data-do=leave]")
         _ = await wait("Back", "document.querySelector('.nav') && location.pathname === '/'")
+        // Another machine asks for this iPad's camera. What it would send comes from the page itself: only the way in from outside is left out
+        let lend = "const lend = async (at, body) => (await fetch('/api/lend/' + at, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Studio-Name': 'Desktop' }, body: body && JSON.stringify(body) }));"
+        func said(_ js: String) async -> String {
+            do { return try await v.callAsyncJavaScript(lend + js, contentWorld: .page) as? String ?? "nothing" } catch { return "\(error)" }
+        }
+        let offers = await said("window.offered = (await (await lend('cameras')).json()).cameras; return JSON.stringify(window.offered);")
+        print("TOUR offers \(offers)")
+        let asks = await said("window.asking = () => lend('take', { camera: window.offered[0].id, ask: true, first: true }); const r = await window.asking(); window.again = setInterval(window.asking, 3000); return r.status + ' ' + await r.text();")
+        print("TOUR asks \(asks)")
+        _ = await wait("Asked for its camera", "document.querySelector('.lent-ask h2')?.innerText === 'Let Desktop use this iPad’s cameras?'")
+        await pause(6)
+        _ = await press(".lent-ask button.p")
+        _ = await wait("Question gone", "!document.querySelector('.lent-ask')")
+        let lent = await said("""
+            clearInterval(window.again);
+            const t = await (await window.asking()).json(), r = await lend('cam/' + t.id + '/stream/' + t.id), in_ = r.body.getReader();
+            let size = 0; const began = Date.now();
+            while (r.ok && size < 5000 && Date.now() - began < 20000) { const { value, done } = await in_.read(); if (done) break; size += value.length; }
+            in_.cancel();
+            return (size >= 5000 ? 'ok ' : "didn't come ") + size + ' bytes of picture, ' + JSON.stringify(t);
+            """)
+        print("TOUR Lent \(lent)")
         let before = handed
         _ = await press("[data-do=shoot][data-what=folder]")       // HANDED says how that went
         for _ in 0..<90 where handed == before { await pause(1) }   // a busy Mac took longer than three seconds (28 December), then than thirty (29 December)
