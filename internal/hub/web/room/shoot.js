@@ -113,7 +113,7 @@ function planOf(some) {
     for (let n = 2; plans.has(key); n++) key = `${p.kind}:${p.name} ${n}`;
     plans.set(key, { ...p, at: 0, on: false });
     const cam = p.kind === "camera", lamp = p.kind === "light", kit = lamp && { softbox: "a softbox", tube: "a tube light" }[p.type];
-    return { key, name: p.name, kind: p.kind, hire: p.hire || "", x: p.x, y: p.y, z: p.z + p.h, yaw: Math.round(p.turn + 180) % 360, tilt: Math.round(p.tilt || 0),
+    return { key, name: p.name, kind: p.kind, on: p.on, power: p.power, colour: lamp ? p.colour : "", hire: p.hire || "", x: p.x, y: p.y, z: p.z + p.h, yaw: Math.round(p.turn + 180) % 360, tilt: Math.round(p.tilt || 0),
       spread: Math.round(cam ? Math.min(170, 360 / Math.PI * Math.atan(18 / p.lens)) : p.spread || 60), pic: !lamp ? "" : p.stand === "ceiling" ? "ceiling" : p.type === "softbox" ? "softbox" : p.type === "tube" ? "lamp" : "light",
       says: cam ? `${p.lens} mm lens${p.mount && p.mount !== "tripod" ? `, on a ${p.mount}` : ""}` : lamp ? `${kit ? `Planned as ${kit}, ` : "Planned "}${p.on ? `at ${p.power}%` : "off"}` : "" };
   });

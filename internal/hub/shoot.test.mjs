@@ -107,7 +107,16 @@ try {
   await multi.waitForSelector('text=Everything is where the plan has it.');
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(pictures, '7-there.png') });
-  await multi.click('[data-key=plan-done]');
+
+  // Its lighting as a look: the room shows it, and the real light changes only when somebody goes to it
+  await multi.click('[data-key=plan-look]');
+  await multi.waitForSelector('.room-look:has-text("Podcast corner")');
+  const light = async () => (await call(cams, '/api/lights')).lights.find((l) => l.id === colour.id).state, still = await light();
+  assert.notEqual(still.brightness, 70);
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: join(pictures, '9-look.png') });
+  await multi.click('.room-look .btn.primary');
+  await until(async () => (await light()).brightness === 70, 'going to it changes the real one');
 
   // The map is a press away, and stays
   await multi.click('[data-room-tab=map]');
