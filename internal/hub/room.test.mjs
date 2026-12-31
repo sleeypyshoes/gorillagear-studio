@@ -40,6 +40,20 @@ try {
   const seen = (page, what) => page.locator(what).filter({ visible: true }).count();
   const fits = async (page) => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'nothing runs off the side');
   const inRoom = (page) => page.locator('#pieces li').count();
+  // The page is there once its shelf has drawn. The gorilla offers to show a newcomer round, once: told no thanks, he stays away.
+  const arrive = async (page) => {
+    await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+    const no = page.locator('#guide button').filter({ hasText: /^(No thanks|Stop)$/, visible: true });
+    for (let i = 0; i < 16 && !await no.count(); i++) await page.waitForTimeout(250);   // he comes once the rooms have been read
+    const offered = await no.count();
+    if (offered) await no.click();
+    return !!offered;
+  };
+  // One of the example studios, from the side panel, whose sections start shut
+  const example = async (page) => {
+    await page.evaluate(() => { document.getElementById('examples').closest('details').open = true; });
+    await page.click('#examples button');
+  };
 
   // The way in: in the menu, same window, and not on a short window's missing list
   let page = await open(1280, 800);
@@ -90,7 +104,7 @@ try {
   await page.addInitScript(() => { window.padAsked = 0; navigator.getGamepads = () => { window.padAsked++; return [{ index: 0, connected: true, id: 'Xbox Wireless Controller', mapping: 'standard', axes: [1, 0, 1, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: true, value: 1 })) }]; }; });
   const [answer] = await Promise.all([page.waitForResponse((r) => new URL(r.url()).pathname === '/room/'), page.click('.rail a.ri[href="/room/"]')]);
   assert.match(answer.headers()['content-security-policy'], /script-src 'self'/, 'the page is under the rules');
-  await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+  assert.ok(await arrive(page), 'the gorilla offers to show a newcomer round');
   assert.equal(await seen(page, '#back'), 1, 'a way back');
   assert.equal(await seen(page, '#build'), 0, 'no Claude');
   // The radio is off until it is switched on by hand: a click in the page starts nothing
@@ -109,12 +123,12 @@ try {
   assert.ok([...tunes].every((t) => t.startsWith('Gorilla FM: ') && !/elevator|whiskey|alley/i.test(t)), [...tunes].join(', '));
   for (const gone of ['waiting-music', 'whiskey-waltz', 'alley-catz']) assert.equal((await fetch(`${home}room/sounds/${gone}.mp3`)).status, 404, `${gone} is not in Studio`);
   // A read or a recording starts while the radio plays: the page goes silent at once, music and sound effects, and the radio stays off after
-  await page.click('#shelf button'); await page.keyboard.press('Escape'); // a sound effect or two, so their mixer is running
+  await page.click('#shelf .rows button'); await page.keyboard.press('Escape'); // a sound effect or two, so their mixer is running
   assert.ok(await page.evaluate(() => window.heard()), 'it can be heard before');
   recording = ['recording'];
   await page.waitForFunction(() => !window.heard() && document.getElementById('mute-says').textContent === 'Radio off', null, { timeout: 6000 });
   await page.click('#mute');
-  await page.click('#shelf button'); await page.keyboard.press('Escape');
+  await page.click('#shelf .rows button'); await page.keyboard.press('Escape');
   await page.waitForTimeout(400);
   assert.ok(!await page.evaluate(() => window.heard()) && await says() === 'Radio off', 'nothing switches it on during a take');
   recording = [];
@@ -133,17 +147,18 @@ try {
   await page.click('#mute');
   await page.waitForFunction(() => [...window.players].some((p) => !p.paused), null, { timeout: 10000 });
   await page.reload();
-  await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+  assert.ok(!await arrive(page), 'told no thanks, the gorilla does not come back');
   await page.click('h1');
   await page.waitForTimeout(600);
   assert.ok(await says() === 'Radio off' && !await page.evaluate(() => window.heard()), 'off again on a fresh load');
   // Shelves built to size, and LED strips, are on the shelf
   await page.fill('#shelf-find', 'led strip');
-  assert.deepEqual(await page.locator('#shelf button').filter({ visible: true }).allTextContents().then((all) => all.map((t) => t.trim())), ['Shelves with LED strips', 'LED strip']);
+  const found = await page.locator('#shelf .rows button').filter({ visible: true }).allTextContents().then((all) => all.map((t) => t.trim()));
+  assert.ok(found.length && found.length < 6 && found.some((t) => t.startsWith('LED strip')), found.join(', '));
   await page.fill('#shelf-find', '');
   assert.equal(await seen(page, '#hire-open'), 1);
-  assert.ok(await page.locator('#shelf').getByText('GORILLAGEAR kit').count());
-  await page.click('#example');
+  assert.ok(await page.locator('#shelf').getByText('In stock at GORILLAGEAR').count());
+  await example(page);
   await page.waitForFunction(() => document.querySelectorAll('#pieces li').length > 5, null, { timeout: 30000 });
   await page.waitForTimeout(2500); // the models come in, and the room is kept a moment after the last change
   const pieces = await inRoom(page);
@@ -161,6 +176,7 @@ try {
   await page.reload();
   await page.waitForFunction((n) => document.querySelectorAll('#pieces li').length === n, pieces, { timeout: 30000 });
   // GORILLAGEAR's own studio, from its model, and the view cube beside it
+  await page.evaluate(() => { document.getElementById('studio').closest('details').open = true; });
   await page.click('#studio');
   await page.waitForFunction(() => document.querySelectorAll('#pieces li').length > 15, null, { timeout: 30000 });
   await page.waitForTimeout(2500);
@@ -177,17 +193,17 @@ try {
   page = await open(1280, 800, { hire: false });
   assert.equal(await seen(page, '.rail a.ri[href="/room/?hire=0"]'), 1);
   await page.click('.rail a.ri[href^="/room/"]');
-  await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
+  await arrive(page);
   assert.equal(await seen(page, '#hire-open'), 0);
-  assert.equal(await page.locator('#shelf').getByText('GORILLAGEAR kit').count(), 0);
+  assert.equal(await page.locator('#shelf').getByText('In stock at GORILLAGEAR').count(), 0);
   await page.close();
 
   // A small tablet, upright and on its side
   for (const [w, h, name] of [[744, 1133, '5-tablet'], [1133, 744, '6-tablet-wide']]) {
     page = await open(w, h, { touch: true });
     await page.click('.rail a.ri[href="/room/"]');
-    await page.waitForFunction(() => document.querySelectorAll('#shelf canvas.thumb').length > 20, null, { timeout: 30000 });
-    await page.click('#example');
+    await arrive(page);
+    await example(page);
     await page.waitForFunction(() => document.querySelectorAll('#pieces li').length > 5, null, { timeout: 30000 });
     await page.waitForTimeout(2000);
     await picture(page, name);

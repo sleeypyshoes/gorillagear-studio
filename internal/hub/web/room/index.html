@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-tunes="radio" data-studio="GORILLAGEAR Studio 001" data-back="/" data-pad="none" data-quiet="/api/state">
+<html lang="en" data-tunes="radio" data-room="on" data-studio="GORILLAGEAR Studio 001" data-back="/" data-pad="none" data-quiet="/api/state">
 <head>
 <meta charset="utf-8">
 <title>Room builder</title>
@@ -7,6 +7,9 @@
 <link rel="stylesheet" href="sandbox.css">
 <link rel="stylesheet" href="shoot.css">
 <script src="store.js"></script>
+<link rel="stylesheet" href="hire.css">
+<link rel="stylesheet" href="guide.css">
+<link rel="stylesheet" href="dresser.css">
 </head>
 <body data-gg-theme="midnight">
 <header class="top">
@@ -19,17 +22,19 @@
   <span id="pad" class="top pad" hidden>Controller on</span>
   <button id="mute" class="top" type="button" aria-pressed="true" title="Music on or off (M)"><span aria-hidden="true">♪</span> <span id="mute-says">Gorilla FM</span></button>
   <button id="skip" class="top" type="button" title="Play the next tune">Next tune</button>
+  <button id="showme" class="top" type="button" title="The gorilla shows you round, a step at a time">Show me how</button>
   <details class="menu">
     <summary>Display</summary>
     <div>
-      <label class="pick">Pixel look <select id="pixels"><option value="off">Off</option><option value="light" selected>Light</option><option value="strong">Strong</option></select></label>
-      <label class="pick">Squares <select id="grid"><option value="0.5">50 cm</option><option value="0.25" selected>25 cm</option><option value="0.1">10 cm</option><option value="0">Off</option></select></label>
-      <label class="pick">Person <select id="person"><option value="sign" selected>Figure</option><option value="shop">Shop mannequin</option><option value="wooden">Wooden mannequin</option><option value="soft">Soft character</option><option value="dummy">Little dummy</option></select></label>
+      <label class="pick">Squares <select id="grid"><option value="0.5">50 cm</option><option value="0.25">25 cm</option><option value="0.1" selected>10 cm</option><option value="0">Off</option></select></label>
+      <input id="person" type="hidden" value="toy">
+      <span id="looks" class="looks" role="group" aria-label="How the room is drawn"><b>Look</b><button type="button" data-look="chunky" aria-pressed="true" title="Big pixels">Chunky</button><button type="button" data-look="fine" aria-pressed="false" title="Smaller pixels, same flat tones">Fine</button><button type="button" data-look="sharp" aria-pressed="false" title="No blocks: smooth edges, same flat tones">Sharp</button><button type="button" data-look="off" aria-pressed="false" title="No 16-bit effect">Off</button></span>
       <label class="tick"><input id="alive" type="checkbox" checked> People talk and listen</label>
       <label class="tick"><input id="aims" type="checkbox" checked> Where things point</label>
       <label class="tick"><input id="names" type="checkbox"> Names on everything</label>
       <label class="tick"><input id="shadows" type="checkbox" checked> Shadows</label>
       <label class="tick"><input id="thirds" type="checkbox" checked> Thirds on a camera's shot</label>
+      <label class="tick"><input id="depth" type="checkbox" checked> Blur what's out of focus</label>
       <label class="tick"><input id="tall" type="checkbox"> Frame for Shorts (9:16)</label>
       <label class="tick"><input id="sound" type="checkbox" checked> Sound</label>
       <label class="tick"><input id="music" type="checkbox" checked> Music</label>
@@ -54,16 +59,19 @@
     <summary>Keys</summary>
     <div class="keys">
       <p><kbd>Ctrl</kbd> <kbd>Z</kbd> undo, <kbd>Ctrl</kbd> <kbd>Y</kbd> redo</p>
-      <p><kbd>R</kbd> turn the chosen piece</p>
+      <p><kbd>R</kbd> turn the chosen piece a quarter turn. The round arrows turn it a little, and the ring on the floor drags it to any angle</p>
       <p><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd> nudge it</p>
       <p><kbd>Shift</kbd> with either, for a camera or light: 1° or 1 cm</p>
       <p><kbd>Delete</kbd> remove it, <kbd>Ctrl</kbd> <kbd>D</kbd> duplicate it</p>
-      <p><kbd>Shift</kbd> and a click: choose several, to move together</p>
+      <p><kbd>Shift</kbd> and a click: add a piece to the ones that move together, or take it out</p>
       <p><kbd>Ctrl</kbd> <kbd>A</kbd> choose everything, <kbd>G</kbd> group or ungroup</p>
       <p><kbd>/</kbd> find a piece on the shelf</p>
       <p><kbd>F2</kbd> or double-click to rename it</p>
       <p><kbd>S</kbd> sit or stand a person</p>
+      <p>Looking through a camera: <kbd>←</kbd> <kbd>→</kbd> <kbd>↑</kbd> <kbd>↓</kbd> move it, <kbd>W</kbd> <kbd>S</kbd> closer and back</p>
       <p><kbd>P</kbd> choose what a camera or light points at</p>
+      <p><kbd>H</kbd> hide or show the side panel and the shelf</p>
+      <p><kbd>O</kbd> switch a light, lamp or LED strip on or off</p>
       <p><kbd>1</kbd> to <kbd>9</kbd> cut to that camera</p>
       <p><kbd>C</kbd> look through the camera, and back</p>
       <p><kbd>L</kbd> lock or unlock the furniture</p>
@@ -102,6 +110,16 @@
         <label>Keeps pointing at<select id="p-at"></select></label>
         <div id="f-frame"><span>Where they sit in the shot</span><div id="p-grid" class="framer"></div></div>
       </div>
+      <div id="f-rig">
+        <div class="buttons"><button id="p-build" type="button">Change the rig</button><button id="p-unclip" type="button">Take it off</button></div>
+        <label>Stands on<select id="p-base"></select></label>
+        <div id="f-boom">
+          <label>Boom swung round <b id="p-swing-says"></b><input id="p-swing" type="range" min="0" max="359" step="1"></label>
+          <label>Boom reaches out <b id="p-reach-says"></b><input id="p-reach" type="range" min="0.3" max="2.5" step="0.05"></label>
+          <p class="hint">Drag the round handle at the stand's foot to move the stand by itself: what is on the arm stays where it is. Drag the lamp or camera to move it all. Height lifts what is on the arm.</p>
+        </div>
+        <div id="f-parts" class="row2"><label>Slider<select id="p-slider"></select></label><label>Gimbal<select id="p-gimbal"></select></label></div>
+      </div>
       <div id="f-cam">
         <label>Which camera<select id="p-hire-cam"></select></label>
         <div class="ticks"><label class="tick"><input id="p-prompter" type="checkbox"> On GORILLAGEAR's teleprompter</label></div>
@@ -109,9 +127,9 @@
         <div id="lenses" class="chips" aria-label="Common lenses">
           <button type="button" data-mm="16">16</button><button type="button" data-mm="24">24</button><button type="button" data-mm="35">35</button><button type="button" data-mm="50">50</button><button type="button" data-mm="85">85</button><button type="button" data-mm="135">135</button>
         </div>
-        <p class="hint">Focal length as on a full-frame camera, such as an A7 IV. The frame is 16:9.</p>
+        <label id="f-stop">Aperture<select id="p-stop"></select></label>
+        <p class="hint" id="lens-hint"></p>
         <div class="buttons"><button id="p-look" class="main" type="button">Look through it</button></div>
-        <label>Stands on<select id="p-mount"><option value="tripod">A tripod</option><option value="gimbal">A gimbal, on a tripod</option><option value="slider">A slider</option><option value="boom">A stand with a boom arm</option><option value="ceiling">Hung from the ceiling</option></select></label>
         <div id="f-slider">
           <label>Along the rail <b id="p-slide-says"></b><input id="p-slide" type="range" min="0" max="100" step="1"></label>
           <div class="row2">
@@ -127,12 +145,6 @@
         <label>Type<select id="p-type"></select></label>
         <div class="ticks">
           <label class="tick"><input id="p-on" type="checkbox"> Switched on</label>
-        </div>
-        <label>Stands on<select id="p-stand"><option value="floor">A light stand</option><option value="boom">A stand with a boom arm</option><option value="ceiling">Hung from the ceiling</option></select></label>
-        <div id="f-boom">
-          <label>Boom swung round <b id="p-swing-says"></b><input id="p-swing" type="range" min="0" max="359" step="1"></label>
-          <label>Boom reaches out <b id="p-reach-says"></b><input id="p-reach" type="range" min="0.3" max="2.5" step="0.05"></label>
-          <p class="hint">Drag the round handle at the stand's foot to move the stand by itself: what is on the arm stays where it is. Drag the lamp or camera to move it all. Height lifts what is on the arm.</p>
         </div>
         <label>Brightness <b id="p-power-says"></b><input id="p-power" type="range" min="5" max="100" step="1"></label>
         <label id="f-spread">Spread <b id="p-spread-says"></b><input id="p-spread" type="range" min="10" max="120" step="1"></label>
@@ -152,6 +164,7 @@
       </div>
       <div id="f-who">
         <div id="poses" class="chips"><button type="button" data-pose="stand">Standing</button><button type="button" data-pose="sit">Sitting</button></div>
+        <button type="button" id="p-dress">Change their look</button>
         <label id="f-seat">Seat height, m<input id="p-seat" type="number" min="0.1" max="1.5" step="0.05"></label>
         <p class="hint">Drop a person on a sofa or chair and they sit down in a proper place, facing the right way. A ring shows where.</p>
       </div>
@@ -161,15 +174,16 @@
           <label>Sections<input id="p-cols" type="number" min="1" max="6" step="1"></label>
           <label class="tick"><input id="p-back" type="checkbox"> Back panel</label>
         </div>
-        <label>LED strips<select id="p-led"></select></label>
       </div>
       <div id="f-led">
         <div class="ticks" id="f-led-on"><label class="tick"><input id="p-led-on" type="checkbox"> Switched on</label></div>
-        <label>LED brightness <b id="p-led-power-says"></b><input id="p-led-power" type="range" min="5" max="100" step="1"></label>
-        <div id="f-glow" class="colour"><span>LED colour</span><div id="glows" class="swatches boxes" aria-label="LED colour"></div></div>
+        <label><span id="p-led-power-what">LED brightness</span> <b id="p-led-power-says"></b><input id="p-led-power" type="range" min="5" max="100" step="1"></label>
+        <div id="f-glow" class="colour"><span id="f-glow-what">LED colour</span><div id="glows" class="swatches boxes" aria-label="LED colour"></div></div>
         <label id="f-side">Runs along<select id="p-side"><option value="front">The front edge</option><option value="back">The back, to light the wall</option></select></label>
         <p class="hint" id="led-hint"></p>
       </div>
+      <div id="f-strips"><span>LED strips on it, row by row</span><div id="strip-rows" class="ticks"></div></div>
+      <div id="f-main" class="ticks"><label class="tick" title="Tick the main things in a room and cameras and lights are only offered those. With none ticked, they are offered people, TVs and loose things."><input id="p-main" type="checkbox"> Cameras can lock on to this</label></div>
       <div id="f-colour" class="colour">
         <span>Colour</span>
         <div id="boxes" class="swatches boxes" aria-label="Colour"></div>
@@ -190,7 +204,7 @@
     </div>
     <div class="buttons"><button id="p-copy" type="button">Duplicate</button><button id="p-remove" type="button">Remove</button></div>
   </form>
-  <details class="grp" open>
+  <details class="grp">
     <summary class="gh"><span class="tw" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg></span><span class="gn">Set-ups</span></summary>
     <div class="gb">
     <p class="hint">A set-up is the whole room: the furniture, cameras, lights and people. Save one, then switch between them.</p>
@@ -210,7 +224,7 @@
     <div class="buttons"><button id="clear" type="button">Empty the room</button></div>
     </div>
   </details>
-  <details class="grp" open>
+  <details class="grp">
     <summary class="gh"><span class="tw" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg></span><span class="gn">The room</span></summary>
     <div class="gb">
     <div class="row3">
@@ -218,16 +232,32 @@
       <label>Depth, m<input id="room-d" type="number" min="1.5" max="20" step="0.1" value="5"></label>
       <label>Height, m<input id="room-h" type="number" min="1.8" max="6" step="0.1" value="4"></label>
     </div>
+    <label class="pick dim" title="The room's own ceiling lights. Off is how you would normally shoot.">Room lights <input id="dim" type="range" min="0" max="100" step="1" value="0"> <b id="dim-says">0%</b></label>
     <p class="hint">The back wall is the one behind you when you film. Width runs along it.</p>
+    <div id="paints" class="paints" aria-label="Colours of the walls and the floor">
+      <div id="paint-schemes" class="paint-schemes" aria-label="Colour schemes for the whole room"></div>
+      <div id="paint-what" class="paint-what" role="group" aria-label="What to paint">
+        <button type="button" data-what="back" aria-pressed="true">Back wall</button><button type="button" data-what="left" aria-pressed="false">Left</button><button type="button" data-what="right" aria-pressed="false">Right</button><button type="button" data-what="front" aria-pressed="false">Front</button><button type="button" data-what="floor" aria-pressed="false">Floor</button>
+      </div>
+      <div id="paint-colours" class="swatches boxes" aria-label="Colour"></div>
+      <button id="room-plain" type="button">Plain again</button>
+    </div>
+    <p class="hint">Pick a scheme for the whole room, or choose a wall or the floor and then a colour. They are saved with the room.</p>
     <div class="buttons"><button id="add-door" type="button">Add a door</button><button id="add-window" type="button">Add a window</button></div>
     <p class="hint">Doors and windows snap flat onto the nearest wall. Slide one along it, or drag it over to another wall.</p>
     <div class="buttons">
       <button id="studio" type="button">Load GORILLAGEAR Studio 001</button>
-      <button id="example" type="button">Try an example room</button>
     </div>
     </div>
   </details>
-  <details class="grp" open>
+  <details class="grp">
+    <summary class="gh"><span class="tw" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg></span><span class="gn">Example studios</span></summary>
+    <div class="gb">
+    <p class="hint">Whole studios to open and play with, with the kit, the cameras and the people already in. They are made up, to show what works.</p>
+    <div id="examples"></div>
+    </div>
+  </details>
+  <details class="grp">
     <summary class="gh"><span class="tw" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3l5 5-5 5"/></svg></span><span class="gn">Let Claude build or rearrange it</span></summary>
     <div class="gb">
     <label class="file">Photos of the room<input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
@@ -247,7 +277,7 @@
     <ul id="unsure" class="unsure"></ul>
     </div>
   </details>
-  <p class="credit">Furniture models are from Kenney's Furniture Kit and the jointed figure is from KayKit, both free for anyone to use (CC0). The sounds are from Studio's own free sound effects (CC0). The music on Gorilla FM is free for anyone to use (CC0): eleven tracks from Soundza's SoundKit, and "City Sunshine", "Screen Saver" and "Study and Relax" by Kevin MacLeod, from FreePD. People, cameras, lights, doors and windows are drawn here. "Load GORILLAGEAR Studio 001" shows GORILLAGEAR's own studio, from its 3D model. The 3D drawing is done by three.js (MIT).</p>
+  <p class="credit">Furniture models are from Kenney's Furniture Kit, which is free for anyone to use (CC0). The sounds are from Studio's own free sound effects (CC0). The music on Gorilla FM is free for anyone to use (CC0): eleven tracks from Soundza's SoundKit, and "City Sunshine", "Screen Saver" and "Study and Relax" by Kevin MacLeod, from FreePD. People, cameras, lights, kit, doors and windows are drawn here. The gorilla is GORILLAGEAR's own. "Load GORILLAGEAR Studio 001" shows GORILLAGEAR's own studio instead, from its 3D model.</p>
 </aside>
 <main>
   <div class="bar">
@@ -264,9 +294,18 @@
       <label class="tick lock" title="Lights stay where they are, and clicks go past them. You can still switch them and change their brightness and colour."><input id="lock-lights" type="checkbox"> Lights</label>
       <label class="tick lock" title="Cameras stay where they are, and clicks go past them. You can still look through them, cut between them and change the lens."><input id="lock-cams" type="checkbox"> Cameras</label>
     </span>
-    <label class="pick dim" title="Turn the room's own lights down to see what your lights do">Room lights <input id="dim" type="range" min="0" max="100" step="1" value="45"> <b id="dim-says">45%</b></label>
+    <span class="locks shows" role="group" aria-label="Show or hide the panels"><b>Show</b>
+      <button id="show-side" type="button" aria-pressed="true" title="Show or hide the side panel (H hides both)">Side panel</button>
+      <button id="show-shelf" type="button" aria-pressed="true" title="Show or hide the shelf of pieces under the room (H hides both)">Shelf</button>
+    </span>
+      <span id="checks" class="locks shows" role="group" aria-label="Light check"><b>Light check</b><button type="button" data-check="1" aria-pressed="false" title="Black and white with strong contrast: only light and shadow">Black and white</button><button type="button" data-check="2" aria-pressed="false" title="Colours for how much light lands, like false colour on a camera monitor">False colour</button><button id="check-solo" type="button" hidden aria-pressed="false" title="Count only the light you have chosen, to see what it does by itself">Chosen light only</button></span>
   </div>
   <div id="view">
+    <div id="check-key" hidden>
+      <b class="bw">Black and white: only light and shadow, not the colour of things.</b>
+      <span class="fc"><i style="background:#08080f"></i>Dark</span><span class="fc"><i style="background:#3b339e"></i>Dim</span><span class="fc"><i style="background:#2980a8"></i>Soft</span><span class="fc"><i style="background:#4dbd5c"></i>Well lit</span><span class="fc"><i style="background:#ffd93d"></i>Bright</span><span class="fc"><i style="background:#ff4d3d"></i>Too bright</span>
+      <small>A guide to where light lands, not a meter reading.</small>
+    </div>
     <div id="labels"></div>
     <div id="cube-box" role="group" aria-label="Which side you see the room from">
       <div class="cube-row">
@@ -287,24 +326,54 @@
       </div>
       <button id="cube-home" type="button" title="Back to the view the room opens in. Drag the cube to spin the room.">↺ Reset</button>
     </div>
-    <div id="shot" hidden><span id="shot-says"></span></div>
+    <div id="shot" hidden><span id="shot-says"></span><i id="shot-beam" hidden aria-hidden="true"></i><b id="shot-lock" role="status" hidden></b></div>
     <button id="finder" type="button" hidden><span id="finder-says"></span></button>
+    <div id="dress" hidden aria-label="What goes on these shelves, and their size"></div>
     <div id="tools" hidden>
       <button id="t-left" class="round" type="button" aria-label="Turn it left" title="Turn it left">⟲</button>
       <span id="t-name" title="Double-click to rename"></span>
-      <button id="t-edit" class="round small" type="button" aria-label="Rename it" title="Rename it (F2)">✎</button>
       <input id="t-type" type="text" maxlength="40" aria-label="New name">
+      <button id="t-see" type="button" hidden title="Look out from this light, to see what it shines on (C)">Look through</button>
+      <button id="t-rig" type="button" title="Swap its lens, camera, slider, gimbal or stand">Rig</button>
       <button id="t-at" type="button" aria-pressed="false" title="Choose who or what it keeps pointing at (P)">Point at…</button>
       <button id="t-frame" type="button" aria-pressed="false" title="Where they sit in the shot: a third, or the centre">▦ Frame</button>
       <button id="t-sit" type="button" title="Sit or stand (S)">Sit</button>
-      <button id="t-part" type="button" title="What the round arrows and R turn: the slider with the camera on it, or the camera alone. Click to switch.">Turns slider</button>
       <button id="t-run" type="button" aria-pressed="false" title="Run the slider there and back. The small picture shows what the camera sees.">▶ Slide</button>
+      <button id="t-dress" type="button" hidden title="Look at it face on and close, to fill its shelves and change its size">Fill it</button>
+      <button id="t-on" type="button" hidden aria-pressed="false" title="Switch it on or off (O)">On</button>
+      <button id="t-off" type="button" hidden title="Take the strip off the furniture it's fixed to">Take it off</button>
       <button id="t-group" type="button" hidden title="Keep these together as one group, or split the group up (G)">Group</button>
-      <button id="t-more" type="button" aria-pressed="false" title="Choose more pieces to move together. Shift and a click does the same.">+ Pick more</button>
+      <button id="t-set" type="button" aria-pressed="false" title="Its settings: height, tilt, turn, brightness and size">Settings</button>
+      <button id="t-rest-open" type="button" aria-pressed="false" aria-controls="t-rest" title="More to do with it">More</button>
       <button id="t-right" class="round" type="button" aria-label="Turn it right" title="Turn it right">⟳</button>
+      <div id="t-rest" hidden>
+        <button id="t-wear" type="button" hidden title="Body, clothes, hats and bits">Change their look</button>
+        <button id="t-edit" type="button" title="Rename it (F2)">Rename</button>
+        <button id="t-part" type="button" title="What the round arrows and R turn: the slider with the camera on it, or the camera alone. Click to switch.">Turns slider</button>
+        <button id="t-more" type="button" aria-pressed="false" title="Choose more pieces to move together. Shift and a click does the same.">Move others with it</button>
+      </div>
     </div>
     <div id="who" hidden aria-label="Who or what it points at"></div>
     <div id="framing" class="framer" hidden aria-label="Where they sit in the shot"></div>
+    <div id="pulls" hidden>
+      <div id="pull-h" class="pull"><small>Height</small><input id="pull-h-range" class="slide" type="range" min="0" max="3" step="0.01" aria-label="Height. Drag up or down"><input id="pull-h-says" class="says" type="text" inputmode="decimal" autocomplete="off" aria-label="Height, to type"></div>
+      <div id="pull-t" class="pull"><small>Tilt</small><button id="pull-t-dial" class="dial half" type="button" title="Drag round to tilt it" aria-label="Tilt. Drag round, or press up and down"><i aria-hidden="true"></i></button><input id="pull-t-says" class="says" type="text" inputmode="numeric" autocomplete="off" aria-label="Tilt in degrees, to type"></div>
+      <div id="pull-r" class="pull"><small>Turn</small><button id="pull-r-dial" class="dial" type="button" title="Drag round to turn it" aria-label="Turn. Drag round, or press left and right"><i aria-hidden="true"></i></button><input id="pull-r-says" class="says" type="text" inputmode="numeric" autocomplete="off" aria-label="Turn in degrees, to type"></div>
+      <div id="pull-p" class="pull" hidden><small>Bright</small><input id="pull-p-range" class="slide" type="range" min="5" max="100" step="1" aria-label="Brightness. Drag up or down"><b id="pull-p-says" class="says"></b><button id="pull-on" type="button" aria-pressed="false" title="Switch it on or off (O)" aria-label="Switch it on or off"></button></div>
+      <div id="sizes"></div>
+    </div>
+    <button id="spin" type="button" hidden title="Drag round to turn it" aria-label="Turn. Drag round, or press left and right"><b aria-hidden="true">⟳</b><span id="spin-says"></span></button>
+    <div id="drive" data-hand="keys" hidden>
+      <b id="drive-says"></b>
+      <div class="cross">
+        <button type="button" data-key="ArrowUp" aria-label="Camera up">▲</button><button type="button" data-key="ArrowLeft" aria-label="Camera to the left">◀</button><button type="button" data-key="ArrowRight" aria-label="Camera to the right">▶</button><button type="button" data-key="ArrowDown" aria-label="Camera down">▼</button>
+      </div>
+      <div class="inout"><button type="button" data-key="w" aria-label="Camera closer">Closer</button><button type="button" data-key="s" aria-label="Camera further back">Back</button></div>
+      <p class="for-keys"><kbd>←</kbd> <kbd>→</kbd> side to side<br><kbd>↑</kbd> <kbd>↓</kbd> up and down<br><kbd>W</kbd> <kbd>S</kbd> closer and back<br>Drag the picture to aim<br>Click a person to lock on</p>
+      <p class="for-pad"><kbd>✛</kbd> side to side, up and down<br><kbd>RT</kbd> <kbd>LT</kbd> closer and back<br><kbd>Right stick</kbd> aim<br><kbd>Y</kbd> lock on to the next person<br><kbd>B</kbd> back to the room</p>
+      <p class="for-touch">Hold a button to move.<br>Drag the picture to aim.<br>Tap a person to lock on.</p>
+    </div>
+    <button id="spot" type="button" hidden aria-label="Where the light shines" title="Drag to where the light should shine.">◎</button>
     <button id="foot" type="button" hidden aria-label="Move the stand" title="Drag to move the stand. What is on the arm stays where it is.">✥</button>
     <div id="cams" hidden aria-label="Cameras"></div>
     <p id="toast" role="status" hidden></p>
@@ -314,7 +383,9 @@
   <p id="view-says" class="hint"></p>
   <div id="shelf" class="shelf" aria-label="Pieces to put in the room"></div>
 </main>
+<section id="hirebox" aria-label="Hire this set-up" hidden></section>
 </div>
+<dialog id="rigbox" aria-label="Build a rig"></dialog>
 <dialog id="hire" aria-labelledby="hire-title">
   <h2 id="hire-title">Hire this set-up</h2>
   <p class="hint">The kit in your room that GORILLAGEAR hires out, in east London. Each line opens its page.</p>

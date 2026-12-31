@@ -1,8 +1,0 @@
-The mannequin and its animations in this folder are from
-"KayKit Character Animations" 1.1 by Kay Lousberg
-https://kaylousberg.itch.io/kaykit-character-animations
-Licence: CC0 1.0 (public domain). Free to use, change and ship, with no credit owed.
-
-Files: mannequin.glb, mannequin_texture.png, clips-general.glb, clips-sit.glb, clips-move.glb
-They were taken from the npm package @nice2dev/assets-3d-games 1.1.0, which repacks the
-original files (metres, +Y up, facing +Z) and lists them as CC0-1.0.
