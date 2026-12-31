@@ -474,3 +474,6 @@ body.no-shelf #shelf, body.no-shelf #view-says { display:none; }
 /* On Studio's Room page (shoot.js): its own buttons on the bar are words, not icons, and it has its own way to move a camera you look through. */
 [data-use=shoot] #tools > button:is(#t-lower, #t-raise, #t-down, #t-up, #t-through)::before { display:none; }
 [data-use=shoot] #drive { display:none; }
+/* Looking through a camera or light, the Light check key is one short row at the top right, clear of the shot's title, the move pad and messages. */
+#view.looking #check-key { left:auto; right:10px; top:6px; max-width:calc(100% - 20px); padding:6px 10px; flex-wrap:nowrap; gap:4px 10px; font-size:12px; }
+#view.looking #check-key small { display:none; }

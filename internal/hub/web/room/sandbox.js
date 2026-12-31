@@ -1300,6 +1300,14 @@ function clipMic(set, q) {
   sfx("finger-snap", 0.8); mark(); draw();
 }
 const MIC_DARK = new THREE.MeshToonMaterial({ color: "#23222c" }), MIC_RED = new THREE.MeshBasicMaterial({ color: "#ff4d4d" }), MIC_FUR = new THREE.MeshToonMaterial({ color: "#8d8a99" });
+function shotgunOn(head, cam) {
+  const m = new THREE.Group(), plain = (o) => { o.userData.plain = true; m.add(o); return o; };
+  m.position.set(0, cam ? 0.2 : -0.06, cam ? 0.02 : 0.1);
+  plain(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.34, 10), MIC_DARK)).rotation.x = Math.PI / 2;
+  const fur = plain(new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.2, 10), MIC_FUR)); fur.rotation.x = Math.PI / 2; fur.position.z = 0.09;
+  plain(new THREE.Mesh(new THREE.BoxGeometry(0.03, cam ? 0.08 : 0.05, 0.05), MIC_DARK)).position.set(0, cam ? -0.06 : 0.035, -0.04);
+  head.add(m);
+}
 function micOn(p, g) {
   const set = byId(p.mic), box = (w, h, d, m, x, y, z, to) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.userData.plain = true; to.add(o); return o; };
   if (micSet(set)) {
@@ -1309,11 +1317,7 @@ function micOn(p, g) {
       if (chest) { const m = new THREE.Group(); box(0.05, 0.07, 0.03, MIC_DARK, 0, 0, 0.015, m); box(0.016, 0.016, 0.008, MIC_RED, 0, 0.016, 0.034, m); chest.add(m); }
     } else if (g.userData.head) {
       // A shotgun mic: on top of the camera, or on the end of the boom, looking the way it looks.
-      const m = new THREE.Group(), cam = p.kind === "camera"; m.position.set(0, cam ? 0.2 : -0.06, cam ? 0.02 : 0.1);
-      const tube = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.34, 10), MIC_DARK); tube.rotation.x = Math.PI / 2; tube.userData.plain = true; m.add(tube);
-      const fur = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.2, 10), MIC_FUR); fur.rotation.x = Math.PI / 2; fur.position.z = 0.09; fur.userData.plain = true; m.add(fur);
-      box(0.03, cam ? 0.08 : 0.05, 0.05, MIC_DARK, 0, cam ? -0.06 : 0.035, -0.04, m);
-      g.userData.head.add(m);
+      shotgunOn(g.userData.head, p.kind === "camera");
     }
   }
   if (p.kind === "camera" && micSet(byId(p.rx)) && g.userData.head) { const m = new THREE.Group(); m.position.set(-0.07, 0.15, -0.04); box(0.06, 0.075, 0.035, MIC_DARK, 0, 0, 0, m); box(0.03, 0.02, 0.004, MIC_RED, 0, 0.012, 0.02, m); g.userData.head.add(m); }
@@ -2577,8 +2581,11 @@ function tell(text, ms = 4500) {
   t.textContent = text;
   t.hidden = !text;
   clearTimeout(toast);
-  if (text) toast = setTimeout(() => { t.hidden = true; }, ms);
+  if (text) toast = setTimeout(() => { t.hidden = true; stack(); }, ms);
+  stack();
 }
+// A badge that pops while a message is up sits under it, not on it.
+function stack() { const t = $("toast"), b = $("badge"); b.style.top = t.hidden || b.hidden ? "" : `${Math.max(64, t.offsetTop + t.offsetHeight + 10)}px`; }
 // ---------- badges ----------
 
 // Small things to find out you can do. Each is earned once, and kept for next time where the page can keep things.
@@ -2696,7 +2703,7 @@ function nextBadge() {
   b.classList.toggle("up", up);
   $("badge-title").textContent = title;
   $("badge-how").textContent = !up && won.size === BADGES.length ? "That's all of them. Nice work." : how;
-  b.hidden = false;
+  b.hidden = false; stack();
   b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
   if (up) { sfx("slide-whistle-up", 0.55); sfx("plucked-strings-jingle", 0.8, 0.3); }
   else if (won.size === BADGES.length) { sfx("plucked-strings-jingle", 0.8); sfx("glockenspiel-chime", 0.6, 0.45, 1.25); }
@@ -4002,6 +4009,7 @@ const builder = rigBuilder({
     draw: (canvas, rig, pop) => {
       try { still ||= new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true }); } catch (e) { return; }
       const W = 176, H = 220, scene = new THREE.Scene(), spin = new THREE.Group(), it = outlined(gearShape({ ...rig, turn: 0, on: true }, state.room.h, rig.kind === "light" ? glow({ ...rig, on: true }) : "")), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+      if (rig.kind === "camera" && rig.topMic && it.userData.head) shotgunOn(it.userData.head, true);
       if (stage) stage.it.traverse((o) => { o.geometry?.dispose(); });
       lit(scene); spin.add(it); scene.add(spin);
       const fill = new THREE.DirectionalLight("#ffffff", 1.5); fill.position.set(-3, 2, 8); scene.add(fill);
