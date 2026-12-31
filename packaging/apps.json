@@ -1,22 +1,22 @@
 {
   "piprompter": {
-    "version": "0.52.0",
-    "commit": "265e1a1df171da4e037de2efd3f194f9bfa391e2",
+    "version": "0.53.0",
+    "commit": "4b6e6719f590f06bfcf3cd7e749b4f21e51abce7",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.52.0/PiPrompter-Setup-0.52.0.exe",
-        "sha256": "07a809b614bb77c8610eabc5955f238d10138df2ecef53061ed51217c1eaa762"
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.53.0/PiPrompter-Setup-0.53.0.exe",
+        "sha256": "beaab56fe04322a0fa796c6da69ae4a9aab9b43aef5f3c44279558527c7f3f91"
       },
       "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.52.0/PiPrompter-0.52.0-mac-apple.dmg",
-        "sha256": "9a69fffc95db9a7213f8ff38e860fdc5b4ccc8fd08ff910fb79c21e6da7b891e"
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.53.0/PiPrompter-0.53.0-mac-apple.dmg",
+        "sha256": "5b30e402aeb98ef06bd7c2614b1681e2061dd8fc3f633fbfb2ea833e34857a34"
       },
       "mac-intel": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.52.0/PiPrompter-0.52.0-mac-intel.dmg",
-        "sha256": "d00d26e533001f236239047ae056c2c12242cd426048fefc5d5d8cff68cb8245"
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.53.0/PiPrompter-0.53.0-mac-intel.dmg",
+        "sha256": "c11c9f927a2bc73c94fb577b339f31f7e81f4e0097b178df425abfd1ec264d4e"
       },
       "source": {
-        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.52.0/ffmpeg-source.tar.gz",
+        "url": "https://github.com/sleeypyshoes/PiPrompter/releases/download/v0.53.0/ffmpeg-source.tar.gz",
         "sha256": "173ba614d8636491106cba08d79db469b5dee4b479388bc4fbcead8ca1fb79b1"
       }
     },
@@ -26,7 +26,7 @@
       "name": "PiPrompter",
       "kind": "app",
       "by": "GORILLAGEAR",
-      "version": "0.52.0",
+      "version": "0.53.0",
       "api": 1,
       "repo": "https://github.com/sleeypyshoes/PiPrompter",
       "runs_on": [
@@ -65,24 +65,24 @@
     }
   },
   "multicam": {
-    "version": "0.53.0",
-    "commit": "c86e5eed9e0bd6c2aa54a8dd6c67281b1c96a2df",
+    "version": "0.54.0",
+    "commit": "c2a90735023f6b2a0bcd6d2c7b7bbd99b1868e50",
     "files": {
       "windows": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.53.0/MulticamViewer-Setup-0.53.0.exe",
-        "sha256": "43a22bc6ee8c54b96bb183c8ceb9b90eb09e6a3a362f5900cee584793ae5cb7a"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.54.0/MulticamViewer-Setup-0.54.0.exe",
+        "sha256": "2b36f28d3c11ac5bd180cbf5a155c8d75ac58beeb6a137fd49623c6fb8251811"
       },
       "mac-apple": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.53.0/Multicam-0.53.0-mac-apple.dmg",
-        "sha256": "d7b6fa541314d423a3c93997de04d5a15381328bb12f2920037536e7d284f208"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.54.0/Multicam-0.54.0-mac-apple.dmg",
+        "sha256": "24f35ac73ebebcc71d680a4510e8293ce40c5aecc7159392c0d6a4431b1eb3a2"
       },
       "mac-intel": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.53.0/Multicam-0.53.0-mac-intel.dmg",
-        "sha256": "7b131bde1f72df5167cb126af5a870d508ebd777eb81a895ab3a10bf10babf22"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.54.0/Multicam-0.54.0-mac-intel.dmg",
+        "sha256": "669765d63d62a33b3f5c01dacef76f2e1b52ae1b605fc67fd9bf357df90211e8"
       },
       "source": {
-        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.53.0/multicam-ffmpeg-source.zip",
-        "sha256": "a122e6bc140348969f3889b2dfbb6c93ebf4091ff3f59ab8f60a0583b1f30361"
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.54.0/multicam-ffmpeg-source.zip",
+        "sha256": "17bb00f52e94f4c480fb470b066c9f63d836ef6eb5bd8581224b7d35a1d7ea8a"
       }
     },
     "says": {
@@ -113,7 +113,7 @@
         "windows",
         "mac"
       ],
-      "version": "0.53.0"
+      "version": "0.54.0"
     }
   },
   "anysync": {
