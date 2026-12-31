@@ -86,6 +86,7 @@ type Hub struct {
 	far         farLine     // to a guest who comes by an ordinary link (far.go)
 	heard       heardNote
 	copying     copying  // copysetup.go
+	rooms       rooms    // rooms.go
 	finds       kitFinds // what an AI found to add (addkit_tools.go)
 	turnsIn     time.Duration
 	opensIn     int                  // how many times an app that was started is looked for

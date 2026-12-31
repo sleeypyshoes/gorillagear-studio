@@ -33,6 +33,7 @@ import (
 //	behave               how an AI behaves in a chat (behave.go). A project's own go with the project
 //	postiz, home         Postiz, and Home Assistant (Multicam)
 //	plugin.<id>          an added plug-in, which arrives switched off
+//	room.<id>            a set-up of the 3D room builder (rooms.go). The room that is open in it stays on its own machine
 
 type aiItem struct {
 	Provider ai.Provider `json:"provider"`
@@ -61,6 +62,14 @@ type pluginItem struct {
 	Code   string         `json:"code"`
 }
 
+type roomItem struct {
+	Name string          `json:"name"`
+	Room json.RawMessage `json:"room"`
+}
+
+// mostRooms is how much of rooms goes along, in bytes. A room has come to about 40 KB at the most.
+const mostRooms = 8 << 20
+
 type prompterSetup struct {
 	Version  int                        `json:"version"`
 	After    json.RawMessage            `json:"after,omitempty"`
@@ -73,6 +82,8 @@ func groupOf(item string) string {
 		return copyAfter
 	case strings.HasPrefix(item, "plugin."):
 		return copyPlugins
+	case strings.HasPrefix(item, "room."):
+		return copyRooms
 	}
 	return copyAccounts
 }
@@ -157,6 +168,19 @@ func (h *Hub) copyItems(ctx context.Context, groups []string, open bool) (map[st
 			if d, err := h.store().Draft(a.ID); err == nil {
 				put("plugin."+d.ID, pluginItem{d.Plugin, d.HTML, d.Code})
 			}
+		}
+	}
+	if slices.Contains(groups, copyRooms) {
+		h.rooms.mu.Lock()
+		setups := h.listedSetups()
+		h.rooms.mu.Unlock()
+		size := 0
+		for _, k := range setups.good {
+			if size += len(k.Room); size > mostRooms {
+				failed[copyRooms] = "There are too many on " + h.name() + " to copy."
+				break
+			}
+			put("room."+k.ID, roomItem{k.Name, k.Room})
 		}
 	}
 	return items, failed
@@ -257,7 +281,7 @@ var errItem = problem(http.StatusBadRequest, "Something in it wasn't understood.
 func (h *Hub) putItem(ctx context.Context, name string, v json.RawMessage) error {
 	s := h.aiStore()
 	kind, id := name, ""
-	for _, start := range []string{"ai.provider.", "ai.sound.", "plugin."} {
+	for _, start := range []string{"ai.provider.", "ai.sound.", "plugin.", "room."} {
 		if rest, ok := strings.CutPrefix(name, start); ok {
 			kind, id = start, rest
 		}
@@ -339,6 +363,13 @@ func (h *Hub) putItem(ctx context.Context, name string, v json.RawMessage) error
 			return errItem
 		}
 		return h.store().Keep(plugins.Draft{Plugin: p.Plugin, HTML: p.HTML, Code: p.Code})
+	case "room.":
+		var r roomItem
+		if json.Unmarshal(v, &r) != nil || len(r.Room) > mostRoom {
+			return errItem
+		}
+		_, err := h.keepRoomSetup(id, r.Name, r.Room)
+		return err
 	}
 	return errItem // from a newer version
 }
@@ -364,6 +395,8 @@ func (h *Hub) removeItems(ctx context.Context, items []string) error {
 			if err := h.store().Remove(id); err != nil && !errors.Is(err, fs.ErrNotExist) {
 				problems = append(problems, err)
 			}
+		} else if id, ok := strings.CutPrefix(name, "room."); ok {
+			problems = append(problems, h.removeSetup(id))
 		} // the choices went with the AIs they were for
 	}
 	if len(gone.Accounts) > 0 {

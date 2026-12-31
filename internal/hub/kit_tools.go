@@ -23,8 +23,19 @@ func (h *Hub) kitReads() []mcp.Tool {
 			Description: "The effects an LED strip or an LED tube offers, with what each of its settings is called there and which of its colours and whether a palette count, and the palettes. A tube also says which flash: tell the person before you use one of those, as flashing can harm some people. Only for a light with a strip, or whose effects is true, in studio_kit.",
 			Input:       object{"light": text("The light's id, from studio_kit")}, Do: withArgs(h.lightEffects)},
 		{Name: "studio_room", Title: "See the room", Reads: true,
-			Description: "The map of the room on the Room page: each room's size, and every light, LED strip, camera and person in it, with where it is, where it points, how wide it reaches, its group, and for a light what it does there in words. Also the areas people work in, such as the desk, with the lights that light each and the cameras that see it, and which one the presenter is at. " + roomWords + " A thing whose placed is false hasn't been put where it really is, so ask the person or change it with arrange_room.",
+			Description: "The map of the room on the Room page: each room's size, and every light, LED strip, camera and person in it, with where it is, where it points, how wide it reaches, its group, and for a light what it does there in words. Also the areas people work in, such as the desk, with the lights that light each and the cameras that see it, and which one the presenter is at. " + roomWords + " room_3d is the 3D room that the room shown now is, if any: its furniture, and its plan, which is every light, camera and person as somebody planned them in the 3D room builder. In the plan, real is the id of the real thing that one is, and off_by is how many metres it still is from its planned spot. To put things where the plan has them, tell the person where each goes, by the furniture and the walls, and change the map with arrange_room once they say it's there. A thing whose placed is false hasn't been put where it really is, so ask the person or change it with arrange_room.",
 			Do:          plainTool(h.theRoom)},
+		{Name: "planned_shot", Title: "See a shot as it was planned", Required: []string{"planned"}, Reads: true,
+			Description: "What a camera of the 3D room's plan would see, as the 3D room draws it, to line the real camera up with. Look through the real one with look_at_cameras and say in plain words what to change: which way to turn it, up or down, nearer or further, or another lens.",
+			Input:       object{"planned": text("The camera's planned, from the plan in studio_room, such as camera:Wide")}, Do: withArgs(h.plannedShot)},
+		{Name: "check_room", Title: "Check the room against the cameras", Reads: true,
+			Description: "What each real camera would see if the map of the room were right, drawn by the 3D room open on the Room page, to hold against what the cameras really see (look_at_cameras). For finding what stands somewhere other than the map has it. The person has to have the 3D room open. Never during a take.",
+			Do:          plainTool(h.checkRoom)},
+		{Name: "suggest_moves", Title: "Show where things seem to be", Required: []string{"moves"}, Reads: true,
+			Description: "Show the person, faint in the 3D room, where you think things really stand, after check_room and look_at_cameras. It changes nothing: they take or leave each one there. Each call replaces what was shown before, and an empty list clears it. To change the map yourself when they ask you to, use arrange_room.",
+			Input: object{"moves": object{"type": "array", "items": object{"type": "object", "required": []string{"thing"}, "properties": object{
+				"thing": text("Its id, from studio_room"), "x": number("Metres from the left wall"), "y": number("Metres from the back wall"), "z": number("Metres up from the floor"), "yaw": number("0 to 360"), "tilt": number("-90 to 90"),
+				"why": text("In a few plain words, what you saw, such as: in the wide shot it is left of the sofa")}}}}, Do: withArgs(h.suggestMoves)},
 		{Name: "room_photos", Title: "Look at the photos of the room", Reads: true,
 			Description: "The photos of a room that the person added on the Room page, so that its map can be worked out from them. When they ask you to set up their room: read studio_room, whose about is what they said in words about that room, look at these, then place everything with arrange_room. Say what you had to guess, as a photo doesn't give sizes, and ask for the width, depth and height of the room if they aren't set.",
 			Input:       object{"room": text("The room's id, from studio_room. Leave it out for the one shown now")}, Do: withArgs(h.roomPhotos)},
@@ -85,6 +96,7 @@ func (a asker) kitTools() []mcp.Tool {
 				"add":       object{"type": "object", "description": "Something new, by its name. Its id comes back as made", "properties": object{"room": text("A room's name"), "person": text("A person's name"), "camera": text("The name of a camera that isn't connected"), "group": text("A group's name"), "area": text("A place in the room shown now, such as Desk. Then give it its place with area")}},
 				"area":      object{"type": "object", "description": "Change an area, with only what changes. x and y are its corner nearest the left and the back wall", "required": []string{"id"}, "properties": object{"id": text("Its id"), "name": text("Its name"), "x": number("Metres from the left wall"), "y": number("Metres from the back wall"), "w": number("Width in metres"), "d": number("Depth in metres"), "look": text("The id of a look that comes on there. Empty: the lights that light it"), "scene": text("Or the id of a scene")}},
 				"room":      object{"type": "object", "description": "Name or measure a room, with only what changes", "properties": object{"id": text("Its id. Left out: the one shown now"), "name": text("Its name"), "about": text("Where things are, in the person's own words. Only what they said"), "w": number("Width in metres"), "d": number("Depth in metres"), "h": number("Height in metres")}},
+				"matches":   object{"type": "array", "description": "Which real thing is which in the plan of the 3D room shown now. What was said before of the others stays", "items": object{"type": "object", "required": []string{"planned", "thing"}, "properties": object{"planned": text("Its planned, from studio_room"), "thing": text("The real one's id. Empty: it isn't here today")}}},
 				"show_room": text("The id of the room to show"),
 				"group":     object{"type": "object", "description": "Another name for a group", "required": []string{"id", "name"}, "properties": object{"id": text("Its id"), "name": text("Its new name")}},
 				"order":     object{"type": "array", "items": object{"type": "string"}, "description": "The ids of things in the order their cards go"},
@@ -394,7 +406,8 @@ func (h *Hub) theRoom(ctx context.Context) (any, error) {
 	if err := h.app(ctx, cameras, "GET", "/api/room", nil, &room); err != nil {
 		return nil, err
 	}
-	return object{"rooms": room.Rooms, "shown_now": room.Now, "groups": room.Groups, "things": room.Things, "areas": room.Areas, "at": room.At, "can_put_back": room.Back}, nil
+	return object{"rooms": room.Rooms, "shown_now": room.Now, "groups": room.Groups, "things": room.Things, "areas": room.Areas, "at": room.At, "can_put_back": room.Back,
+		"room_3d": h.roomTold(roomShown(room.Rooms, room.Now), room.Things)}, nil
 }
 
 func (h *Hub) roomPhotos(ctx context.Context, args struct {
@@ -437,6 +450,7 @@ func (h *Hub) roomPhotos(ctx context.Context, args struct {
 
 func (a asker) arrangeRoom(ctx context.Context, args struct {
 	Things []object `json:"things"`
+	Match  []object `json:"matches"`
 	Add    object   `json:"add"`
 	Room   object   `json:"room"`
 	Show   string   `json:"show_room"`
@@ -468,6 +482,16 @@ func (a asker) arrangeRoom(ctx context.Context, args struct {
 		if len(v) > 0 {
 			send[name] = v
 		}
+	}
+	if len(args.Match) > 0 {
+		if len(args.Room) > 0 || args.Show != "" || args.Back {
+			return nil, mcp.Refusal("Give matches without room, show_room or back: they are for the room shown now.")
+		}
+		room, err := a.matched(ctx, args.Match)
+		if err != nil {
+			return nil, err
+		}
+		send["room"] = room
 	}
 	if args.Show != "" {
 		send["now"] = args.Show
