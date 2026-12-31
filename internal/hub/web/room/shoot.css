@@ -14,7 +14,7 @@
 .shoot .chip.unplaced { outline:2px dashed var(--line); }
 .shoot .chip.faint { background:none; color:var(--muted); outline:1px dashed var(--line); }
 .shoot .chip:focus-visible { outline:3px solid var(--focus); }
-.shoot .says { position:absolute; left:12px; bottom:12px; margin:0; padding:7px 12px; border-radius:12px; background:var(--veil); max-width:calc(100% - 24px); }
+.shoot .says { position:absolute; left:12px; top:46px; bottom:auto; margin:0; padding:7px 12px; border-radius:12px; background:var(--veil); max-width:calc(100% - 170px); pointer-events:none; }
 .shoot .choose { position:absolute; inset:0; overflow:auto; background:var(--bg-2); padding:24px clamp(16px,4vw,40px); }
 .shoot .choose > div { max-width:860px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
 .shoot .choose h2 { font-size:28px; }
