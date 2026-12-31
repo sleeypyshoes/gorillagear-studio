@@ -10,7 +10,7 @@
 .shoot .where { position:absolute; left:12px; top:12px; max-width:calc(100% - 150px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .shoot .chip { position:absolute; transform:translate(-50%,-100%); min-height:32px; display:flex; align-items:center; gap:7px; padding:3px 11px; border:0; border-radius:16px; background:var(--veil); color:var(--text); font:600 13px/1.2 Inter,"Segoe UI",system-ui,sans-serif; white-space:nowrap; cursor:pointer; touch-action:none; }
 .shoot .chip i { width:11px; height:11px; border-radius:50%; background:var(--raised-2); box-shadow:inset 0 0 0 1px var(--line); }
-.shoot .chip[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+.shoot .chip[aria-pressed=true] { z-index:1; background:var(--accent); color:var(--on-accent); }
 .shoot .chip.unplaced { outline:2px dashed var(--line); }
 .shoot .chip:focus-visible { outline:3px solid var(--focus); }
 .shoot .says { position:absolute; left:12px; bottom:12px; margin:0; padding:7px 12px; border-radius:12px; background:var(--veil); max-width:calc(100% - 24px); }

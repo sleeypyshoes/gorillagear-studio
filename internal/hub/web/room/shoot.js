@@ -140,6 +140,7 @@ function chips() {
   const on = document.activeElement?.dataset?.id;
   names.replaceChildren(...told.things.map((t) => { const dot = t.kind === "person" || t.kind === "camera" ? null : el("i"); if (dot && t.on) dot.style.background = t.colour;
     return el("button", { type: "button", class: `chip${t.placed ? "" : " unplaced"}`, "data-id": t.id, "aria-pressed": String(t.id === told.open), onclick: () => { if (!slid) say({ type: "room3d-press", id: t.id }); }, onpointerdown: (e) => slide(e, t.id) }, dot, t.name); }));
+  hook.after();   // in their places at once: a press before the next frame would miss them
   if (on) [...names.children].find((b) => b.dataset.id === on)?.focus();
 }
 const spot = new THREE.Vector3(), ray = new THREE.Raycaster(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
@@ -171,7 +172,8 @@ hook.after = () => {
     const p = state.pieces.find((q) => q.id === parts.get(b.dataset.id));
     if (!p) { b.hidden = true; continue; }
     spot.set(p.x, p.z + top(p) + 0.1, p.y).project(three.camera);
-    b.style.left = `${(spot.x + 1) / 2 * w}px`; b.style.top = `${(1 - spot.y) / 2 * h}px`;
+    const half = b.offsetWidth / 2 + 4;
+    b.style.left = `${Math.min(w - half, Math.max(half, (spot.x + 1) / 2 * w))}px`; b.style.top = `${(1 - spot.y) / 2 * h}px`;
   }
 };
 // The room may have been changed in the builder meanwhile, on another device

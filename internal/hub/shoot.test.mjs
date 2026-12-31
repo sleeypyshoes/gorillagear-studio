@@ -89,6 +89,34 @@ try {
   await multi.click('[data-room-tab="3d"]');
   assert.ok(await multi.isVisible('#room3d'));
 
+  // On a phone, by touch: a press opens the light, and a finger moves it
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), small = await phone.newPage();
+  small.setDefaultTimeout(8000);
+  small.on('pageerror', (e) => wrong.push(e.message));
+  await small.goto(home);
+  await small.waitForSelector('#showme .sm-card');
+  await small.keyboard.press('Escape');
+  await small.click('button:visible:has-text("More") >> nth=-1');
+  await small.click('[data-to=lights]:visible');
+  const within = (part) => until(() => small.frames().find((f) => f.url().includes(part)), `no frame with ${part} on the phone`);
+  const hand = await within('/room/?for=shoot'), chip = hand.locator('.shoot .chip:has-text("Key light")');
+  await chip.waitFor();
+  await small.waitForTimeout(1500);
+  await small.screenshot({ path: join(pictures, '4-phone.png') });
+  const at = await chip.boundingBox(), x = at.x + at.width / 2, y = at.y + at.height / 2, from = (await theRoom()).things.find((t) => t.id === key);
+  assert.ok(at.x >= 0 && at.x + at.width <= 390, 'its name is on the screen');
+  const finger = await phone.newCDPSession(small), touch = (type, ...touchPoints) => finger.send('Input.dispatchTouchEvent', { type, touchPoints });
+  await touch('touchStart', { x, y });
+  for (let i = 1; i <= 6; i++) await touch('touchMove', { x: x - i * 6, y: y + i * 4 });
+  await touch('touchEnd');
+  await until(async () => { const t = (await theRoom()).things.find((q) => q.id === key); return t.x !== from.x || t.y !== from.y; }, 'a finger moves it');
+  await small.waitForTimeout(400);
+  await chip.tap();
+  await (await within(':8095/')).waitForSelector(`.room-open[data-thing="${key}"]`);
+  await small.waitForTimeout(400);
+  await small.screenshot({ path: join(pictures, '5-phone-light.png') });
+  await phone.close();
+
   // The room was deleted in the builder: it asks again
   await call(home, 'api/rooms/setups/podcast1/remove', {});
   await room.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
