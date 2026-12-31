@@ -477,6 +477,8 @@ body.no-shelf #shelf, body.no-shelf #view-says { display:none; }
 /* Height and tilt are in Settings now, so shoot mode's four buttons for them stay off the bar (their keys R F T G still work). A light is not looked through on a shoot. */
 [data-use=shoot] #tools > :is(#t-lower, #t-raise, #t-down, #t-up, #t-see) { display:none !important; }
 [data-use=shoot] #view.looking #spot { display:none !important; }
+/* On a shoot these would only change the model, not the real kit: brightness and on or off are on Multicam's own card, and a real rig is what it is. */
+[data-use=shoot] :is(#pull-p, #t-on, #t-rig, #t-rest-open, #t-rest) { display:none !important; }
 /* Looking through a camera or light, the Light check key is one short row at the top right, clear of the shot's title, the move pad and messages. */
 #view.looking #check-key { left:auto; right:10px; top:6px; max-width:calc(100% - 20px); padding:6px 10px; flex-wrap:nowrap; gap:4px 10px; font-size:12px; }
 #view.looking #check-key small { display:none; }
