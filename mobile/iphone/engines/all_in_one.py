@@ -200,6 +200,11 @@ async def reached() -> str:
         return "ok" if (before, said, after, back) == (True, 200, False, 200) else f"gave {before} {said} {after} {back}"
 
 
+def tell(*what: object) -> None:
+    """In one go and on a line of its own: print sends a line in pieces, and what another thread says came in between (31 December)."""
+    os.write(1, ("\nTRIED " + " ".join(map(str, what)) + "\n").encode())
+
+
 def tried() -> None:
     """For try_it.sh: do the speech engine and the microphone work in here?"""
     import time
@@ -208,36 +213,36 @@ def tried() -> None:
     import vosk
     try:
         vosk.Model(str(next(p for p in Path(os.environ["AUTOCUE_MODELS"]).iterdir() if p.is_dir())))
-        print("TRIED speech ok", flush=True)
+        tell("speech ok")
         import subprocess
         made = str(Path.home() / "tried.mp4")
         subprocess.run(["ffmpeg", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=d=2", "-f", "lavfi", "-i", "sine=d=2", "-c:v", "h264_videotoolbox",
                         "-allow_sw", "1", "-b:v", "1M", "-pix_fmt", "yuv420p", made], check=True)
         said = subprocess.run(["ffprobe", "-v", "error", "-count_frames", "-show_entries", "stream=codec_name,nb_read_frames", "-of", "csv=p=0", made],
                               capture_output=True, text=True, check=True).stdout.split()
-        print("TRIED video", "ok" if "h264,50" in said and len(said) == 2 else "gave", said, flush=True)
+        tell("video", "ok" if "h264,50" in said and len(said) == 2 else "gave", said)
 
         async def heard() -> int:
             tool = await asyncio.create_subprocess_exec("ffmpeg", "-v", "error", "-i", made, "-map", "0:a", "-ar", "8000", "-f", "s16le", "-", stdout=subprocess.PIPE)
             return len((await tool.communicate())[0]) if not tool.returncode else 0
 
         size = asyncio.run(heard())
-        print("TRIED video in asyncio", "ok" if 31000 < size < 33000 else "gave", size, flush=True)
-        print("TRIED sound", [d["name"] for d in sounddevice.query_devices()], flush=True)
+        tell("video in asyncio", "ok" if 31000 < size < 33000 else "gave", size)
+        tell("sound", [d["name"] for d in sounddevice.query_devices()])
         got: list[int] = []
         microphone = sounddevice.RawInputStream(16000, 1600, channels=1, callback=lambda data, *_: got.append(len(data)))
         microphone.start()
         time.sleep(3)
         microphone.close()
-        print("TRIED microphone", "ok" if len(got) > 20 and set(got) == {3200} else "gave", len(got), "blocks", flush=True)
+        tell("microphone", "ok" if len(got) > 20 and set(got) == {3200} else "gave", len(got), "blocks")
         speaker = sounddevice.RawOutputStream(16000, channels=1)
         began = time.monotonic()
         speaker.write(bytes(32000))
         speaker.stop()
         speaker.close()
-        print("TRIED speaker", "ok" if 0.8 < time.monotonic() - began < 15 else "took", round(time.monotonic() - began, 1), flush=True)
-        print("TRIED camera", asyncio.run(filmed()), flush=True)
-        print("TRIED network", asyncio.run(reached()), flush=True)
+        tell("speaker", "ok" if 0.8 < time.monotonic() - began < 15 else "took", round(time.monotonic() - began, 1))
+        tell("camera", asyncio.run(filmed()))
+        tell("network", asyncio.run(reached()))
     except Exception:      # noqa: BLE001
         traceback.print_exc()
 

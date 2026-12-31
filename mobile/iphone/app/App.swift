@@ -459,6 +459,30 @@ final class Screen: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDown
         await pause(5)
         _ = await press("#bar [data-do=leave]")
         _ = await wait("Back", "document.querySelector('.nav') && location.pathname === '/'")
+        // What is printed reaches try_it.sh up to a minute late, so it is told with a file, and takes that away when it is done
+        func leave(_ name: String, _ text: String) async {
+            let file = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(name)
+            try? text.write(to: file, atomically: true, encoding: .utf8)
+            for _ in 0 ..< 180 where FileManager.default.fileExists(atPath: file.path) { await pause(1) }
+        }
+        // Another machine asks for this iPad's camera. What it would send comes from the page itself: only the way in from outside is left out
+        let lend = "const lend = async (at, body) => (await fetch('/api/lend/' + at, { method: body ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json', 'X-Studio-Name': 'Desktop' }, body: body && JSON.stringify(body) }));"
+        func said(_ js: String) async -> String {
+            do { return try await v.callAsyncJavaScript(lend + js, contentWorld: .page) as? String ?? "nothing" } catch { return "\(error)" }
+        }
+        let offers = await said("window.offered = (await (await lend('cameras')).json()).cameras; return JSON.stringify(window.offered);")
+        print("TOUR offers \(offers)")
+        let asks = await said("window.asking = () => lend('take', { camera: window.offered[0].id, ask: true, first: true }); const r = await window.asking(); window.again = setInterval(window.asking, 3000); return r.status + ' ' + await r.text();")
+        print("TOUR asks \(asks)")
+        _ = await wait("Asked for its camera", "document.querySelector('.lent-ask h2')?.innerText === 'Let Desktop use this iPad’s cameras?'")
+        await leave("tour-asked", "")
+        _ = await press(".lent-ask button.p")
+        _ = await wait("Question gone", "!document.querySelector('.lent-ask')")
+        // A page can't read a moving picture as another machine does, so try_it.sh does that. It needs the key, as our own programs do
+        let lent = await said("const t = await (await window.asking()).json(); return t.ok ? t.id : JSON.stringify(t);")
+        print("TOUR lent \(lent)")
+        await leave("tour-lent", "\(OnThisPhone.key) \(lent)")
+        _ = try? await v.evaluateJavaScript("clearInterval(window.again)")
         let before = handed
         _ = await press("[data-do=shoot][data-what=folder]")       // HANDED says how that went
         for _ in 0..<90 where handed == before { await pause(1) }   // a busy Mac took longer than three seconds (28 December), then than thirty (29 December)

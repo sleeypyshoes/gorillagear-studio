@@ -87,10 +87,22 @@ for what in Script Home Interview; do
   sleep 2
   picture "ipad-$what"
 done
-for _ in $(seq 180); do if grep -q "TOUR over" ipad.txt; then break; fi; sleep 1; done
+# Another machine asks for this iPad's camera, and gets a moving picture of it
+papers="$(xcrun simctl get_app_container "$phone" $APP data)/Documents"
+left() { for _ in $(seq 180); do if [ -e "$papers/$1" ]; then return 0; fi; if grep -q "TOUR over" ipad.txt; then return 1; fi; sleep 1; done; return 1; }
+if left tour-asked; then sleep 1; picture ipad-Asked; rm "$papers/tour-asked"; fi
+if left tour-lent; then
+  read -r key lent < "$papers/tour-lent" || true
+  curl -sS -m 8 -H "X-Gorillagear-Door: $key" -H "X-Studio-Name: Desktop" "http://127.0.0.1:8070/api/lend/cam/$lent/stream/$lent" -o lent.mjpeg || true      # it never ends by itself
+  picture ipad-Lent
+  rm "$papers/tour-lent"
+fi
+pictures=$(python3 -c 'import sys; print(open(sys.argv[1], "rb").read().count(b"Content-Type: image/jpeg"))' lent.mjpeg || echo 0)
+[ "$pictures" -ge 5 ] && got=0 || got=1; say $got "its camera is seen from another machine, $pictures pictures (ipad)"
+for _ in $(seq 90); do if grep -q "TOUR over" ipad.txt; then break; fi; sleep 1; done
 sleep 4
 picture ipad-Files
-for what in Script Home Interview Recording Back List "This iPad again"; do grep -q "TOUR $what ok" ipad.txt && got=0 || got=1; say $got "$what, all in the one window (ipad)"; done
+for what in Script Home Interview Recording Back List "This iPad again" "Asked for its camera" "Question gone"; do grep -q "TOUR $what ok" ipad.txt && got=0 || got=1; say $got "$what, all in the one window (ipad)"; done
 grep -q "HANDED shareddocuments ok" ipad.txt && got=0 || got=1; say $got "a shoot's folder is shown in Files (ipad)"
 grep -E "TOUR|HANDING|HANDED|ASKED|WENT|FAILED|ENDED" ipad.txt | cut -c1-600
 for port in 8070 8000 8080 8060; do answers $port > /dev/null && got=0 || got=1; say $got "$port still answers (ipad)"; done
