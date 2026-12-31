@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/desktop"
@@ -112,7 +113,10 @@ type Hub struct {
 	Replaced chan struct{} // closed once an update has put another hub in this one's place
 
 	guesses    guesses
-	askers     askers // devices that wait to be let in
+	askers     askers       // devices that wait to be let in
+	borrowing  http.Handler // to the cameras of other machines (lend.go)
+	lentAt     atomic.Int64 // when another machine last used this one's
+	lentNow    atomic.Int32 // and how much of it is going on now
 	visits     visits
 	told       sync.Map // how those devices say they are, by id: toldNote
 	finder     finder
