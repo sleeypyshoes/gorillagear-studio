@@ -3703,4 +3703,4 @@ shelf();
 mark();
 if (SHOOT) import("./shoot.js"); else { claude(); storage(); }
 
-export { THREE, hook, state, three, piece, adopt, byId, free, roomOf, need, lights, setView, settle, draw, top, asset };
+export { THREE, hook, state, three, piece, adopt, byId, free, roomOf, need, lights, setView, settle, draw, top, asset, look, solidly };

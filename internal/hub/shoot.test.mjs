@@ -48,7 +48,7 @@ try {
   await page.setViewportSize({ width: 1440, height: 900 });
 
   // A room was made in the builder: it is there to pick, and Multicam's room takes its size
-  const pieces = [{ id: 1, kind: 'sofa', name: 'Sofa', x: 3, y: 0.6, z: 0, turn: 0 }, { id: 2, kind: 'desk', name: 'Desk', x: 5, y: 2, z: 0, turn: 270 }, { id: 3, kind: 'light', name: 'Planned light', x: 1, y: 1 }, { id: 4, kind: 'person', name: 'Host', x: 3, y: 2 }];
+  const pieces = [{ id: 1, kind: 'sofa', name: 'Sofa', x: 3, y: 0.6, z: 0, turn: 0 }, { id: 2, kind: 'desk', name: 'Desk', x: 5, y: 2, z: 0, turn: 270 }, { id: 3, kind: 'light', name: 'Planned light', x: 1, y: 1 }, { id: 4, kind: 'person', name: 'Host', x: 3, y: 2 }, { id: 5, kind: 'camera', name: 'Wide', x: 3.4, y: 3.8, h: 1.4, turn: 180, lens: 28 }];
   await call(home, 'api/rooms/setups/podcast1', { name: 'Podcast corner', room: { room: { w: 6, d: 4, h: 3 }, pieces, dim: 50 } });
   await room.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await room.click('.rooms button:has-text("Podcast corner")');
@@ -85,7 +85,7 @@ try {
   // Set up from the plan: what is only planned is faint, each is matched to a real one, and "It's there" puts that one where the plan has it
   await multi.click('[data-key=plan]');
   await multi.waitForSelector('.plan-row');
-  assert.deepEqual(await multi.locator('.plan-row b').allTextContents(), ['Planned light', 'Host']);
+  assert.deepEqual(await multi.locator('.plan-row b').allTextContents(), ['Wide', 'Planned light', 'Host']);
   const real = (key) => multi.locator(`[data-planned="${key}"] select`), press = (key, what) => multi.click(`[data-planned="${key}"] [data-key=${what}]`);
   assert.equal(await real('light:Planned light').inputValue(), '?', 'two lights and nothing to go by: a person says');
   assert.equal(await real('person:Host').inputValue(), 'me', 'the only person');
@@ -104,6 +104,24 @@ try {
   await multi.waitForSelector('[data-planned="light:Planned light"].there');
   await until(async () => !(await room.locator('.shoot .chip.faint:has-text("Planned light")').count()), 'and it is no longer faint');
   await press('person:Host', 'plan-there');
+
+  // Lining up a camera: its planned shot, drawn by the room, beside or over its live picture
+  await real('camera:Wide').selectOption({ label: 'Camera 1' });
+  await press('camera:Wide', 'plan-line');
+  await multi.waitForSelector('.line.drawn');
+  const colours = (which) => multi.locator(which).evaluate((c) => new Set(new Uint32Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer)).size);
+  assert.ok(await colours('.line-plan') > 20, 'the planned shot has a picture in it');
+  await until(async () => await colours('.line-real canvas') > 20, "so has the camera's");
+  await page.screenshot({ path: join(pictures, '10-line.png') });
+  await multi.click('[data-key=line-over]');
+  await multi.locator('.line-mix input').fill('60');
+  assert.equal(await multi.locator('.line-plan').evaluate((c) => getComputedStyle(c).opacity), '0.6');
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: join(pictures, '11-over.png') });
+  await multi.click('[data-key=line-done]');
+  const wide = await until(async () => { const t = (await theRoom()).things.find((x) => x.name === 'Camera 1'); return t.placed && t; }, 'It matches places it');
+  assert.deepEqual([wide.x, wide.y, wide.z, wide.yaw], [3.4, 3.8, 1.4, 0]);
+  assert.ok(await room.locator('.shoot .chip:has-text("Colour light")').count(), 'and the room is as it was');
   await multi.waitForSelector('text=Everything is where the plan has it.');
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(pictures, '7-there.png') });

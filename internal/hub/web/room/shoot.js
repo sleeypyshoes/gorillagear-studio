@@ -1,6 +1,6 @@
 // The room on Studio's Room page: the furniture is from the room builder, and the lights, cameras and people in it are the real ones, where
 // Multicam has them (its web/room3d.js, which shows this page in a frame). Pressing one or moving it is told to Multicam, which does the rest.
-import { THREE, hook, state, three, piece, adopt, free, roomOf, need, lights, setView, settle, draw, top, asset } from "./sandbox.js";
+import { THREE, hook, state, three, piece, adopt, free, roomOf, need, lights, setView, settle, draw, top, asset, look as through, solidly } from "./sandbox.js";
 
 const $ = (id) => document.getElementById(id);
 function el(tag, more = {}, ...kids) {
@@ -12,7 +12,7 @@ function el(tag, more = {}, ...kids) {
 const STUDIO = document.documentElement.dataset.studio;
 const parts = new Map(), ids = new Map();   // a real thing's id -> its piece's id in the room, and back
 const plans = new Map();   // the set-up's own lights, cameras and people: what the plan calls each -> its piece, with what stands there really left out
-let boss = "", told = null, model = null, rooms = null, choosing = false, again = 0;
+let boss = "", told = null, model = null, rooms = null, choosing = false, again = 0, whole = null, shotOf = "";
 
 // Multicam is this machine too, on a port of its own. The first message that fits says which, and only it is answered.
 const say = (m) => window.parent.postMessage({ ...m }, boss || "*");
@@ -20,7 +20,7 @@ addEventListener("message", (e) => {
   if (e.source !== window.parent || e.data?.type !== "room3d" || new URL(e.origin).hostname !== location.hostname) return;
   boss = e.origin;
   told = e.data;
-  show();
+  show().then(() => { if (told.shots) shots(told.shots); else shotOf = ""; });
 });
 
 // ---------- which room ----------
@@ -92,7 +92,7 @@ hook.letGo = (p, slidTo) => {
   setTimeout(show, 0);   // what was told while it was held
 };
 function furnish(o, id) {
-  state.room = roomOf(o.room);
+  state.room = roomOf(o.room); whole = o;
   // The builder's own lights, cameras and people are a plan. Drawn once with everything in it, unseen, they sit and point as they do there
   state.pieces = [];
   for (const q of o.pieces.slice(0, 80)) if (q && typeof q === "object") state.pieces.push(adopt(piece(q.kind, q)));
@@ -107,7 +107,7 @@ function furnish(o, id) {
 }
 /** The plan, told to Multicam in its own terms: it says which real thing is which, and which are not there yet. */
 function planOf(some) {
-  plans.clear();
+  plans.clear(); shotOf = "";
   const pieces = some.map((p) => {
     let key = `${p.kind}:${p.name}`;
     for (let n = 2; plans.has(key); n++) key = `${p.kind}:${p.name} ${n}`;
@@ -118,6 +118,31 @@ function planOf(some) {
       says: cam ? `${p.lens} mm lens${p.mount && p.mount !== "tripod" ? `, on a ${p.mount}` : ""}` : lamp ? `${kit ? `Planned as ${kit}, ` : "Planned "}${p.on ? `at ${p.power}%` : "off"}` : "" };
   });
   say({ type: "room3d-plan", pieces });
+}
+/** What a camera of the plan would see, with everything in the plan there and lit. Drawn in between two frames, so nobody sees the room change. */
+async function shots(key) {
+  const p = plans.get(key), full = `${model} ${key}`;
+  if (!three || !whole || !p || state.hand || shotOf === full) return;
+  shotOf = full;
+  const { renderer, scene, eye, nodes } = three, was = [state.pieces, state.sel, state.dim], out = document.createElement("canvas"), C = renderer.domElement;
+  const w = Math.min(C.width, 640), h = Math.min(C.height, Math.round(w * 9 / 16)), k = renderer.getPixelRatio();
+  try {
+    state.pieces = []; state.sel = -1; state.dim = Number(whole.dim) || 60;
+    for (const q of whole.pieces.slice(0, 80)) if (q && typeof q === "object") state.pieces.push(adopt(piece(q.kind, q)));
+    lights(); draw();
+    const cam = state.pieces.filter(free).find((q) => q.kind === "camera" && q.name === p.name && q.x === p.x && q.y === p.y);
+    if (!cam) return;
+    through(cam); nodes.get(cam.id).visible = false; solidly(true);
+    renderer.setScissorTest(true); renderer.setViewport(0, 0, w / k, h / k); renderer.setScissor(0, 0, w / k, h / k);
+    renderer.render(scene, eye);
+    out.width = 640; out.height = 360;
+    out.getContext("2d").drawImage(C, 0, C.height - h, w, h, 0, 0, 640, 360);
+  } finally {
+    solidly(false);
+    [state.pieces, state.sel, state.dim] = was;
+    lights(); draw();
+  }
+  say({ type: "room3d-shot", key, picture: await createImageBitmap(out) });
 }
 const FAINT = 0.32;
 /** What is only planned is see-through. A piece that was built again needs it again. */
