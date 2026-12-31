@@ -161,6 +161,7 @@ try {
   await until(async () => await colours('.room3d-real') > 20, 'the real picture is in it');
   const lies = await multi.locator('.room3d-real').boundingBox(), shot = await room.locator('#shot').boundingBox();
   assert.ok(Math.abs(lies.x - shot.x) < 3 && Math.abs(lies.y - shot.y) < 3 && Math.abs(lies.width - shot.width) < 3, `it lies on the shot: ${JSON.stringify([lies, shot])}`);
+  assert.match(await multi.locator('.room3d-real').evaluate((c) => c.style.clipPath), /evenodd.*Z.*M.*Z/, 'with holes where the buttons are');
   await page.waitForTimeout(600);
   await page.screenshot({ path: join(pictures, '13-through.png') });
   await page.mouse.move(shot.x + shot.width / 2, shot.y + shot.height / 2);

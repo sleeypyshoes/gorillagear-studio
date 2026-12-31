@@ -339,13 +339,15 @@ for (const type of ["pointerup", "pointercancel"]) addEventListener(type, () => 
 /** Multicam lays the camera's real picture over its shot here, so it is told where that is. */
 function viewed() {
   const p = liveCam(), t = p && told?.things.find((x) => x.id === ids.get(p.id)), box = p && !$("shot").hidden ? $("shot").getBoundingClientRect() : null;
-  const now = box ? `${t.id} ${mix} ${[box.left, box.top, box.width, box.height].map(Math.round)}` : "";
+  const holes = box ? [looking, $("finder")].filter((e) => !e.hidden).map((e) => e.getBoundingClientRect()).map((r) => [r.left, r.top, r.width, r.height]) : [];   // the buttons stay clear of the real picture
+  const now = box ? `${t.id} ${mix} ${[box.left, box.top, box.width, box.height, ...holes.flat()].map(Math.round)}` : "";
   if (looking.hidden !== !p) { looking.hidden = !p; status(); }
   if (p) { realRow.hidden = !t.live; noReal.hidden = !!t.live; }
   for (const e of [names, where, says, $("cube-box")]) e.style.visibility = p ? "hidden" : "";
   if (now === seen) return;
   seen = now;
-  say({ type: "room3d-view", id: box ? t.id : "", mix: mix / 100, rect: box ? [box.left / innerWidth, box.top / innerHeight, box.width / innerWidth, box.height / innerHeight] : null });
+  say({ type: "room3d-view", id: box ? t.id : "", mix: mix / 100, rect: box ? [box.left / innerWidth, box.top / innerHeight, box.width / innerWidth, box.height / innerHeight] : null,
+    holes: holes.map(([x, y, w, h]) => [x / innerWidth, y / innerHeight, w / innerWidth, h / innerHeight]) });
 }
 hook.after = () => {
   pale(); viewed();
