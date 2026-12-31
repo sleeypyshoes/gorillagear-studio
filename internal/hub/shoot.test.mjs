@@ -125,6 +125,12 @@ try {
   assert.deepEqual([wide.x, wide.y, wide.z, wide.yaw], [3.4, 3.8, 1.4, 0]);
   assert.ok(await room.locator('.shoot .chip:has-text("Colour light")').count(), 'and the room is as it was');
   await multi.waitForSelector('text=Everything is where the plan has it.');
+  await multi.click('[data-key=plan-scene]');
+  await multi.fill('#sceneBody [name=name]', 'As planned');
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(pictures, '12-scene.png') });
+  await multi.click('#sceneBody [type=submit]');
+  assert.ok(await until(async () => (await call(cams, '/api/scenes')).scenes.find((s) => s.name === 'As planned'), 'it is a scene'));
   await page.waitForTimeout(500);
   await page.screenshot({ path: join(pictures, '7-there.png') });
 

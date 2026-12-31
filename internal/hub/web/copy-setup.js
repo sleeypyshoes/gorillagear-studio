@@ -4,7 +4,7 @@ import { nameOf, pictureOf } from './letin.js';
 import { esc } from './page.js';
 
 const TICK = '<svg class="okc" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
-const PARTS = { cameras: 'Cameras and lights', after: 'After filming', accounts: 'Accounts and keys', plugins: 'Plug-ins' };
+const PARTS = { cameras: 'Cameras and lights', after: 'After filming', accounts: 'Accounts and keys', plugins: 'Plug-ins', rooms: '3D rooms' };
 const b = (does, words, look = 'b', more = '') => `<button class="${look}" data-do="${does}"${more}>${words}</button>`;
 const number = (n) => `<output class="copy-num" aria-label="Number ${esc(n)}">${esc(n)}</output>`;
 const card = (title, inside) => `<section class="panel copy-card"><h2>${title}</h2>${inside}</section>`;
@@ -15,7 +15,7 @@ const listed = (names) => names.length < 2 ? names.join('') : `${names.slice(0, 
 export const copyAsks = (here) => (here?.copies || []).map((a) => {
   const name = esc(a.name), keys = a.groups.includes('accounts') && (a.gives || a.accounts.length > 0);
   const title = a.gives ? `${a.joins ? `Let ${name} in, and set` : 'Set'} this device up the same way?` : a.joins ? `Let ${name} in, and give it your setup?` : `Give your setup to ${name}?`;
-  const gets = a.groups.filter((g) => g !== 'accounts').map((g) => ({ cameras: 'cameras and lights', after: '“After filming” choices', plugins: 'plug-ins' })[g]);
+  const gets = a.groups.filter((g) => g !== 'accounts').map((g) => ({ cameras: 'cameras and lights', after: '“After filming” choices', plugins: 'plug-ins', rooms: '3D rooms' })[g]);
   const says = a.gives ? `What’s here stays, and ${name}’s cameras, choices and accounts are added. You can put it back afterwards.`
     : `It gets your ${listed(gets)}${keys ? `, and <b>${a.accounts.length === 1 ? 'your account' : `${a.accounts.length} accounts`} with ${a.accounts.length === 1 ? 'its key' : 'their keys'}</b>: ${esc(listed(a.accounts))}` : ''}.`;
   const d = ` data-id="${esc(a.id)}"`;

@@ -75,21 +75,63 @@ func (h *Hub) listedRooms() (now *keptRoom, setups []keptRoom, damaged int, err 
 	if now, err = h.readRoom("now"); err != nil {
 		return nil, nil, 0, problem(http.StatusInternalServerError, "The room that was open can't be read.")
 	}
-	setups = []keptRoom{}
+	kept := h.listedSetups()
+	return now, kept.good, kept.damaged, nil
+}
+
+type setupsKept struct {
+	good    []keptRoom
+	damaged int
+}
+
+func (h *Hub) listedSetups() setupsKept {
+	kept := setupsKept{good: []keptRoom{}}
 	paths, _ := filepath.Glob(h.roomFile(setupFile("*")))
 	for _, p := range paths {
 		id := strings.TrimSuffix(strings.TrimPrefix(filepath.Base(p), setupFile("")), ".json")
 		k, err := h.readRoom(setupFile(id))
 		if err != nil || k == nil || k.ID != id {
-			damaged++
+			kept.damaged++
 			continue
 		}
-		setups = append(setups, *k)
+		kept.good = append(kept.good, *k)
 	}
-	slices.SortFunc(setups, func(a, b keptRoom) int {
+	slices.SortFunc(kept.good, func(a, b keptRoom) int {
 		return cmp.Or(strings.Compare(strings.ToLower(a.Name), strings.ToLower(b.Name)), strings.Compare(a.ID, b.ID))
 	})
-	return now, setups, damaged, nil
+	return kept
+}
+
+func (h *Hub) keepRoomSetup(id, name string, room json.RawMessage) (int64, error) {
+	name = strings.Join(strings.Fields(name), " ")
+	if n := len([]rune(name)); !setupID.MatchString(id) || n == 0 || n > mostName || !isRoom(room) {
+		return 0, errRoom
+	}
+	h.rooms.mu.Lock()
+	defer h.rooms.mu.Unlock()
+	is, _ := h.readRoom(setupFile(id)) // a damaged one may be replaced
+	if paths, _ := filepath.Glob(h.roomFile(setupFile("*"))); is == nil && len(paths) >= mostSetups {
+		return 0, problem(http.StatusConflict, "There are %d set-ups already. Delete one first.", mostSetups)
+	}
+	return h.keepRoom(setupFile(id), keptRoom{ID: id, Name: name, Room: room}, is)
+}
+
+// removeSetup takes it from every device at once, so its file is put aside, in rooms/deleted.
+func (h *Hub) removeSetup(id string) error {
+	if !setupID.MatchString(id) {
+		return errRoom
+	}
+	h.rooms.mu.Lock()
+	defer h.rooms.mu.Unlock()
+	aside := h.roomFile(filepath.Join("deleted", setupFile(id)))
+	err := os.MkdirAll(filepath.Dir(aside), 0o755)
+	if err == nil {
+		err = os.Rename(h.roomFile(setupFile(id)), aside)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		err = nil // another device was first
+	}
+	return err
 }
 
 func (h *Hub) keepRoom(name string, k keptRoom, was *keptRoom) (int64, error) {
@@ -137,42 +179,14 @@ func (h *Hub) roomRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST "+at+"/shots", h.keepShot)
 	mux.HandleFunc("POST "+at+"/setups/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var ask keptRoom
-		id := r.PathValue("id")
 		saved, err := int64(0), roomBody(r, &ask)
-		ask.Name = strings.Join(strings.Fields(ask.Name), " ")
-		if n := len([]rune(ask.Name)); err == nil && (!setupID.MatchString(id) || n == 0 || n > mostName || !isRoom(ask.Room)) {
-			err = errRoom
-		}
 		if err == nil {
-			h.rooms.mu.Lock()
-			defer h.rooms.mu.Unlock()
-			is, _ := h.readRoom(setupFile(id)) // a damaged one may be replaced
-			if paths, _ := filepath.Glob(h.roomFile(setupFile("*"))); is == nil && len(paths) >= mostSetups {
-				err = problem(http.StatusConflict, "There are %d set-ups already. Delete one first.", mostSetups)
-			} else {
-				saved, err = h.keepRoom(setupFile(id), keptRoom{ID: id, Name: ask.Name, Room: ask.Room}, is)
-			}
+			saved, err = h.keepRoomSetup(r.PathValue("id"), ask.Name, ask.Room)
 		}
 		answer(w, object{"at": saved}, err)
 	})
-	// It goes from every device at once, so the file is put aside, in rooms/deleted.
 	mux.HandleFunc("POST "+at+"/setups/{id}/remove", func(w http.ResponseWriter, r *http.Request) {
-		id := r.PathValue("id")
-		if !setupID.MatchString(id) {
-			answer(w, nil, errRoom)
-			return
-		}
-		h.rooms.mu.Lock()
-		defer h.rooms.mu.Unlock()
-		aside := h.roomFile(filepath.Join("deleted", setupFile(id)))
-		err := os.MkdirAll(filepath.Dir(aside), 0o755)
-		if err == nil {
-			err = os.Rename(h.roomFile(setupFile(id)), aside)
-		}
-		if errors.Is(err, fs.ErrNotExist) {
-			err = nil // another device was first
-		}
-		answer(w, struct{}{}, err)
+		answer(w, struct{}{}, h.removeSetup(r.PathValue("id")))
 	})
 }
 
