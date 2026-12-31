@@ -336,6 +336,11 @@ function hair(p, D) {
   else both((i) => arm(D, i, -1.2, 0.5 + sn * 0.1, -0.9, 0.1));
 }
 export const ACTS = { weights, hair, yoga, workout, guitar, keys, drums, sing, crowd, cook, bench, game, mirror, dj, dance };
+// Things people do by themselves run on each person's own clock, a little faster or slower and starting somewhere else,
+// so two side by side (two on a sofa with controllers, two at desks) never move as one. A band and a class keep the shared time.
+const own = (f) => (p, D, ...more) => { const keep = p.time, o = offset(p); p.time = keep * (0.9 + o * 0.2) + 7 + o * 43; try { return f(p, D, ...more); } finally { p.time = keep; } };
+for (const n of ["game", "cook", "bench", "mirror", "weights", "hair"]) ACTS[n] = own(ACTS[n]);
+type = own(type); alone = own(alone);
 
 // What they hold while they do it. Made the first time it is needed, hidden the rest of the time.
 const PROPS = {
