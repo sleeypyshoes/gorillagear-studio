@@ -40,3 +40,8 @@
 .shoot .looking .mix { display:flex; align-items:center; gap:8px; font-size:13px; }
 .shoot .looking .mix[hidden] { display:none; }
 .shoot .looking small { flex-basis:100%; color:var(--muted); order:9; }
+.shoot .tips { position:absolute; inset:0; pointer-events:none; }
+.shoot .tip { position:absolute; transform:translate(-50%,-100%); pointer-events:auto; display:grid; gap:4px; width:max-content; max-width:250px; padding:8px 10px; border-radius:12px; background:var(--raised-2); box-shadow:0 8px 24px rgba(0,0,0,.5); font-size:13px; }
+.shoot .tip small { color:var(--muted); }
+.shoot .tip span { display:flex; gap:6px; }
+.shoot .tip button { min-height:36px; padding:0 12px; }

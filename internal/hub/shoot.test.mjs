@@ -182,6 +182,30 @@ try {
   await page.waitForTimeout(400);
   await page.screenshot({ path: join(pictures, '14-as-shot.png') });
 
+  // Checked against the cameras by an AI: the room draws what each real camera would see, and what the AI thinks shows faint, to take or leave
+  const ai = (await call(home, 'api/connector/ais', { name: 'Claude', can: 'look' })).key;
+  const tool = async (name, args) => (await (await fetch(`${home}mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${ai}` }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) })).json()).result;
+  const drawn = await tool('check_room', {});
+  assert.ok(!drawn.isError, JSON.stringify(drawn).slice(0, 400));
+  const drawings = drawn.content.filter((c) => c.type === 'image');
+  assert.ok(drawings.length >= 1 && drawings[0].data.length > 3000, 'a drawing for each placed camera');
+  writeFileSync(join(pictures, '15-as-drawn.jpg'), Buffer.from(drawings[0].data, 'base64'));
+  const k2 = await thing(key);
+  const hinted = await tool('suggest_moves', { moves: [{ thing: key, x: 2.2, y: 2, why: 'In the wide shot it is right of the sofa' }] });
+  assert.ok(!hinted.isError, JSON.stringify(hinted));
+  await room.waitForSelector('.shoot .tip:has-text("Key light")');
+  assert.deepEqual([(await thing(key)).x, (await thing(key)).y], [k2.x, k2.y], 'nothing has moved by it');
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: join(pictures, '16-suggested.png') });
+  await room.click('.shoot .tip [data-key=take]');
+  await until(async () => { const t = await thing(key); return t.x === 2.2 && t.y === 2; }, 'taken, it is where the AI thought');
+  await until(async () => !(await room.locator('.shoot .tip').count()), 'and the card is gone');
+  await tool('suggest_moves', { moves: [{ thing: key, x: 4, y: 1 }] });
+  await room.waitForSelector('.shoot .tip:has-text("Key light")');
+  await room.click('.shoot .tip [data-key=leave]');
+  await page.waitForTimeout(2500);
+  assert.ok(!(await room.locator('.shoot .tip').count()) && (await thing(key)).x === 2.2, 'left, nothing changes and it stays away');
+
   // Its lighting as a look: the room shows it, and the real light changes only when somebody goes to it
   await multi.click('[data-key=plan]');
   await multi.click('[data-key=plan-look]');

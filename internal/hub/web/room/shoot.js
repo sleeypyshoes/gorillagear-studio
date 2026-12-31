@@ -11,7 +11,9 @@ function el(tag, more = {}, ...kids) {
 }
 const STUDIO = document.documentElement.dataset.studio;
 const parts = new Map(), ids = new Map();   // a real thing's id -> its piece's id in the room, and back
+const guesses = new Map();   // a real thing's id -> a faint piece where an AI thinks it stands, from what the cameras show
 const plans = new Map();   // the set-up's own lights, cameras and people: what the plan calls each -> its piece, with what stands there really left out
+let hinted = "", hints = [];
 let boss = "", told = null, model = null, rooms = null, choosing = false, again = 0, whole = null, shotOf = "", down = false, waits = false, note = "";
 
 // Multicam is this machine too, on a port of its own. The first message that fits says which, and only it is answered.
@@ -121,7 +123,7 @@ function furnish(o, id) {
   state.sel = -1; draw(); planOf(state.pieces.filter(free));
   // What stands here is what is really there, so its LEDs are off too
   state.pieces = state.pieces.filter((p) => !free(p)).map((p) => piece(p.kind, { ...p, on: false, led: "none" }));
-  parts.clear(); ids.clear();
+  parts.clear(); ids.clear(); guesses.clear(); hinted = "";
   state.sel = -1; state.dim = 55; state.zoom = 1.2;
   if (id === "studio") state.angle = Math.PI * 5 / 4;
   model = id;
@@ -171,7 +173,7 @@ async function shots(key) {
 const FAINT = 0.32;
 /** What is only planned is see-through. A piece that was built again needs it again. */
 function pale() {
-  for (const p of plans.values()) {
+  for (const p of [...plans.values(), ...guesses.values()]) {
     const g = three.nodes.get(p.id);
     if (!g?.userData.mats || g.userData.pale) continue;
     g.userData.pale = true;
@@ -214,6 +216,7 @@ async function show() {
   const cam = state.view === "cam" && state.pieces.findIndex((p) => p.id === state.live);
   state.sel = cam !== false && cam >= 0 ? cam : state.pieces.findIndex((p) => p.id === parts.get(told.open) && p.id);
   if (state.pieces[state.sel]?.kind === "camera") state.live = state.pieces[state.sel].id;
+  hinted = ""; guess();   // against where things are now
   draw(); chips();
 }
 
@@ -230,7 +233,7 @@ function status() {
   const waiting = told.things.filter((t) => !t.placed).length, p = state.pieces[state.sel], t = p && told.things.find((x) => x.id === ids.get(p.id));
   const how = t && hook.real(p) && (t.kind === "person" ? `${t.name}. Drag to move, the round arrows turn.`
     : `${t.name}: ${metres(t.z + p.h - (was.get(t.id)?.h ?? p.h))} high, ${!Math.round(p.tilt || 0) ? "level" : `tilted ${Math.abs(Math.round(p.tilt))}° ${p.tilt > 0 ? "up" : "down"}`}${t.kind === "camera" ? `, ${Math.round(p.lens)} mm` : ""}. Tell Studio where the real one is: nothing real moves.`);
-  const text = note || how || (told.planning ? (told.faint.length ? "What is faint is your plan. Put the real one there, then press It's there." : "Everything in your plan is in the room. Drag anything that has moved.") : waiting ? `${waiting === 1 ? "1 thing isn't" : `${waiting} things aren't`} placed yet. Drag each to where it really stands.` : "Press a light to change the real one. Drag anything that has moved.");
+  const text = note || how || (guesses.size ? `Your copilot thinks ${guesses.size === 1 ? "one thing stands" : `${guesses.size} things stand`} elsewhere. Faint is where. Take or leave each.` : "") || (told.planning ? (told.faint.length ? "What is faint is your plan. Put the real one there, then press It's there." : "Everything in your plan is in the room. Drag anything that has moved.") : waiting ? `${waiting === 1 ? "1 thing isn't" : `${waiting} things aren't`} placed yet. Drag each to where it really stands.` : "Press a light to change the real one. Drag anything that has moved.");
   if (says.textContent !== text) says.textContent = text;
 }
 function chips() {
@@ -350,8 +353,15 @@ hook.after = () => {
   const c = chosen(), tools = $("tools"), kit = c && c.kind !== "person";
   if (!c && !tools.hidden) tools.hidden = true;
   for (const [id, on] of [["t-lower", kit], ["t-raise", kit], ["t-down", kit], ["t-up", kit], ["t-through", c?.kind === "camera"]]) if ($(id).hidden !== !on) $(id).hidden = !on;
-  if (names.hidden) return;
   const v = $("view"), w = v.clientWidth, h = v.clientHeight;
+  tips.style.visibility = liveCam() || !sheet.hidden ? "hidden" : "";
+  for (const b of tips.children) {
+    const p = guesses.get(b.dataset.id);
+    if (!p) continue;
+    spot.set(p.x, p.z + top(p) + 0.1, p.y).project(three.camera);
+    b.style.left = `${Math.min(w - 130, Math.max(130, (spot.x + 1) / 2 * w))}px`; b.style.top = `${Math.max(90, (1 - spot.y) / 2 * h)}px`;
+  }
+  if (names.hidden) return;
   for (const b of names.children) {
     const p = state.pieces.find((q) => q.id === (b.dataset.plan ? plans.get(b.dataset.plan)?.id : parts.get(b.dataset.id)));
     if (!p || p === c && !tools.hidden) { b.hidden = true; continue; }
@@ -361,6 +371,74 @@ hook.after = () => {
     b.style.left = `${Math.min(w - half, Math.max(half, (spot.x + 1) / 2 * w))}px`; b.style.top = `${(1 - spot.y) / 2 * h}px`;
   }
 };
+// ---------- checked against the cameras, by an AI ----------
+// An AI that may look through the cameras asks Studio for this room's own drawing from where each real camera stands (check_room in
+// internal/hub/room_plan.go), holds the two together, and says where it thinks things really are. Those show faint, to take or leave.
+function drawReal() {
+  const { renderer, scene, eye, nodes } = three, C = renderer.domElement, w = Math.min(C.width, 640), h = Math.min(C.height, Math.round(w * 9 / 16)), k = renderer.getPixelRatio();
+  const unreal = [...plans.values(), ...guesses.values()].map((p) => nodes.get(p.id)).filter((g) => g?.visible), sends = [];
+  const dim = state.dim;
+  state.dim = 100; lights();   // with the room's own light up: what is compared is where things are, and a dark room hides that
+  for (const g of unreal) g.visible = false;
+  for (const t of told.things.filter((x) => x.kind === "camera" && x.placed).slice(0, 6)) {
+    const cam = state.pieces.find((p) => p.id === parts.get(t.id)), self = cam && nodes.get(cam.id), out = document.createElement("canvas");
+    if (!cam) continue;
+    through(cam); if (self) self.visible = false;
+    renderer.setScissorTest(true); renderer.setViewport(0, 0, w / k, h / k); renderer.setScissor(0, 0, w / k, h / k);
+    renderer.render(scene, eye);
+    if (self) self.visible = true;
+    out.width = 640; out.height = 360;
+    out.getContext("2d").drawImage(C, 0, C.height - h, w, h, 0, 0, 640, 360);
+    sends.push(fetch("/api/rooms/shots", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, key: `real:${t.id}`, picture: out.toDataURL("image/jpeg", 0.85) }) }));
+  }
+  for (const g of unreal) g.visible = true;
+  state.dim = dim; lights();
+  return Promise.all(sends);
+}
+const tips = el("div", { class: "tips" });
+over.append(tips);
+function done(id, take) {
+  const g = hints.find((x) => x.thing === id);
+  if (take && g) say({ type: "room3d-move", id, ...Object.fromEntries(["x", "y", "z", "yaw", "tilt"].filter((k) => Number.isFinite(g[k])).map((k) => [k, g[k]])) });
+  hints = hints.filter((x) => x.thing !== id); guess();
+  fetch("/api/rooms/wanted", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ done: id }) }).catch(() => {});
+}
+/** The faint pieces and their cards, as the hints are now. */
+function guess() {
+  const key = JSON.stringify(hints);
+  if (key === hinted || !told || !model) return;
+  hinted = key;
+  state.pieces = state.pieces.filter((p) => ![...guesses.values()].includes(p));
+  guesses.clear();
+  const cards = [];
+  for (const g of hints) {
+    const t = told.things.find((x) => x.id === g.thing), now = t && state.pieces.find((p) => p.id === parts.get(t.id));
+    if (!now || !hook.real(now)) continue;
+    const p = piece(now.kind, { ...now, id: 0, at: 0, on: false, x: g.x ?? now.x, y: g.y ?? now.y, ...(Number.isFinite(g.z) && t.kind !== "person" ? { h: Math.max(0.1, now.h + g.z - t.z) } : {}),
+      ...(Number.isFinite(g.yaw) ? { turn: g.yaw + 180 } : {}), ...(Number.isFinite(g.tilt) && t.kind !== "person" ? { tilt: g.tilt } : {}) });
+    state.pieces.push(adopt(p)); guesses.set(t.id, p);
+    const far = Math.hypot(p.x - now.x, p.y - now.y);
+    cards.push(el("div", { class: "tip", "data-id": t.id }, el("b", {}, `${t.name}: ${far >= 0.05 ? `about ${far < 1 ? `${Math.round(far * 100)} cm` : `${far.toFixed(1)} m`} from where the room has it?` : "turned or raised like this?"}`), g.why ? el("small", {}, g.why) : null,
+      el("span", {}, el("button", { type: "button", class: "main", "data-key": "take", onclick: () => done(t.id, true) }, "Move it here"), el("button", { type: "button", "data-key": "leave", onclick: () => done(t.id, false) }, "No"))));
+  }
+  tips.replaceChildren(...cards);
+  draw(); status();
+}
+let drew = 0, asking = false;
+setInterval(async () => {
+  if (document.hidden || asking || !told || !model || !sheet.hidden || !three) return;
+  asking = true;
+  try {
+    const got = await (await fetch("/api/rooms/wanted", { cache: "no-store" })).json();
+    hints = Array.isArray(got.hints) ? got.hints : [];
+    if (!state.hand && !down) guess();
+    if (got.draw > drew && !state.hand && !down) {
+      await drawReal(); drew = got.draw;
+      await fetch("/api/rooms/wanted", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ drawn: got.draw }) });
+    }
+  } catch (e) { /* Studio is busy: the next one asks again */ }
+  asking = false;
+}, 2000);
 /** The room as it really stood, kept as a set-up of its own. The plan it came from stays as it was made. */
 async function asShot() {
   if (!whole || !told || !model) return;

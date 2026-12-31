@@ -44,6 +44,9 @@ type keptRoom struct {
 type rooms struct {
 	mu    sync.Mutex
 	shots []roomShot // room_plan.go
+	// What an AI asked the open Room page to draw, when that page last asked, when it last drew, and what the AI thinks stands elsewhere
+	wanted, seen, drawn time.Time
+	hints               []object
 }
 
 func (h *Hub) roomFile(name string) string { return filepath.Join(h.Dir, "rooms", name+".json") }
@@ -177,6 +180,8 @@ func (h *Hub) roomRoutes(mux *http.ServeMux) {
 		answer(w, object{"at": saved}, err)
 	})
 	mux.HandleFunc("POST "+at+"/shots", h.keepShot)
+	mux.HandleFunc("GET "+at+"/wanted", h.roomWanted)
+	mux.HandleFunc("POST "+at+"/wanted", h.roomDrawn)
 	mux.HandleFunc("POST "+at+"/setups/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var ask keptRoom
 		saved, err := int64(0), roomBody(r, &ask)

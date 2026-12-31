@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/mcp"
 )
@@ -228,7 +229,7 @@ func (h *Hub) keepShot(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		b64, ok := strings.CutPrefix(ask.Picture, "data:image/jpeg;base64,")
 		jpeg, bad := base64.StdEncoding.DecodeString(b64)
-		if !ok || bad != nil || !strings.HasPrefix(string(jpeg), "\xff\xd8") || len(jpeg) > mostPicture || !strings.HasPrefix(ask.Key, "camera:") || len(ask.Key) > 100 || len(ask.Model) > 40 {
+		if !ok || bad != nil || !strings.HasPrefix(string(jpeg), "\xff\xd8") || len(jpeg) > mostPicture || !strings.HasPrefix(ask.Key, "camera:") && !strings.HasPrefix(ask.Key, realShot) || len(ask.Key) > 100 || len(ask.Model) > 40 {
 			err = errRoom
 		} else {
 			h.rooms.mu.Lock()
@@ -286,4 +287,168 @@ func (h *Hub) plannedShot(ctx context.Context, args struct {
 		}
 	}
 	return nil, mcp.Refusal("Its shot hasn't been drawn yet. Ask the person to press Line it up beside that camera, in Set up from your plan on the Room page, then try again.")
+}
+
+// ---- The room checked against the cameras. An AI can look through the real cameras (look_at_cameras); the 3D room, open on the Room page,
+// draws what each would see if the map were right. The AI compares the two and says what it thinks stands elsewhere: that is shown faint
+// in the room, for the person to take or leave. Nothing on the map changes by it.
+
+const (
+	realShot  = "real:" // a shot's key: as the map has a real camera now, by the camera's id
+	pageAsks  = 6 * time.Second
+	drawWait  = 9 * time.Second
+	mostHints = 12
+)
+
+// roomWanted is asked by the open 3D room every couple of seconds: whether to draw, and the hints to show.
+func (h *Hub) roomWanted(w http.ResponseWriter, r *http.Request) {
+	h.rooms.mu.Lock()
+	defer h.rooms.mu.Unlock()
+	h.rooms.seen = time.Now()
+	draw := int64(0)
+	if h.rooms.wanted.After(h.rooms.drawn) {
+		draw = h.rooms.wanted.UnixMilli()
+	}
+	answer(w, object{"draw": draw, "hints": append([]object{}, h.rooms.hints...)}, nil)
+}
+
+// roomDrawn is the page saying it has drawn what was wanted, or that a hint was taken or left.
+func (h *Hub) roomDrawn(w http.ResponseWriter, r *http.Request) {
+	var ask struct {
+		Drawn int64  `json:"drawn"`
+		Done  string `json:"done"`
+	}
+	err := roomBody(r, &ask)
+	if err == nil {
+		h.rooms.mu.Lock()
+		defer h.rooms.mu.Unlock()
+		if ask.Drawn > 0 {
+			h.rooms.drawn = time.UnixMilli(ask.Drawn)
+		}
+		if ask.Done != "" {
+			h.rooms.hints = slices.DeleteFunc(h.rooms.hints, func(o object) bool { return o["thing"] == ask.Done })
+		}
+	}
+	answer(w, struct{}{}, err)
+}
+
+func (h *Hub) roomNow(ctx context.Context) (room object, things []object, err error) {
+	var got struct {
+		Rooms  []object `json:"rooms"`
+		Now    string   `json:"now"`
+		Things []object `json:"things"`
+	}
+	if err := h.app(ctx, cameras, "GET", "/api/room", nil, &got); err != nil {
+		return nil, nil, err
+	}
+	for _, t := range got.Things {
+		if t["room"] == got.Now {
+			things = append(things, t)
+		}
+	}
+	return roomShown(got.Rooms, got.Now), things, nil
+}
+
+func (h *Hub) checkRoom(ctx context.Context) (any, error) {
+	room, things, err := h.roomNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	model, _ := room["model"].(string)
+	if model == "" {
+		return nil, mcp.Refusal("The room shown now has no 3D room. The person can pick one on the Room page.")
+	}
+	h.rooms.mu.Lock()
+	open := time.Since(h.rooms.seen) < pageAsks
+	asked := time.Now().Truncate(time.Millisecond)
+	if open {
+		h.rooms.wanted = asked
+	}
+	h.rooms.mu.Unlock()
+	if !open {
+		return nil, mcp.Refusal("The 3D room isn't open. Ask the person to open the Room page in Studio and choose 3D room, then try again.")
+	}
+	for wait := time.Now().Add(drawWait); ; {
+		h.rooms.mu.Lock()
+		done := !h.rooms.drawn.Before(asked)
+		h.rooms.mu.Unlock()
+		if done {
+			break
+		}
+		if time.Now().After(wait) {
+			return nil, mcp.Refusal("The 3D room didn't draw in time. It may be behind another window. Ask the person to bring the Room page to the front, then try again.")
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(200 * time.Millisecond):
+		}
+	}
+	out, told := mcp.Pictures{}, []object{}
+	h.rooms.mu.Lock()
+	defer h.rooms.mu.Unlock()
+	for _, t := range things {
+		id, _ := t["id"].(string)
+		for _, s := range h.rooms.shots {
+			if s.model == model && s.key == realShot+id && len(out.Images) < mostPictures {
+				name, _ := t["name"].(string)
+				told = append(told, object{"thing": id, "name": name})
+				out.Images = append(out.Images, mcp.Image{Name: name + ", as the 3D room has it", Type: "image/jpeg", Data: s.jpeg})
+			}
+		}
+	}
+	if len(told) == 0 {
+		return nil, mcp.Refusal("No camera is placed in the 3D room yet, so there is nothing to compare. The person drags each camera to where it stands first.")
+	}
+	out.Text = object{"cameras": told, "next": "Each is a drawing of what that camera would see if the map were right, in the same order. look_at_cameras shows what each really sees. Start with the widest. Compare where the furniture, the lights and the people are in the frame, not colour or detail: the drawing is rough. If the furniture itself is off, the camera is probably what stands elsewhere. Then suggest_moves shows the person what you think, for them to take or leave. Say how sure you are: from pictures, sides are reliable and distances are rough."}
+	return out, nil
+}
+
+func (h *Hub) suggestMoves(ctx context.Context, args struct {
+	Moves []object `json:"moves"`
+}) (any, error) {
+	if len(args.Moves) > mostHints {
+		return nil, mcp.Refusal(fmt.Sprintf("At most %d at a time.", mostHints))
+	}
+	room, things, err := h.roomNow(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if model, _ := room["model"].(string); model == "" {
+		return nil, mcp.Refusal("The room shown now has no 3D room to show them in. arrange_room changes the map itself.")
+	}
+	hints := []object{}
+	for _, m := range args.Moves {
+		id, _ := m["thing"].(string)
+		at := slices.IndexFunc(things, func(t object) bool { return t["id"] == id })
+		if id == "" || at < 0 || slices.ContainsFunc(hints, func(o object) bool { return o["thing"] == id }) {
+			return nil, mcp.Refusal("Give each thing once, by its id from studio_room, and only things in the room shown now.")
+		}
+		hint := object{"thing": id}
+		for _, k := range []string{"x", "y", "z", "yaw", "tilt"} {
+			if v, ok := m[k].(float64); ok && v >= -90 && v <= 360 {
+				hint[k] = metres(v)
+			}
+		}
+		if len(hint) < 2 {
+			return nil, mcp.Refusal("Say where you think each is: x and y, and z, yaw or tilt if those look off.")
+		}
+		if why, _ := m["why"].(string); why != "" {
+			said := []rune(strings.Join(strings.Fields(why), " "))
+			hint["why"] = string(said[:min(140, len(said))])
+		}
+		hints = append(hints, hint)
+	}
+	h.rooms.mu.Lock()
+	h.rooms.hints = hints
+	open := time.Since(h.rooms.seen) < pageAsks
+	h.rooms.mu.Unlock()
+	if len(hints) == 0 {
+		return object{"shown": 0}, nil
+	}
+	next := "Each shows faint in the 3D room where you think it is, with your reason. The person takes or leaves each one. Nothing on the map has changed, and nothing real moves."
+	if !open {
+		next = "They will show when the person opens the 3D room on the Room page. Nothing on the map has changed."
+	}
+	return object{"shown": len(hints), "next": next}, nil
 }

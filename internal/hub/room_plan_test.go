@@ -2,8 +2,11 @@ package hub
 
 import (
 	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/connect"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/suite"
@@ -64,6 +67,54 @@ func TestAnAIAndThe3DRoom(t *testing.T) {
 	}
 	setup()
 	shot("press Line it up", "camera:Wide")
+
+	// Checked against the cameras: the open 3D room draws what each real camera would see, and what the AI thinks is shown there, not done
+	check := func() string {
+		_, body := ask(h, here, "POST", "/mcp", `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"check_room","arguments":{}}}`, "Authorization", "Bearer "+looker)
+		return body
+	}
+	if said := check(); !strings.Contains(said, "isn't open") {
+		t.Error("with no page open:", said)
+	}
+	stop := make(chan struct{})
+	go func() { // the page: it asks every so often, draws what is wanted and says so
+		for {
+			select {
+			case <-stop:
+				return
+			case <-time.After(50 * time.Millisecond):
+			}
+			_, body := ask(h, here, "GET", "/api/rooms/wanted", "")
+			var got struct {
+				Draw int64 `json:"draw"`
+			}
+			if json.Unmarshal([]byte(body), &got); got.Draw > 0 {
+				ask(h, here, "POST", "/api/rooms/shots", `{"model":"s1","key":"real:c","picture":"data:image/jpeg;base64,`+jpeg+`"}`)
+				ask(h, here, "POST", "/api/rooms/wanted", fmt.Sprintf(`{"drawn":%d}`, got.Draw))
+			}
+		}
+	}()
+	time.Sleep(120 * time.Millisecond)
+	if said := check(); !strings.Contains(said, jpeg) || !strings.Contains(said, `\"thing\":\"c\"`) {
+		t.Error("the room as drawn:", said)
+	}
+	*asked = nil
+	if said, ok := use(t, h, looker, "suggest_moves", `{"moves":[{"thing":"k","x":2.2,"y":3,"why":"left of  the sofa in the wide shot"}]}`); !ok || !strings.Contains(said, "faint") || strings.Contains(strings.Join(*asked, "\n"), "POST") {
+		t.Error(said, *asked)
+	}
+	if _, body := ask(h, here, "GET", "/api/rooms/wanted", ""); !strings.Contains(body, `"hints":[{"thing":"k","why":"left of the sofa in the wide shot","x":2.2,"y":3}]`) || !strings.Contains(body, `"draw":0`) {
+		t.Error(body)
+	}
+	for _, bad := range []string{`{"moves":[{"thing":"nobody","x":1,"y":1}]}`, `{"moves":[{"thing":"k"}]}`} {
+		if said, ok := use(t, h, looker, "suggest_moves", bad); ok {
+			t.Error(bad, said)
+		}
+	}
+	ask(h, here, "POST", "/api/rooms/wanted", `{"done":"k"}`)
+	if _, body := ask(h, here, "GET", "/api/rooms/wanted", ""); !strings.Contains(body, `"hints":[]`) {
+		t.Error("taken or left, it is gone:", body)
+	}
+	close(stop)
 
 	// A 3D room that was deleted, the example, and none
 	askRooms(t, h, here, "POST", "/setups/s1/remove", `{}`, 200)
