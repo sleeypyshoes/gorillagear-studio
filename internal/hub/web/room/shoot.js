@@ -143,6 +143,8 @@ async function shots(key) {
     lights(); draw();
   }
   say({ type: "room3d-shot", key, picture: await createImageBitmap(out) });
+  // For an AI, which can't draw it (planned_shot in internal/hub/room_plan.go). Nothing here waits for it
+  fetch("/api/rooms/shots", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model, key, picture: out.toDataURL("image/jpeg", 0.85) }) }).catch(() => {});
 }
 const FAINT = 0.32;
 /** What is only planned is see-through. A piece that was built again needs it again. */

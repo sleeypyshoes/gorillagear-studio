@@ -41,7 +41,10 @@ type keptRoom struct {
 	Room    json.RawMessage `json:"room"`
 }
 
-type rooms struct{ mu sync.Mutex }
+type rooms struct {
+	mu    sync.Mutex
+	shots []roomShot // room_plan.go
+}
 
 func (h *Hub) roomFile(name string) string { return filepath.Join(h.Dir, "rooms", name+".json") }
 
@@ -94,6 +97,7 @@ func (h *Hub) keepRoom(name string, k keptRoom, was *keptRoom) (int64, error) {
 	if was != nil {
 		k.At = max(k.At, was.At+1)
 	}
+	h.rooms.forget(func(s roomShot) bool { return s.model == cmp.Or(k.ID, name) }) // they are of the room as it was
 	return k.At, suite.WriteJSON(h.roomFile(name), k)
 }
 
@@ -130,6 +134,7 @@ func (h *Hub) roomRoutes(mux *http.ServeMux) {
 		}
 		answer(w, object{"at": saved}, err)
 	})
+	mux.HandleFunc("POST "+at+"/shots", h.keepShot)
 	mux.HandleFunc("POST "+at+"/setups/{id}", func(w http.ResponseWriter, r *http.Request) {
 		var ask keptRoom
 		id := r.PathValue("id")

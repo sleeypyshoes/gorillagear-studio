@@ -107,8 +107,10 @@ try {
 
   // Lining up a camera: its planned shot, drawn by the room, beside or over its live picture
   await real('camera:Wide').selectOption({ label: 'Camera 1' });
+  const kept = page.waitForResponse((r) => r.url().endsWith('/api/rooms/shots'));
   await press('camera:Wide', 'plan-line');
   await multi.waitForSelector('.line.drawn');
+  assert.equal((await kept).status(), 200, 'Studio keeps it, for an AI to look at');
   const colours = (which) => multi.locator(which).evaluate((c) => new Set(new Uint32Array(c.getContext('2d').getImageData(0, 0, c.width, c.height).data.buffer)).size);
   assert.ok(await colours('.line-plan') > 20, 'the planned shot has a picture in it');
   await until(async () => await colours('.line-real canvas') > 20, "so has the camera's");
