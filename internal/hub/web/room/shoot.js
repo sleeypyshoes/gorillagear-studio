@@ -11,6 +11,7 @@ function el(tag, more = {}, ...kids) {
 }
 const STUDIO = document.documentElement.dataset.studio;
 const parts = new Map(), ids = new Map();   // a real thing's id -> its piece's id in the room, and back
+const plans = new Map();   // the set-up's own lights, cameras and people: what the plan calls each -> its piece, with what stands there really left out
 let boss = "", told = null, model = null, rooms = null, choosing = false, again = 0;
 
 // Multicam is this machine too, on a port of its own. The first message that fits says which, and only it is answered.
@@ -92,13 +93,41 @@ hook.letGo = (p, slidTo) => {
 };
 function furnish(o, id) {
   state.room = roomOf(o.room);
-  // The builder's own lights, cameras and people are a plan. What stands here is what is really there, so its LEDs are off too
-  state.pieces = o.pieces.filter((q) => q && typeof q === "object" && !free({ kind: String(q.kind) })).slice(0, 80).map((q) => adopt(piece(q.kind, { ...q, on: false, led: "none" })));
+  // The builder's own lights, cameras and people are a plan. Drawn once with everything in it, unseen, they sit and point as they do there
+  state.pieces = [];
+  for (const q of o.pieces.slice(0, 80)) if (q && typeof q === "object") state.pieces.push(adopt(piece(q.kind, q)));
+  state.sel = -1; draw(); planOf(state.pieces.filter(free));
+  // What stands here is what is really there, so its LEDs are off too
+  state.pieces = state.pieces.filter((p) => !free(p)).map((p) => piece(p.kind, { ...p, on: false, led: "none" }));
   parts.clear(); ids.clear();
   state.sel = -1; state.dim = 55; state.zoom = 1.2;
   if (id === "studio") state.angle = Math.PI * 5 / 4;
   model = id;
   lights(); setView("angle");
+}
+/** The plan, told to Multicam in its own terms: it says which real thing is which, and which are not there yet. */
+function planOf(some) {
+  plans.clear();
+  const pieces = some.map((p) => {
+    let key = `${p.kind}:${p.name}`;
+    for (let n = 2; plans.has(key); n++) key = `${p.kind}:${p.name} ${n}`;
+    plans.set(key, { ...p, at: 0, on: false });
+    const cam = p.kind === "camera", lamp = p.kind === "light", kit = lamp && { softbox: "a softbox", tube: "a tube light" }[p.type];
+    return { key, name: p.name, kind: p.kind, hire: p.hire || "", x: p.x, y: p.y, z: p.z + p.h, yaw: Math.round(p.turn + 180) % 360, tilt: Math.round(p.tilt || 0),
+      spread: Math.round(cam ? Math.min(170, 360 / Math.PI * Math.atan(18 / p.lens)) : p.spread || 60), pic: !lamp ? "" : p.stand === "ceiling" ? "ceiling" : p.type === "softbox" ? "softbox" : p.type === "tube" ? "lamp" : "light",
+      says: cam ? `${p.lens} mm lens${p.mount && p.mount !== "tripod" ? `, on a ${p.mount}` : ""}` : lamp ? `${kit ? `Planned as ${kit}, ` : "Planned "}${p.on ? `at ${p.power}%` : "off"}` : "" };
+  });
+  say({ type: "room3d-plan", pieces });
+}
+const FAINT = 0.32;
+/** What is only planned is see-through. A piece that was built again needs it again. */
+function pale() {
+  for (const p of plans.values()) {
+    const g = three.nodes.get(p.id);
+    if (!g?.userData.mats || g.userData.pale) continue;
+    g.userData.pale = true;
+    for (const k of g.userData.mats) { k.m = Object.assign(k.m, { transparent: true, opacity: Math.min(FAINT, k.opacity), depthWrite: false, needsUpdate: true }); k.opacity = k.m.opacity; k.transparent = true; }
+  }
 }
 async function show() {
   if (!told || state.hand) return;
@@ -123,6 +152,11 @@ async function show() {
     if (was < 0) { state.pieces.push(p); adopt(p); parts.set(t.id, p.id); ids.set(p.id, t.id); } else state.pieces[was] = p;
     settle(p, true);
   }
+  const faint = new Set(told.faint || []);
+  for (const [key, p] of plans) {
+    const at = state.pieces.indexOf(p);
+    if (faint.has(key) && at < 0) { p.id = 0; state.pieces.push(p); adopt(p); } else if (!faint.has(key) && at >= 0) state.pieces.splice(at, 1);
+  }
   state.sel = state.pieces.findIndex((p) => p.id === parts.get(told.open) && p.id);
   draw(); chips();
 }
@@ -136,10 +170,11 @@ function paper(what) { sheet.hidden = !what; if (what) sheet.replaceChildren(wha
 function chips() {
   where.textContent = `${told.room.name} ▾`;
   const waiting = told.things.filter((t) => !t.placed).length;
-  says.textContent = waiting ? `${waiting === 1 ? "1 thing isn't" : `${waiting} things aren't`} placed yet. Drag each to where it really stands.` : "Press a light to change the real one. Drag anything that has moved.";
+  says.textContent = told.planning ? (told.faint.length ? "What is faint is your plan. Put the real one there, then press It's there." : "Everything in your plan is in the room. Drag anything that has moved.") : waiting ? `${waiting === 1 ? "1 thing isn't" : `${waiting} things aren't`} placed yet. Drag each to where it really stands.` : "Press a light to change the real one. Drag anything that has moved.";
   const on = document.activeElement?.dataset?.id;
   names.replaceChildren(...told.things.map((t) => { const dot = t.kind === "person" || t.kind === "camera" ? null : el("i"); if (dot && t.on) dot.style.background = t.colour;
     return el("button", { type: "button", class: `chip${t.placed ? "" : " unplaced"}`, "data-id": t.id, "aria-pressed": String(t.id === told.open), onclick: () => { if (!slid) say({ type: "room3d-press", id: t.id }); }, onpointerdown: (e) => slide(e, t.id) }, dot, t.name); }));
+  names.append(...(told.faint || []).filter((key) => plans.has(key)).map((key) => el("button", { type: "button", class: "chip faint", "data-plan": key, title: "Planned", onclick: () => say({ type: "room3d-faint", key }) }, plans.get(key).name)));
   hook.after();   // in their places at once: a press before the next frame would miss them
   if (on) [...names.children].find((b) => b.dataset.id === on)?.focus();
 }
@@ -166,10 +201,11 @@ function slide(e, id) {
   on("pointerup", end); on("pointercancel", end);
 }
 hook.after = () => {
+  pale();
   if (names.hidden) return;
   const v = $("view"), w = v.clientWidth, h = v.clientHeight;
   for (const b of names.children) {
-    const p = state.pieces.find((q) => q.id === parts.get(b.dataset.id));
+    const p = state.pieces.find((q) => q.id === (b.dataset.plan ? plans.get(b.dataset.plan)?.id : parts.get(b.dataset.id)));
     if (!p) { b.hidden = true; continue; }
     spot.set(p.x, p.z + top(p) + 0.1, p.y).project(three.camera);
     const half = b.offsetWidth / 2 + 4;

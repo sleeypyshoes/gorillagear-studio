@@ -82,6 +82,33 @@ try {
   assert.ok(after.placed && after.z === before.z && after.yaw === before.yaw, 'only where it stands');
   assert.equal(JSON.stringify((await call(home, 'api/rooms')).setups[0].room.pieces), JSON.stringify(pieces), "the builder's own room is as it was");
 
+  // Set up from the plan: what is only planned is faint, each is matched to a real one, and "It's there" puts that one where the plan has it
+  await multi.click('[data-key=plan]');
+  await multi.waitForSelector('.plan-row');
+  assert.deepEqual(await multi.locator('.plan-row b').allTextContents(), ['Planned light', 'Host']);
+  const real = (key) => multi.locator(`[data-planned="${key}"] select`), press = (key, what) => multi.click(`[data-planned="${key}"] [data-key=${what}]`);
+  assert.equal(await real('light:Planned light').inputValue(), '?', 'two lights and nothing to go by: a person says');
+  assert.equal(await real('person:Host').inputValue(), 'me', 'the only person');
+  await room.waitForSelector('.shoot .chip.faint:has-text("Planned light")');
+  await real('light:Planned light').selectOption({ label: 'Colour light' });
+  await until(async () => (await theRoom()).rooms[0].match['light:Planned light'] === found[1].id || Object.keys((await theRoom()).rooms[0].match).length === 2, 'the match is kept');
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: join(pictures, '6-plan.png') });
+  const colour = (await theRoom()).things.find((t) => t.name === 'Colour light'), lit = async () => (await call(cams, '/api/lights')).lights.find((l) => l.id === colour.id).state.on, on = await lit();
+  await press('light:Planned light', 'plan-flash');
+  await until(async () => (await lit()) !== on, 'Flash switches the real one');
+  await until(async () => (await lit()) === on, 'and back');
+  await press('light:Planned light', 'plan-there');
+  const put = await until(async () => { const t = (await theRoom()).things.find((x) => x.id === colour.id); return t.placed && t; }, "It's there places it");
+  assert.deepEqual([put.x, put.y], [1, 1]);
+  await multi.waitForSelector('[data-planned="light:Planned light"].there');
+  await until(async () => !(await room.locator('.shoot .chip.faint:has-text("Planned light")').count()), 'and it is no longer faint');
+  await press('person:Host', 'plan-there');
+  await multi.waitForSelector('text=Everything is where the plan has it.');
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: join(pictures, '7-there.png') });
+  await multi.click('[data-key=plan-done]');
+
   // The map is a press away, and stays
   await multi.click('[data-room-tab=map]');
   await multi.waitForSelector('#roomCanvas');
@@ -115,6 +142,10 @@ try {
   await (await within(':8095/')).waitForSelector(`.room-open[data-thing="${key}"]`);
   await small.waitForTimeout(400);
   await small.screenshot({ path: join(pictures, '5-phone-light.png') });
+  await (await within(':8095/')).click('[data-key=plan]');
+  await (await within(':8095/')).waitForSelector('.plan-row');
+  await small.waitForTimeout(600);
+  await small.screenshot({ path: join(pictures, '8-phone-plan.png') });
   await phone.close();
 
   // The room was deleted in the builder: it asks again
