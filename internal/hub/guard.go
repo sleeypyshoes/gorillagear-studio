@@ -69,6 +69,9 @@ func withApps(r *http.Request) string {
 	if !frameHost.MatchString(host) {
 		return csp
 	}
+	if r.URL.Path == "/room/" && r.URL.Query().Get("for") == "shoot" { // the 3D room, which Multicam's Room page shows
+		return strings.Replace(csp, "frame-ancestors 'none'", "frame-ancestors 'self' http://"+host+":*", 1)
+	}
 	return strings.Replace(csp, "frame-src 'self'", "frame-src 'self' http://"+host+":*", 1)
 }
 

@@ -1,6 +1,8 @@
 // Studio's own part of the room builder: rooms and set-ups are kept by Studio (internal/hub/rooms.go), so every device that opens this
 // Studio has the same ones. The badges are a game, and stay in this browser. sandbox.js calls ROOM_STORE as it starts.
 (() => {
+  // The Room page shows this page in a frame, as only the room (shoot.js)
+  if (new URLSearchParams(location.search).get("for") === "shoot" && window.parent !== window) document.documentElement.dataset.use = "shoot";
   const AT = "/api/rooms", MOVED = "room-builder/in-studio";
   const page = Math.random().toString(36).slice(2) + Date.now().toString(36);
 

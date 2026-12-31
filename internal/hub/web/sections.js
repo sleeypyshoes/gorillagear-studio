@@ -104,6 +104,7 @@ addEventListener('message', (e) => {
 });
 
 let shown = '', went = '';
+let roomAt = ''; // where the 3D room is, for the Room page. A Pi's own screen has none: it is too much for it to draw
 /** Shows the one frame that belongs to the page, and tells each whether it is looked at: one that isn't can rest.
     ui.go is where in it to go, once. It waits until the frame can hear it. */
 function arrange(ui, loaded = false) {
@@ -111,7 +112,7 @@ function arrange(ui, loaded = false) {
   if (once || !s) ui.go = '';
   for (const [n, f] of frames) if (f.el) f.el.hidden = n !== name || f.state !== 'open';
   if (loaded || shown !== name || went !== go) {
-    for (const [n, f] of frames) tellFrame(f, n === name ? { shown: true, go, settings: true, links: linksOut() } : { shown: false });
+    for (const [n, f] of frames) tellFrame(f, n === name ? { shown: true, go, settings: true, links: linksOut(), room: roomAt } : { shown: false });
     if (!loaded && name) frames.get(name)?.el?.focus();
   }
   shown = name;
@@ -122,6 +123,7 @@ function arrange(ui, loaded = false) {
 export function sectionsDrawn(ui, here, tools) {
   toEntry = tools.settings;
   if (practising || !here) return;
+  roomAt = here.here && here.machine.kind === 'pi' ? '' : `/room/?for=shoot${here.hire ? '' : '&hire=0'}`;
   for (const [name, f] of frames) {
     const a = here.apps.find((x) => name.startsWith(x.id));
     if (f.state !== 'open') continue;

@@ -18,6 +18,8 @@ import { FIGURES, pose as setPose, hang, act, topOf } from "./figures.js";
 const HAS = document.documentElement.dataset;
 // Studio has one switch for every link to hire. With it off, the page that opens this one says so, and nothing here speaks of hire.
 if (new URLSearchParams(location.search).get("hire") === "0") HAS.hire = "off";
+// On Studio's Room page this page is only the room, with the real kit in it (shoot.js): nothing is built, kept, played or won there.
+const SHOOT = HAS.use === "shoot", hook = {};
 // A copy made as one file carries its models and sounds inside itself, and asset() finds them there.
 const asset = (path) => (window.ROOM_FILES && window.ROOM_FILES[path]) || path;
 THREE.DefaultLoadingManager.setURLModifier(asset);
@@ -139,7 +141,7 @@ const MOUNTS = { tripod: "Camera", gimbal: "Camera on a gimbal", slider: "Camera
 const SEATS = /\b(sofa|settee|couch|armchair|chair|stool|bench|bed|seat)s?\b/i;
 // Cameras, lights and people still move when the furniture is locked.
 const free = (p) => !!GEAR[p.kind] || p.kind === "person";
-const fixed = (p) => (state.lock && !free(p)) || (state.lockLights && p.kind === "light") || (state.lockCams && p.kind === "camera");
+const fixed = (p) => (SHOOT ? !hook.real?.(p) : state.lock && !free(p)) || (state.lockLights && p.kind === "light") || (state.lockCams && p.kind === "camera");
 // The three locks: what is kept in state, its tick above the room, and how to say it.
 const LOCKS = { lock: ["lock", "furniture", "is", "it"], lockLights: ["lock-lights", "lights", "are", "them"], lockCams: ["lock-cams", "cameras", "are", "them"] };
 const lockOf = (p) => LOCKS[p.kind === "light" ? "lockLights" : p.kind === "camera" ? "lockCams" : "lock"];
@@ -304,6 +306,7 @@ function fresh(kind, base) {
 const cameras = () => state.pieces.filter((p) => p.kind === "camera");
 // The camera whose picture shows. There is always one if the room has a camera.
 function onAir() {
+  if (SHOOT) return null;
   let c = byId(state.live);
   if (!c || c.kind !== "camera") { c = cameras()[0]; state.live = c ? c.id : 0; }
   return c || null;
@@ -526,7 +529,9 @@ function start3d() {
   lights();
   new ResizeObserver(size).observe(view);
   size();
+  let drawn = 0;
   renderer.setAnimationLoop((now) => {
+    if (SHOOT) { if (now - drawn < 45) return; drawn = now; }   // it shares the machine with the real cameras' pictures
     cast(now);
     glide(now);
     pad(now);
@@ -544,13 +549,11 @@ function start3d() {
     for (const b of three.boxes || []) b.update();
     if (three.over) three.over.update();
     paint();
-    labels();
+    if (SHOOT) hook.after?.(); else labels();
   });
   drag(renderer.domElement);
   loadModels();
-  loadSounds();
-  loadMusic();
-  badges(); level();
+  if (!SHOOT) { loadSounds(); loadMusic(); badges(); level(); }
   loadDummy().then(draw, () => {});
 }
 
@@ -1606,7 +1609,7 @@ function drag(canvas) {
     // With others in tow, the one in hand stops where the first of them would meet a wall, so they keep their places.
     const lo = (k) => Math.max(0, ...others.map((o) => -o[k])), hi = (k, most) => Math.min(most, ...others.map((o) => most - o[k]));
     // A tripod or stand stops at the furniture and slides along it. One that is already in some is let out.
-    const kit = !!GEAR[p.kind] && grounded(p) && !others.length, ox = p.x, oy = p.y, inIt = kit ? blocker(p) : null;
+    const kit = !SHOOT && !!GEAR[p.kind] && grounded(p) && !others.length, ox = p.x, oy = p.y, inIt = kit ? blocker(p) : null;
     const stuck = () => { const b = kit && blocker(p); return !!b && b !== inIt; };
     p.x = round(num(x, Math.min(lo("ox"), hi("ox", w)), Math.max(lo("ox"), hi("ox", w)), p.x)); p.y = round(num(y, Math.min(lo("oy"), hi("oy", d)), Math.max(lo("oy"), hi("oy", d)), p.y));
     snap(p);
@@ -1617,7 +1620,7 @@ function drag(canvas) {
     }
     for (const o of others) { o.q.x = round(num(p.x + o.ox, 0, w, o.q.x)); o.q.y = round(num(p.y + o.oy, 0, d, o.q.y)); }
     if (was === `${p.x},${p.y}`) return false;
-    shove([p, ...others.map((o) => o.q)], [p, ...others.map((o) => o.q)]);
+    if (!SHOOT) shove([p, ...others.map((o) => o.q)], [p, ...others.map((o) => o.q)]);
     if (!free(p)) sfx("soft-keyboard-click", 0.3);
     follow(); pose(); info();
     ring(p);
@@ -1772,13 +1775,14 @@ function drag(canvas) {
       held = null; state.held = state.hand = 0;
       canvas.style.cursor = "";
       ring(null);
+      if (SHOOT) { hook.letGo?.(p, moved); draw(); return; }
       if (moved) { for (const o of others) { settle(o.q, true); bump(o.q, true); } settle(p); bump(p); sfx(p.kind === "person" ? (sitting(p) ? "good-thunk" : "low-bubble-pop") : free(p) ? "soft-tap" : "book-put-down", 0.8); mark(); draw(); }
       else if (p.kind === "person") { if (p.down) getUp(p); else wave(p); }
     }
   };
   canvas.addEventListener("pointerup", letGo);
   canvas.addEventListener("pointercancel", letGo);
-  canvas.addEventListener("dblclick", (e) => { if (state.view !== "cam" && chosen() && under(e) === chosen()) rename(); });
+  canvas.addEventListener("dblclick", (e) => { if (!SHOOT && state.view !== "cam" && chosen() && under(e) === chosen()) rename(); });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   // How much one wheel event zooms: a notch of a mouse wheel is a full step, and a trackpad, which sends many small
   // events and goes on sending them after the fingers lift, adds up to the same for the same distance.
@@ -1921,7 +1925,7 @@ function loadMusic() {
 }
 // Play one of them: how loud (1 is as recorded), after how many seconds, and how fast (which also lifts its pitch).
 function sfx(name, loud = 1, then = 0, rate = 1) {
-  if (!$("sound").checked || hush) return;
+  if (SHOOT || !$("sound").checked || hush) return;
   try {
     if (!sound) { sound = new AudioContext(); for (const n of Object.keys(files)) decode(n); }
     const a = clips[name];
@@ -1948,6 +1952,7 @@ function blip(pitch, long = 0.07, then = 0) {
 let toast = 0;
 // A short note over the room, where you are looking.
 function tell(text, ms = 4500) {
+  if (SHOOT) return;
   const t = $("toast");
   t.textContent = text;
   t.hidden = !text;
@@ -1976,7 +1981,7 @@ const BADGES = [
 const won = new Set(), queue = [];
 let showing = 0;
 function award(id) {
-  if (won.has(id) || !BADGES.some((b) => b[0] === id)) return;
+  if (SHOOT || won.has(id) || !BADGES.some((b) => b[0] === id)) return;
   won.add(id);
   queue.push(id);
   badges();
@@ -2646,7 +2651,7 @@ const past = [];
 let step = -1;
 // Call after anything the person did that changed the room: it becomes one step that Undo takes back.
 function mark() {
-  if (state.carry) return;
+  if (state.carry || SHOOT) return;
   const s = whole();
   if (s === past[step]) return;
   past.length = step + 1;
@@ -3322,8 +3327,7 @@ function fields() {
   $("set-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { saveSetup(); e.preventDefault(); } });
   $("quick-three").addEventListener("click", QUICK.three);
   $("quick-two").addEventListener("click", QUICK.two);
-  addEventListener("keydown", fullKey, true);
-  addEventListener("keydown", keys);
+  if (!SHOOT) { addEventListener("keydown", fullKey, true); addEventListener("keydown", keys); }
   $("example").addEventListener("click", example);
   $("studio").addEventListener("click", studio);
   $("studio").hidden = !("studio" in HAS);
@@ -3697,5 +3701,6 @@ start3d();
 setView("angle");
 shelf();
 mark();
-claude();
-storage();
+if (SHOOT) import("./shoot.js"); else { claude(); storage(); }
+
+export { THREE, hook, state, three, piece, adopt, byId, free, roomOf, need, lights, setView, settle, draw, top, asset };

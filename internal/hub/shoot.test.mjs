@@ -1,0 +1,109 @@
+// The 3D room on the Room page: Studio, the real Multicam with pretend lights and cameras in it, and the room builder's room in that.
+//   node internal/hub/shoot.test.mjs <the hub, built> <a Python that has Multicam> [folder for pictures]
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const [hubAt, python, pictures = join(tmpdir(), 'shoot')] = process.argv.slice(2);
+mkdirSync(pictures, { recursive: true });
+const dir = mkdtempSync(join(tmpdir(), 'hub-shoot-')), home = 'http://127.0.0.1:8094/', cams = 'http://127.0.0.1:8095';
+mkdirSync(join(dir, 'apps'));
+const launch = [python, '-m', 'multicam', '--demo', '2', '--port', '8095', '--config', join(dir, 'multicam.json')];
+writeFileSync(join(dir, 'apps', 'multicam.json'), JSON.stringify({ id: 'multicam', name: 'Multicam', kind: 'app', window: { desktop: true, none: true }, serves: { port: 8095, page: '/' }, launch }));
+const multicam = spawn(launch[0], launch.slice(1), { stdio: 'ignore' });
+const hub = spawn(hubAt, ['--service', '--port', '8094', '--dir', dir], { stdio: 'ignore' });
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const until = async (what, says) => { for (let i = 0; i < 100; i++) { const got = await Promise.resolve().then(what).catch(() => null); if (got) return got; await new Promise((r) => setTimeout(r, 200)); } assert.fail(says); };
+const call = async (at, path, body) => { const r = await fetch(at + path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}); const got = await r.json(); assert.ok(r.ok, JSON.stringify(got)); return got; };
+const theRoom = () => call(cams, '/api/room');
+try {
+  await until(() => call(home, 'api/rooms'), 'the hub never came up');
+  await until(theRoom, 'Multicam never came up');
+  const found = (await call(cams, '/api/lights/find', {})).found.filter((f) => f.free);
+  for (const [i, name] of ['Key light', 'Colour light'].entries()) await call(cams, '/api/lights', { key: found[i].key, name, kind: 'colour' });
+  const key = (await theRoom()).things.find((t) => t.name === 'Key light').id;
+  await call(cams, '/api/room', { things: { [key]: { x: 1.2, y: 2.4, z: 1.9, yaw: 40, tilt: -15 } } });
+  await call(cams, `/api/lights/${key}/state`, { on: true, brightness: 70, mode: 'colour', hue: 270, saturation: 90 });
+
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } }), wrong = [];
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', (e) => wrong.push(e.message));
+  page.on('console', (m) => { if (m.type() === 'error') wrong.push(m.text()); });
+  await page.goto(home);
+  await page.waitForSelector('#showme .sm-card');
+  await page.keyboard.press('Escape');
+  await page.click('.rail [data-to=lights]');
+  const inner = (part) => until(() => page.frames().find((f) => f.url().includes(part)), `no frame with ${part}`);
+  const multi = await inner(':8095/');
+  await multi.waitForSelector('[data-room-tab="3d"]');
+  const room = await inner('/room/?for=shoot');
+
+  // No room yet: it says to build one first, and where
+  await room.waitForSelector('text=Build your room first');
+  await page.screenshot({ path: join(pictures, '1-first.png') });
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // A room was made in the builder: it is there to pick, and Multicam's room takes its size
+  const pieces = [{ id: 1, kind: 'sofa', name: 'Sofa', x: 3, y: 0.6, z: 0, turn: 0 }, { id: 2, kind: 'desk', name: 'Desk', x: 5, y: 2, z: 0, turn: 270 }, { id: 3, kind: 'light', name: 'Planned light', x: 1, y: 1 }, { id: 4, kind: 'person', name: 'Host', x: 3, y: 2 }];
+  await call(home, 'api/rooms/setups/podcast1', { name: 'Podcast corner', room: { room: { w: 6, d: 4, h: 3 }, pieces, dim: 50 } });
+  await room.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await room.click('.rooms button:has-text("Podcast corner")');
+  let now = await until(async () => { const r = (await theRoom()).rooms[0]; return r.model === 'podcast1' && r; }, 'the pick arrives');
+  assert.deepEqual([now.name, now.w, now.d, now.h], ['Podcast corner', 6, 4, 3]);
+  await room.waitForSelector('.shoot .chip:has-text("Key light")');
+  const chips = await room.locator('.shoot .chip').allTextContents();
+  assert.ok(chips.includes('Presenter') && !chips.includes('Planned light') && !chips.includes('Host'), chips.join());
+  await page.waitForTimeout(1500);
+  await page.screenshot({ path: join(pictures, '2-room.png') });
+
+  // Pressing a light opens it beside the room, and what is changed there shows in the room
+  await room.click('.shoot .chip:has-text("Key light")');
+  await multi.waitForSelector(`.room-open[data-thing="${key}"]`);
+  await room.waitForSelector('.shoot .chip[aria-pressed=true]:has-text("Key light")');
+  const dot = () => room.locator('.shoot .chip:has-text("Key light") i').getAttribute('style');
+  const was = await dot();
+  assert.ok(was);
+  await page.screenshot({ path: join(pictures, '3-light.png') });
+  await call(cams, `/api/lights/${key}/state`, { on: false });
+  await until(async () => !(await dot()), 'a light that goes off goes off in the room');
+
+  // Dragging it by its name says where it stands
+  const before = (await theRoom()).things.find((t) => t.id === key);
+  const spot = await room.locator('.shoot .chip:has-text("Key light")').boundingBox();
+  await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(spot.x + spot.width / 2 + 40, spot.y + spot.height / 2 + 30, { steps: 6 });
+  await page.mouse.up();
+  const after = await until(async () => { const t = (await theRoom()).things.find((x) => x.id === key); return (t.x !== before.x || t.y !== before.y) && t; }, 'a drag arrives');
+  assert.ok(after.placed && after.z === before.z && after.yaw === before.yaw, 'only where it stands');
+  assert.equal(JSON.stringify((await call(home, 'api/rooms')).setups[0].room.pieces), JSON.stringify(pieces), "the builder's own room is as it was");
+
+  // The map is a press away, and stays
+  await multi.click('[data-room-tab=map]');
+  await multi.waitForSelector('#roomCanvas');
+  assert.ok(!(await multi.isVisible('#room3d')));
+  await multi.click('[data-room-tab="3d"]');
+  assert.ok(await multi.isVisible('#room3d'));
+
+  // The room was deleted in the builder: it asks again
+  await call(home, 'api/rooms/setups/podcast1/remove', {});
+  await room.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await room.waitForSelector('text=Build your room first');
+  assert.deepEqual(wrong, []);
+
+  // Only this machine's own pages may show it in a frame, and only as the room
+  const csp = async (path) => (await fetch(home + path)).headers.get('content-security-policy');
+  assert.match(await csp('room/?for=shoot'), /frame-ancestors 'self' http:\/\/127\.0\.0\.1:\*/);
+  assert.match(await csp('room/'), /frame-ancestors 'none'/);
+  console.log('ok: the 3D room on the Room page. Pictures in', pictures);
+} finally {
+  await browser.close();
+  hub.kill();
+  multicam.kill();
+  await new Promise((r) => setTimeout(r, 400));
+  rmSync(dir, { recursive: true, force: true });
+}
