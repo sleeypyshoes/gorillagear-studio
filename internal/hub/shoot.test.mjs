@@ -227,7 +227,7 @@ try {
 
   // On a phone, by touch: a press opens the light, and a finger moves it
   const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), small = await phone.newPage();
-  small.setDefaultTimeout(8000);
+  small.setDefaultTimeout(30000);   // the room is a good deal more to draw now, and here nothing but the processor draws it
   small.on('pageerror', (e) => wrong.push(e.message));
   await small.goto(home);
   await small.waitForSelector('#showme .sm-card');

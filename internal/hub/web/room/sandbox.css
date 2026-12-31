@@ -223,7 +223,7 @@ kbd { font:600 12px/1.2 Inter,"Segoe UI",system-ui,sans-serif; color:var(--text)
 .talk li.claude b { color:var(--accent-text); }
 
 /* Studio's own pixel pictures, sixteen to a square on one sheet. */
-.px { --k:2; --cell:calc(16px * var(--k)); display:block; flex:none; width:var(--cell); height:var(--cell); background:url(../pixels.png) calc(var(--x) * -1 * var(--cell)) 0 / calc(26 * var(--cell)) auto no-repeat; image-rendering:pixelated; }
+.px { --k:2; --cell:calc(16px * var(--k)); display:block; flex:none; width:var(--cell); height:var(--cell); background:url(pixels.png) calc(var(--x) * -1 * var(--cell)) 0 / calc(26 * var(--cell)) auto no-repeat; image-rendering:pixelated; }
 .pt .px { --k:1.5; }
 #badges > div { min-width:320px; max-height:min(70vh,580px); overflow:auto; scrollbar-width:thin; }
 #badges-count { color:var(--accent-text); font-weight:600; }
@@ -231,7 +231,7 @@ kbd { font:600 12px/1.2 Inter,"Segoe UI",system-ui,sans-serif; color:var(--text)
 .badge-row b { color:var(--text); font-size:14px; font-weight:600; }
 .badge-row:not(.won) .px { opacity:.45; }
 .badge-row.won { color:var(--ok); }
-#badge { position:absolute; left:50%; bottom:64px; transform:translateX(-50%); z-index:6; display:flex; align-items:center; gap:14px; padding:12px 22px 12px 14px; background:var(--raised-2); border-radius:16px; box-shadow:inset 0 0 0 2px var(--accent-text), 0 6px 0 rgba(0,0,0,.35); pointer-events:none; }
+#badge { position:absolute; left:50%; top:64px; transform:translateX(-50%); z-index:6; display:flex; align-items:center; gap:14px; padding:12px 22px 12px 14px; background:var(--raised-2); border-radius:16px; box-shadow:inset 0 0 0 2px var(--accent-text), 0 6px 0 rgba(0,0,0,.35); pointer-events:none; }
 #badge[hidden] { display:none; }
 #badge p { margin:0; display:flex; flex-direction:column; line-height:1.25; }
 #badge small { color:var(--accent-text); text-transform:uppercase; letter-spacing:.08em; font-size:11px; font-weight:700; }
@@ -397,3 +397,80 @@ header.top .back:hover { background:var(--line); }
 #mute-says { display:inline-block; max-width:24ch; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; vertical-align:bottom; }
 /* The line of buttons at the top wraps where the window is narrow, and the tune's name is cut shorter there. */
 @media (max-width:820px) { #mute-says { max-width:15ch; } }
+
+
+
+/* The example studios, as cards with a picture */
+#examples { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+#examples button { display:flex; flex-direction:column; align-items:stretch; justify-content:flex-start; gap:4px; min-height:0; padding:6px 6px 9px; text-align:left; white-space:normal; }
+#examples img { width:100%; height:auto; border-radius:6px; image-rendering:pixelated; }
+#examples b { font-size:14px; line-height:1.25; }
+#examples span { font-size:12.5px; line-height:1.35; font-weight:400; color:var(--muted, inherit); }
+
+/* A colour for each wall and the floor. */
+.paints { display:flex; flex-direction:column; gap:6px; margin:8px 0 4px; }
+.paints label { display:flex; flex-direction:column; gap:4px; font-size:13px; }
+.paints input[type=color] { width:100%; height:34px; padding:2px; border:1px solid var(--line); border-radius:8px; background:var(--raised); cursor:pointer; }
+.paints button { min-height:34px; font-size:13px; }
+
+.paint-what { display:flex; flex-wrap:wrap; gap:4px; width:100%; }
+.paint-what button { flex:1 1 auto; min-height:32px; padding:4px 8px; font-size:13px; }
+.paint-what button[aria-pressed=true] { background:var(--accent); color:#fff; }
+#paint-colours { width:100%; flex:none; flex-wrap:wrap; margin:6px 0; }
+.paint-schemes { display:flex; flex-wrap:wrap; gap:4px; }
+.paint-schemes button { flex:1 1 30%; display:flex; align-items:center; gap:3px; min-height:32px; padding:4px 8px; font-size:13px; }
+.paint-schemes i { width:10px; height:10px; border-radius:3px; flex:none; box-shadow:inset 0 0 0 1px var(--line); }
+.paint-schemes i:last-of-type { margin-right:4px; }
+
+#tools #t-rest { position:absolute; right:6px; top:calc(100% + 6px); display:flex; flex-direction:column; gap:4px; padding:4px; background:var(--raised-2); border-radius:14px; box-shadow:0 8px 24px rgba(0,0,0,.5); z-index:2; }
+#tools #t-rest[hidden] { display:none; }
+#tools #t-rest button { text-align:left; }
+#tools.naming #t-rest, #tools.naming #t-rest-open, #tools.naming #t-set, #tools.naming #t-see { display:none; }
+
+#spot { position:absolute; transform:translate(-50%,-50%); width:34px; height:34px; min-height:0; padding:0; border-radius:50%; font-size:0; line-height:1; background:rgba(255,255,255,.12); border:3px solid #ffffff; color:transparent; box-shadow:0 0 0 1px rgba(0,0,0,.6), inset 0 0 0 1px rgba(0,0,0,.6), 0 0 12px rgba(255,255,255,.7); cursor:grab; touch-action:none; z-index:3; }
+#spot.held { cursor:grabbing; }
+
+.looks { display:flex; flex-wrap:wrap; align-items:center; gap:2px; padding:3px 0; }
+.looks b { font-weight:600; margin-right:6px; }
+.looks button { min-height:0; padding:5px 11px; border-radius:999px; background:transparent; font-size:14px; }
+.looks button[aria-pressed="true"] { background:var(--accent); color:var(--on-accent); }
+
+/* The bar for the chosen piece shows icons: the words are still there for screen readers and as tips on hover. */
+#tools > #t-see, #tools > #t-rig, #tools > #t-at, #tools > #t-frame, #tools > #t-sit, #tools > #t-run, #tools > #t-dress, #tools > #t-on, #tools > #t-off, #tools > #t-group, #tools > #t-set, #tools > #t-rest-open { flex:none; width:32px; height:32px; min-width:0; min-height:0; padding:0; border-radius:50%; font-size:0; display:inline-flex; align-items:center; justify-content:center; }
+#tools > button.round { flex:none; width:32px; height:32px; min-height:0; font-size:0; line-height:0; display:inline-flex; align-items:center; justify-content:center; }
+#tools > #t-left { --icon:url(icons/left.svg); }
+#tools > #t-right { --icon:url(icons/right.svg); }
+#tools { gap:6px; padding:5px; }
+#tools > #t-name { padding:0 4px; }
+#tools > #t-see[hidden], #tools > #t-rig[hidden], #tools > #t-at[hidden], #tools > #t-frame[hidden], #tools > #t-sit[hidden], #tools > #t-run[hidden], #tools > #t-dress[hidden], #tools > #t-on[hidden], #tools > #t-off[hidden], #tools > #t-group[hidden], #tools > #t-set[hidden], #tools > #t-rest-open[hidden] { display:none; }
+#tools > button::before { content:""; display:block; flex:none; width:18px; height:18px; background:currentColor; -webkit-mask:var(--icon) center / contain no-repeat; mask:var(--icon) center / contain no-repeat; }
+#tools > #t-on[aria-pressed=true] { background:#ffd93d; color:#1b1630; }
+#tools > #t-see { --icon:url(icons/see.svg); }
+#tools > #t-rig { --icon:url(icons/rig.svg); }
+#tools > #t-at { --icon:url(icons/at.svg); }
+#tools > #t-frame { --icon:url(icons/frame.svg); }
+#tools > #t-sit { --icon:url(icons/sit.svg); }
+#tools > #t-run { --icon:url(icons/run.svg); }
+#tools > #t-dress { --icon:url(icons/dress.svg); }
+#tools > #t-on { --icon:url(icons/on.svg); }
+#tools > #t-off { --icon:url(icons/off.svg); }
+#tools > #t-group { --icon:url(icons/group.svg); }
+#tools > #t-rest-open { --icon:url(icons/more.svg); }
+#tools > #t-set { --icon:url(icons/set.svg); }
+#labels span.pick { background:#ffd93d; color:#1b1630; font-weight:700; }
+
+/* Panels put away: the room takes the space. */
+body.no-side aside { display:none; }
+body.no-shelf #shelf, body.no-shelf #view-says { display:none; }
+.shows button { min-height:30px; padding:2px 12px; border-radius:15px; background:transparent; color:var(--muted, #a9a3c9); }
+.shows button[aria-pressed="true"] { background:var(--raised-2); color:var(--text); }
+
+/* Light check: its key sits in the top left of the room. */
+#check-key { position:absolute; left:12px; top:12px; z-index:4; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; max-width:min(520px, calc(100% - 200px)); padding:8px 12px; border-radius:12px; background:var(--raised-2); font-size:13px; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+#check-key[hidden] { display:none; }
+#check-key b { font-weight:600; } #check-key small { flex-basis:100%; color:var(--muted, #a9a3c9); }
+#check-key span { display:inline-flex; align-items:center; gap:5px; } #check-key i { width:14px; height:14px; border-radius:4px; box-shadow:0 0 0 1px rgba(255,255,255,.35); }
+#check-key[data-check="1"] .fc, #check-key[data-check="2"] .bw { display:none; }
+/* On Studio's Room page (shoot.js): its own buttons on the bar are words, not icons, and it has its own way to move a camera you look through. */
+[data-use=shoot] #tools > button:is(#t-lower, #t-raise, #t-down, #t-up, #t-through)::before { display:none; }
+[data-use=shoot] #drive { display:none; }

@@ -23,10 +23,12 @@ try {
     page.wrong = [];
     page.on('pageerror', (e) => page.wrong.push(e.message));
     if (before) { await page.goto(`${home}api/ping`); await page.evaluate((all) => { for (const k in all) localStorage.setItem(`room-builder/${k}`, JSON.stringify(all[k])); }, before); }
-    await page.goto(`${home}room/`);
+    await page.goto(`${home}room/?guide=0`, { waitUntil: 'domcontentloaded' });   // no tour from the gorilla (room.test.mjs has it), and no wait for every model: three pages draw at once here
     await until(() => page.locator('#keep-says').textContent().then((t) => /kept in Studio/.test(t)), 'it never said that rooms are kept');
     return page;
   };
+  // The side panel's sections start shut. An example studio is one click in one of them.
+  const example = async (page) => { await page.evaluate(() => { for (const d of document.querySelectorAll('details.grp')) d.open = true; }); await page.click('#examples button'); };
   const setups = (page) => page.locator('#sets li button:first-child').allTextContents();
   const pieces = (page) => page.locator('#pieces li').count();
 
@@ -47,10 +49,10 @@ try {
 
   // Both have it open and both change it: the first is the room, the other's becomes a set-up
   const at = all.now.at;
-  await laptop.click('#example');
+  await example(laptop);
   await until(async () => (all = await kept()).now.at > at, "the laptop's change arrives");
   const theirs = JSON.stringify(all.now.room);
-  await ipad.click('#example');
+  await example(ipad);
   await until(async () => (all = await kept()).setups.length === 4, "the iPad's is kept as a set-up");
   assert.equal(JSON.stringify(all.now.room), theirs, "the laptop's room is as it was");
   assert.match(await ipad.locator('#keep-says').textContent(), /changed on another device too/);
@@ -66,13 +68,14 @@ try {
   assert.ok(!(await setups(laptop)).includes('Podcast'), 'what was deleted stays deleted, though the browser still has its old copy');
 
   // A browser that never had a room opens the one in Studio, and adds nothing
+  await laptop.close(); await ipad.close();   // each draws a whole studio with nothing but the processor, and a third page would wait for ever
   const before = (await kept()).setups.length, phone = await device();
   assert.ok(await pieces(phone) > 2 && (await setups(phone)).length === before && (await kept()).setups.length === before);
 
   // Studio can't be reached: the page says so and works on
   const page = await browser.newPage();
   await page.route('**/api/rooms', (route) => route.abort());
-  await page.goto(`${home}room/`);
+  await page.goto(`${home}room/?guide=0`, { waitUntil: 'domcontentloaded' });   // no tour from the gorilla (room.test.mjs has it), and no wait for every model: three pages draw at once here
   await until(() => page.locator('#keep-says').textContent().then((t) => /isn't being kept/.test(t)), 'it says when it keeps nothing');
   assert.deepEqual([...laptop.wrong, ...ipad.wrong, ...phone.wrong], []);
   console.log('ok: rooms are kept in Studio');

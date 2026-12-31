@@ -1,0 +1,715 @@
+{
+ "3628": {
+  "file": "sony-a7-iv.glb",
+  "size": [
+   0.131,
+   0.096,
+   0.08
+  ],
+  "joints": {
+   "foot": [
+    0,
+    -0.0422,
+    -0.03
+   ],
+   "mount": [
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "5184": {
+  "file": "sony-a7-iii.glb",
+  "size": [
+   0.127,
+   0.096,
+   0.074
+  ],
+  "joints": {
+   "foot": [
+    0,
+    -0.042,
+    -0.028
+   ],
+   "mount": [
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "4802": {
+  "file": "sony-fx30.glb",
+  "size": [
+   0.13,
+   0.078,
+   0.085
+  ],
+  "joints": {
+   "foot": [
+    0,
+    -0.039,
+    -0.035
+   ],
+   "mount": [
+    0,
+    0,
+    0
+   ]
+  }
+ },
+ "3621": {
+  "file": "sony-fe-24-50mm.glb",
+  "size": [
+   0.075,
+   0.075,
+   0.092
+  ],
+  "joints": {
+   "front": [
+    0,
+    0,
+    0.0923
+   ]
+  }
+ },
+ "3620": {
+  "file": "sony-fe-16-25mm.glb",
+  "size": [
+   0.075,
+   0.075,
+   0.091
+  ],
+  "joints": {
+   "front": [
+    0,
+    0,
+    0.0914
+   ]
+  }
+ },
+ "4725": {
+  "file": "sigma-35mm-f1-4.glb",
+  "size": [
+   0.076,
+   0.076,
+   0.112
+  ],
+  "joints": {
+   "front": [
+    0,
+    0,
+    0.1115
+   ]
+  }
+ },
+ "3619": {
+  "file": "sony-fe-70-200mm-f4.glb",
+  "size": [
+   0.082,
+   0.082,
+   0.149
+  ],
+  "joints": {
+   "front": [
+    0,
+    0,
+    0.149
+   ]
+  }
+ },
+ "4804": {
+  "file": "sony-e-11mm-f1-8.glb",
+  "size": [
+   0.066,
+   0.066,
+   0.058
+  ],
+  "joints": {
+   "front": [
+    0,
+    0,
+    0.0575
+   ]
+  }
+ },
+ "4806": {
+  "file": "tamron-17-70mm-f2-8.glb",
+  "size": [
+   0.075,
+   0.075,
+   0.119
+  ],
+  "joints": {
+   "front": [
+    0,
+    0,
+    0.1193
+   ]
+  }
+ },
+ "4749": {
+  "file": "smallrig-rc-100c.glb",
+  "size": [
+   0.095,
+   0.095,
+   0.115
+  ],
+  "joints": {
+   "pivot": [
+    0,
+    -0.05,
+    -0.057
+   ]
+  },
+  "reflector": "smallrig-rc-100-reflector.glb"
+ },
+ "4428": {
+  "file": "smallrig-rc-100b.glb",
+  "size": [
+   0.095,
+   0.095,
+   0.115
+  ],
+  "joints": {
+   "pivot": [
+    0,
+    -0.05,
+    -0.057
+   ]
+  },
+  "reflector": "smallrig-rc-100-reflector.glb"
+ },
+ "3632": {
+  "file": "aputure-mt-pro.glb",
+  "size": [
+   0.3,
+   0.04,
+   0.035
+  ],
+  "joints": {}
+ },
+ "3638": {
+  "file": "godox-qr-p70.glb",
+  "size": [
+   0.709,
+   0.709,
+   0.481
+  ],
+  "joints": {}
+ },
+ "5359": {
+  "file": "teleprompter.glb",
+  "size": [
+   0.377,
+   0.246,
+   0.347
+  ],
+  "joints": {
+   "foot": [
+    0,
+    -0.13,
+    0.15
+   ]
+  },
+  "extra": "teleprompter-brain.glb"
+ },
+ "3617": {
+  "file": "dji-mini-4-pro.glb",
+  "size": [
+   0.353,
+   0.1,
+   0.333
+  ],
+  "joints": {}
+ },
+ "4766": {
+  "file": "dji-mini-5-pro.glb",
+  "size": [
+   0.315,
+   0.1,
+   0.301
+  ],
+  "joints": {}
+ },
+ "5111": {
+  "file": "godox-im20.glb",
+  "size": [
+   0.039,
+   0.038,
+   0.03
+  ],
+  "joints": {}
+ },
+ "5110": {
+  "file": "godox-im30.glb",
+  "size": [
+   0.061,
+   0.052,
+   0.045
+  ],
+  "joints": {}
+ },
+ "4815": {
+  "file": "godox-it30-pro.glb",
+  "size": [
+   0.065,
+   0.05,
+   0.05
+  ],
+  "joints": {}
+ },
+ "4832": {
+  "file": "godox-it32.glb",
+  "size": [
+   0.056,
+   0.101,
+   0.04
+  ],
+  "joints": {}
+ },
+ "3630": {
+  "file": "godox-v100.glb",
+  "size": [
+   0.071,
+   0.206,
+   0.076
+  ],
+  "joints": {}
+ },
+ "3631": {
+  "file": "godox-x3.glb",
+  "size": [
+   0.049,
+   0.046,
+   0.039
+  ],
+  "joints": {}
+ },
+ "3611": {
+  "file": "hollyland-lark-max-2.glb",
+  "size": [
+   0.105,
+   0.044,
+   0.111
+  ],
+  "joints": {}
+ },
+ "3609": {
+  "file": "dji-mic-mini.glb",
+  "size": [
+   0.097,
+   0.041,
+   0.105
+  ],
+  "joints": {}
+ },
+ "4959": {
+  "file": "dji-mic-mini-2s.glb",
+  "size": [
+   0.097,
+   0.041,
+   0.107
+  ],
+  "joints": {}
+ },
+ "4671": {
+  "file": "comica-vm40.glb",
+  "size": [
+   0.046,
+   0.083,
+   0.2
+  ],
+  "joints": {}
+ },
+ "4654": {
+  "file": "insta360-x5.glb",
+  "size": [
+   0.046,
+   0.125,
+   0.038
+  ],
+  "joints": {}
+ },
+ "4722": {
+  "file": "dji-osmo-360.glb",
+  "size": [
+   0.061,
+   0.081,
+   0.036
+  ],
+  "joints": {}
+ },
+ "3613": {
+  "file": "dji-osmo-action-5-pro.glb",
+  "size": [
+   0.071,
+   0.044,
+   0.033
+  ],
+  "joints": {}
+ },
+ "4790": {
+  "file": "dji-osmo-nano.glb",
+  "size": [
+   0.058,
+   0.074,
+   0.039
+  ],
+  "joints": {}
+ },
+ "3644": {
+  "file": "sony-np-fz100.glb",
+  "size": [
+   0.039,
+   0.023,
+   0.052
+  ],
+  "joints": {}
+ },
+ "3646": {
+  "file": "smallrig-np-f970.glb",
+  "size": [
+   0.071,
+   0.061,
+   0.04
+  ],
+  "joints": {}
+ },
+ "5112": {
+  "file": "kf-v-mount-99wh.glb",
+  "size": [
+   0.092,
+   0.12,
+   0.056
+  ],
+  "joints": {}
+ },
+ "4427": {
+  "file": "smallrig-vb99-pro.glb",
+  "size": [
+   0.072,
+   0.109,
+   0.056
+  ],
+  "joints": {}
+ },
+ "4837": {
+  "file": "smallrig-x99.glb",
+  "size": [
+   0.079,
+   0.125,
+   0.068
+  ],
+  "joints": {}
+ },
+ "4688": {
+  "file": "accsoon-cineview-nano.glb",
+  "size": [
+   0.056,
+   0.101,
+   0.023
+  ],
+  "joints": {}
+ },
+ "4648": {
+  "file": "jbl-partybox-110.glb",
+  "size": [
+   0.295,
+   0.576,
+   0.305
+  ],
+  "joints": {}
+ },
+ "5120": {
+  "file": "subzero-p8.glb",
+  "size": [
+   0.317,
+   0.695,
+   0.258
+  ],
+  "joints": {}
+ },
+ "4740": {
+  "file": "soundcore-motion-300.glb",
+  "size": [
+   0.2,
+   0.09,
+   0.055
+  ],
+  "joints": {}
+ },
+ "4527": {
+  "file": "ipad-mini-monitor-kit.glb",
+  "size": [
+   0.295,
+   0.168,
+   0.064
+  ],
+  "joints": {}
+ },
+ "4885": {
+  "file": "ulanzi-fm02.glb",
+  "size": [
+   0.062,
+   0.174,
+   0.034
+  ],
+  "joints": {}
+ },
+ "4778": {
+  "file": "ulanzi-fm01.glb",
+  "size": [
+   0.058,
+   0.2,
+   0.058
+  ],
+  "joints": {}
+ },
+ "3607": {
+  "file": "pgytech-onemo-2.glb",
+  "size": [
+   0.31,
+   0.523,
+   0.226
+  ],
+  "joints": {}
+ },
+ "4730": {
+  "file": "pgytech-roller-backpack.glb",
+  "size": [
+   0.35,
+   0.79,
+   0.276
+  ],
+  "joints": {}
+ },
+ "3606": {
+  "file": "sack-truck.glb",
+  "size": [
+   0.491,
+   1.095,
+   0.418
+  ],
+  "joints": {}
+ },
+ "5118": {
+  "file": "canon-selphy-cp1500.glb",
+  "size": [
+   0.182,
+   0.058,
+   0.133
+  ],
+  "joints": {}
+ },
+ "5119": {
+  "file": "sony-handycam-pc9e.glb",
+  "size": [
+   0.067,
+   0.107,
+   0.149
+  ],
+  "joints": {}
+ },
+ "3640": {
+  "file": "smallrig-ra-d60.glb",
+  "size": [
+   0.608,
+   0.608,
+   0.398
+  ],
+  "joints": {}
+ },
+ "3641": {
+  "file": "ambitful-ps30.glb",
+  "size": [
+   0.307,
+   0.307,
+   0.218
+  ],
+  "joints": {}
+ },
+ "4747": {
+  "file": "ambitful-fs40.glb",
+  "size": [
+   0.407,
+   0.407,
+   0.279
+  ],
+  "joints": {}
+ },
+ "4864": {
+  "file": "smdv-speedbox-flip-24.glb",
+  "size": [
+   0.608,
+   0.608,
+   0.338
+  ],
+  "joints": {}
+ },
+ "3635": {
+  "file": "godox-ml-cs1625.glb",
+  "size": [
+   0.16,
+   0.25,
+   0.06
+  ],
+  "joints": {}
+ },
+ "3637": {
+  "file": "godox-ak-r22.glb",
+  "size": [
+   0.11,
+   0.12,
+   0.11
+  ],
+  "joints": {}
+ },
+ "3627": {
+  "file": "lexar-cfexpress-a.glb",
+  "size": [
+   0.02,
+   0.003,
+   0.028
+  ],
+  "joints": {}
+ },
+ "5113": {
+  "file": "pergear-cfexpress-a.glb",
+  "size": [
+   0.02,
+   0.003,
+   0.028
+  ],
+  "joints": {}
+ },
+ "3626": {
+  "file": "cfexpress-a-reader.glb",
+  "size": [
+   0.045,
+   0.012,
+   0.119
+  ],
+  "joints": {}
+ },
+ "3601": {
+  "file": "floating-handle.glb",
+  "size": [
+   0.034,
+   0.16,
+   0.034
+  ],
+  "joints": {}
+ },
+ "3598": {
+  "file": "floating-case.glb",
+  "size": [
+   0.08,
+   0.055,
+   0.04
+  ],
+  "joints": {}
+ },
+ "3600": {
+  "file": "waterproof-case.glb",
+  "size": [
+   0.085,
+   0.07,
+   0.05
+  ],
+  "joints": {}
+ },
+ "4771": {
+  "file": "insta360-x5-dive-case.glb",
+  "size": [
+   0.066,
+   0.13,
+   0.081
+  ],
+  "joints": {}
+ },
+ "3653": {
+  "file": "dji-rs-4.glb",
+  "size": [
+   0.177,
+   0.4,
+   0.185
+  ],
+  "joints": {
+   "plate": [
+    0,
+    0.307,
+    0.012
+   ]
+  },
+  "feet": "dji-rs-4-feet.glb",
+  "note": "upright neutral pose, origin at the bottom of the grip; feet hang below the origin"
+ },
+ "3655": {
+  "file": "shark-nano-ii-rail.glb",
+  "size": [
+   0.487,
+   0.072,
+   0.114
+  ],
+  "joints": {
+   "top": [
+    0,
+    0.048,
+    0
+   ],
+   "from": [
+    -0.06,
+    0.048,
+    0
+   ],
+   "to": [
+    0.15,
+    0.048,
+    0
+   ]
+  },
+  "carriage": "shark-nano-ii-carriage.glb",
+  "carriageJoints": {
+   "plate": [
+    0,
+    0.034,
+    0
+   ]
+  },
+  "note": "rail origin at its middle on the underside; carriage origin sits on joints.top, slides along x between from and to"
+ },
+ "4780": {
+  "file": "falcam-treeroot-head.glb",
+  "size": [
+   0.07,
+   0.086,
+   0.053
+  ],
+  "joints": {
+   "plate": [
+    0,
+    0.084,
+    0
+   ]
+  },
+  "part": "head"
+ },
+ "3651": {
+  "file": "smallrig-tribex-head.glb",
+  "size": [
+   0.146,
+   0.135,
+   0.375
+  ],
+  "joints": {
+   "plate": [
+    0,
+    0.096,
+    0
+   ]
+  },
+  "part": "head"
+ }
+}

@@ -61,7 +61,8 @@
    "w": 2.22,
    "d": 0.8,
    "h": 0.9,
-   "turn": 0
+   "turn": 0,
+   "paint": "#6a54d6"
   },
   {
    "kind": "block",
@@ -73,7 +74,8 @@
    "w": 0.71,
    "d": 0.727,
    "h": 0.804,
-   "turn": 0
+   "turn": 0,
+   "paint": "#e0b23a"
   },
   {
    "kind": "block",
@@ -85,7 +87,8 @@
    "w": 0.71,
    "d": 0.727,
    "h": 0.804,
-   "turn": 0
+   "turn": 0,
+   "paint": "#e0b23a"
   },
   {
    "kind": "block",
@@ -109,7 +112,8 @@
    "w": 1.8,
    "d": 0.4,
    "h": 1.0,
-   "turn": 0
+   "turn": 0,
+   "paint": "#b98a5a"
   },
   {
    "kind": "block",
@@ -133,7 +137,8 @@
    "w": 1.6,
    "d": 0.4,
    "h": 1.8,
-   "turn": 0
+   "turn": 0,
+   "paint": "#b98a5a"
   },
   {
    "kind": "block",
@@ -145,7 +150,8 @@
    "w": 1.6,
    "d": 0.4,
    "h": 1.8,
-   "turn": 0
+   "turn": 0,
+   "paint": "#b98a5a"
   },
   {
    "kind": "block",
@@ -157,7 +163,8 @@
    "w": 0.9,
    "d": 0.32,
    "h": 2.49,
-   "turn": 0
+   "turn": 0,
+   "paint": "#8a5f3c"
   },
   {
    "kind": "block",
@@ -169,7 +176,8 @@
    "w": 1.2,
    "d": 0.4,
    "h": 2.5,
-   "turn": 0
+   "turn": 0,
+   "paint": "#8a5f3c"
   },
   {
    "kind": "block",
@@ -181,7 +189,8 @@
    "w": 1.2,
    "d": 0.4,
    "h": 2.5,
-   "turn": 0
+   "turn": 0,
+   "paint": "#8a5f3c"
   },
   {
    "kind": "block",
@@ -205,31 +214,33 @@
    "w": 6.095,
    "d": 0.068,
    "h": 2.2,
-   "turn": 0
+   "turn": 0,
+   "paint": "#c9a26b"
   },
   {
-   "kind": "block",
-   "name": "Grey block, long",
-   "file": "studio/grey-block-long",
+   "kind": "desk",
+   "name": "Desk",
    "x": 2.019,
    "y": 0.4,
    "z": 0.0,
    "w": 2.0,
    "d": 0.8,
    "h": 0.7,
-   "turn": 0
+   "turn": 0,
+   "colour": "#c79a63"
   },
   {
-   "kind": "block",
-   "name": "Grey block, corner",
-   "file": "studio/grey-block-corner",
+   "kind": "corner desk",
+   "name": "Corner desk",
+   "corner": "right",
    "x": 0.6,
    "y": 3.55,
-   "z": -0.0,
+   "z": 0,
    "w": 1.2,
    "d": 1.65,
    "h": 0.7,
-   "turn": 0
+   "turn": 180,
+   "colour": "#c79a63"
   },
   {
    "kind": "block",
@@ -241,7 +252,8 @@
    "w": 0.8,
    "d": 0.5,
    "h": 2.0,
-   "turn": 0
+   "turn": 0,
+   "paint": "#3f8f7c"
   },
   {
    "kind": "block",
@@ -253,7 +265,8 @@
    "w": 0.8,
    "d": 0.5,
    "h": 0.7,
-   "turn": 0
+   "turn": 0,
+   "paint": "#3f8f7c"
   },
   {
    "kind": "block",
@@ -265,7 +278,8 @@
    "w": 0.8,
    "d": 0.5,
    "h": 0.7,
-   "turn": 0
+   "turn": 0,
+   "paint": "#3f8f7c"
   },
   {
    "kind": "door",

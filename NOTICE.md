@@ -22,12 +22,14 @@ On Windows it can also hold what works with Premiere Pro: [premiere-pro-mcp](htt
 
 `internal/hub/web/room` is a page of its own. Each of these has its licence beside it:
 
-- `vendor`: [three.js](https://github.com/mrdoob/three.js) r170 and four of its examples (OrbitControls, GLTFLoader, BufferGeometryUtils, SkeletonUtils), unchanged, MIT, Copyright 2010-2024 three.js authors.
+- `vendor`: [three.js](https://github.com/mrdoob/three.js) r170 and five of its examples (OrbitControls, GLTFLoader, BufferGeometryUtils, SkeletonUtils, RoundedBoxGeometry), unchanged, MIT, Copyright 2010-2024 three.js authors.
 - `models`: Kenney's [Furniture Kit](https://kenney.nl/assets/furniture-kit), CC0.
-- `people`: the mannequin and its animations from KayKit Character Animations by Kay Lousberg, CC0.
 - `sounds`: from Studio's own free sound effects, CC0.
 - `sounds/radio`: the music on Gorilla FM, all CC0 1.0. Eleven tracks from [Soundza's SoundKit](https://github.com/soundza/soundkit), whose makers Soundza doesn't name, and "City Sunshine", "Screen Saver" and "Study and Relax" by Kevin MacLeod, from FreePD. Each was made smaller for the page, and is otherwise unchanged.
 - `studio`: GORILLAGEAR Studio 001, a 3D model of GORILLAGEAR's own studio. Copyright GORILLAGEAR, all rights reserved: it is here for the room builder to show, and is not under the MIT licence.
+- `gorilla`: GORILLAGEAR's mascot, who shows a newcomer round. Copyright GORILLAGEAR, all rights reserved: he is not under the MIT licence, and may not be used apart from this page.
+- `kit` and `kit-pictures`: models and small pictures of the kit GORILLAGEAR hires out, drawn for Studio, with no maker's name or logo on them. The names of products and their makers belong to those makers, and are there only to say which piece is which.
+- `fonts`: [VT323](https://fonts.google.com/specimen/VT323) by Peter Hull, under the SIL Open Font License 1.1, which is beside it.
 
 ## In the program itself
 
