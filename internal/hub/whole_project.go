@@ -22,7 +22,7 @@ import (
 // as one file, which is what is made without AnySync.
 
 // wholeSince is the first AnySync that makes a whole project's files when asked.
-const wholeSince = "0.29.0"
+const wholeSince = "0.30.0"
 
 var mostWhole = 15 * time.Minute // for AnySync to make them, after which the edit is made without it. Shorter in tests
 
