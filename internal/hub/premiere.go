@@ -32,7 +32,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 	}
 	list := []mcp.Tool{
 		{Name: "premiere_project", Title: "See the Premiere project", Reads: true,
-			Description: "The project open in Premiere Pro on this computer: its file and its timelines, with how long each is in seconds, which is on screen, and which are copies you may work on. studio_edits are the edits Studio has made that premiere_open_edit can bring in. Start here for anything in Premiere. If Premiere is closed, premiere_open_edit starts it.",
+			Description: "The project open in Premiere Pro on this computer: its file and its timelines, with how long each is in seconds, which is on screen, and which are copies you may work on. studio_edits are the edits Studio has made that premiere_open_edit can bring in. Start here for anything in Premiere. If Premiere is closed, premiere_open_edit starts it with a Studio project's edit, and premiere_open_sync with any footage AnySync has synced.",
 			Do:          plainTool((asker{h, who}).premiereProject)},
 		{Name: "premiere_timeline", Title: "Look at a timeline", Reads: true, Required: []string{"timeline"},
 			Description: "What is on one timeline in Premiere: its settings, tracks, clips with their times and the names of their effects, transitions and markers. premiere_clips is shorter, and shows every clip at once. An index counts from 0, so 0 is V1 or A1 in Premiere: each track also has that as its label. Long ones come in pages: pass pagination.nextOffset as from.",
@@ -61,6 +61,7 @@ func (h *Hub) premiereTools(who connect.AI) []mcp.Tool {
 			"they_said_yes": object{"type": "boolean", "description": "With open, when that project isn't part of this one: true once you have asked the person and they said yes to it by name"},
 			"again":         object{"type": "boolean", "description": "true to bring the edit in once more, as new timelines, when it's there already"}},
 		Do: withArgs((asker{h, who}).premiereOpenEdit)},
+		h.premiereSyncedTool(asker{h, who}),
 		mcp.Tool{Name: "premiere_show_timeline", Title: "Open a timeline", Required: []string{"timeline"},
 			Description: "Open a timeline on the screen in Premiere, any one in the project, so the person can see it. Nothing on it is changed.",
 			Input:       object{"timeline": text("The timeline's id, from premiere_project")}, Do: withArgs((asker{h, who}).premiereShow)})
@@ -168,7 +169,7 @@ func silence() (ai, person string) {
 		return "Premiere is open, but Studio can't see into it. It may still be starting: try again in a minute. If it goes on, ask the person to look for a message on its screen, or to close Premiere and open it again.",
 			"Premiere is open, but Studio can’t see into it. It may still be starting. If it has started, look for a message on its screen, or close Premiere and open it again."
 	}
-	return "Premiere is closed. premiere_open_edit starts it, with a project's own Premiere project open in it. If you were in the middle of something, look at the project before going on: the last thing may not have been saved.",
+	return "Premiere is closed. premiere_open_edit starts it, with a project's own Premiere project open in it, and premiere_open_sync with footage AnySync has synced. If you were in the middle of something, look at the project before going on: the last thing may not have been saved.",
 		"Premiere is closed. Open it, wait until it has started, then try again."
 }
 
