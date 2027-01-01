@@ -36,6 +36,11 @@ func (s Shoot) Empty() bool {
 	return strings.EqualFold(filepath.Ext(s.Edit), ".prproj") && blank(s.Edit)
 }
 
+// Blank is the same for any file.
+func Blank(project string) bool {
+	return strings.EqualFold(filepath.Ext(project), ".prproj") && blank(project)
+}
+
 // blank says whether a Premiere project has no clips and no timelines. One that can't be read isn't said to be.
 func blank(path string) bool {
 	f, err := os.Open(path)

@@ -13,6 +13,7 @@ import vm from 'node:vm';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const [hub, server, pictures = join(tmpdir(), 'premiere')] = process.argv.slice(2);
 const dir = mkdtempSync(join(tmpdir(), 'hub-premiere-')), port = 8392, home = `http://127.0.0.1:${port}/`;
+const elsewhere = mkdtempSync(join(tmpdir(), 'footage-')); // Studio's own folder is no place for footage
 const temp = join(dir, 'tmp'), own = join(dir, 'home');
 mkdirSync(temp); mkdirSync(own, { mode: 0o700 }); chmodSync(temp, 0o700); mkdirSync(pictures, { recursive: true });
 // Two templates in a folder of the test's own, told to the program by standing in for Node.js: one made in After Effects, whose words Premiere can write, and one made in Premiere, whose words have to go in its file
@@ -92,6 +93,7 @@ const bin = [], first = add('Main edit');
 const film = (s) => { s.v[0].all.push(clip(s.v[0], wide, 0, 90 * TICKS, 0)); s.s[0].all.push(clip(s.s[0], wide, 0, 90 * TICKS, 0)); s.s[1].all.push(clip(s.s[1], sound, 5 * TICKS, 85 * TICKS, 0)); };
 film(first); film(add('Main edit')); // two can share a name
 const app = { version: '27.0.0', enableQE() {}, project: { name: 'Lucy.prproj', path: file, documentID: 'd', sequences, activeSequence: first,
+  openSequence(id) { this.activeSequence = Object.values(sequences).find((s) => s.sequenceID === id); return true; },
   rootItem: { children: list(() => bin, 'numItems'), createBin(name) { bin.push(folder(`b${bin.length}`, name)); return bin.at(-1); } },
   deleteSequence(s) { const all = Array.from({ length: sequences.numSequences }, (_, i) => sequences[i]).filter((x) => x !== s); for (let i = 0; i < sequences.numSequences; i++) delete sequences[i]; all.forEach((x, i) => { sequences[i] = x; }); sequences.numSequences = all.length; return true; }, importFiles(files, _, into) { const all = into?.all || bin; for (const p of files) all.push(item(`i${++ids}`, p)); return true; } } };
 // Another project, opened from its file. An XML brings in a timeline for the whole video, with a part's own inside it
@@ -201,7 +203,7 @@ try {
   await page.click('[data-do=premiere][data-on=true]');
   await page.waitForSelector('[data-do=premiere][aria-pressed=true]');
   await page.screenshot({ path: join(pictures, '1-switch.png') });
-  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_clips', 'premiere_files', 'premiere_copy_timeline', 'premiere_open_edit', 'premiere_show_timeline', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_template', 'premiere_look', 'premiere_add_sounds', 'premiere_transition', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on', 'premiere_change', 'premiere_add_files', 'premiere_save', 'premiere_short', 'premiere_xml']);
+  assert.deepEqual(await names(), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_clips', 'premiere_files', 'premiere_copy_timeline', 'premiere_open_edit', 'premiere_open_sync', 'premiere_show_timeline', 'premiere_listen', 'premiere_cut', 'premiere_title', 'premiere_template', 'premiere_look', 'premiere_add_sounds', 'premiere_transition', 'premiere_sound', 'premiere_subtitles', 'premiere_carry_on', 'premiere_change', 'premiere_add_files', 'premiere_save', 'premiere_short', 'premiere_xml']);
   assert.deepEqual(await names(looker), ['premiere_project', 'premiere_timeline', 'premiere_words', 'premiere_templates', 'premiere_clips', 'premiere_files'], 'one that may only look');
 
   const before = await call('premiere_project');
@@ -553,6 +555,38 @@ try {
   await new Promise((ok) => setTimeout(ok, 5500));
   assert.match((await call('premiere_project')).refused, /^Premiere is closed\. premiere_open_edit starts it/);
   assert.match((await call('open_app', { app: 'premiere' })).refused, /open_edit with in set to premiere/);
+  // Footage that is no Studio project, as AnySync left it: an empty Premiere project, and the timelines beside it
+  const day = join(elsewhere, 'Swipe Right', 'Day 1'), day_xml = join(day, 'SYNCS', 'XML', 'Swipe Right Day 1.xml'), day_file = join(day, 'Premiere', 'Swipe Right Day 1.prproj'), studio_own = app.project;
+  for (const at of [join(day, 'FX30'), dirname(day_xml), dirname(day_file)]) mkdirSync(at, { recursive: true });
+  writeFileSync(join(day, 'FX30', 'C0001.MP4'), 'a film');
+  const timelines_ = (...names) => `<?xml version="1.0"?><xmeml version="4"><project><children>${names.map((n) => `<sequence><name>${n}</name><duration>2250</duration><rate><timebase>25</timebase><ntsc>FALSE</ntsc></rate></sequence>`).join('')}</children></project></xmeml>`;
+  writeFileSync(day_xml, timelines_('1. Warm evening', 'Swipe Right Day 1'));
+  writeFileSync(day_file, gzipSync('<PremiereData Version="3"/>'));
+  const openSync = async (args) => { const r = await call('premiere_open_sync', args); assert.ok(r.request, JSON.stringify(r)); return press(r.request, true); };
+  const before_day = readFileSync(clicked, 'utf8').trim().split('\n').length;
+  const opening_ = openSync({ shoot: day });
+  await until(() => readFileSync(clicked, 'utf8').trim().split('\n').length > before_day);
+  assert.equal(readFileSync(clicked, 'utf8').trim().split('\n').at(-1), day_file, 'as a double click');
+  app.openDocument(day_file); closed = false;
+  const day_ = await opening_, day_project = app.project;
+  assert.deepEqual([day_.state, day_.result?.state, day_.result?.brought_in, day_.result?.new_project, day_.result?.saved], ['done', 'done', true, false, true], JSON.stringify(day_));
+  assert.deepEqual([day_project.sequences.numSequences, day_project.activeSequence.name, day_project.saved], [2, 'Swipe Right Day 1', 1]);
+  assert.match((await call('premiere_sound', { timeline: day_.result.on_screen, track: 0, db: -6 })).refused, /copy you made/, "they are the person's");
+  // Once more, with another project in front: it is there, so nothing comes in twice. By its file too
+  app.project = studio_own;
+  for (const shoot of [day, day_file, day_xml]) {
+    const r = (await openSync({ shoot })).result;
+    assert.deepEqual([r.brought_in, app.project === day_project, day_project.sequences.numSequences], [false, true, 2], JSON.stringify(r));
+  }
+  // Synced again since: the person's own timelines stay, and the new ones come only when asked for
+  writeFileSync(day_xml, timelines_('1. Warm evening', 'Swipe Right Day 1', 'Slow Motion'));
+  const other_ = (await openSync({ shoot: day })).result;
+  assert.match(other_.next, /not the ones from the newest sync/);
+  assert.equal(day_project.sequences.numSequences, 2);
+  const both_ = (await openSync({ shoot: day, again: true })).result;
+  assert.deepEqual([both_.brought_in, day_project.sequences.numSequences, day_project.saved, existsSync(both_.backup)], [true, 4, 1, true], JSON.stringify(both_));
+  app.project = studio_own; closed = true;
+  await new Promise((ok) => setTimeout(ok, 5500));
   closed = false;
   await new Promise((ok) => setTimeout(ok, 1500));
 
@@ -744,4 +778,5 @@ try {
   service.kill();
   await browser.close();
   rmSync(dir, { recursive: true, force: true });
+  rmSync(elsewhere, { recursive: true, force: true });
 }

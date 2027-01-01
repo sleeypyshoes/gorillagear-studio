@@ -34,13 +34,14 @@ const (
 
 // ask is what is to be opened.
 type bringAsk struct {
-	project  string // Studio's
-	edit     string // the one on the page, when a person pressed the button
-	shoot    string // the Premiere project of a single shoot, which has just been opened: it gets its subtitles
-	video    string // one of that edit's, only to be looked at
-	timeline string // which that is
-	open     bool   // into the project that is open in Premiere, not its own
-	again    bool   // bring it in, even if it is there already
+	project  string    // Studio's
+	edit     string    // the one on the page, when a person pressed the button
+	shoot    string    // the Premiere project of a single shoot, which has just been opened: it gets its subtitles
+	synced   *syncMade // what AnySync made of any footage, for an AI
+	video    string    // one of that edit's, only to be looked at
+	timeline string    // which that is
+	open     bool      // into the project that is open in Premiere, not its own
+	again    bool      // bring it in, even if it is there already
 }
 
 // brought is how it went.
@@ -54,7 +55,9 @@ type brought struct {
 	by        string // the AI that first had those timelines brought in
 	lines     int    // of subtitles that came with it
 	unsure    int    // lines that were left out of them
-	wrong     error  // why there are none, or not all
+	other     bool   // the project has timelines, but not those of the newest sync
+	saved     bool
+	wrong     error // why there are none, or not all
 }
 
 // bringing is one that is on its way, or that nobody has heard the end of.
@@ -250,6 +253,9 @@ func (h *Hub) bringIn(ctx context.Context, b *bringing, who *asker) (brought, er
 	}
 	if b.shoot != "" {
 		return h.captionShoot(ctx, b.shoot)
+	}
+	if b.synced != nil {
+		return h.bringSynced(ctx, b, who)
 	}
 	if b.timeline != "" || b.project == "" { // it was started from a project of Premiere's
 		return h.bringBack(ctx, b)
