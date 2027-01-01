@@ -306,6 +306,9 @@ func (a asker) editSaid(project string, report Edited, err error) (any, error) {
 	if err != nil {
 		return nil, asRefusal(err)
 	}
+	if report.Whole && len(report.Making) > 0 {
+		return object{"making": report.Making, "next": "Every part is edited, and AnySync is making the project's edit of them now. Call make_edit again in a minute for the result."}, nil
+	}
 	if len(report.Making) > 0 {
 		return object{"making": report.Making, "next": "These parts were recorded but had no edit of their own, so those are being made first. The project's edit follows by itself. Tell the person which are being made, then call make_edit again in a minute or two for the result."}, nil
 	}
@@ -317,7 +320,14 @@ func (a asker) editSaid(project string, report Edited, err error) (any, error) {
 			out["for_premiere"] = filepath.Join(p.Edit.Folder, p.Edit.File)
 		}
 		out["sound_only"] = p.Edit.SoundOnly
+		if len(report.Notes) > 0 {
+			out["notes"] = report.Notes
+		}
 		out["file"], out["next"] = filepath.Join(p.Edit.Folder, cmp.Or(fileFor(e, *p.Edit), p.Edit.File)), e.steps+" Or call open_edit, on the machine it is on, or premiere_open_edit to bring it into Premiere yourself."
+		if p.Edit.Premiere != "" {
+			out["file"], out["plain_timeline"] = filepath.Join(p.Edit.Folder, p.Edit.Premiere), filepath.Join(p.Edit.Folder, p.Edit.File)
+			out["next"] = "file is a finished Premiere project: each part is a timeline of its own, cut from its own multicam, and one more has them all in order. premiere_open_edit opens it, or the person can double-click it. plain_timeline is the same edit to import, if Premiere won't open the project, or for DaVinci Resolve."
+		}
 	}
 	return out, nil
 }

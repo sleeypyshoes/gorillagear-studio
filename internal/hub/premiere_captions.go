@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/sleeypyshoes/gorillagear-studio/internal/premiere"
+	"github.com/sleeypyshoes/gorillagear-studio/internal/projects"
 	"github.com/sleeypyshoes/gorillagear-studio/internal/shoots"
 )
 
@@ -187,7 +188,7 @@ const asMade = 2 * time.Minute
 // left alone.
 func justMade(project, shoot string) bool {
 	made, err := os.Stat(project)
-	if err != nil || !strings.EqualFold(filepath.Ext(project), ".prproj") || isThere(project[:len(project)-len(".prproj")]+".prlock") {
+	if err != nil || !strings.EqualFold(filepath.Ext(project), ".prproj") || openNow(project) {
 		return false
 	}
 	return slices.ContainsFunc(shoots.Timelines(shoot), func(file string) bool {
@@ -196,9 +197,27 @@ func justMade(project, shoot string) bool {
 	})
 }
 
+// openNow says whether Premiere has a project open, by the file it keeps beside it.
+func openNow(project string) bool {
+	return isThere(strings.TrimSuffix(project, filepath.Ext(project)) + ".prlock")
+}
+
+// asWritten says the same of the Premiere project of a project's whole edit, which was noted as soon as it was made.
+func asWritten(p projects.Shown, project string) bool {
+	made, err := os.Stat(project)
+	return err == nil && !openNow(project) && made.ModTime().UnixMilli() < p.Edit.At+5000
+}
+
+// withWords leaves out the timelines that others are cut from: subtitles there are of no use to anybody.
+func withWords(list []premiere.Timeline) []premiere.Timeline {
+	return slices.DeleteFunc(slices.Clone(list), func(t premiere.Timeline) bool {
+		return strings.HasSuffix(t.Name, " - Multicam") || strings.HasSuffix(t.Name, " - Everything in sync")
+	})
+}
+
 // captionShoot waits for a shoot's project to open, and gives its timelines their subtitles. It isn't saved: that is up to
 // the person, and until they do it gets them again the next time.
-func (h *Hub) captionShoot(ctx context.Context, file string) (brought, error) {
+func (h *Hub) captionShoot(ctx context.Context, file string, whole bool) (brought, error) {
 	open, err := h.onScreen(ctx, file)
 	if err != nil {
 		return brought{}, err
@@ -207,7 +226,11 @@ func (h *Hub) captionShoot(ctx context.Context, file string) (brought, error) {
 	if len(open.Timelines) == 0 {
 		return out, nil
 	}
-	list, lines, err := h.caption(ctx, open.Path, open.Timelines)
+	wanted := open.Timelines
+	if whole {
+		wanted = withWords(wanted)
+	}
+	list, lines, err := h.caption(ctx, open.Path, wanted)
 	out.lines, out.wrong = lines, err
 	own := []string{}
 	for _, c := range list {

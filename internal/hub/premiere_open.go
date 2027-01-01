@@ -37,6 +37,7 @@ type bringAsk struct {
 	project  string    // Studio's
 	edit     string    // the one on the page, when a person pressed the button
 	shoot    string    // the Premiere project of a single shoot, which has just been opened: it gets its subtitles
+	whole    bool      // that is a whole project's, with a timeline for each part
 	synced   *syncMade // what AnySync made of any footage, for an AI
 	video    string    // one of that edit's, only to be looked at
 	timeline string    // which that is
@@ -252,7 +253,7 @@ func (h *Hub) bringIn(ctx context.Context, b *bringing, who *asker) (brought, er
 		return brought{}, edits.Problem("Editing in Premiere is switched off. It’s in Settings, under Accounts and AI.")
 	}
 	if b.shoot != "" {
-		return h.captionShoot(ctx, b.shoot)
+		return h.captionShoot(ctx, b.shoot, b.whole)
 	}
 	if b.synced != nil {
 		return h.bringSynced(ctx, b, who)
@@ -276,6 +277,9 @@ func (h *Hub) bringIn(ctx context.Context, b *bringing, who *asker) (brought, er
 			return out, edits.Problem("No saved project is open in Premiere.")
 		}
 	} else {
+		if file := premiereMade(p); file != "" && h.opensMade(p, b, who != nil) {
+			return h.openMade(ctx, b, p, file, xml, who)
+		}
 		file, err := h.premiereFile(p)
 		if err != nil {
 			return out, err
@@ -403,6 +407,86 @@ func (h *Hub) bringIn(ctx context.Context, b *bringing, who *asker) (brought, er
 	if out.new { // so that it opens with the edit in it from now on
 		if err := h.premiere.Save(ctx, open.Path); err != nil {
 			log.Print("The new Premiere project wasn't saved: ", err)
+		}
+	}
+	return out, nil
+}
+
+// opensMade says whether the finished Premiere project of an edit is the one to open: until the person has one they work in, and
+// again when they ask for an edit that was made since.
+func (h *Hub) opensMade(p projects.Shown, b *bringing, ai bool) bool {
+	e, ok := h.edits.Of(p.ID)
+	if !ok || !workedIn(e) || !isThere(e.File) {
+		return true
+	}
+	return (b.again || ai) && e.Brought != nil && e.Brought.Made < p.Edit.At
+}
+
+// openMade opens a finished Premiere project that AnySync made of an edit. Nothing has to be brought in: it has the timelines already.
+func (h *Hub) openMade(ctx context.Context, b *bringing, p projects.Shown, file, xml string, who *asker) (brought, error) {
+	b.saying("Opening Premiere")
+	untouched := asWritten(p, file)
+	open, err := h.openPremiere(ctx, file)
+	if err != nil {
+		return brought{}, err
+	}
+	out := brought{project: open.Path, new: true, by: b.by}
+	for _, t := range open.Timelines {
+		if t.ID != "" {
+			out.timelines = append(out.timelines, t)
+		}
+	}
+	if len(out.timelines) == 0 {
+		return out, edits.Problem("Premiere opened “" + filepath.Base(file) + "”, but there is nothing in it. Choose File, Import there, and pick " + xml + ".")
+	}
+	out.main = mainOf(out.timelines, p.Name)
+	if i := slices.IndexFunc(out.timelines, func(t premiere.Timeline) bool { return t.Name == p.Name }); i >= 0 {
+		out.main = out.timelines[i]
+	}
+	if who != nil {
+		if err := h.mayWork(open.Path, ""); err != nil {
+			return out, err
+		}
+		who.copiesMu.Lock()
+		for _, t := range out.timelines {
+			who.copies = append(who.copies, workCopy{ai: who.who.ID, project: open.Path, timeline: t.ID})
+		}
+		who.copiesMu.Unlock()
+	}
+	note := func(e *edits.Edit) error {
+		e.Brought = &edits.Brought{File: filepath.Base(xml), Made: p.Edit.At, By: b.by}
+		for _, t := range out.timelines {
+			e.Brought.Timelines = append(e.Brought.Timelines, t.ID)
+		}
+		_, err := e.Add(edits.Long, out.main.Name, out.main.ID, out.main.Length)
+		return err
+	}
+	did := "Opened “" + short(filepath.Base(file), 60) + "” in Premiere"
+	if who != nil {
+		who.worked(worked{project: open.Path, studio: p.ID, what: did}, note)
+	} else if err := h.edits.Change(b.edit, func(e *edits.Edit) error {
+		e.File = open.Path
+		e.Did("", did, time.Now())
+		return note(e)
+	}); err != nil {
+		return out, err
+	} else {
+		h.redraw(b.edit)
+	}
+	if untouched { // Premiere can't say whether a timeline has subtitles, so one that was saved since is left as it is
+		b.saying("Adding the subtitles")
+		all := out.timelines
+		out.timelines = withWords(all)
+		h.captionBrought(ctx, open.Path, &out, who)
+		out.timelines = all
+	}
+	b.saying("Opening the timeline")
+	if err := h.premiere.Show(ctx, premiere.Place{Project: open.Path, Timeline: out.main.ID}); err != nil {
+		return out, err
+	}
+	if out.lines > 0 {
+		if err := h.premiere.Save(ctx, open.Path); err != nil {
+			log.Print("The Premiere project wasn't saved with its subtitles: ", err)
 		}
 	}
 	return out, nil

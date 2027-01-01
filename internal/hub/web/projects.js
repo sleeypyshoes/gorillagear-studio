@@ -327,9 +327,9 @@ function openBar(e, where, ui, here) {
   const wanted = e.sound_only ? [sound, 'premiere'] : ['premiere', 'resolve'];
   const open = here.folders ? all.filter((x) => wanted.includes(x.id) && has.includes(x.id) && able(x)).sort((a, b) => wanted.indexOf(a.id) - wanted.indexOf(b.id)) : [];
   const own = all.find((x) => x.session && able(x)), how = ui.opened || own || all.find((x) => x.id === 'premiere');
-  const file = own && !ui.opened ? e.session : e.file;
-  const said = ui.opened ? `${esc(ui.opened.editor)} is opening${ui.opened.steps ? `. ${esc(ui.opened.steps)}` : ' with your edit in it.'}` : `${esc(how.steps)}`;
-  const also = own && !ui.opened ? ` For Premiere there is ${esc(e.file)}, in the same folder.` : '';
+  const file = own && !ui.opened ? e.session : e.premiere || e.file;
+  const said = ui.opened ? `${esc(ui.opened.editor)} is opening${ui.opened.steps ? `. ${esc(ui.opened.steps)}` : ' with your edit in it.'}` : e.premiere && !own ? 'A finished Premiere project: every part has its own timeline and its own multicam, and one more has them all in order. Double-click it to open it' : `${esc(how.steps)}`;
+  const also = own && !ui.opened ? ` For Premiere there is ${esc(e.file)}, in the same folder.` : e.premiere && !own ? ` If Premiere won’t open it, import ${esc(e.file)} from the same folder: the same edit on one timeline.` : '';
   return `<section class="panel pj-bar"><div class="pj-words"><h2>${esc(ui.opened ? ui.opened.file : file)}</h2><p class="m" aria-live="polite">${said}${where}.${also}</p></div><div class="pj-buttons">${sync ? '<button class="b p" data-do="pjsync">Open in AnySync</button>' : ''}${open.map((x, i) => `<button class="b${i || sync ? '' : ' p'}" data-do="pjinto" data-in="${x.id}">Open in ${esc(x.name)}</button>`).join('')}${here.folders ? '<button class="b" data-do="pjshow">Show the folder</button>' : ''}</div></section>`;
 }
 
@@ -341,7 +341,7 @@ function editPage(project, data, ui, here) {
   const work = data.edits?.[project.id], going = work && !work.done;
   if (going) ui.made = { making: work.parts };
   const waited = ui.made?.making?.length > 0, just = waited ? (work?.done && !work.problem ? work.report : null) : ui.made;
-  const making = going ? `<section class="panel pj-bar" aria-live="polite"><div class="pj-words"><h2>Making the edit of ${esc(list(work.parts))} first</h2><p class="m">${work.parts.length === 1 ? 'It was' : 'They were'} recorded but not edited yet. The edit of the whole video follows by itself. You can carry on with something else.</p></div></section>` : '';
+  const making = going ? `<section class="panel pj-bar" aria-live="polite"><div class="pj-words"><h2>${work.whole ? 'Making your edit' : `Making the edit of ${esc(list(work.parts))} first`}</h2><p class="m">${work.whole ? 'AnySync is putting the parts together. It can take a few minutes.' : `${work.parts.length === 1 ? 'It was' : 'They were'} recorded but not edited yet. The edit of the whole video follows by itself.`} You can carry on with something else.</p></div></section>` : '';
   const failed = waited && work?.done && work.problem ? `<p class="pj-warn">${icon.warn}<span>${esc(work.problem)}</span></p>` : '';
   const busy = going ? [] : partsOf(project, (r) => ['working', 'queued'].includes(r.status));
   const wait = making + failed + (busy.length ? `<p class="pj-warn">${icon.warn}<span>${esc(list(busy.map((p) => p.name)))} ${busy.length === 1 ? 'is' : 'are'} still being worked on. It’s best to wait for that.</span></p>` : '');

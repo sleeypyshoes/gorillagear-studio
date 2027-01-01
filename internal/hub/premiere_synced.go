@@ -296,7 +296,7 @@ const errNoProject = edits.Problem("The Premiere project couldn’t be made. Is 
 
 // withCaptions adds the subtitles of a shoot filmed with PiPrompter. A shoot without them is still open, so nothing stops here.
 func (h *Hub) withCaptions(ctx context.Context, project string, out brought) (brought, error) {
-	got, err := h.captionShoot(ctx, project)
+	got, err := h.captionShoot(ctx, project, false)
 	out.lines, out.wrong = got.lines, got.wrong
 	return out, err
 }
