@@ -314,6 +314,9 @@ func (h *Hub) update(r *http.Request) error {
 	if h.rescue.busy() {
 		return problem(http.StatusConflict, busyRescuing)
 	}
+	if h.syncJobs.busy() {
+		return problem(http.StatusConflict, busySyncing)
+	}
 	if u.now.Doing != "" || u.settling {
 		return problem(http.StatusConflict, "An update is going in already.")
 	}
@@ -373,6 +376,9 @@ func (h *Hub) getAndRun(to release) error {
 	}
 	if h.rescue.busy() {
 		return errors.New(busyRescuing)
+	}
+	if h.syncJobs.busy() {
+		return errors.New(busySyncing)
 	}
 	if c := suite.CloseParts(context.Background(), h.Dir, h.Kind); len(c.Busy) > 0 {
 		return errors.New(StillBusy(c))

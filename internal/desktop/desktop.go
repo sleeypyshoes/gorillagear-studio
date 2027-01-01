@@ -2,8 +2,10 @@
 package desktop
 
 import (
+	"bufio"
 	"bytes"
 	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -50,6 +52,27 @@ func Last(name string, args ...string) (string, error) {
 		return "", err
 	}
 	return string(said[bytes.LastIndexByte(said, '\n')+1:]), nil
+}
+
+// Lines runs a program with no window and gives each line as it is written, until it has ended.
+func Lines(each func(string), name string, args ...string) error {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = filepath.Dir(name)
+	detach(cmd)
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	lines := bufio.NewScanner(out)
+	lines.Buffer(nil, 4<<20)
+	for lines.Scan() {
+		each(lines.Text())
+	}
+	io.Copy(io.Discard, out) // after a line that is too long, so that it can still end
+	return cmd.Wait()
 }
 
 // Run runs a program that may end this one, and waits for it otherwise.

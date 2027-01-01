@@ -16,7 +16,7 @@ import (
 // really shows the script.
 
 // asItIs are the tools that say how things are, so they open nothing.
-var asItIs = map[string]bool{"studio_status": true, "list_projects": true}
+var asItIs = map[string]bool{"studio_status": true, "list_projects": true, "sync_progress": true}
 
 type mayOpenKey struct{}
 

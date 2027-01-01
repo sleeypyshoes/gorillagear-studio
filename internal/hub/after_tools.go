@@ -26,7 +26,7 @@ func (a asker) afterTools() []mcp.Tool {
 				"read": whole("The number of the read, which check_recording calls take")}, Do: withArgs(a.chooseRead)},
 		{Name: "adjust_sync", Title: "Move a camera or a clip in a sync", Required: []string{"shoot", "what"},
 			Description: "Once a shoot is synced, move a whole camera or recorder, or one clip, by a set amount, and make AnySync's timelines again. Moving it back the same amount undoes it, and so does syncing again from the start. An editor that has the old timeline open keeps it: the new one has to be imported. This is AnySync's sync, not the edit PiPrompter makes.",
-			Input: object{"shoot": text("The shoot's key, from studio_status"), "what": text("The camera's or recorder's name in the sync, such as Wide, or a clip's file name, such as C0001.MP4"),
+			Input: object{"shoot": text(shootOrFolder), "what": text("The camera's or recorder's name in the sync, such as Wide, or a clip's file name, such as C0001.MP4"),
 				"frames": number("How many frames later. Less than 0 is earlier. Give this or seconds"), "seconds": number("How many seconds later. Less than 0 is earlier")}, Do: withArgs(a.adjustSync)},
 		{Name: "after_filming", Title: "Choose what happens after filming", Required: []string{"mode"},
 			Description: "Automatic copies the clips, makes the edit and uploads it by itself, for what is filmed from now on, so only when the person asks for it. Manual waits until they start each one.",
@@ -83,7 +83,7 @@ func (a asker) adjustSync(ctx context.Context, args struct {
 	if what == "" || (args.Frames == 0) == (args.Seconds == 0) {
 		return nil, mcp.Refusal("Say what to move, and how far: in frames or in seconds, not both.")
 	}
-	s, err := a.toSync(args.Shoot)
+	s, loose, err := a.toWorkOn(args.Shoot)
 	if err != nil {
 		return nil, err
 	}
@@ -93,6 +93,12 @@ func (a asker) adjustSync(ctx context.Context, args struct {
 	}
 	if older(app.Version, movesFrom) {
 		return nil, mcp.Refusal(fmt.Sprintf("AnySync %s on %s is too old for that: it needs %s or newer. Tell the person to update it there.", app.Version, a.name(), movesFrom))
+	}
+	if loose && older(app.Version, foldersFrom) {
+		return nil, tooOldForFolders(app.Version, a.name())
+	}
+	if a.syncJobs.has(s.Dir) {
+		return nil, errAtWork
 	}
 	made := lastSynced(s.Dir)
 	if made.IsZero() {
@@ -120,7 +126,11 @@ func (a asker) adjustSync(ctx context.Context, args struct {
 	done := make(chan answer, 1)
 	go func() {
 		var got answer
-		line, err := a.last(app.Launch[0], append(slices.Clone(app.Launch[1:]), "--sync", s.Dir, "--move", what+"="+strconv.FormatFloat(by, 'f', -1, 64)+unit)...)
+		with := append(slices.Clone(app.Launch[1:]), "--sync", s.Dir, "--move", what+"="+strconv.FormatFloat(by, 'f', -1, 64)+unit)
+		if loose {
+			with = append(with, "--keep")
+		}
+		line, err := a.last(app.Launch[0], with...)
 		if err != nil || json.Unmarshal([]byte(line), &got) != nil {
 			got = answer{Result: "stopped", Notes: []string{"AnySync couldn't be started."}}
 		}
@@ -143,7 +153,7 @@ func (a asker) adjustSync(ctx context.Context, args struct {
 		if got.Result == "stopped" {
 			return a.did(did, nil, mcp.Refusal("Nothing was moved. AnySync said: "+clean(strings.Join(got.Notes, " "))))
 		}
-		out := object{"moved": true, "next": "The new timelines are in the shoot's folder. An editor that has the old one open needs the new one imported."}
+		out := object{"moved": true, "next": "The new timelines are in its folder. An editor that has the old one open needs the new one imported."}
 		if len(got.Notes) > 0 {
 			out["notes"] = got.Notes
 		}
