@@ -72,6 +72,14 @@
         "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.55.0/MulticamViewer-Setup-0.55.0.exe",
         "sha256": "f997e15dc85e86d3eead30d430f6a68ec9cd5f52ecdee8f61d2103b126778a8f"
       },
+      "mac-apple": {
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.55.0/Multicam-0.55.0-mac-apple.dmg",
+        "sha256": "948eb631327471a5109863817d3359767be76f038cbab8da60cb6c14931d9efb"
+      },
+      "mac-intel": {
+        "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.55.0/Multicam-0.55.0-mac-intel.dmg",
+        "sha256": "bc2be60c7b2a5b48fccbb7b75cf519b77f537fa90a522bc8c9b4344ea77b1f8e"
+      },
       "source": {
         "url": "https://github.com/sleeypyshoes/multicam/releases/download/v0.55.0/multicam-ffmpeg-source.zip",
         "sha256": "505cb3ebf1b16d069e650e8dba1c651b56878fea15b28b6d1449c4f86445b9ca"
@@ -115,6 +123,10 @@
       "windows": {
         "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.29.0/AnySync-Setup-0.29.0.exe",
         "sha256": "4a999ec38649200ae85af8282f6513078ceaea6aef5de66402b1b6ea82f9a799"
+      },
+      "mac-apple": {
+        "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.29.0/AnySync-0.29.0-mac.dmg",
+        "sha256": "99c187be70f8174a33defcc19779e149f5dec8dd114999817d90195baec025b6"
       },
       "pi": {
         "url": "https://github.com/sleeypyshoes/AnySync/releases/download/v0.29.0/AnySync-0.29.0-pi.tar.gz",
