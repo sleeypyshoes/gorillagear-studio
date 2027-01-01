@@ -1,6 +1,18 @@
-## What's new in 0.44.0
+## What's new in 0.45.0
 
-**The 3D room builder is new.** The kit you can hire is now drawn as real models, in a crisp 16-bit look.
+**The Room page opens on the 3D room.** A **Map** left open from before no longer comes back by itself. Press **Map** and it's still there, with its turned view now called **At an angle**, so only the 3D room is called 3D.
+
+**Claude can sync any folder of footage**, not only what Studio filmed. Give it the folder's place on the machine, or several for a few days of filming. It can also make the **review video** with a timecode, for directors and producers, say how long is left, and stop if you ask. It won't take a whole drive or your whole home folder.
+
+**Fixed:** a button pressed the moment the Cameras page opened could do nothing.
+
+**Fixed:** a webcam's film and its live view no longer use the same picture at the same moment.
+
+Tried with automatic tests, made-up kit and made-up footage, not yet with a real shoot or in a real chat with Claude.
+
+It has PiPrompter 0.53.0, Multicam 0.55.0 and AnySync 0.29.0 inside.
+
+**New in 0.44.0:** **The 3D room builder is new.** The kit you can hire is now drawn as real models, in a crisp 16-bit look.
 
 - **Build a rig:** choose the camera, lens, gimbal or slider, stand and microphone, one row each. Microphones clip to people, cameras and a boom.
 - **Fill it** faces a shelf up close, to put things on it and light it row by row.
@@ -12,11 +24,7 @@
 
 **Rooms you've saved still open**, with everything where it was. The room's own lights start off, people have the new look, and a camera aimed at a person may point a few degrees differently, because it now lines up on their eyes.
 
-It works without a graphics card, but slowly. Tried in a browser with made-up kit, never yet with a real graphics card, by hand on Windows or a Mac, by touch, on a real shoot or with a real hire booking.
-
-It has PiPrompter 0.53.0, Multicam 0.54.0 and AnySync 0.28.1 inside.
-
-**New in 0.43.0:** **Use the cameras of your other devices.** In Cameras, press **Add a camera** to see those of the machines you're connected to, such as an iPad, a laptop's webcam or a webcam plugged into the Pi. The other device asks first, and shows when its camera is in use. What an iPad or webcam films comes over by itself. Both machines need this version, and an iPad needs the next version of its app.
+**New since 0.42.0:** **Use the cameras of your other devices.** In Cameras, press **Add a camera** to see those of the machines you're connected to, such as an iPad, a laptop's webcam or a webcam plugged into the Pi. The other device asks first, and shows when its camera is in use. What an iPad or webcam films comes over by itself. Both machines need this version, and an iPad needs the next version of its app.
 
 **Set up a shoot in your 3D room.** The Room page can show your real lights and cameras inside a room from the 3D room builder. Pick the room, and your whole plan is put down at once, matched to your kit by name. Press anything to turn, raise, tilt or move it, look through a camera with its real picture over the 3D view, and lock the shot in. Flash a light to see which one it is, make a look or a scene of the plan, and save the room as it really stood. Moving things here tells Studio where they are. Nothing real moves.
 
@@ -120,11 +128,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.44.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.45.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.44.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.44.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.45.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.45.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.44.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.44.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.44.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.45.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.45.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.45.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
