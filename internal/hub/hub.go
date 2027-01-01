@@ -159,6 +159,7 @@ type Hub struct {
 	carrying   sync.Mutex // held while the lists of settings are read and changed
 	syncMu     sync.Mutex
 	synced     map[string]time.Time // when AnySync was last asked to do a shoot
+	syncJobs   footageJobs          // the folders AnySync is working through for an AI
 	draftMu    sync.Mutex
 	draft      *plugins.Draft // the one being tried
 	draftID    string
@@ -172,6 +173,7 @@ type Hub struct {
 	// Replaced in tests.
 	start     func(name string, args ...string) error
 	last      func(name string, args ...string) (string, error)
+	lines     func(each func(string), name string, args ...string) error
 	networks  func() []net.Addr                               // the networks this machine is on
 	openPage  func(url, first string, fullscreen *bool) error // first: where it goes before that, if anywhere. nil: as last time
 	bringPage func(url, title string, browsers bool) bool     // brings its window that is open to the front
@@ -190,7 +192,7 @@ type Hub struct {
 func New(dir, kind, machine string) *Hub {
 	h := &Hub{Dir: dir, Kind: kind, Machine: machine,
 		guesses: guesses{now: time.Now}, askers: askers{now: time.Now},
-		start: desktop.Start, last: desktop.Last, openFile: desktop.File, openLink: desktop.Link, whereIs: whereIs, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
+		start: desktop.Start, last: desktop.Last, lines: desktop.Lines, openFile: desktop.File, openLink: desktop.Link, whereIs: whereIs, hasScreen: desktop.HasScreen, hasKiosk: desktop.HasKiosk,
 		networks: func() []net.Addr { a, _ := net.InterfaceAddrs(); return a }}
 	h.awayPort = AwayPort
 	h.Replaced, h.closed = make(chan struct{}), make(chan struct{})

@@ -93,6 +93,7 @@ func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 	list = append(list, h.editorTools(who)...)
 	list = append(list, h.soundTools(who)...)
 	list = append(list, h.rescueTools(who)...)
+	list = append(list, h.footageTools(who)...)
 	if !who.Does() {
 		return list
 	}
@@ -136,8 +137,8 @@ func (h *Hub) eachTool(who connect.AI) []mcp.Tool {
 				"sound_only": yesNo("For freestyle alone. true: this one recording is sound only, and Record stays as it is set. Leave it out to go by Record"),
 				"no_screen":  yesNo("For start and top. true: start even if no screen shows the script. Only when the person says that they don't need to see it, such as when they read from paper")}, Do: withArgs(ask.prompter)},
 		mcp.Tool{Name: "sync_shoot", Title: "Sync a shoot", Required: []string{"shoot"},
-			Description: "Have AnySync line up a shoot's footage and sound on this computer and write its timelines. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot. To move a camera or a clip by a set amount afterwards, use adjust_sync.",
-			Input:       object{"shoot": text("The shoot's key, from studio_status"), "again": yesNo("true: from the start, even if its sync is up to date. For one that came out wrong")}, Do: withArgs(ask.sync)},
+			Description: "Have AnySync line up footage and sound on this computer and write its timelines for Premiere, Resolve and Final Cut: one of Studio's own shoots, or any folder of footage, filmed with anything. A folder works best with one folder inside for each camera and each sound recorder. Its footage is never changed: the timelines go in a SYNCS folder in it, and a Premiere project in a Premiere folder, which is still empty, with the .xml to import, unless it is among the files sync_progress lists. So don't open AnySync's page for this. For a shoot PiPrompter is looking after, use work_on_session. It takes minutes: look again with get_shoot for a shoot, and sync_progress for a folder. Several folders can be asked for at once, such as one for each day, and are done one after the other. For the video for producers and directors, use make_review_video. To move a camera or a clip by a set amount afterwards, use adjust_sync.",
+			Input:       object{"shoot": text(shootOrFolder), "again": yesNo("true: from the start, even if its sync is up to date. For one that came out wrong")}, Do: withArgs(ask.sync)},
 		mcp.Tool{Name: "work_on_session", Title: "Work on a recording", Required: []string{"session", "what"}, Risky: true,
 			Description: "Have PiPrompter do the work on a session that comes after filming: copy the clips and make the edit, or that and the sync, or all of it and the upload. Only finish with an upload when the person asks for one.",
 			Input:       object{"session": text("The session's id, from list_sessions"), "what": pick("How far to go", "edit", "sync", "upload")}, Do: withArgs(ask.work)},
@@ -867,13 +868,19 @@ func (a asker) sync(ctx context.Context, args struct {
 	Shoot string `json:"shoot"`
 	Again bool   `json:"again"`
 }) (any, error) {
-	s, err := a.toSync(args.Shoot)
+	s, loose, err := a.toWorkOn(args.Shoot)
 	if err != nil {
 		return nil, err
 	}
 	var more []string
 	if args.Again {
 		more = []string{"--again"}
+	}
+	if loose {
+		return a.queueFootage(ctx, s, "Sync “"+short(s.Name, 60)+"”", false, more...)
+	}
+	if a.syncJobs.has(s.Dir) {
+		return nil, errAtWork
 	}
 	err = a.startSync(ctx, s, more...)
 	if errors.Is(err, errNoAnySync) || errors.Is(err, errJustSynced) {
