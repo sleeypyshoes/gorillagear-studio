@@ -7,6 +7,7 @@ import { copyActions, copyAsks, copyOffer, copyStep } from './copy-setup.js';
 import { tryKit } from './kit.js';
 import { addButton, addDevice } from './add-device.js';
 import { editorActions, editorDrawn, editorPage } from './editor.js';
+import './lent.js';
 import { askWhere, screensOf, showOn } from './where.js';
 import { deviceMenu, devices, door, hello, isPhone, kindOfMachine, lettingIn, lookingAt, nameOf, oldOnes, ownId, sent, studiosIn, joinedNow, typeOf, whichStudio, waitingOnes } from './letin.js';
 import { sendLinksOut } from './links.js';
@@ -127,6 +128,17 @@ async function refresh() {
   if (ui.page === 'projects') projectPages.looked();
   if (LISTS[ui.page] || ui.page === 'projects') (LISTS[ui.page] || scriptPages).looked().catch(() => {}); // the next time says what is wrong
 }
+
+// Another machine uses a camera of this one, or would like to (lent.js). Over the script there is a small picture of it too.
+window.Lent.start({
+  look: () => (here && !practising && !document.hidden ? call('/api/lending') : null),
+  answer: (what, id) => call('/api/lending', { do: what, id }),
+  picture: (camera) => `/api/lending/${encodeURIComponent(camera)}`,
+  shows: () => (!here ? {} : { ask: !recording(machines().find((m) => m.own)), line: false, picture: ui.page === 'prompter' && sectionOpen(ui) }),
+  where: () => { const m = !here || here.here ? null : machines().find((x) => x.own); return m ? (isPhone(m) ? `the ${m.label}` : m.name) : ''; },
+  theme: () => here?.theme || 'midnight',
+  changed: () => show(),
+});
 
 // The only thing a device sees before it is in.
 const askPin = (problem = '') => door({ el, call, refresh }, problem);
@@ -294,7 +306,7 @@ function show() {
   org.begin();
   const folders = updating ? '' : org.tree(); // drawn first: the page then says which lines it has
   draw(el, `${rail}${folders}<div class="stage" id="stage"><header class="top" style="flex:none"${section ? ' hidden' : ''}>${top}${statusBar(own.status, others(list))}<div class="tools">${tools}</div></header>
-<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${practising ? '' : troubleStrip(list, joinedNow(here, list), !!section && recording(own)) + copyAsks(here) + (here.here && !inSettings('copy') ? copyStep(here.copy) : '') + (ui.page === 'home' ? copyOffer(here.copy) : '')}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org, connector }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'rescue' ? rescuePage(rescuing, ui) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here, org }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector, projects }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
+${practising ? '' : window.Lent.strip()}<main class="main" id="${section ? 'section' : ui.page}">${lettingIn(waitingOnes(here, others(list)))}${practising ? '' : troubleStrip(list, joinedNow(here, list), !!section && recording(own)) + copyAsks(here) + (here.here && !inSettings('copy') ? copyStep(here.copy) : '') + (ui.page === 'home' ? copyOffer(here.copy) : '')}${asking(here, other)}${updating || (section ? sectionPage(section, ui, here) : ui.page === 'home' ? updateTile(here, ui) + home(list) : ui.page === 'projects' ? projectsPage({ data: projects, ui, here, linked: other?.machine, org, connector }) : LISTS[ui.page] ? LISTS[ui.page].html() : ui.page === 'rescue' ? rescuePage(rescuing, ui) : ui.page === 'podcast' ? podcastPage({ data: podcast, interview, ui, here }) : ui.page === 'editor' ? editorPage({ data: editing, ui, here, org }) : ui.page === 'clips' ? clipsPage(here) : ui.page === 'hire' ? hirePage() : settingsPage({ here, other, ui, picked: pair(list).includes(pickedOf(list)) ? pickedOf(list) : own, switcher: switcher(pair(list)), beside: list.filter((m) => m.beside), plugins, ai, connector, projects }))}</main><div id="frames"${section ? '' : ' hidden'}></div>
 <div class="notes" aria-live="polite">${ui.note ? `<div class="note">${ui.undo ? `<span>${esc(ui.note)}</span><button class="b" data-do="undo">${ui.undoes}</button>` : esc(ui.note)}</div>` : ''}</div>${strip}</div>${low}${updating ? '' : org.over() + (ui.page === 'home' ? deviceMenu(here, ui) : '')}${card}`);
   org.drawn();
   if (!updating) sectionsDrawn(ui, here, { call, show, settings });

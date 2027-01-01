@@ -55,9 +55,10 @@ const (
 	copyAfter    = "after"
 	copyAccounts = "accounts"
 	copyPlugins  = "plugins"
+	copyRooms    = "rooms"
 )
 
-var copyGroups = []string{copyCameras, copyAfter, copyAccounts, copyPlugins}
+var copyGroups = []string{copyCameras, copyAfter, copyAccounts, copyPlugins, copyRooms}
 
 // copyAsk is a machine that wants a copy, as the page of the one that gives it shows it.
 type copyAsk struct {
@@ -994,9 +995,11 @@ func (h *Hub) copyPutIn(ctx context.Context, theirName string, l luggage, peer s
 		got.Did = append(got.Did, "After filming is set as it is on "+theirName)
 	}
 	var accounts []string
-	added := 0
+	added, rooms := 0, 0
 	for _, item := range put {
-		if groupOf(item) == copyPlugins && was.Items[item] == nil {
+		if groupOf(item) == copyRooms {
+			rooms++
+		} else if groupOf(item) == copyPlugins && was.Items[item] == nil {
 			added++
 		} else if name := accountName(item, l.Items[item]); name != "" && !slices.Contains(accounts, name) {
 			accounts = append(accounts, name)
@@ -1024,6 +1027,9 @@ func (h *Hub) copyPutIn(ctx context.Context, theirName string, l luggage, peer s
 			}
 		}
 	}
+	if rooms > 0 {
+		got.Did = append(got.Did, plural(rooms, "3D room")+" from the room builder")
+	}
 	if added > 0 {
 		got.Did = append(got.Did, plural(added, "plug-in")+" added")
 		got.Left = append(got.Left, "Switch on the plug-ins you want here, in Settings, Plug-ins. What one may do is agreed to on each device.")
@@ -1036,7 +1042,7 @@ func (h *Hub) copyPutIn(ctx context.Context, theirName string, l luggage, peer s
 	return got, nil
 }
 
-var copyNames = map[string]string{copyCameras: "Cameras and lights", copyAfter: "After filming", copyAccounts: "Accounts and keys", copyPlugins: "Plug-ins"}
+var copyNames = map[string]string{copyCameras: "Cameras and lights", copyAfter: "After filming", copyAccounts: "Accounts and keys", copyPlugins: "Plug-ins", copyRooms: "3D rooms"}
 
 func noted(m map[string]string, group, why string) map[string]string {
 	if m == nil {

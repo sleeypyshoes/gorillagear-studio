@@ -462,8 +462,8 @@ func TestSyncingAShoot(t *testing.T) {
 	if said, ok := use(t, h, key, "sync_shoot", `{"shoot":"`+shoot+`"}`); ok || len(d.started) != 1 {
 		t.Error("twice at once", said)
 	}
-	if said, ok := use(t, h, key, "sync_shoot", `{"shoot":"/etc"}`); ok {
-		t.Error("a folder of its own choosing", said)
+	if said, ok := use(t, h, key, "sync_shoot", `{"shoot":"/etc"}`); ok || len(d.started) != 1 {
+		t.Error("one of the system's folders", said)
 	}
 }
 

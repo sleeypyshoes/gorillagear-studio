@@ -28,6 +28,15 @@ const padsFor = (app) => (app === 'multicam' && twoScreens() ? ALLOW.replace(' g
 /** Which frame a section shows. The prompter has two: its own screen, and the remote that runs it. */
 const frameName = (s, ui) => (s.app === 'piprompter' ? `piprompter-${ui.way}` : s.app);
 
+/** Whether the script goes to the other screen, where there are two: it does until this one is picked, and the last pick is kept. */
+const onOther = () => localStorage.getItem('script-screen') !== 'this';
+
+/** Which screen that is. The prompter counts the main one as 1. Its corner is at 0, but for a taskbar or a Dock. */
+function scriptScreen() {
+  const near = (n) => n >= 0 && n < 200, mine = near(window.screen.availLeft ?? 0) && near(window.screen.availTop ?? 0) ? 1 : 2;
+  return twoScreens() && onOther() ? 3 - mine : mine;
+}
+
 /** Whether the section on the page is there to be seen. */
 export const sectionOpen = (ui) => { const f = frames.get(frameName(sectionOf(ui.page), ui)); return !!f && f.state === 'open' && !!f.loaded; };
 
@@ -50,9 +59,8 @@ export function sectionPage(s, ui, here) {
   if (s.id === 'lights') return lightsBar('lights') + body;
   if (s.app !== 'piprompter' || !a?.installed) return body;
   const way = (id, name) => `<button data-do="way" data-to="${id}" aria-pressed="${ui.way === id}">${name}</button>`;
-  // The prompter counts the main screen as 1. Its corner is at 0, but for a taskbar or a Dock.
-  const near = (n) => n >= 0 && n < 200, mine = near(window.screen.availLeft ?? 0) && near(window.screen.availTop ?? 0) ? 1 : 2;
-  const screen = here.here ? `<button class="b" data-do="script" data-screen="${mine}">${icon.full}<span>Script full screen</span></button>${here.windows && window.screen.isExtended ? `<button class="b" data-do="script" data-screen="${3 - mine}">On the other screen</button>` : ''}` : '';
+  const other = here.windows && twoScreens() ? `<button class="b" data-do="script" data-swap="1">${onOther() ? 'On this screen' : 'On the other screen'}</button>` : '';
+  const screen = here.here ? `<button class="b" data-do="script">${icon.full}<span>Script full screen</span></button>${other}` : '';
   const where = `<button class="b" data-do="whereto">${icon.tablet || icon.full}<span>Choose screens</span></button>`;
   return `<div class="sec-bar"><div class="seg two-up" role="group" aria-label="Which one"><span class="thumb" style="transform:translateX(${ui.way === 'remote' ? 100 : 0}%)" aria-hidden="true"></span>${way('prompter', 'Prompter')}${way('remote', 'Remote')}</div><div class="opts">${where}${screen}</div></div>${body}`;
 }
@@ -96,6 +104,7 @@ addEventListener('message', (e) => {
 });
 
 let shown = '', went = '';
+let roomAt = ''; // where the 3D room is, for the Room page. A Pi's own screen has none: it is too much for it to draw
 /** Shows the one frame that belongs to the page, and tells each whether it is looked at: one that isn't can rest.
     ui.go is where in it to go, once. It waits until the frame can hear it. */
 function arrange(ui, loaded = false) {
@@ -103,7 +112,7 @@ function arrange(ui, loaded = false) {
   if (once || !s) ui.go = '';
   for (const [n, f] of frames) if (f.el) f.el.hidden = n !== name || f.state !== 'open';
   if (loaded || shown !== name || went !== go) {
-    for (const [n, f] of frames) tellFrame(f, n === name ? { shown: true, go, settings: true, links: linksOut() } : { shown: false });
+    for (const [n, f] of frames) tellFrame(f, n === name ? { shown: true, go, settings: true, links: linksOut(), room: roomAt } : { shown: false });
     if (!loaded && name) frames.get(name)?.el?.focus();
   }
   shown = name;
@@ -114,6 +123,7 @@ function arrange(ui, loaded = false) {
 export function sectionsDrawn(ui, here, tools) {
   toEntry = tools.settings;
   if (practising || !here) return;
+  roomAt = here.here && here.machine.kind === 'pi' ? '' : `/room/?for=shoot${here.hire ? '' : '&hire=0'}`;
   for (const [name, f] of frames) {
     const a = here.apps.find((x) => name.startsWith(x.id));
     if (f.state !== 'open') continue;
@@ -139,7 +149,8 @@ export const sectionActions = ({ ui, call, show, say, openApp }) => ({
   // phone there is only this screen: the prompter takes it over, and its Home button comes back.
   script: async (d) => {
     try {
-      const { url } = await call('/api/apps/piprompter/open', { mode: 'fullscreen', view: 'prompter', screen: Number(d.screen) });
+      if (d.swap) localStorage.setItem('script-screen', onOther() ? 'this' : 'other');
+      const { url } = await call('/api/apps/piprompter/open', { mode: 'fullscreen', view: 'prompter', screen: scriptScreen() });
       if (url) { visit(url); return; }
       ui.way = 'remote';
       drop('piprompter-prompter');

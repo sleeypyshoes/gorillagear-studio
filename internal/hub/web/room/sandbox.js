@@ -1,3 +1,8 @@
+import { hirePanel, SHOP } from "./hire.js";
+import { STOCK } from "./stock.js";
+import { rigged, rigBuilder, supportsOf, reach as zoomOf, looksLike, CROP, clips as fitsOn, clip as clipOn, under as underneath, lifts, LIFT as RIG_LIFT, low, covers, lensFor, SUPPORTS, BASES, GLASS, SOFTS, STOPS } from "./rig.js";
+import { tour } from "./guide.js";
+import { shootWith, sharp, blurAgain, blurLevel, blurHold } from "./lens.js";
 // Room builder sandbox: build a room like a game, then set up cameras and lights in it
 // and see each shot. A test before any of it goes into Studio.
 //
@@ -9,15 +14,24 @@
 
 import * as THREE from "./vendor/three.module.min.js";
 import { GLTFLoader } from "./vendor/loaders/GLTFLoader.js";
-import { ramp, flat, INK, FAINT, outlined, gearShape, LIGHTS, ROUND } from "./shapes.js";
-import { DUMMY, dummy, dummyReady, loadDummy, play, bend } from "./people.js";
+import { ramp, flat, INK, FAINT, outlined, gearShape, gimbalLift, LIGHTS, ROUND, KIT, KIT_SCALE } from "./shapes.js";
+import { rounds, rounded, edge } from "./furniture.js";
+import { sixteen, BITS } from "./bits.js";
+import { soften, sharpness, keepUp, grounded as blot } from "./look.js";
 import { FIGURES, pose as setPose, hang, act, topOf } from "./figures.js";
+import { studioNote } from "./studio-note.js";
+import { around as nearby, begin as crowdBegin, make as mannequin, cleanLook, drive as driveToy, poke as pokeToy } from "./crowd.js";
+import { openDresser } from "./dresser.js";
+import { EXAMPLES } from "./examples.js";
+import { ACTS, actOf } from "./acts.js";
 
 // What this copy of the page has is written on <html>: which tunes (data-tunes), the person's own studio
 // model (data-studio), and where Back goes when the page is part of Studio (data-back).
 const HAS = document.documentElement.dataset;
 // Studio has one switch for every link to hire. With it off, the page that opens this one says so, and nothing here speaks of hire.
 if (new URLSearchParams(location.search).get("hire") === "0") HAS.hire = "off";
+// On Studio's Room page this page is only the room, with the real kit in it (shoot.js): nothing is built, kept, played or won there.
+const SHOOT = HAS.use === "shoot", hook = {};
 // A copy made as one file carries its models and sounds inside itself, and asset() finds them there.
 const asset = (path) => (window.ROOM_FILES && window.ROOM_FILES[path]) || path;
 THREE.DefaultLoadingManager.setURLModifier(asset);
@@ -30,6 +44,7 @@ const rad = THREE.MathUtils.degToRad, deg = THREE.MathUtils.radToDeg;
 const KINDS = {
   "camera": ["Camera on a tripod", "", 0.7, 0.7, 1.4, 0, "#22212b"],
   "light": ["Light on a stand", "", 0.7, 0.7, 1.8, 0, "#ffe2b0"],
+  "support": ["Tripod", "", 0.7, 0.7, 1.3, 0, "#b9b5c9"],
   "person": ["Person", "", 0.5, 0.35, 1.7, 0, "#8b6cf0"],
   "sofa": ["Sofa", "loungeSofa", 1.9, 0.85, 0.8, 0, "#6d7f96"],
   "corner sofa": ["Corner sofa", "loungeSofaCorner", 2.2, 2.2, 0.8, 0, "#6d7f96"],
@@ -38,6 +53,7 @@ const KINDS = {
   "desk chair": ["Desk chair", "chairDesk", 0.6, 0.6, 0.95, 0, "#4c5563"],
   "bed": ["Bed", "bedDouble", 1.6, 2.0, 0.6, 0, "#b9b3c9"],
   "desk": ["Desk", "desk", 1.4, 0.7, 0.75, 0, "#8a6f52"],
+  "corner desk": ["Corner desk", "", 1.6, 1.6, 0.75, 0, "#8a6f52"],
   "table": ["Table", "table", 1.6, 0.9, 0.75, 0, "#8a6f52"],
   "coffee table": ["Coffee table", "tableCoffee", 1.0, 0.6, 0.4, 0, "#8a6f52"],
   "round table": ["Round table", "tableRound", 0.9, 0.9, 0.75, 0, "#8a6f52"],
@@ -52,6 +68,13 @@ const KINDS = {
   "table lamp": ["Table lamp", "lampRoundTable", 0.25, 0.25, 0.45, 0.75, "#d9cfae"],
   "small plant": ["Small plant", "plantSmall1", 0.25, 0.25, 0.35, 0.75, "#4f8a55"],
   "books": ["Books", "books", 0.25, 0.15, 0.2, 0.75, "#a0584f"],
+  "trophy": ["Trophy", "", 0.14, 0.14, 0.28, 0.75, "#f4c553"],
+  "rubber duck": ["Rubber duck", "", 0.17, 0.13, 0.16, 0.75, "#f4c553"],
+  "toy robot": ["Toy robot", "", 0.17, 0.12, 0.27, 0.75, "#6f9bc4"],
+  "cactus": ["Cactus", "", 0.16, 0.16, 0.27, 0.75, "#4aa377"],
+  "bananas": ["Bananas", "", 0.24, 0.15, 0.12, 0.75, "#f4c553"],
+  "clapperboard": ["Clapperboard", "", 0.28, 0.07, 0.24, 0.75, "#2b2937"],
+  "globe": ["Globe", "", 0.2, 0.2, 0.28, 0.75, "#6f9bc4"],
   "speaker": ["Speaker", "speaker", 0.25, 0.25, 1.0, 0, "#2c2c34"],
   "floor lamp": ["Floor lamp", "lampRoundFloor", 0.35, 0.35, 1.6, 0, "#d9cfae"],
   "led strip": ["LED strip", "", 1.0, 0.03, 0.03, 0, "#a05bff"],
@@ -66,80 +89,112 @@ const KINDS = {
 // GORILLAGEAR's own kit, which can be hired: [name, pounds a day, its page], as on gorillagear.uk on 29 December 2026.
 const HIRE_SITE = "https://gorillagear.uk/", HIRE_AT = "29 December";
 const HIRE = {
-  a7iv: ["Sony A7 IV", 35, "sony-a7iv-body-kit"],
-  a7iii: ["Sony A7 III", 25, "sony-a7-iii-body-24-2mp-full-frame-sony-e"],
-  fx30: ["Sony FX30", 28, "sony-fx30-body-kit"],
-  action5: ["DJI Osmo Action 5 Pro", 20, "dji-osmo-action-5-pro"],
-  rs4: ["DJI RS 4 gimbal", 20, "dji-rs-4-gimbal-with-briefcase-handle"],
-  shark: ["iFootage Shark Slider Nano II", 25, "ifootage-shark-slider-nano-ii-460"],
-  tribex: ["SmallRig TRIBEX II tripod", 15, "smallrig-tribex-ii-carbon-fibre-tripod-with-fluid-head"],
-  boom: ["Pixapro boom arm with stand", 6, "pixapro-boom-arm-66-160cm-with-light-stand"],
-  stand: ["Soonpho 2 m light stand", 5, "soonpho-200cm-aluminium-light-stand"],
-  softbox: ["SmallRig RA-D60 softbox", 4, "smallrig-ra-d60-mini-parabolic-softbox"],
-  rc100c: ["SmallRig RC 100C colour light", 25, "smallrig-rc-100c-rgb-led-light"],
-  rc100b: ["SmallRig RC 100B light", 20, "smallrig-rc-100b-bi-colour-led-light"],
-  rc100cKit: ["SmallRig RC 100C with softbox and stand", 35, "smallrig-rc-100c-rgb-light-softbox-and-stand-bundle"],
-  rc100bKit: ["SmallRig RC 100B with softbox and stand", 30, "smallrig-rc-100b-light-softbox-and-stand-bundle"],
-  mtpro: ["Aputure MT Pro tube light", 10, "aputure-mt-pro-rgb-tube-light"],
-  lens1625: ["Sony FE 16-25mm F2.8 G lens", 25, "sony-fe-16-25mm-f2-8-g"],
-  lens2450: ["Sony FE 24-50mm F2.8 G lens", 25, "sony-fe-24-50mm-f2-8-g"],
-  lens35: ["Sigma 35mm F1.4 Art lens", 20, "sigma-35mm-f1-4-dg-dn-art-sony-e-mount"],
-  lens70200: ["Sony FE 70-200mm F4 G II lens", 25, "sony-fe-70-200mm-f4-macro-g-oss-ii"],
-  prompter: ["Teleprompter kit with 14-inch screen", 75, "teleprompter-kit-prompter-and-14-inch-screen"],
+  a7iv: ["Sony A7 IV", 35, "sony-a7iv-body-kit", 3628],
+  a7iii: ["Sony A7 III", 25, "sony-a7-iii-body-24-2mp-full-frame-sony-e", 5184],
+  fx30: ["Sony FX30", 28, "sony-fx30-body-kit", 4802],
+  action5: ["DJI Osmo Action 5 Pro", 20, "dji-osmo-action-5-pro", 3613],
+  rs4: ["DJI RS 4 gimbal", 20, "dji-rs-4-gimbal-with-briefcase-handle", 3653],
+  shark: ["iFootage Shark Slider Nano II", 25, "ifootage-shark-slider-nano-ii-460", 3655],
+  tribex: ["SmallRig TRIBEX II tripod", 15, "smallrig-tribex-ii-carbon-fibre-tripod-with-fluid-head", 3651],
+  boom: ["Pixapro boom arm with stand", 6, "pixapro-boom-arm-66-160cm-with-light-stand", 4446],
+  stand: ["Soonpho 2 m light stand", 5, "soonpho-200cm-aluminium-light-stand", 5116],
+  softbox: ["SmallRig RA-D60 softbox", 4, "smallrig-ra-d60-mini-parabolic-softbox", 3640],
+  rc100c: ["SmallRig RC 100C colour light", 25, "smallrig-rc-100c-rgb-led-light", 4749],
+  rc100b: ["SmallRig RC 100B light", 20, "smallrig-rc-100b-bi-colour-led-light", 4428],
+  rc100cKit: ["SmallRig RC 100C with softbox and stand", 35, "smallrig-rc-100c-rgb-light-softbox-and-stand-bundle", 4751],
+  rc100bKit: ["SmallRig RC 100B with softbox and stand", 30, "smallrig-rc-100b-light-softbox-and-stand-bundle", 4627],
+  mtpro: ["Aputure MT Pro tube light", 10, "aputure-mt-pro-rgb-tube-light", 3632],
+  lens1625: ["Sony FE 16-25mm F2.8 G lens", 25, "sony-fe-16-25mm-f2-8-g", 3620],
+  lens2450: ["Sony FE 24-50mm F2.8 G lens", 25, "sony-fe-24-50mm-f2-8-g", 3621],
+  lens35: ["Sigma 35mm F1.4 Art lens", 20, "sigma-35mm-f1-4-dg-dn-art-sony-e-mount", 4725],
+  lens70200: ["Sony FE 70-200mm F4 G II lens", 25, "sony-fe-70-200mm-f4-macro-g-oss-ii", 3619],
+  prompter: ["Teleprompter kit with 14-inch screen", 75, "teleprompter-kit-prompter-and-14-inch-screen", 5359],
 };
-const HIRE_CAMS = ["a7iv", "a7iii", "fx30", "action5"], HIRE_LIGHTS = ["rc100c", "rc100b", "mtpro"];
+HIRE.standA = ["K&F 2 m light stand", 5, "kf-concept-2m-light-stand-with-ball-head-a", 5114];
+HIRE.standB = ["K&F 2 m light stand, second", 5, "kf-concept-2m-light-stand-with-ball-head-b", 5115];
+HIRE.ps30 = ["Ambitful PS30 softbox", 3, "ambitful-ps30-30cm-bowens-softbox", 3641];
+HIRE.ls285 = ["Soonpho stand with boom pole", 8, "soonpho-ls285c-270cm-carbon-fibre-light-stand-with-boom-pole", 4727];
+HIRE.treeroot = ["Ulanzi TreeRoot travel tripod", 10, "ulanzi-falcam-treeroot-carbon-fibre-travel-tripod", 4780];
+HIRE.osmo360 = ["DJI Osmo 360", 25, "dji-osmo-360", 4722]; HIRE.x5 = ["Insta360 X5", 25, "insta360-x5", 4654];
+HIRE.standC = ["Soonpho 2 m carbon light stand", 6, "soonpho-200cm-carbon-fibre-light-stand", 5117];
+HIRE.stand220 = ["Neewer 2.2 m carbon light stand", 6, "neewer-carbon-fibre-light-stand-220cm", 3642];
+HIRE.stand300 = ["Ambitful 3 m wheeled light stand", 8, "ambitful-as-300-300cm-stainless-steel-wheeled-light-stand", 5148];
+HIRE.lens11 = ["Sony E 11mm F1.8 lens", 15, "sony-e-11mm-f1-8-aps-c", 4804];
+HIRE.lens1770 = ["Tamron 17-70mm F2.8 lens", 15, "tamron-17-70mm-f2-8-di-iii-a-vc-rxd-sony-e-aps-c", 4806];
+HIRE.fs40 = ["Ambitful FS40 softbox", 4, "ambitful-fs40-40cm-softbox-with-honeycomb-grid", 4747];
+const HIRE_CAMS = ["a7iv", "a7iii", "fx30", "action5", "osmo360", "x5"], OWN_LENS = ["action5", "osmo360", "x5"], HIRE_LIGHTS = ["rc100c", "rc100b", "mtpro"];
 // Everything from GORILLAGEAR that one piece stands for: the camera with its lens and what it stands on, a light
 // with its softbox and stand. A camera of your own on GORILLAGEAR's teleprompter counts for the teleprompter.
 function hireOf(p) {
   const out = [];
   if (p.kind === "camera") {
-    if (p.hire) {
-      out.push(p.hire);
-      if (p.hire !== "action5") out.push(p.lens === 35 ? "lens35" : p.lens < 24 ? "lens1625" : p.lens <= 60 ? "lens2450" : "lens70200");
-      if (p.mount === "gimbal") out.push("rs4"); else if (p.mount === "slider") out.push("shark", "tribex"); else if (p.mount === "boom") out.push("boom"); else if (p.mount === "tripod") out.push("tribex");
-    }
+    if (p.hire) out.push(p.hire);
+    if (p.glass) out.push(p.glass);
     if (p.prompter) out.push("prompter");
-  } else if (p.kind === "light" && p.hire) {
-    const soft = p.type === "softbox";
-    if (p.hire !== "mtpro" && soft && p.stand === "floor") out.push(`${p.hire}Kit`);
-    else {
-      out.push(p.hire);
-      if (p.hire !== "mtpro") { if (soft) out.push("softbox"); if (p.stand === "floor") out.push("stand"); else if (p.stand === "boom") out.push("boom"); }
-    }
+  } else if (p.kind === "block" && p.hire) out.push(p.hire);
+  else if (p.kind === "light") {
+    if (p.hire) out.push(p.baseKit === "kit" ? `${p.hire}Kit` : p.hire);
+    if (p.soft && p.baseKit !== "kit") out.push(p.soft);
   }
+  if (GEAR[p.kind] || p.kind === "support") out.push(...supportsOf(p));
   return out;
 }
+// The same, with a bundle as the things inside it: there is one of each.
+const things = (p) => hireOf(p).flatMap((k) => SHOP.parts[k] || [k]);
+const usedBy = (k, not = 0) => state.pieces.some((q) => q.id !== not && !(state.carry && q === chosen() && q.id !== not) && things(q).includes(k));
+const oneOf = (m) => (m?.prompter ? "prompter" : m?.hire || m?.baseKit || (SUPPORTS[m?.slider] && m.slider) || (SUPPORTS[m?.gimbal] && m.gimbal) || "");
 const pounds = (n) => `£${n}`;
 const hireSum = (keys) => keys.reduce((sum, k) => sum + HIRE[k][1], 0);
 
+// Today's price for what we know, and everything else on the shop's shelves as a case of kit that can stand in the room.
+// What the shop no longer has can't be picked.
+const KNOWN = new Map(Object.entries(HIRE).map(([k, h]) => [h[3], k])), IN_STOCK = new Set();
+const MORE = { 24: "Sound", 22: "Lenses", 152: "Stands and tripods", 168: "Gimbals and sliders", 23: "Flashes and more", 205: "Softboxes", 44: "Batteries and cards", 206: "Monitors", 150: "Action camera extras", 18: "Other cameras", 151: "Drones", 25: "Bags" };
+const MORE_ORDER = { "Lenses": 1, "Gimbals and sliders": 1, "Stands and tripods": 1, "Softboxes": 1, "Flashes and more": 1, "Monitors": 1, "Batteries and cards": 1, "Other cameras": 1, "Drones": 1, "Bags": 1, "Action camera extras": 1 };
+const CASES = {};
+// The shop's names say everything. Here: what it is, in at most 40 letters, cut between words.
+function short(name) { const s = name.replace(/ \((?![AB]\))[^)]*\)/g, ""); return s.length <= 40 ? s : s.slice(0, 41).replace(/ [^ ]*$/, "").replace(/ (with|and|for|from)$/, ""); }
+for (const [id, name, rate, page, cats] of STOCK) {
+  const k = KNOWN.get(id) || `s${id}`;
+  if (KNOWN.has(id)) HIRE[k][1] = rate; else HIRE[k] = [short(name), rate, page, id];
+  IN_STOCK.add(k);
+  if (SUPPORTS[k] || cats.includes(163) || HIRE_CAMS.includes(k) || HIRE_LIGHTS.includes(k)) continue;
+  const at = MORE[cats.find((c) => MORE[c])] || "Flashes and more";
+  (CASES[at] ||= []).push(["block", short(name), { hire: k, w: 0.4, d: 0.28, h: 0.24, colour: "#4b4b57" }]);
+}
+// One of GORILLAGEAR's supports with nothing on it.
+function loose(k) { const [part, base] = SUPPORTS[k]; return part === "base" ? { base, baseKit: k, h: { tripod: 1.3, stand: 1.7, boom: 2 }[base] } : { base: "none", [part]: k }; }
+const stockCam = (k, label, more) => ["camera", label, { hire: k, ...more }], stockLamp = (k, label, more) => ["light", label, { hire: k, ...more }];
+// The shelf under the room: [heading, what GORILLAGEAR has, plain pieces]. One heading shows at a time.
 const SHELF = [
-  ["GORILLAGEAR kit", [["camera", "Sony A7 IV", { hire: "a7iv" }], ["camera", "Sony A7 III", { hire: "a7iii" }], ["camera", "Sony FX30", { hire: "fx30" }], ["camera", "Osmo Action 5 Pro", { hire: "action5", lens: 16, h: 1.2 }],
-    ["camera", "A7 IV on the RS 4 gimbal", { hire: "a7iv", mount: "gimbal" }], ["camera", "A7 IV on the Shark Slider", { hire: "a7iv", mount: "slider" }], ["camera", "A7 IV with the teleprompter", { hire: "a7iv", prompter: true }],
-    ["light", "RC 100C with softbox", { hire: "rc100c", type: "softbox" }], ["light", "RC 100B with softbox", { hire: "rc100b", type: "softbox" }], ["light", "RC 100C on a boom arm", { hire: "rc100c", type: "softbox", stand: "boom", h: 2.1, tilt: -40 }],
-    ["light", "MT Pro tube light", { hire: "mtpro", type: "tube", h: 0.17, power: 60 }]]],
-  ["Filming", [["camera", "Camera"], ["camera", "Camera on a gimbal", { mount: "gimbal" }], ["camera", "Camera on a slider", { mount: "slider" }], ["camera", "Camera on a boom arm", { mount: "boom", h: 2.1, tilt: -35 }], ["light", "Softbox light", { type: "softbox" }], ["light", "Light on a boom arm", { type: "softbox", stand: "boom", h: 2.1 }], ["light", "Spotlight", { type: "cob" }], ["light", "Lantern light", { type: "lantern" }],
-    ["light", "LED panel", { type: "panel" }], ["light", "Tube light", { type: "tube", h: 0.17, power: 60 }], ["person", "Person"]]],
-  ["Seats", [["sofa"], ["corner sofa"], ["armchair"], ["chair"], ["desk chair"], ["bed"]]],
-  ["Tables", [["desk"], ["table"], ["coffee table"], ["round table"], ["bedside"]]],
-  ["Storage", [["shelving"], ["shelving", "Shelves with LED strips", { led: "shelves" }], ["shelves"], ["cabinet"], ["tv unit"]]],
-  ["On top", [["tv"], ["monitor"], ["keyboard"], ["table lamp"], ["small plant"], ["books"], ["speaker"]]],
-  ["Around", [["led strip"], ["floor lamp"], ["plant"], ["rug"], ["round rug"], ["block"]]],
+  ["Cameras", [stockCam("a7iv", "Sony A7 IV"), stockCam("a7iii", "Sony A7 III"), stockCam("fx30", "Sony FX30"), stockCam("action5", "Osmo Action 5 Pro", { lens: 16, h: 1.2 }), stockCam("osmo360", "DJI Osmo 360", { lens: 12, h: 1.2 }), stockCam("x5", "Insta360 X5", { lens: 12, h: 1.2 }), ["camera", "Teleprompter", { prompter: true, lens: 50 }]],
+    [["camera", "Camera"]]],
+  ["Lights", [stockLamp("rc100c", "RC 100C, any colour", { type: "softbox" }), stockLamp("rc100b", "RC 100B, white", { type: "softbox" }), stockLamp("mtpro", "MT Pro tube", { type: "tube", h: 0.17, power: 60 })],
+    [["light", "Softbox", { type: "softbox" }], ["light", "Spotlight", { type: "cob" }], ["light", "Lantern", { type: "lantern" }], ["light", "LED panel", { type: "panel" }], ["light", "Tube light", { type: "tube", h: 0.17, power: 60 }], ["led strip"], ["floor lamp"], ["table lamp"]]],
+  ["Stands and sliders", Object.keys(SUPPORTS).map((k) => ["support", { tribex: "TRIBEX II tripod", treeroot: "TreeRoot travel tripod", shark: "Shark Slider Nano II", rs4: "DJI RS 4 gimbal", boom: "Pixapro boom stand", ls285: "Soonpho boom stand", stand: "Soonpho 2 m stand", standA: "K&F 2 m stand, A", standB: "K&F 2 m stand, B", standC: "Soonpho carbon stand", stand220: "Neewer 2.2 m stand", stand300: "Ambitful 3 m stand" }[k], loose(k)]),
+    [["support", "Tripod", { base: "tripod" }], ["support", "Light stand", { base: "stand", h: 1.7 }], ["support", "Boom stand", { base: "boom", h: 2 }], ["support", "Slider", { base: "none", slider: "any" }], ["support", "Gimbal", { base: "none", gimbal: "any" }]]],
+  ["Sound", CASES.Sound || [], [["speaker"]]],
+  ["People", [], [["person", "Person"]]],
+  ["Furniture", [], [["sofa"], ["corner sofa"], ["armchair"], ["chair"], ["desk chair"], ["bed"], ["desk"], ["corner desk"], ["table"], ["coffee table"], ["round table"], ["bedside"], ["shelving"], ["shelves"], ["cabinet"], ["tv unit"]]],
+  ["Decor", [], [["tv"], ["monitor"], ["keyboard"], ["small plant"], ["plant"], ["books"], ["rug"], ["round rug"], ["block", "Stage", { w: 3, d: 2, h: 0.4 }], ["block"]]],
+  ["Collectibles", [], [["trophy"], ["rubber duck"], ["toy robot"], ["cactus"], ["bananas"], ["clapperboard"], ["globe"]]],
+  ["More kit", Object.keys(MORE_ORDER).flatMap((k) => CASES[k] || []), []],
 ];
 const GEAR = { camera: true, light: true };
+const COLLECT = ["trophy", "rubber duck", "toy robot", "cactus", "bananas", "clapperboard", "globe"];
+let dressing = 0, dressFrom = [0, 1], dressTop = false;   // the furniture being filled close up, by its id, and which way it is looked at from
 // Where what a camera points at sits in its shot: "thirds" chooses for itself, the rest name a row (top, middle,
 // bottom) and a column (left, centre, right) of the thirds.
 const FRAMES = ["thirds", "tl", "tc", "tr", "ml", "mc", "mr", "bl", "bc", "br"];
 const OLD_FRAMES = { left: "tl", right: "tr", top: "tc", centre: "mc" };
 const FRAME_SAYS = { thirds: "Auto", tl: "Top left", tc: "Top middle", tr: "Top right", ml: "Middle left", mc: "Dead centre", mr: "Middle right", bl: "Bottom left", bc: "Bottom middle", br: "Bottom right" };
-const STANDS = ["floor", "boom", "ceiling"];
 // The colours to click for a person, a rug or a piece of furniture.
 const COLOURS = [["#8b6cf0", "Purple"], ["#4a7dff", "Blue"], ["#2fb5c4", "Teal"], ["#3fae6a", "Green"], ["#e8c23a", "Yellow"], ["#f08a3c", "Orange"], ["#e0524a", "Red"], ["#ec6fa8", "Pink"],
   ["#f2efe6", "White"], ["#a9a9b3", "Grey"], ["#4b4b57", "Charcoal"], ["#22212b", "Black"], ["#8a5a3b", "Brown"], ["#d8b48a", "Sand"]];
-const MOUNTS = { tripod: "Camera", gimbal: "Camera on a gimbal", slider: "Camera on a slider", boom: "Camera on a boom arm", ceiling: "Camera on the ceiling" };
 const SEATS = /\b(sofa|settee|couch|armchair|chair|stool|bench|bed|seat)s?\b/i;
 // Cameras, lights and people still move when the furniture is locked.
-const free = (p) => !!GEAR[p.kind] || p.kind === "person";
-const fixed = (p) => (state.lock && !free(p)) || (state.lockLights && p.kind === "light") || (state.lockCams && p.kind === "camera");
+const free = (p) => !!GEAR[p.kind] || p.kind === "support" || p.kind === "person";
+const fixed = (p) => (SHOOT ? !hook.real?.(p) : state.lock && !free(p)) || (state.lockLights && p.kind === "light") || (state.lockCams && p.kind === "camera");
 // The three locks: what is kept in state, its tick above the room, and how to say it.
 const LOCKS = { lock: ["lock", "furniture", "is", "it"], lockLights: ["lock-lights", "lights", "are", "them"], lockCams: ["lock-cams", "cameras", "are", "them"] };
 const lockOf = (p) => LOCKS[p.kind === "light" ? "lockLights" : p.kind === "camera" ? "lockCams" : "lock"];
@@ -148,9 +203,10 @@ const lockedSays = (p, to) => { const [, what, be, it] = lockOf(p); return `The 
 const state = {
   room: { w: 10, d: 5, h: 4 }, pieces: [], sel: -1,
   view: "angle", back: "angle", angle: Math.PI / 4, tilt: Math.atan2(42.4, 60), side: 0, zoom: 1, pan: { x: 0, y: 0 },
-  carry: false, held: 0, live: 0, lock: false, lockLights: false, lockCams: false, dim: 45, naming: false, runs: new Map(),
+  carry: false, held: 0, live: 0, lock: false, lockLights: false, lockCams: false, dim: 0, naming: false, runs: new Map(),
   hand: 0,     // the piece the pointer has hold of, moved yet or not
   framing: 0,  // the camera whose framing grid is up
+  open: 0,     // the piece whose sliders and dials are showing: shut again for each newly chosen piece
   more: new Set(),   // the ids of every piece chosen, when more than one is: they move, turn and go together
   adding: false,     // "Pick more" is on: a click adds a piece to those chosen
   aiming: 0,   // the camera or light that is waiting for you to click what it should point at
@@ -222,12 +278,20 @@ const boardOf = (p) => Math.min(0.03, p.w / 8, p.h / 8);
 const levelsOf = (p) => { const t = boardOf(p), foot = Math.min(0.05, p.h / 6); return Array.from({ length: p.shelves + 1 }, (_, i) => foot + t + (p.h - t - foot) * i / p.shelves); };
 const shine = (colour, power) => `#${new THREE.Color(colour).multiplyScalar(0.55 + 0.45 * power / 100).getHexString()}`;
 // The pieces that glow with LEDs, in order: only the first eight light the room, the rest just glow.
+// A table lamp or a floor lamp: it switches on and off, and the first four that are on light the room. The rest only glow.
+const isLamp = (p) => p.kind === "table lamp" || p.kind === "floor lamp";
+const switches = (p) => p.kind === "light" || p.kind === "led strip" || isLamp(p);
+const lampLit = (p) => isLamp(p) && p.on && !p.file;
+const lampShines = (p) => lampLit(p) && state.pieces.filter(lampLit).indexOf(p) < 4;
+function flick(p) { p.on = !p.on; sfx("light-switch-click"); mark(); draw(); }
 const ledLit = (p) => (p.kind === "shelving" && p.led !== "none") || (p.kind === "led strip" && p.on);
 const ledShines = (p) => ledLit(p) && state.pieces.filter(ledLit).indexOf(p) < 8;
 
+// The hire kit that is a set of mics: two clip-on ones and a receiver, or a shotgun mic for a camera or a boom.
+const MIC_SETS = { s3609: "clip", s4959: "clip", s3611: "clip", s4671: "shotgun" };
 function piece(kind, more = {}) {
   if (!KINDS[kind]) kind = "block";
-  const k = KINDS[kind], r = state.room, gear = GEAR[kind], fine = free({ kind }) ? 1 : 15;
+  const k = KINDS[kind], r = state.room, gear = GEAR[kind], fine = 1;
   const p = {
     id: Number.isInteger(more.id) && more.id > 0 ? more.id : 0,
     kind,
@@ -240,10 +304,15 @@ function piece(kind, more = {}) {
     born: 0,
   };
   if (gear) { p.tilt = Math.round(num(more.tilt, -90, 60, kind === "light" ? -15 : 0)); p.at = Number.isInteger(more.at) ? more.at : 0; }
+  // A mic from a wireless set that is on this piece, and a camera's receiver: the set's piece id.
+  if (Number.isInteger(more.mic) && more.mic > 0 && ["person", "camera", "support"].includes(kind)) p.mic = more.mic;
+  if (Number.isInteger(more.rx) && more.rx > 0 && kind === "camera") p.rx = more.rx;
+  // A mic picked in Build a rig: its set joins the room when the rig is put down (see topMic).
+  if (kind === "camera" && MIC_SETS[more.topMic] === "shotgun") p.topMic = more.topMic;
   if (kind === "camera") {
-    p.lens = Math.round(num(more.lens, 12, 200, 35));
+    p.lens = Math.round(num(more.lens, 11, 200, 35));
+    p.stop = STOPS.includes(more.stop) ? more.stop : 2.8;
     // What it stands on. A slider's rail has a length and a direction of its own, and the camera is somewhere along it.
-    p.mount = MOUNTS[more.mount] ? more.mount : "tripod";
     // How it frames a person it points at: on the thirds unless told otherwise.
     p.frame = FRAMES.includes(OLD_FRAMES[more.frame] || more.frame) ? OLD_FRAMES[more.frame] || more.frame : "thirds";
     // A real camera of GORILLAGEAR's, or none in particular. And whether it looks through their teleprompter.
@@ -255,6 +324,14 @@ function piece(kind, more = {}) {
     // On a boom arm the stand is `reach` behind the camera, the way `swing` points, as for a light.
     p.swing = Math.round(num(more.swing, 0, 359, p.turn));
     p.reach = round(num(more.reach, 0.3, 2.5, 1.2));
+    if (OWN_LENS.includes(p.hire)) more = { ...more, glass: "" };
+    rigged(p, more);
+  }
+  if (kind === "support") {
+    p.rail = round(num(more.rail, 0.3, 2, 0.46));
+    p.swing = Math.round(num(more.swing, 0, 359, p.turn));
+    p.reach = round(num(more.reach, 0.3, 2.5, 1.2));
+    rigged(p, more);
   }
   if (kind === "light") {
     p.type = LIGHTS[more.type] ? more.type : "softbox";
@@ -263,12 +340,13 @@ function piece(kind, more = {}) {
     p.power = Math.round(num(more.power, 5, 100, 70));
     p.on = more.on !== false;
     // What it stands on. A boom arm has a direction and a length of its own: the stand is that far behind the lamp.
-    p.stand = STANDS.includes(more.stand) ? more.stand : more.hang === true ? "ceiling" : "floor";
-    p.hang = p.stand === "ceiling";
     p.swing = Math.round(num(more.swing, 0, 359, p.turn));
     p.reach = round(num(more.reach, 0.3, 2.5, 1.2));
+    rigged(p, more);
   }
   if (kind === "person") {
+    { const l = cleanLook(more.look); if (l) p.look = l; }   // what they wear: a ready-made outfit by id, a look from the maker, or nothing
+    if (ACTS.includes(more.act) || more.act === "none") p.act = more.act;   // what they are doing, when it isn't left to what they stand at
     p.seat = round(num(more.seat, 0.1, 1.5, 0.45)); p.sat = Number.isInteger(more.sat) && more.sat > 0 ? more.sat : 0; p.spot = Number.isInteger(more.spot) && more.spot > 0 ? more.spot : 0;
     // Sitting needs a seat. Without one a person stands, unless somebody sat them there on purpose (`perch`).
     p.perch = more.perch === true && !p.sat;
@@ -279,10 +357,18 @@ function piece(kind, more = {}) {
     // Who or what they keep looking at, if anything.
     p.at = Number.isInteger(more.at) ? more.at : 0;
   }
+  if (kind === "block" && HIRE[more.hire]) { p.hire = more.hire; sized(p); }
   if (kind === "shelving") built(p, more);
+  if (kind === "corner desk") p.corner = more.corner === "left" ? "left" : "right";
+  if (more.main === true && !GEAR[kind]) p.main = true;
   if (kind === "led strip") stripped(p, more);
+  if (isLamp(p)) { p.on = more.on !== false; p.power = Math.round(num(more.power, 5, 100, 60)); p.glow = /^#[0-9a-f]{6}$/i.test(more.glow || "") ? more.glow.toLowerCase() : "#ffe2b0"; }
   // A piece from somebody's own 3D model keeps that model's shape.
   if (typeof more.file === "string" && models[more.file]) p.file = more.file;
+  // A piece of somebody's own model can be painted: its plain black and grey parts take this colour.
+  if (p.file && /^#[0-9a-f]{6}$/i.test(more.paint || "")) p.paint = more.paint.toLowerCase();
+  // With no stand of its own a rig rests on the floor, or on a piece of furniture and goes where that goes.
+  if ((p.base === "none" || puts(p)) && Number.isInteger(more.rests) && more.rests > 0) p.rests = more.rests;
   p.x = round(num(more.x, 0, r.w, r.w / 2));
   p.y = round(num(more.y, 0, r.d, r.d / 2));
   return p;
@@ -296,45 +382,71 @@ function adopt(p) {
 // "Camera 1", "Camera 2": the lowest number not in use. Anything else only gets a number from the second one on.
 function fresh(kind, base) {
   const counted = !base && GEAR[kind];
-  base ||= { camera: "Camera", light: "Light" }[kind] || KINDS[kind][0];
+  base ||= { camera: "Camera", light: "Light", support: "Stand" }[kind] || KINDS[kind][0];
   const used = new Set(state.pieces.map((p) => p.name.toLowerCase()));
   if (!counted && !used.has(base.toLowerCase())) return base;
   for (let n = counted ? 1 : 2; ; n++) if (!used.has(`${base} ${n}`.toLowerCase())) return `${base} ${n}`;
 }
 const cameras = () => state.pieces.filter((p) => p.kind === "camera");
 // The camera whose picture shows. There is always one if the room has a camera.
+// Looking through a light: it stands in for the camera on air until the view goes back to the room.
+const lampView = (p) => !!p && p.kind === "light" && state.lamp === p.id;
+// How wide the view from a light is, in degrees up and down: its beam with room to spare, less when zoomed in.
+const lampFov = (p) => Math.min(100, Math.max(8, (ROUND[p.type] ? 90 : Math.max(30, p.spread) * 1.5) / (state.lampZoom || 1)));
+// The lens a view is like, for working out how far a drag turns it.
+const seesLike = (p) => (p.kind === "light" ? 10.125 / Math.tan(rad(lampFov(p)) / 2) : looksLike(p));
 function onAir() {
+  if (state.lamp && !SHOOT) { const l = byId(state.lamp); if (l && l.kind === "light") return l; state.lamp = 0; }
   let c = byId(state.live);
+  // On a shoot only a real camera that somebody chose: nothing shows its shot until then
+  if (SHOOT) return c && c.kind === "camera" && hook.real?.(c) ? c : null;
   if (!c || c.kind !== "camera") { c = cameras()[0]; state.live = c ? c.id : 0; }
   return c || null;
 }
 const nearest = (p) => state.pieces.filter((q) => q.kind === "person" && q !== p).sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0];
 const sitting = (p) => p.kind === "person" && p.pose === "sit";
 // Whether people are drawn as the little dummy, which has animations of its own.
-const model = () => $("person").value === "dummy" && dummyReady();
+// The little dummy with its own animations is gone (Suhail, 31 Dec: one kind of mannequin). These stand in for it, so the lines
+// that knew it stay as they were and are never reached.
+const DUMMY = {}, dummy = () => null, play = () => {}, bend = () => {};
+const model = () => false;
 // How high the top of a piece is above its foot. The dummy sits on the floor when it has no seat.
-const figure = () => (FIGURES[$("person").value] ? $("person").value : "sign");
+const figure = () => ($("person").value === "toy" ? "toy" : FIGURES[$("person").value] ? $("person").value : "sign");
 const head = (p) => !model() ? topOf(figure(), p.h, sitting(p) ? p.seat : null) : !sitting(p) ? p.h : p.sat ? p.seat + DUMMY.sitTop * p.h : DUMMY.floorTop * p.h;
 const top = (p) => p.kind === "person" ? (p.down ? 0.35 : head(p)) : GEAR[p.kind] ? p.h + (p.kind === "light" && p.type === "softbox" ? 0.5 : 0.3) : p.h;
 // The point a camera or light aims at when it is pointed at this piece: a person's face, the middle of anything else.
+// The mannequin's eye line, as a share of its height below the top of its head: where its glasses sit (crew.js).
+const EYES = 0.062;
 const face = (q) => q.kind === "person" && q.down ? new THREE.Vector3(q.x + Math.cos(rad(q.fall)) * 0.88 * q.h, q.z + 0.15, q.y + Math.sin(rad(q.fall)) * 0.88 * q.h)
-  : new THREE.Vector3(q.x, q.z + (q.kind === "person" ? top(q) - (model() ? DUMMY.face : 0.1) * q.h : GEAR[q.kind] ? q.h : q.h / 2), q.y);
+  : new THREE.Vector3(q.x, q.z + (q.kind === "person" ? top(q) - (model() ? DUMMY.face : EYES) * q.h : GEAR[q.kind] ? q.h : q.h / 2), q.y);
 // A slider's carriage runs all but 23 cm of its rail. How far the camera is from the middle of the rail, in metres:
 const rides = (p) => Math.max(0.05, p.rail - 0.23);
 const slid = (p) => (p.kind === "camera" && p.mount === "slider" ? (p.slide / 100 - 0.5) * rides(p) : 0);
 const lensAt = (p) => { const s = slid(p), a = rad(p.along || 0); return new THREE.Vector3(p.x + Math.cos(a) * s, p.z + p.h, p.y + Math.sin(a) * s); };
 const facing = (p) => { const t = rad(p.turn), u = rad(p.tilt || 0); return new THREE.Vector3(-Math.sin(t) * Math.cos(u), Math.sin(u), Math.cos(t) * Math.cos(u)); };
 
-const onBoom = (p) => (p.kind === "camera" && p.mount === "boom") || (p.kind === "light" && p.stand === "boom");
+const onBoom = (p) => p.base === "boom";
 const footOf = (p) => { const a = rad(p.swing); return { x: p.x - Math.cos(a) * p.reach, y: p.y - Math.sin(a) * p.reach }; };
 
 // ---------- solid furniture ----------
 
 // Furniture is solid: a tripod, a light stand or a person can't stand inside it. Rugs, doors, windows and the
 // small things that sit on a table don't count.
-const solid = (q) => !free(q) && !onWall(q) && !q.kind.endsWith("rug") && q.z < 0.4 && q.h > 0.15;
+// A block called a stage, a riser or a platform is stood on, not walked into: whatever stands on the floor there
+// stands on top of it, and so do the seats.
+const STAGE = /\b(stage|riser|platform)\b/i;
+const stageOf = (q) => q.kind === "block" && STAGE.test(q.name) && q.z < 0.1 && q.h <= 1.3;
+const floorAt = (x, y) => Math.max(0, ...state.pieces.filter((q) => stageOf(q) && over(q, x, y)).map((q) => q.z + q.h));
+function onStage() {
+  const any = state.pieces.some(stageOf);
+  for (const p of state.pieces) {
+    if (free(p) ? !grounded(p) : !any || !isSeat(p) || p.file) continue;
+    const f = standsAt(p); p.z = round(floorAt(f.x, f.y));
+  }
+}
+const solid = (q) => !stageOf(q) && !free(q) && !onWall(q) && !q.kind.endsWith("rug") && !q.rests && q.z < 0.4 && q.h > 0.15;
 // Whether a camera, light or person stands on the floor at all, where its foot is, and how much floor it needs.
-const grounded = (p) => p.kind === "person" || (p.kind === "camera" ? p.mount !== "ceiling" : p.kind === "light" && p.stand !== "ceiling");
+const grounded = (p) => p.kind === "person" || ((!!GEAR[p.kind] || p.kind === "support") && p.base !== "ceiling" && p.base !== "none");
 const standsAt = (p) => (onBoom(p) ? footOf(p) : { x: p.x, y: p.y });
 const girth = (p) => (p.kind === "person" ? 0.2 : 0.26);
 const probe = new THREE.Raycaster(), plumb = new THREE.Vector3(0, -1, 0), above = new THREE.Vector3();
@@ -430,8 +542,12 @@ function aimAt(p) {
       const t = rad(q.turn), across = (-Math.sin(t) * -to.z + Math.cos(t) * to.x) / flatly;
       row = 1; col = across < -0.2 ? 1 : -1;
     }
-    tilt -= row * Math.atan(3.375 / p.lens);
-    turn -= col * Math.atan(6 / p.lens);
+    // Solved exactly, so that the eyes land on the lines: tilting moves a point off to one side along a curve, and
+    // taking the two angles one at a time left it a little off them, more so on a wide lens or a steep tilt.
+    const f = looksLike(p), cx = col * 6, cy = row * 3.375, far = Math.hypot(cx, cy, f), up = Math.hypot(cy, f);
+    const lean = Math.asin(Math.max(-1, Math.min(1, to.y / Math.hypot(to.y, flatly) * far / up))) - Math.atan2(cy, f);
+    tilt = lean;
+    turn -= Math.atan2(cx, f * Math.cos(lean) - cy * Math.sin(lean));
   }
   if (flatly > 0.05) p.turn = round((deg(turn) + 360) % 360);
   p.tilt = round(num(deg(tilt), -90, 60, 0));
@@ -445,14 +561,33 @@ function faceAt(p) {
   const to = face(q), dx = to.x - p.x, dy = to.z - p.y;
   if (Math.hypot(dx, dy) > 0.05) p.turn = round((deg(Math.atan2(-dx, dy)) + 360) % 360);
 }
-const canPoint = (p) => !!GEAR[p.kind] || p.kind === "person";
+// What a camera or light is offered to lock on to: people first, then the few things you would really film.
+// Walls, rugs, shelves, plants, stands, lights, other cameras and ornaments are left out. Anything can still be picked from "Something else".
+const NOT_A_SUBJECT = /wall|stage|riser|platform|backdrop|floor|ceiling|pillar|beam|step/i;
+// A room can say which pieces are its main ones (`main` on a piece): then only those are offered. Otherwise it is people, TVs and loose things.
+const lockable = (q) => state.pieces.some((x) => x.main) ? q.main === true : q.kind === "person" || q.kind === "tv" || (q.kind === "block" && !NOT_A_SUBJECT.test(q.name || "") && Math.max(q.w, q.d, q.h) <= 3);
+const canPoint = (p) => !!GEAR[p.kind] || p.kind === "person" || !!micSet(p);
+const doing = new Map();
 function follow() {
+  onStage();
   seated();
+  reseat();
   fixedStrips();
   for (const p of state.pieces) { if (!p.at) continue; if (GEAR[p.kind]) aimAt(p); else if (p.kind === "person") faceAt(p); }
+  // What each person is doing goes by what they stand or sit at.
+  doing.clear(); for (const p of state.pieces) if (p.kind === "person") doing.set(p.id, actOf(p, state.pieces));
 }
 
 const ray = new THREE.Raycaster();
+// Where a light's beam lands: on what it is pointed at, or the first thing, wall or floor in its way.
+function landsAt(p) { return lensAt(p).addScaledVector(facing(p), Math.min(reads(p).far, 30)); }
+// Turn a light so that it shines on a spot in the room.
+function shineOn(p, spot) {
+  const to = spot.clone().sub(lensAt(p)), flatly = Math.hypot(to.x, to.z);
+  p.at = 0;
+  if (flatly > 0.05) p.turn = round((deg(Math.atan2(-to.x, to.z)) + 360) % 360);
+  p.tilt = round(num(deg(Math.atan2(to.y, flatly)), -90, 60, 0));
+}
 // What a camera or light is pointed at, and how far away that is.
 function reads(p) {
   const from = lensAt(p), dir = facing(p), q = byId(p.at);
@@ -501,12 +636,16 @@ function caption(p) {
 
 let three = null;   // { renderer, scene, camera, eye, mini, group, nodes, room, box, hemi, sun, solid }
 const models = {};  // file -> THREE.Object3D, once loaded
+// The soft look (smooth shading, soft shadows, a smoothed picture) is gone for good: it blurred the 16-bit picture.
+// The rounder furniture it came with stays.
+const easy = () => false;
+const curved = (p) => !p.file && rounds(p.kind);   // drawn rounded, not from the kit
 let shade = true;   // the shadows need drawing again
 
 function start3d() {
   const view = $("view");
   let renderer;
-  try { renderer = new THREE.WebGLRenderer({ antialias: false }); }
+  try { renderer = new THREE.WebGLRenderer({ antialias: easy() }); }
   catch (e) { $("no3d").hidden = false; return; }
   renderer.localClippingEnabled = true;
   renderer.shadowMap.enabled = true;
@@ -523,35 +662,47 @@ function start3d() {
   const group = new THREE.Group();
   scene.add(group);
   three = { renderer, scene, camera, eye, mini, group, nodes: new Map(), room: [], roomKey: "", box: null, hemi, sun, solid: false };
+  soften(easy(), three, renderer);
+  // Light that tells the truth, for planning real lighting: it fades smoothly across a surface and falls right off on the
+  // side facing away, and soft lights throw soft shadows. The picture itself stays crisp: nothing is smoothed as it is scaled up.
+  ramp.image.data.set([56, 160, 255]); ramp.minFilter = ramp.magFilter = THREE.LinearFilter; ramp.needsUpdate = true;
+  sun.shadow.radius = 3;
+  renderer.domElement.style.imageRendering = smooth() ? "auto" : ""; BITS.on = drawn !== "off";
+  for (const b of $("looks").querySelectorAll("button")) { b.setAttribute("aria-pressed", String(b.dataset.look === drawn)); b.addEventListener("click", () => { setLook(b.dataset.look); sfx("soft-tap", 0.5); }); }
   lights();
   new ResizeObserver(size).observe(view);
   size();
+  let lastDrawn = 0;
   renderer.setAnimationLoop((now) => {
-    cast(now);
+    if (SHOOT) { if (now - lastDrawn < 45) return; lastDrawn = now; }   // it shares the machine with the real cameras' pictures
+    cast(now); crowdFrame();
     glide(now);
+    if (keepUp(now)) size();
     pad(now);
     for (const p of state.pieces) {
       const g = three.nodes.get(p.id);
       if (!g) continue;
       // Pieces pop in: each waits for its turn, then lands a little big and settles.
-      const age = now - p.born, seen = age >= 0, s = age < 180 ? 1 + 0.22 * (1 - Math.max(age, 0) / 180) : 1;
+      const age = now - p.born, seen = age >= 0 && !g.userData.away, s = age < 180 ? 1 + 0.22 * (1 - Math.max(age, 0) / 180) : 1;
       if (g.visible !== seen) { g.visible = seen; shade = true; }
       if (g.scale.x !== s) { g.scale.setScalar(s); shade = true; }
       if (p.kind === "person") puppet(g, p, now);
     }
-    run(now);
+    run(now); driven(now);
     if (three.box) three.box.update();
     for (const b of three.boxes || []) b.update();
-    if (three.over) three.over.update();
-    paint();
+    
+    const back = state.check ? whitened() : null;
+    paint(); if (!(SHOOT && state.view === "cam")) sixteen(three.renderer, state.check || 0);
+    back?.();
     labels();
+    if (SHOOT) hook.after?.();
   });
   drag(renderer.domElement);
   loadModels();
-  loadSounds();
-  loadMusic();
-  badges(); level();
-  loadDummy().then(draw, () => {});
+  loadKit();
+  if (!SHOOT) { loadSounds(); loadMusic(); badges(); level(); }
+  // Everybody is the one mannequin now, so the little dummy's model is never fetched.
 }
 
 function lit(scene) {
@@ -571,22 +722,44 @@ function lights() {
   if (!three) return;
   const k = state.dim / 100;
   // Turned down, the room goes properly dark, so each light on a stand shows its own pool and its own shadows.
-  three.hemi.intensity = 1.05 * (0.035 + 0.965 * k * k);
-  three.sun.intensity = 2.0 * k * k;
+  roomLit(k);
   const { w, d, h } = state.room, c = three.sun.shadow.camera, far = Math.hypot(w, d) / 2 + 1;
   three.sun.target.position.set(w / 2, 0, d / 2);
   three.sun.position.set(w / 2 + 3, 12, d / 2 + 4);
   Object.assign(c, { left: -far, right: far, top: far, bottom: -far, near: 1, far: 12 + h + 8 });
   c.updateProjectionMatrix();
-  three.sun.castShadow = $("shadows").checked && k > 0.02;
+  three.sun.castShadow = $("shadows").checked;
   shade = true;
 }
+// The room's own lights start off, as on a real shoot. So that an empty room isn't black, there is a plain working light
+// while nothing in the room is switched on: it fades out as the first light or lamp comes on. With lights on, the room
+// view alone is lifted a touch, to find things by; what a camera or a light sees is never lifted.
+let work = 1;
+const anyLit = () => state.pieces.some((p) => (switches(p) && p.on) || ledLit(p));
+function roomLit(k) { three.hemi.intensity = 1.05 * (0.035 + 0.965 * k * k); three.sun.intensity = 2.0 * k * k; }
 
 // Drawn with few pixels and scaled up without smoothing, for the 16-bit look.
+// It is always on: there is no switch, and a slow machine gets bigger pixels, never smooth ones.
+// For now there are four looks to flick between, to choose one: Chunky (2 px blocks), Fine (smaller blocks), Sharp (every
+// pixel of the screen, drawn over-size and brought down so edges are smooth, same flat tones) and Off (no 16-bit effect).
+// A block is a whole number of the screen's own pixels, so a display set to 125% or 150% doesn't get uneven ones.
+// A slow machine no longer gets bigger pixels: that changed the look without saying so.
+const LOOKS = ["chunky", "fine", "sharp", "off"];
+let drawn = "chunky";   // Suhail, 31 Dec 03:47: "chunky looks the best". The others stay under Display for now.
+try { const was = localStorage.getItem("room-builder/look-2"); if (LOOKS.includes(was)) drawn = was; } catch (e) { /* private window */ }
+const smooth = () => drawn === "sharp" || drawn === "off";
 const pixel = () => {
-  const dpr = devicePixelRatio || 1, want = { light: 1.5, strong: 3 }[$("pixels").value];
-  return want ? Math.max(1, Math.round(want * dpr)) / dpr : 1 / Math.min(dpr, 2);
+  const dpr = devicePixelRatio || 1;
+  if (smooth()) return 1 / (dpr >= 2 ? dpr : Math.min(3, dpr * 2));
+  return Math.max(1, Math.round((drawn === "chunky" ? 2 : 1.2) * dpr)) / dpr;
 };
+function setLook(to) {
+  if (!LOOKS.includes(to)) return;
+  drawn = to; BITS.on = to !== "off";
+  try { localStorage.setItem("room-builder/look-2", to); } catch (e) { /* private window */ }
+  for (const b of $("looks").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.look === to));
+  if (three) { three.renderer.domElement.style.imageRendering = smooth() ? "auto" : ""; size(); }
+}
 function size() {
   const v = $("view"), w = v.clientWidth || 600, h = v.clientHeight || 400, px = pixel();
   three.renderer.setSize(Math.round(w / px), Math.round(h / px), false);
@@ -599,7 +772,27 @@ function frame() {
   const { w, d, h } = state.room, v = $("view"), aspect = (v.clientWidth || 600) / (v.clientHeight || 400);
   const view = state.view === "cam" ? state.back : state.view;
   // Which way round (0 is the front), how steeply down, how high the middle of the picture is, and how much it takes in.
-  if (view === "top") EYE.want = { az: 0, el: Math.PI / 2, y: 0, half: Math.max(d, w / aspect) / 2 * 1.12 };
+  const shelves = view !== "cam" || state.view !== "cam" ? byId(dressing) : null;
+  if (dressing && !shelves) undress();
+  if (shelves && state.view !== "cam") {
+    // Face on, a little from above, with room underneath for the tray of things to put on it.
+    // Always from the side of it that faces into the room, whichever way round it stands.
+    let [fx, fy] = roomSpot(shelves, 0, 1);
+    fx -= shelves.x; fy -= shelves.y;
+    if (fx * (w / 2 - shelves.x) + fy * (d / 2 - shelves.y) < 0) { fx = -fx; fy = -fy; }
+    dressFrom = [fx, fy];
+    const az = Math.atan2(fx, fy), n = Math.hypot(fx, fy) || 1;
+    if (dressTop) {
+      // A desk or a table, from straight above, the side you'd sit at nearest you. The tray takes the bottom of the screen.
+      const half = Math.max(shelves.d / 2 + 0.55, (shelves.w / 2 + 0.5) / aspect) * 1.3, off = half * 0.22;
+      EYE.want = { az, el: Math.PI / 2 - 0.02, y: shelves.z + shelves.h, half, dx: shelves.x - w / 2 + fx / n * off, dz: shelves.y - d / 2 + fy / n * off, cut: 1.3 };
+    } else {
+      // Face on, a little from above (more for something low, so that its top shows), with room underneath for the tray.
+      const el = racks(shelves) ? 0.16 : 0.5, half = Math.max(shelves.h * 0.5 + 0.42, (shelves.w / 2 + 0.45) / aspect) * 1.12;
+      EYE.want = { az, el, y: shelves.z + shelves.h / 2 - half * 0.2, half, dx: shelves.x - w / 2, dz: shelves.y - d / 2, cut: Math.hypot(shelves.w, shelves.d) / 2 + 0.45 };
+    }
+  }
+  else if (view === "top") EYE.want = { az: 0, el: Math.PI / 2, y: 0, half: Math.max(d, w / aspect) / 2 * 1.12 };
   else if (view === "front") EYE.want = { az: state.side * Math.PI / 2, el: 0, y: h / 2, half: Math.max(h, (state.side % 2 ? d : w) / aspect) / 2 * 1.15 };
   else {
     const across = Math.hypot(w, d), el = state.tilt;
@@ -616,16 +809,18 @@ function frame() {
 }
 // Where the room is seen from just now. It goes straight to where the view says while you drag, and glides there after a click on
 // the cube or a turn, so that the room moves as the cube does.
-const EYE = { az: null, el: 0, y: 0, half: 1, want: null, glide: false, at: 0 }, FAR_OFF = 73.5, STEEP = Math.atan2(42.4, 60);
+const EYE = { az: null, el: 0, y: 0, half: 1, dx: 0, dz: 0, cut: 0, want: null, glide: false, at: 0 }, FAR_OFF = 73.5, STEEP = Math.atan2(42.4, 60);
 const CALM = matchMedia("(prefers-reduced-motion: reduce)");
 const shortWay = (to, from) => from + ((((to - from) % (Math.PI * 2)) + Math.PI * 3) % (Math.PI * 2) - Math.PI);
 function arrive() {
   const t = EYE.want;
-  EYE.az = shortWay(t.az, EYE.az ?? t.az); EYE.el = t.el; EYE.y = t.y; EYE.half = t.half; EYE.glide = false;
+  EYE.az = shortWay(t.az, EYE.az ?? t.az); EYE.el = t.el; EYE.y = t.y; EYE.half = t.half; EYE.dx = t.dx || 0; EYE.dz = t.dz || 0; EYE.cut = t.cut || 0; EYE.glide = false;
 }
 function seeFrom() {
   const { w, d } = state.room, c = three.camera, v = $("view"), aspect = (v.clientWidth || 600) / (v.clientHeight || 400);
-  const sa = Math.sin(EYE.az), ca = Math.cos(EYE.az), se = Math.sin(EYE.el), ce = Math.cos(EYE.el), mid = new THREE.Vector3(w / 2, EYE.y, d / 2);
+  const sa = Math.sin(EYE.az), ca = Math.cos(EYE.az), se = Math.sin(EYE.el), ce = Math.cos(EYE.el), mid = new THREE.Vector3(w / 2 + EYE.dx, EYE.y, d / 2 + EYE.dz);
+  // Close on a set of shelves, whatever stands between it and you is cut away.
+  c.near = EYE.cut ? FAR_OFF - EYE.cut : 0.1;
   c.up.set(-sa * se, ce, -ca * se);
   c.position.set(mid.x + sa * ce * FAR_OFF, mid.y + se * FAR_OFF, mid.z + ca * ce * FAR_OFF);
   // The view slides only as far as zooming in has cut off, so the room never leaves the screen.
@@ -642,7 +837,7 @@ function glide(now) {
   if (!EYE.glide || !EYE.want || !three) return;
   const dt = Math.min(now - (EYE.at || now), 50), k = 1 - Math.exp(-dt / 95), t = EYE.want, az = shortWay(t.az, EYE.az);
   EYE.at = now;
-  EYE.az += (az - EYE.az) * k; EYE.el += (t.el - EYE.el) * k; EYE.y += (t.y - EYE.y) * k; EYE.half += (t.half - EYE.half) * k;
+  EYE.az += (az - EYE.az) * k; EYE.el += (t.el - EYE.el) * k; EYE.y += (t.y - EYE.y) * k; EYE.half += (t.half - EYE.half) * k; EYE.dx += ((t.dx || 0) - EYE.dx) * k; EYE.dz += ((t.dz || 0) - EYE.dz) * k; if (!t.cut) EYE.cut = 0;
   if (Math.abs(az - EYE.az) < 0.003 && Math.abs(t.el - EYE.el) < 0.003) arrive();
   seeFrom();
   cube();
@@ -708,10 +903,12 @@ const HINTS = {
   top: "Drag a piece to move it. Scroll zooms, and when zoomed in you can drag the floor to slide the view.",
   front: "Looking only, from one side. Click the cube's Top, or Reset, to move things.",
   angle: "Drag a piece to move it. Drag the floor to spin the room, or click a face of the cube. Scroll zooms, and right-drag slides the view when zoomed in.",
-  cam: "This is the camera's shot. Drag to pan and tilt the camera, scroll to change its lens. 1 to 9 cut between cameras. Esc goes back to the room.",
+  cam: "This is the camera's shot. Move the camera with the arrow keys, or the buttons on the picture. Drag to aim it, scroll to change its lens. 1 to 9 cut between cameras. Esc goes back to the room.",
 };
-function setView(view) {
+function setView(view, lamp = 0) {
   const quarter = Math.PI / 2;
+  undress();
+  state.lamp = view === "cam" ? lamp : 0; if (lamp) state.lampZoom = 1;
   if (view === "cam" && !onAir()) { tell("Put a camera in the room first. It's the first thing on the shelf."); view = state.view; }
   const turning = view === "turn" ? 1 : view === "turnback" ? -1 : 0;
   EYE.glide = true; EYE.at = 0;
@@ -735,7 +932,7 @@ function setView(view) {
   }
   state.pan.x = state.pan.y = 0;
   for (const b of document.querySelectorAll("[data-view]")) b.setAttribute("aria-pressed", String(b.dataset.view === state.view));
-  $("view-says").textContent = state.view === "front" ? `From the ${SIDES[state.side]}. ${HINTS.front}` : HINTS[state.view];
+  $("view-says").textContent = state.view === "front" ? `From the ${SIDES[state.side]}. ${HINTS.front}` : state.view === "cam" && state.lamp ? "This is what the light shines on. Drag to aim it, scroll to look closer, and click a person to aim it at them. Move it with the arrow keys. Esc goes back to the room." : HINTS[state.view];
   $("view").classList.toggle("looking", state.view === "cam");
   draw();
 }
@@ -764,13 +961,15 @@ function runSlider(p) {
   draw();
 }
 function through() {
-  if (state.view === "cam") setView(state.back); else setView("cam");
+  const p = chosen();
+  if (state.view === "cam") setView(state.back); else setView("cam", p && p.kind === "light" ? p.id : 0);
 }
 // Cut to the nth camera, as a vision mixer would.
 function cut(n) {
   const c = cameras()[n];
   if (!c) return;
   const was = state.live;
+  state.lamp = 0;
   state.live = c.id;
   if (state.view === "cam") {
     state.sel = state.pieces.indexOf(c);
@@ -800,6 +999,34 @@ function loadModels() {
     }, undefined, done);
   }
 }
+// Models of the real kit, when there are any: kit/joints.json lists them by product id (see kit/README.md).
+// Each is drawn in place of the shape made in code as soon as it has loaded. With no list, nothing changes.
+const KIT_MATS = new Set();
+async function loadKit() {
+  let list = null;
+  try { const r = await fetch(asset("kit/joints.json")); if (r.ok) list = await r.json(); } catch (e) { /* no models yet */ }
+  if (!list || typeof list !== "object") return;
+  const keyOf = new Map(Object.entries(HIRE).map(([k, v]) => [String(v[3]), k])), loader = new GLTFLoader(), pictures = new THREE.TextureLoader();
+  await Promise.all(Object.entries(list).map(async ([id, it]) => {
+    const key = keyOf.get(id);
+    if (!key || !it || !/^[a-z0-9-]+\.glb$/.test(it.file || "")) return;
+    try {
+      const g = await loader.loadAsync(asset(`kit/${it.file}`)), map = it.picture && /^[a-z0-9-]+\.png$/.test(it.picture) ? await pictures.loadAsync(asset(`kit/${it.picture}`)) : null;
+      if (map) { map.flipY = false; map.colorSpace = THREE.SRGBColorSpace; map.magFilter = THREE.NearestFilter; }
+      const dressed = (scene) => { scene.traverse((o) => { if (o.isMesh) { if (!o.geometry.attributes.normal) o.geometry.computeVertexNormals(); const tinted = !!o.geometry.attributes.color; o.material = new THREE.MeshToonMaterial({ color: map || tinted ? "#ffffff" : o.material.color, vertexColors: tinted, map, gradientMap: ramp }); } }); return scene; };
+      dressed(g.scene);
+      const cone = /^[a-z0-9-]+\.glb$/.test(it.reflector || "") ? dressed((await loader.loadAsync(asset(`kit/${it.reflector}`))).scene) : null;
+      const carriage = /^[a-z0-9-]+\.glb$/.test(it.carriage || "") ? dressed((await loader.loadAsync(asset(`kit/${it.carriage}`))).scene) : null;
+      KIT.set(key, { model: g.scene, joints: it.joints || {}, size: it.size, reflector: cone, carriage, part: it.part });
+      for (const part of [g.scene, cone, carriage]) part?.traverse((o) => { if (o.isMesh) KIT_MATS.add(o.material); });
+      if (key === "rs4") RIG_LIFT.real[key] = gimbalLift(key);
+    } catch (e) { /* that one keeps its drawing */ }
+  }));
+  // Pieces and shelf cards made before their model arrived take its size now.
+  state.pieces.forEach(sized);
+  for (const list of Object.values(CASES)) for (const o of list) sized(Object.assign(o[2], { kind: "block" })), delete o[2].kind;
+  if (KIT.size) { draw(); shelf(); }
+}
 // Loads the pieces of somebody's own 3D model that these pieces name and that aren't loaded yet.
 async function need(pieces) {
   const files = [...new Set(pieces.map((p) => p?.file).filter((f) => typeof f === "string" && /^studio\/[a-z0-9-]+$/.test(f) && !models[f]))], loader = new GLTFLoader();
@@ -818,7 +1045,7 @@ async function need(pieces) {
 const inside = () => [new THREE.Plane(new THREE.Vector3(1, 0, 0), 0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), state.room.w),
   new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Plane(new THREE.Vector3(0, 0, -1), state.room.d)];
 function reach(p) {
-  const cam = p.kind === "camera", all = !cam && ROUND[p.type], half = all ? Math.PI : Math.min(cam ? Math.atan(18 / p.lens) : rad(p.spread / 2), 1.45);
+  const cam = p.kind === "camera", all = !cam && ROUND[p.type], half = all ? Math.PI : Math.min(cam ? Math.atan(18 / looksLike(p)) : rad(p.spread / 2), 1.45);
   const m = new THREE.Mesh(new THREE.CircleGeometry(all ? 1.6 : cam ? 4 : 3, all ? 28 : 16, -Math.PI / 2 - half, half * 2),
     new THREE.MeshBasicMaterial({ color: cam ? "#8fd3ff" : p.colour, transparent: true, opacity: cam ? (p.id === state.live ? 0.34 : 0.2) : 0.09, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: inside() }));
   m.rotation.x = -Math.PI / 2;
@@ -828,12 +1055,15 @@ function reach(p) {
   return m;
 }
 
+// In a room full of people, those who are only watching get a lighter body, or a crowd would slow the page down.
+const extra = (p) => p.kind === "person" && !p.main && doing.get(p.id) === "crowd" && state.pieces.filter((q) => q.kind === "person").length > 10;
 function person(p) {
   if (model()) {
     const root = dummy(p.colour);
     root.scale.setScalar(p.h);
     return root;
   }
+  if (figure() === "toy") { const root = mannequin(p.colour, p.look, extra(p) ? 0.045 : undefined); root.scale.setScalar(p.h / 1.7); return root; }
   const root = FIGURES[figure()](p.colour), s = p.h / 1.7;
   root.scale.setScalar(s);
   setPose(root.userData.rig, sitting(p) ? p.seat / s : null);
@@ -844,12 +1074,42 @@ function person(p) {
 function stand(g, p) {
   const u = g.userData, t = rad(p.turn), off = u.off || 0;
   g.position.set(p.x - Math.sin(t) * off + (u.slipX || 0), p.z + (u.lift || 0) + (u.rise || 0), p.y + Math.cos(t) * off + (u.slipY || 0));
+  // The soft patch stays on the floor when a person is picked up, and is only for what stands on the floor.
+  if (u.mark) { u.mark.visible = p.z < 0.02 && !p.hang && p.stand !== "ceiling" && p.mount !== "ceiling" && !p.down; u.mark.position.y = 0.006 - g.position.y; }
 }
 const near0 = (v, by = 0.004) => Math.abs(v) < by;
 const pivot = new THREE.Vector3();
 const LIFT = 0.35;   // how far off the floor a person in your hand is
 // A person in your hand hangs from it and swings behind the way you carry them, then lands.
+// The new mannequins move themselves: the room says where each one is, whether it is in your hand, sitting or down.
+const DESKY = { desk: 1, "corner desk": 1, monitor: 1, keyboard: 1 };
+const atDesk = (p) => { const t = rad(p.turn); return state.pieces.some((q) => DESKY[q.kind] && Math.hypot(q.x - p.x, q.y - p.y) < 1.1 && (q.x - p.x) * -Math.sin(t) + (q.y - p.y) * Math.cos(t) > 0.15); };
+function crowdFrame() {
+  crowdBegin(); nearby.cams = []; nearby.lights = [];
+  for (const c of state.pieces) { if (c.kind === "camera") nearby.cams.push({ x: c.x, z: c.y, yaw: -rad(c.turn) }); else if (c.kind === "light" && c.base !== "ceiling" && c.base !== "none") nearby.lights.push({ x: c.x, z: c.y }); }
+}
+function puppetToy(g, p, now) {
+  const u = g.userData, up = state.held === p.id, body = u.body, toy = body.userData.toy;
+  const dt = Math.min(0.05, Math.max(0.001, (now - (u.seen || now)) / 1000)); u.seen = now;
+  u.lift ||= 0; u.off = 0; u.rise = 0; u.slipX ||= 0; u.slipY ||= 0; if (u.fall === undefined) u.fall = p.down ? 1 : 0;
+  const ease = (from, to, rate) => (near0(to - from) ? to : from + (to - from) * Math.min(1, dt * rate));
+  u.lift = ease(u.lift, up ? LIFT : 0, 14); u.slipX = ease(u.slipX, 0, 6); u.slipY = ease(u.slipY, 0, 6);
+  const t = rad(p.turn); body.position.set(0, 0, 0); body.quaternion.identity();
+  u.fall = ease(u.fall, p.down && !up ? 1 : 0, p.down ? 9 : 7);
+  if (u.fall > 0.002) {
+    const f = rad(p.fall), dx = Math.cos(f), dz = Math.sin(f), lx = dx * Math.cos(t) + dz * Math.sin(t), lz = -dx * Math.sin(t) + dz * Math.cos(t), over = Math.PI / 2 * (1 - (1 - u.fall) ** 2);
+    body.quaternion.setFromAxisAngle(pivot.set(lz, 0, -lx).normalize(), over); body.position.set(0, 0.08 * p.h * Math.sin(over), 0);
+  }
+  stand(g, p);
+  toy.auto = $("alive").checked;
+  u.job = driveToy(body, { x: p.x, z: p.y, yaw: -t, held: up, seat: sitting(p) ? p.seat / (p.h / 1.7) : null, desk: sitting(p) && atDesk(p), down: p.down && !up, act: up ? "" : doing.get(p.id) || "" }, dt);
+  // Shadows are the dear part: while nobody holds or moves them, every third frame is enough for a breathing body.
+  const moved = up || u.px !== p.x || u.py !== p.y || u.fall > 0.002 && u.fall < 0.998; u.px = p.x; u.py = p.y;
+  u.tick = (u.tick || 0) + 1;
+  if (moved || u.tick % 3 === 0) shade = true;
+}
 function puppet(g, p, now) {
+  if (g.userData.body.userData.toy) return puppetToy(g, p, now);
   const u = g.userData, a = u.actor, up = state.held === p.id;
   const dt = Math.min(0.05, Math.max(0.001, (now - (u.seen || now)) / 1000));
   u.seen = now;
@@ -971,6 +1231,7 @@ function cast(now) {
 }
 // A click on somebody who is standing about gets a wave back.
 function wave(p) {
+  const b = three && three.nodes.get(p.id)?.userData.body; if (b?.userData.toy) return pokeToy(b, performance.now() / 1000);
   const a = three && three.nodes.get(p.id)?.userData.actor;
   if (a && !a.busy && a.name === "Idle_A") play(a, "Waving", 0.15, "Idle_A");
 }
@@ -1002,16 +1263,91 @@ function lamp(p, head, shadows) {
 }
 const glow = (p) => p.on ? `#${new THREE.Color(p.colour).multiplyScalar(0.45 + 0.55 * p.power / 100).getHexString()}` : "#3a3848";
 
-function shape(p) {
+// A thing to hire that has a model of its own: how big the room draws it, [w, d, h, scale]. Kit is drawn about twice
+// life size so that it can be seen across a room; big things (a speaker, a sack truck) stay nearer their real size,
+// and the tiniest (a memory card) are never under 16 cm.
+function kitBox(key) {
+  const k = KIT.get(key), z = k?.size;
+  if (!k?.model || !Array.isArray(z) || !z.every((v) => v > 0)) return null;
+  const big = Math.max(...z), s = Math.max(0.16 / big, big <= 0.3 ? KIT_SCALE : big >= 0.6 ? 1.15 : KIT_SCALE - (KIT_SCALE - 1.15) * (big - 0.3) / 0.3);
+  return [z[0] * s, z[2] * s, z[1] * s, s].map((v) => Math.round(v * 1000) / 1000);
+}
+// Such a piece takes its model's size, so that it sits on a shelf and stacks as what it is, not as a grey case.
+function sized(p) { const b = p.kind === "block" && p.hire && kitBox(p.hire); if (b) [p.w, p.d, p.h] = b; return p; }
+// ---------- mics ----------
+// A wireless set is one thing to hire with two mics in it (Suhail, 31 Dec: "A set comes with 2, like the DJI mics and the
+// Holylands"; the shop's listings say 2 transmitters and 1 receiver for all four). The set sits in the room as its case.
+// Each mic that is out is saved on what wears it as `mic` (the set's piece id); a camera with its receiver has `rx`.
+const micSet = (p) => (p && p.kind === "block" && MIC_SETS[p.hire]) || "";
+const micsOut = (set) => state.pieces.filter((q) => q.mic === set.id);
+const takesMic = (set, q) => (micSet(set) === "clip" ? q.kind === "person" || q.kind === "camera" : q.kind === "camera" || (q.kind === "support" && q.base === "boom"));
+// A rig built with a mic on top brings the mic's set into the room beside it, with the mic already on the camera.
+function topMic(p) {
+  const k = p.topMic;
+  delete p.topMic;
+  if (!k || !HIRE[k] || byId(p.mic)) return;
+  const m = adopt(piece("block", { hire: k, x: Math.min(state.room.w - 0.2, p.x + 0.35), y: Math.min(state.room.d - 0.2, p.y + 0.35), name: fresh("block", HIRE[k][0]) }));
+  state.pieces.push(m); p.mic = m.id;
+}
+function clipMic(set, q) {
+  const kind = micSet(set), rx = kind === "clip" && q.kind === "camera", what = kind === "clip" ? "mic" : "shotgun mic";
+  if (rx) {
+    if (q.rx === set.id) { q.rx = 0; tell(`${set.name}'s receiver is off ${q.name}.`, 3500); }
+    else { for (const o of state.pieces) if (o.rx === set.id) o.rx = 0; q.rx = set.id; tell(`${set.name}'s receiver is on ${q.name}.`, 3500); }
+  } else if (q.mic === set.id) { q.mic = 0; tell(`Took the ${what} off ${q.name}. ${2 - micsOut(set).length} of 2 free.`, 3500); }
+  else if (micsOut(set).length >= 2) { tell(`Both of ${set.name}'s mics are in use. Click one to take it off first.`, 4500); sfx("soft-tap"); return; }
+  else { q.mic = set.id; tell(`${kind === "clip" ? "Clipped a mic on" : "Put a shotgun mic on"} ${q.name}. ${micsOut(set).length} of 2 used.`, 3500); }
+  sfx("finger-snap", 0.8); mark(); draw();
+}
+const MIC_DARK = new THREE.MeshToonMaterial({ color: "#23222c" }), MIC_RED = new THREE.MeshBasicMaterial({ color: "#ff4d4d" }), MIC_FUR = new THREE.MeshToonMaterial({ color: "#8d8a99" });
+function shotgunOn(head, cam) {
+  const m = new THREE.Group(), plain = (o) => { o.userData.plain = true; m.add(o); return o; };
+  m.position.set(0, cam ? 0.2 : -0.06, cam ? 0.02 : 0.1);
+  plain(new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.34, 10), MIC_DARK)).rotation.x = Math.PI / 2;
+  const fur = plain(new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.2, 10), MIC_FUR)); fur.rotation.x = Math.PI / 2; fur.position.z = 0.09;
+  plain(new THREE.Mesh(new THREE.BoxGeometry(0.03, cam ? 0.08 : 0.05, 0.05), MIC_DARK)).position.set(0, cam ? -0.06 : 0.035, -0.04);
+  head.add(m);
+}
+function micOn(p, g) {
+  const set = byId(p.mic), box = (w, h, d, m, x, y, z, to) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.userData.plain = true; to.add(o); return o; };
+  if (micSet(set)) {
+    if (p.kind === "person") {
+      // The mannequin's own clip point: on the chest, on the cloth, whatever they wear or do.
+      const chest = g.userData.clip;
+      if (chest) { const m = new THREE.Group(); box(0.05, 0.07, 0.03, MIC_DARK, 0, 0, 0.015, m); box(0.016, 0.016, 0.008, MIC_RED, 0, 0.016, 0.034, m); chest.add(m); }
+    } else if (g.userData.head) {
+      // A shotgun mic: on top of the camera, or on the end of the boom, looking the way it looks.
+      shotgunOn(g.userData.head, p.kind === "camera");
+    }
+  }
+  if (p.kind === "camera" && micSet(byId(p.rx)) && g.userData.head) { const m = new THREE.Group(); m.position.set(-0.07, 0.15, -0.04); box(0.06, 0.075, 0.035, MIC_DARK, 0, 0, 0, m); box(0.03, 0.02, 0.004, MIC_RED, 0, 0.012, 0.02, m); g.userData.head.add(m); }
+  return g;
+}
+function shape(p) { return p.mic || p.rx ? micOn(p, shapeBare(p)) : shapeBare(p); }
+function shapeBare(p) {
   if (p.kind === "person") return person(p);
-  if (GEAR[p.kind]) return gearShape(p, state.room.h - p.z, p.kind === "light" ? glow(p) : "");
+  if (p.kind === "block" && p.hire && kitBox(p.hire)) {
+    const m = KIT.get(p.hire).model.clone(true), fit = new THREE.Group();
+    m.traverse((o) => { o.userData.plain = true; });
+    const box = new THREE.Box3().setFromObject(m), c = box.getCenter(new THREE.Vector3());
+    m.position.set(-c.x, -box.min.y, -c.z);
+    fit.add(m); fit.scale.setScalar(kitBox(p.hire)[3]);
+    fit.userData.kit = true; fit.userData.big = kitBox(p.hire)[3];
+    return fit;
+  }
+  if (GEAR[p.kind] || p.kind === "support") return gearShape(p, state.room.h - p.z, p.kind === "light" ? glow(p) : "");
   if (p.kind === "shelving") return shelving(p);
   if (p.kind === "led strip") return glowing(new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), new THREE.MeshBasicMaterial({ color: p.on ? shine(p.colour, p.power) : "#3a3848" })), 0, p.h / 2, 0);
-  const file = p.file || KINDS[p.kind][1];
-  if (file && models[file]) {
-    const m = models[file].clone(true);
+  const file = p.file || KINDS[p.kind][1], round = curved(p);
+  if (round || (file && models[file])) {
+    const m = round ? rounded(p.kind, p.w, p.d, p.h, p) : models[file].clone(true);
     // The kit's rugs are the colour of its sofas, so a rug takes its own colour to stand apart from them.
     if (!p.file && p.kind.endsWith("rug")) m.traverse((o) => { if (o.isMesh) { o.material = o.material.clone(); o.material.color.lerp(new THREE.Color(p.colour), 0.75); } });
+    if (p.file && p.paint) m.traverse((o) => {
+      if (!o.isMesh) return;
+      const c = o.material.color, hi = Math.max(c.r, c.g, c.b), lo = Math.min(c.r, c.g, c.b);
+      if (hi - lo < 0.06 && hi < 0.6) { o.material = o.material.clone(); o.material.color.set(p.paint).multiplyScalar(hi < 0.04 ? 1 : 0.82); }
+    });
     const box = new THREE.Box3().setFromObject(m), s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
     m.position.set(-c.x, -box.min.y, -c.z);
     const fit = new THREE.Group();
@@ -1052,43 +1388,60 @@ function ledLight(p, g) {
     for (let i = 0; i < n; i++) add(p.colour, p.power, p.w * ((i + 0.5) / n - 0.5), p.h / 2, z, 1 / n);
   }
 }
-const kit = (p) => !free(p) && !!(p.file ? models[p.file] : models[KINDS[p.kind][1]]);
+// A lamp's shade glows when it is on and goes grey when it is off. Its light is warm, all round, and throws no shadow.
+function lampGlow(p, g, body) {
+  const top = p.kind === "floor lamp" ? 0.19 : 0.45, y = p.h * (1 - top * 0.55), r = Math.min(p.w, p.d) / 2;
+  let shade = false;
+  body.traverse((o) => {
+    if (!o.isMesh || Array.isArray(o.material) || o.material.color?.getHexString() !== "fff0c9") return;
+    shade = true; o.userData.glow = p.on;
+    o.material = p.on ? new THREE.MeshBasicMaterial({ color: shine(p.glow, p.power), side: o.material.side }) : flat("#8c8778");
+  });
+  // A lamp drawn from the kit's model has no shade of ours to light, so it gets a small bulb.
+  if (!shade && p.on) g.add(glowing(new THREE.Mesh(new THREE.SphereGeometry(r * 0.5, 10, 8), new THREE.MeshBasicMaterial({ color: shine(p.glow, p.power) })), 0, y, 0));
+  if (lampShines(p)) { const l = new THREE.PointLight(p.glow, p.power / 100 * 0.45 * POWER, 6, 1.6); l.position.set(0, y, 0); g.add(l); }
+}
+const kit = (p) => !free(p) && !curved(p) && !!(p.file ? models[p.file] : models[KINDS[p.kind][1]]);
 // Whether a piece's colour shows: a model from the kit keeps its own colours.
-const tinted = (p) => p.kind === "light" || p.kind.endsWith("rug") || (p.kind === "person" && $("person").value !== "wooden") || (!free(p) && !kit(p));
+const tinted = (p) => p.kind === "light" || p.kind.endsWith("rug") || (p.kind === "person" && $("person").value !== "wooden") || (!free(p) && !kit(p) && !curved(p));
 
 // Each piece gets materials of its own, so one piece can fade without the others.
 function own(g) {
-  const mats = new Map(), lines = [];
+  const mats = new Map(), lines = [], hulls = [];
   const one = (m) => { if (!mats.has(m)) mats.set(m, { m: m.clone(), opacity: m.opacity, transparent: m.transparent }); return mats.get(m).m; };
   g.traverse((o) => {
     if (o.isLineSegments) lines.push(o);
+    else if (o.userData.edge) hulls.push(o);   // the dark shell round a rounded part keeps the one material they all share
     else if (o.isMesh) o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material);
   });
   g.userData.mats = [...mats.values()];
   g.userData.lines = lines;
+  g.userData.hulls = hulls;
 }
 // Everything about a piece that changes its shape. Where it stands and which way it faces are not part of it.
 function shapeKey(p) {
-  const a = [p.kind, p.w, p.d, p.h, p.file || "", p.colour, kit(p)];
+  const a = [p.kind, p.w, p.d, p.h, p.file || "", p.colour, kit(p), easy(), p.corner, p.look && JSON.stringify(p.look), extra(p), p.kind === "block" && p.hire && KIT.has(p.hire) ? p.hire : "", micSet(byId(p.mic)) ? p.mic : 0, micSet(byId(p.rx)) ? p.rx : 0];
   if (p.kind === "person") a.push(...(model() ? ["dummy"] : [$("person").value, p.pose, p.seat]));
   if (p.kind === "shelving") a.push(p.shelves, p.cols, p.back, p.led, p.glow, p.power, ledShines(p));
   if (p.kind === "led strip") a.push(p.on, p.power, p.fixed ? p.side : "", ledShines(p));
+  if (isLamp(p)) a.push(p.on, p.power, p.glow, lampShines(p));
   if (GEAR[p.kind]) a.push($("aims").checked, p.id === state.live, p.z, state.room.w, state.room.d);
-  if (p.kind === "camera") a.push(p.lens, p.prompter);
-  if (p.kind === "light") a.push(p.type, p.spread, p.power, p.on, p.stand, p.reach, state.room.h, $("shadows").checked);
-  if (p.kind === "camera") a.push(p.mount, p.rail, p.reach, state.room.h);
+  if (p.kind === "camera") a.push(p.lens, p.prompter, p.hire, p.glass, (p.range || []).join());
+  if (p.kind === "light") a.push(p.hire, p.soft, p.type, p.spread, p.power, p.on, p.stand, p.reach, state.room.h, $("shadows").checked);
+  if (p.base) a.push(KIT.size, p.baseKit, p.base, p.slider, p.gimbal, p.rail, p.reach, state.room.h);
   return a.join("|");
 }
 function build(p) {
   const g = new THREE.Group(), body = outlined(shape(p));
   g.add(body);
   g.userData.body = body;
-  g.userData.mine = !kit(p) && !body.userData.actor;   // its shapes were made for it alone, so they go when it goes
+  if (p.kind !== "window" && p.kind !== "door" && p.kind !== "led strip" && !p.kind.endsWith("rug")) { const wide = p.kind === "person" ? 0.42 : p.kind === "camera" || p.kind === "light" || p.kind === "support" ? 0.7 : 0; g.add(g.userData.mark = blot(wide || p.w, wide || p.d)); }
+  g.userData.mine = !kit(p) && !body.userData.actor && !body.userData.kit;   // its shapes were made for it alone, so they go when it goes
   body.traverse((o) => { if (o.isMesh) { o.castShadow = p.kind !== "window" && !o.userData.glow; o.receiveShadow = !o.userData.glow; } });
   if (GEAR[p.kind]) {
     const head = g.userData.head = body.userData.head;
     g.userData.base = body.userData.base;
-    g.userData.boom = body.userData.boom;
+    g.userData.boom = body.userData.boom; g.userData.ride = body.userData.ride;
     if (p.kind === "light") {
       // A lamp mustn't cast the shadow of its own softbox.
       head.traverse((o) => { if (o.isMesh) o.castShadow = false; });
@@ -1096,7 +1449,7 @@ function build(p) {
     }
     if ($("aims").checked && (p.kind === "camera" || p.on)) g.add(g.userData.reach = reach(p));
   } else if (p.kind === "person") { g.userData.rig = body.userData.rig; g.userData.actor = body.userData.actor; }
-  else { own(g); if (ledShines(p)) ledLight(p, g); }
+  else { if (isLamp(p)) lampGlow(p, g, body); own(g); g.userData.boom = body.userData.boom; if (ledShines(p)) ledLight(p, g); }
   return g;
 }
 function drop(g) {
@@ -1147,8 +1500,17 @@ function fade() {
   const near = dir ? nearWalls(dir) : [];
   state.pieces.forEach((p, i) => {
     const g = three.nodes.get(p.id);
-    if (!g || !g.userData.mats) return;
-    const on = near.length > 0 && i !== state.sel && p.z + p.h > 0.6 && against(p, near);
+    if (!g) return;
+    // Close on a set of shelves, everything that stands in front of it steps out of the way.
+    const q = dressing && byId(dressing);
+    if (!g.userData.mats || p.kind === "person") {
+      // A person can't go see-through, so they step right out.
+      const away = !!q && !dressTop && i !== state.sel && (p.x - q.x) * dressFrom[0] + (p.y - q.y) * dressFrom[1] > -0.05;
+      if (!!g.userData.away !== away) { g.userData.away = away; g.visible = !away; }
+      return;
+    }
+    const on = q ? !dressTop && p !== q && i !== state.sel && p.rests !== q.id && p.fixed !== q.id && (p.x - q.x) * dressFrom[0] + (p.y - q.y) * dressFrom[1] > -0.05
+      : near.length > 0 && i !== state.sel && p.z + p.h > 0.6 && against(p, near);
     if (g.userData.faded === on) return;
     g.userData.faded = on;
     for (const k of g.userData.mats) { k.m.transparent = on || k.transparent; k.m.needsUpdate = true; }
@@ -1158,6 +1520,7 @@ function fade() {
 function veil(g, on) {
   for (const k of g.userData.mats) { k.m.opacity = on ? 0.14 : k.opacity; k.m.depthWrite = !on; }
   for (const l of g.userData.lines) l.material = on ? FAINT : INK;
+  for (const l of g.userData.hulls || []) l.visible = !on;
 }
 // A camera in the room sees everything solid, even what has faded out of your way.
 function solidly(on) {
@@ -1199,30 +1562,48 @@ function toWall(p) {
 // Puts a piece's back left corner on a crossing of the squares, so furniture lines up with the walls and each other.
 // Only when it is moved: turning a piece, or changing its size, leaves it where it stands.
 // What a strip lights best from behind: the wall behind a desk or a screen.
-const BACKED = { desk: 1, table: 1, tv: 1, monitor: 1, bed: 1, sofa: 1, "corner sofa": 1, "tv unit": 1 };
-const hostFor = (p) => state.pieces.filter((q) => q !== p && !free(q) && !onWall(q) && !q.kind.endsWith("rug") && q.kind !== "led strip" && q.h > 0.15 && over(q, p.x, p.y)).sort((a, b) => a.w * a.d - b.w * b.d)[0];
-function fixStrip(p) {
-  const q = hostFor(p);
+const BACKED = { desk: 1, "corner desk": 1, table: 1, tv: 1, monitor: 1, bed: 1, sofa: 1, "corner sofa": 1, "tv unit": 1 };
+const hostFor = (p) => state.pieces.filter((q) => q !== p && takesStrip(q) && over(q, p.x, p.y)).sort((a, b) => a.w * a.d - b.w * b.d)[0];
+// `on` is the furniture under the pointer, and where: the strip goes over the shelf you point at.
+function fixStrip(p, on = null) {
+  const q = on?.q || hostFor(p);
   if (q) {
-    if (p.fixed === q.id) return;
+    const rows = rowsOf(q), news = p.fixed !== q.id, was = news ? -1 : rowAt(p, q, rows);
+    if (!news && !on) return;
     p.fixed = q.id;
-    p.side = BACKED[q.kind] ? "back" : "front";
-    const under = q.kind === "shelving" ? levelsOf(q).at(-1) - boardOf(q) : q.kind === "tv" || q.kind === "monitor" ? q.h / 2 : q.h - 0.04;
-    p.z = round(Math.max(0, q.z + under - p.h));
-    tell(`Fixed along the ${p.side} of the ${q.name.toLowerCase()}. It goes where that goes. Drag it off to free it.`, 4500);
+    if (news) p.side = BACKED[q.kind] ? "back" : "front";
+    let i = on ? rows.findIndex((h) => q.z + h >= on.h - 0.02) : freeRow(q, p);
+    if (i < 0) i = rows.length - 1;
+    p.z = rowZ(p, q, rows[i]);
+    if (i !== was) tell(`On the ${q.name.toLowerCase()}: ${rowSays(q, i, rows.length).toLowerCase()}. ${rows.length > 1 ? "The arrows beside it change the row. " : ""}Drag it away, or press Take it off, to free it.`, 4500);
     return;
   }
+  const off = p.fixed;
   p.fixed = 0;
   const was = { x: p.x, y: p.y, turn: p.turn };
   toWall(p);
-  if (Math.hypot(p.x - was.x, p.y - was.y) > 0.3) Object.assign(p, was);
+  if (Math.hypot(p.x - was.x, p.y - was.y) > 0.3) { Object.assign(p, was); if (off) p.z = 0; }
 }
 // Every fixed strip sits on its piece's edge, as long as that piece is wide. A strip whose piece has gone is free again.
+// Shelves once had a glow of their own, set in their menu. Now LED strips are the one way to light furniture, so a glow
+// from an older room becomes strips: one under each shelf, or one along the back.
+function glowToStrips() {
+  for (const q of state.pieces.filter((q) => q.kind === "shelving" && q.led && q.led !== "none")) {
+    const rows = rowsOf(q);
+    for (const i of q.led === "back" ? [rows.length - 1] : rows.map((_, i) => i)) {
+      const p = adopt(piece("led strip", { name: fresh("led strip"), x: q.x, y: q.y, fixed: q.id, side: q.led === "back" ? "back" : "front", colour: q.glow, power: q.power }));
+      p.z = rowZ(p, q, rows[i]); p.born = q.born;
+      state.pieces.push(p);
+    }
+    q.led = "none";
+  }
+}
 function fixedStrips() {
+  glowToStrips();
   for (const p of state.pieces) {
     if (p.kind !== "led strip" || !p.fixed) continue;
     const q = byId(p.fixed);
-    if (!q || q === p) { p.fixed = 0; continue; }
+    if (!q || q === p) { p.fixed = 0; p.z = 0; continue; }
     const t = rad(q.turn), off = p.side === "back" ? -(q.d / 2 + 0.02) : q.d / 2 - 0.03;
     p.x = round(q.x - Math.sin(t) * off); p.y = round(q.y + Math.cos(t) * off);
     p.turn = q.turn; p.w = round(Math.max(0.1, q.w - 0.06));
@@ -1240,27 +1621,39 @@ function snap(p) {
 }
 
 function walls() {
-  const { scene } = three, { w, d, h } = state.room, sq = square(), key = JSON.stringify([state.room, sq]);
+  // Things go down in 10 cm steps by default (Suhail, 31 Dec), but squares that small would swim on the floor, so the
+  // drawn ones stay half a metre: every fifth step.
+  const { scene } = three, { w, d, h } = state.room, sq = square() && square() < 0.25 ? 0.5 : square(), key = JSON.stringify([state.room, sq]);
   if (key === three.roomKey) return;
   three.roomKey = key;
   lights();   // the overhead light's shadow covers the whole room, whatever its size
   for (const m of three.room) { scene.remove(m); m.geometry.dispose(); }
   // Drawn from the inside only, so the walls nearest you never hide the room.
-  const wall = flat("#3b3650", { side: THREE.BackSide }), none = new THREE.MeshBasicMaterial({ visible: false }), lid = flat("#2c283d");
+  const wall = flat(WALL, { side: THREE.BackSide }), none = new THREE.MeshBasicMaterial({ visible: false }), lid = flat("#2c283d");
   // A room that isn't a plain box has an outline: its corners in order, seen from above.
   const outline = state.room.outline, plan = outline ? new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(x, y))) : null;
   // The floor is the squares themselves, in two tones, counted from the back left corner.
-  const tiles = new THREE.DataTexture(new Uint8Array([98, 90, 120, 255, 84, 77, 104, 255, 84, 77, 104, 255, 98, 90, 120, 255]), 2, 2);
+  const lightTile = new THREE.Color(state.room.floor || FLOOR), darkTile = lightTile.clone().multiplyScalar(0.72), tone = (c) => { const k = c.clone().convertLinearToSRGB(); return [Math.round(k.r * 255), Math.round(k.g * 255), Math.round(k.b * 255), 255]; };
+  const tiles = new THREE.DataTexture(new Uint8Array([...tone(lightTile), ...tone(darkTile), ...tone(darkTile), ...tone(lightTile)]), 2, 2);
   tiles.colorSpace = THREE.SRGBColorSpace;
   tiles.wrapS = tiles.wrapT = THREE.RepeatWrapping;
   tiles.magFilter = tiles.minFilter = THREE.NearestFilter;
   if (sq && plan) tiles.repeat.set(1 / (2 * sq), 1 / (2 * sq));
   else if (sq) { tiles.repeat.set(w / (2 * sq), d / (2 * sq)); tiles.offset.y = Math.ceil(tiles.repeat.y) - tiles.repeat.y; }
   tiles.needsUpdate = true;
-  const ground = sq ? flat("#ffffff", { map: tiles, side: THREE.DoubleSide }) : flat("#57506b", { side: THREE.DoubleSide });
+  const ground = sq ? flat("#ffffff", { map: tiles, side: THREE.DoubleSide }) : flat(state.room.floor ? `#${new THREE.Color(state.room.floor).multiplyScalar(0.85).getHexString()}` : "#57506b", { side: THREE.DoubleSide });
+  // A wall in its own colour, or in stripes. It is seen from inside, which mirrors it, so the stripes go in backwards.
+  const painted = (c) => {
+    if (!c) return wall;
+    if (typeof c === "string") return flat(c, { side: THREE.BackSide });
+    const map = new THREE.DataTexture(new Uint8Array([...c].reverse().flatMap((k) => tone(new THREE.Color(k)))), c.length, 1);
+    map.colorSpace = THREE.SRGBColorSpace; map.magFilter = map.minFilter = THREE.NearestFilter; map.needsUpdate = true;
+    return flat("#ffffff", { map, side: THREE.BackSide });
+  };
+  const mine = state.room.walls || {};
   let box, floor, ceiling;
   if (plan) {
-    box = new THREE.Mesh(new THREE.ExtrudeGeometry(plan, { depth: h, bevelEnabled: false }), [none, wall]);
+    box = new THREE.Mesh(new THREE.ExtrudeGeometry(plan, { depth: h, bevelEnabled: false }), [none, typeof mine.back === "string" ? painted(mine.back) : wall]);
     box.rotation.x = Math.PI / 2; box.position.y = h;
     floor = new THREE.Mesh(new THREE.ShapeGeometry(plan), ground);
     floor.rotation.x = Math.PI / 2;
@@ -1268,7 +1661,7 @@ function walls() {
     ceiling = new THREE.Mesh(new THREE.ShapeGeometry(plan), lid);
     ceiling.rotation.x = Math.PI / 2; ceiling.position.y = h;
   } else {
-    box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [wall, wall, none, none, wall, wall]);
+    box = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), [painted(mine.right), painted(mine.left), none, none, painted(mine.front), painted(mine.back)]);
     box.position.set(w / 2, h / 2, d / 2);
     floor = new THREE.Mesh(new THREE.PlaneGeometry(w, d), ground);
     floor.rotation.x = -Math.PI / 2; floor.position.set(w / 2, 0, d / 2);
@@ -1290,11 +1683,12 @@ function pose() {
     if (u.head) u.head.rotation.x = -rad(p.tilt);
     if (u.base) {
       // The rail stays where it points while the camera turns on it, and the camera rides along it.
-      const s = slid(p), t = rad(p.turn), a = rad(p.along), wx = Math.cos(a) * s, wz = Math.sin(a) * s;
+      const s = slid(p), t = rad(p.turn), a = rad(p.along ?? p.turn), wx = Math.cos(a) * s, wz = Math.sin(a) * s;
       u.base.rotation.y = t - a;
       u.base.userData.carriage.position.x = s;
-      u.head.position.x = wx * Math.cos(t) + wz * Math.sin(t);
-      u.head.position.z = -wx * Math.sin(t) + wz * Math.cos(t);
+      const at = u.head || u.ride;
+      if (at) { at.position.x = wx * Math.cos(t) + wz * Math.sin(t); at.position.z = -wx * Math.sin(t) + wz * Math.cos(t); }
+      if (u.ride && at !== u.ride) { u.ride.position.x = at.position.x; u.ride.position.z = at.position.z; }
       if (u.reach) { u.reach.position.x = u.head.position.x; u.reach.position.z = u.head.position.z; }
     }
     // A boom arm stays where it points while the lamp on its end turns.
@@ -1339,6 +1733,7 @@ function draw() {
   strip();
   if (three) { sync(); frame(); }
   info();
+  if (dressing) tray();
 }
 
 // ---------- drawing a frame ----------
@@ -1350,6 +1745,9 @@ function rects() {
   const sw = Math.min(W, Math.round(H * 16 / 9)), sh = Math.min(H, Math.round(sw * 9 / 16));
   return { W, H, sx, sy, inset: { x: W - m - iw, y: m, w: iw, h: ih }, shot: { x: (W - sw) >> 1, y: (H - sh) >> 1, w: sw, h: sh } };
 }
+// Where something drawn over the room is, in the view's own pixels, and whether two of them touch.
+const boxOf = (el) => { if (!el || el.hidden) return null; const a = el.getBoundingClientRect(), v = $("view").getBoundingClientRect(); return a.width ? { l: a.left - v.left, t: a.top - v.top, r: a.right - v.left, b: a.bottom - v.top } : null; };
+const hits = (a, b, gap = 6) => !!a && !!b && a.l < b.r + gap && a.r > b.l - gap && a.t < b.b + gap && a.b > b.t - gap;
 function place(el, r, k) {
   const s = r ? `left:${r.x * k.sx}px;bottom:${r.y * k.sy}px;width:${r.w * k.sx}px;height:${r.h * k.sy}px` : "";
   if (el.hidden !== !r) el.hidden = !r;
@@ -1357,24 +1755,82 @@ function place(el, r, k) {
 }
 function look(p) {
   const e = three.eye;
-  e.fov = deg(2 * Math.atan(10.125 / p.lens));   // a full-frame sensor, cropped to 16:9
+  e.fov = p.kind === "light" ? lampFov(p) : deg(2 * Math.atan(10.125 / looksLike(p)));   // a full-frame sensor, cropped to 16:9; a smaller one sees less
   e.position.copy(lensAt(p));
+  if (p.kind === "light") e.position.addScaledVector(facing(p), 0.45);   // from just in front of the lamp, so its own front isn't in the way
   // By its turn and tilt, not by a point to look at: straight down has no "up" to go by, and the top of the
   // picture should stay the way the camera is turned.
   e.rotation.set(rad(p.tilt || 0), Math.PI - rad(p.turn), 0, "YXZ");
   e.updateProjectionMatrix();
 }
+// How far away the camera is focused, measured along the way it looks: on what it points at, or on what is ahead.
+// The focus is pulled there over a moment, as an operator would.
+const focus = { id: 0, at: 2, want: 2, read: -1e9 };
+function focusOf(p, now) {
+  if (now - focus.read > 200 || focus.id !== p.id) {
+    const q = byId(p.at);
+    focus.want = Math.max(0.3, q ? face(q).sub(lensAt(p)).dot(facing(p)) : reads(p).far);
+    if (focus.id !== p.id) focus.at = focus.want;
+    focus.id = p.id; focus.read = now;
+  }
+  focus.at += (focus.want - focus.at) * 0.15;
+  return focus.at;
+}
+const softens = (p) => p.kind === "camera" && $("depth").checked && !OWN_LENS.includes(p.hire);
+function focused(cam, r) {
+  if (!softens(cam)) return false;
+  const now = performance.now(), big = state.view === "cam";
+  return shootWith(three.renderer, three.scene, three.eye, r, { mm: cam.lens, stop: cam.stop, metres: focusOf(cam, now) }, big ? now : undefined);
+}
+// Light check (Suhail, 31 Dec: "a mode where basically it really accentuates where your light's landing"): for one
+// picture everything that takes light is painted white, so a dark sofa in bright light reads as well lit. Returns what
+// puts the colours back. Things that are see-through, glow by themselves or carry their colours point by point keep them.
+const WHITE = new THREE.Color("#ffffff");
+// With "Chosen light only", every other light gives nothing for that picture (dimmed to nothing, not hidden, so no
+// shader is rebuilt), to see what one light does by itself.
+const soloing = () => { const c = state.check && state.solo ? chosen() : null; return c && switches(c) ? c : null; };
+function whitened() {
+  const was = new Map(), one = soloing(), own = one && three.nodes.get(one.id), dimmed = [];
+  if (own) three.scene.traverse((o) => {
+    if (!o.isLight || o === three.hemi || o === three.sun) return;
+    let n = o; while (n && n !== own) n = n.parent;
+    if (!n) { dimmed.push([o, o.intensity]); o.intensity = 0; }
+  });
+  three.scene.traverse((o) => {
+    if (!o.isMesh) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!m || was.has(m) || !m.color || m.transparent || m.side === THREE.BackSide || !(m.isMeshToonMaterial || m.isMeshLambertMaterial || m.isMeshStandardMaterial || m.isMeshPhongMaterial)) continue;
+      was.set(m, m.color.getHex()); m.color.copy(WHITE);
+    }
+  });
+  return () => { for (const [m, c] of was) m.color.setHex(c); for (const [o, i] of dimmed) o.intensity = i; };
+}
+function checks() {
+  for (const b of document.querySelectorAll("#checks button")) b.setAttribute("aria-pressed", String(Number(b.dataset.check) === (state.check || 0)));
+  const key = $("check-key"), solo = $("check-solo");
+  solo.hidden = !state.check; solo.setAttribute("aria-pressed", String(!!state.solo));
+  key.hidden = !state.check; key.dataset.check = state.check || 0;
+}
 function paint() {
   const { renderer, scene, camera, eye, mini } = three, k = rects(), cam = onAir();
   if (state.view === "cam" && !cam) setView(state.back);
   if (shade) { renderer.shadowMap.needsUpdate = true; shade = false; }
+  const want = anyLit() ? 0 : 1;
+  if (Math.abs(want - work) > 0.004) { work += (want - work) * 0.1; shade = true; } else work = want;
   const pass = (c, r, room) => {
     solidly(!room);
+    roomLit(soloing() ? 0 : Math.max(state.dim / 100, 0.78 * work, c.isOrthographicCamera && !state.check ? 0.2 : 0));
+    // The dark line round rounded furniture: one block of the picture in the room, a centimetre through a lens.
+    edge.value = c.isOrthographicCamera ? Math.min(0.06, Math.max(0.008, (c.top - c.bottom) / c.zoom / Math.max(1, $("view").clientHeight) * Math.max(1.5, pixel()))) : 0.012;
+    // Loose kit is drawn bigger than life in the room so that it can be found, and black kit is lifted a little off the
+    // dark floor. Through a camera or a light it is its true size and colour: a shot must not be planned on a lie.
+    for (const g of three.nodes.values()) { const b = g.userData.body; if (b?.userData.kit) b.scale.setScalar(c.isOrthographicCamera ? b.userData.big : 1); }
+    for (const m of KIT_MATS) m.emissive.set(c.isOrthographicCamera ? "#2c2a3e" : "#000000");
     renderer.setViewport(r.x, r.y, r.w, r.h); renderer.setScissor(r.x, r.y, r.w, r.h);
     // A camera doesn't see itself: its own body would fill the shot.
-    const self = c === eye && cam ? three.nodes.get(cam.id) : null, was = self?.visible;
+    const self = c === eye && cam && cam.kind === "camera" ? three.nodes.get(cam.id) : null, was = self?.visible;
     if (self) self.visible = false;
-    renderer.render(scene, c);
+    if (!(c === eye && cam && focused(cam, r))) renderer.render(scene, c);
     if (self) self.visible = was;
   };
   renderer.setScissorTest(true);
@@ -1384,6 +1840,10 @@ function paint() {
     look(cam); pass(eye, k.shot, false);
     pass(mini, k.inset, false);
     place($("shot"), k.shot, k); place($("finder"), k.inset, k);
+    // Through a light, a ring marks the edge of its beam.
+    const ring = $("shot-beam"), beam = cam.kind === "light" && !ROUND[cam.type] ? Math.tan(rad(cam.spread / 2)) / Math.tan(rad(lampFov(cam)) / 2) * 100 : 0;
+    if (ring.hidden !== !beam) ring.hidden = !beam;
+    if (beam && ring.dataset.d !== beam.toFixed(1)) { ring.dataset.d = beam.toFixed(1); ring.style.height = `${beam.toFixed(1)}%`; }
   } else {
     pass(camera, { x: 0, y: 0, w: k.W, h: k.H }, true);
     if (cam) { look(cam); pass(eye, k.inset, false); }
@@ -1395,29 +1855,42 @@ function paint() {
 function info() {
   const cam = onAir(), p = chosen();
   if (cam) {
-    const n = cameras().indexOf(cam) + 1;
+    const n = cameras().indexOf(cam) + 1, lamp = cam.kind === "light";
     $("finder-says").textContent = state.view === "cam" ? "The room. Click to go back." : `${n} · ${cam.name} · ${cam.lens} mm`;
     $("finder").title = state.view === "cam" ? "Back to the room" : `Click to look through ${cam.name}. Scroll here to zoom its lens.`;
-    $("shot-says").textContent = `${n} · ${cam.name} · ${caption(cam)}`;
+    $("shot-says").textContent = lamp ? `${cam.name} · what this light shines on${ROUND[cam.type] ? "" : ` · the ring is the edge of its ${cam.spread}° beam`}` : `${n} · ${cam.name} · ${caption(cam)}`;
   }
   const says = $("p-says");
   if (!p || !GEAR[p.kind]) { says.textContent = ""; says.classList.remove("bad"); return; }
   const r = reads(p), way = r.block ? ` ${r.block} is in the way.` : "";
   says.classList.toggle("bad", !!r.block);
-  if (p.kind === "camera") says.textContent = `${shot(p, r) ? `${shot(p, r)}. ` : ""}${metres(r.far)} to ${r.name}. The frame is ${metres(r.far * 36 / p.lens)} across there.${way}`;
+  if (p.kind === "camera") says.textContent = `${shot(p, r) ? `${shot(p, r)}. ` : ""}${metres(r.far)} to ${r.name}. The frame is ${metres(r.far * 36 / looksLike(p))} across there.${way}${softens(p) ? ` ${sharpSays(p, r.far)}` : ""}`;
   else if (!p.on) says.textContent = "Switched off.";
   else if (ROUND[p.type]) says.textContent = `Shines all round.${way}`;
   else says.textContent = `${metres(r.far)} to ${r.name}. Lights a patch about ${metres(2 * r.far * Math.tan(rad(p.spread / 2)))} wide there.${way}`;
 }
 
+function sharpSays(p, far) {
+  const [a, b] = sharp(p.lens, p.stop, Math.max(0.3, far));
+  return b === Infinity ? `In focus from ${a.toFixed(1)} m on.` : `In focus from ${a.toFixed(2)} to ${b.toFixed(2)} m.`;
+}
+
 function labels() {
-  const el = $("labels"), c = state.carry || state.view === "cam" ? null : chosen(), tools = $("tools"), v = $("view");
+  // Looking through a camera or a light, that one is the chosen piece, so its bar is in the same place there too.
+  if (state.view === "cam" && !state.carry) { const air = onAir(); if (air && chosen() !== air) { state.sel = state.pieces.indexOf(air); state.more.clear(); info(); list(); } }
+  const el = $("labels"), c = state.carry || (SHOOT && state.view === "cam") ? null : chosen(), tools = $("tools"), v = $("view");   // on a shoot, shoot.js has its own buttons for looking through
   if (state.aiming && (!c || c.id !== state.aiming)) stopAiming();
   if (tools.hidden !== !c) tools.hidden = !c;
   if (c) {
-    const g = three.nodes.get(c.id), at = new THREE.Vector3(c.x, c.z + top(c) + 0.12 + (g?.userData.lift || 0), c.y).project(three.camera);
-    tools.style.left = `${Math.min(Math.max((at.x + 1) / 2 * v.clientWidth, 120), v.clientWidth - 120)}px`;
-    tools.style.top = `${Math.min(Math.max((1 - at.y) / 2 * v.clientHeight, 40), v.clientHeight - 6)}px`;
+    // One place for every piece's buttons (Suhail, 31 Dec: "have them in one place whenever you click an item"): the
+    // bottom middle of the room, above the row of cameras, and to the left of the camera's little picture if that is in the way.
+    const tw = tools.offsetWidth || 240, shot = boxOf($("finder")), row = boxOf($("cams"));
+    let tx = v.clientWidth / 2;
+    if (shot && tx + tw / 2 > shot.l - 10) tx = shot.l - 10 - tw / 2;
+    tx = Math.max(tw / 2 + 6, tx);
+    const ty = v.clientHeight - 12 - (row && row.r > tx - tw / 2 - 6 ? row.b - row.t + 8 : 0);
+    tools.style.left = `${tx}px`;
+    tools.style.top = `${ty}px`;
     const many = picked(), several = many.length > 1;
     const stuck = fixed(c) || several, sit = c.down ? "Stand up" : sitting(c) ? "Stand" : "Sit";
     if ($("t-group").hidden !== !several) $("t-group").hidden = !several;
@@ -1425,20 +1898,30 @@ function labels() {
     if ($("t-more").hidden !== fixed(c)) $("t-more").hidden = fixed(c);
     if ($("t-more").getAttribute("aria-pressed") !== String(state.adding)) $("t-more").setAttribute("aria-pressed", String(state.adding));
     if ($("t-edit").hidden !== several) $("t-edit").hidden = several;
-    const noTurn = (fixed(c) || onWall(c)) && !several;
+    const noTurn = (fixed(c) || onWall(c) || (c.kind === "led strip" && c.fixed)) && !several;
     if ($("t-left").hidden !== noTurn) $("t-left").hidden = $("t-right").hidden = noTurn;
     if ($("t-at").hidden !== (!canPoint(c) || stuck)) $("t-at").hidden = !canPoint(c) || stuck;
     if ($("t-sit").hidden !== (c.kind !== "person" || several)) $("t-sit").hidden = c.kind !== "person" || several;
+    if ($("t-wear").hidden !== (c.kind !== "person" || several || figure() !== "toy")) $("t-wear").hidden = c.kind !== "person" || several || figure() !== "toy";
     const frames = c.kind === "camera" && !!byId(c.at) && !stuck;
     if (state.adding && !c) state.adding = false;
     if ($("t-frame").hidden !== !frames) $("t-frame").hidden = !frames;
     if (frames && $("t-frame").getAttribute("aria-pressed") !== String(state.framing === c.id)) $("t-frame").setAttribute("aria-pressed", String(state.framing === c.id));
     if (canPoint(c)) {
-      const q = byId(c.at), picking = state.aiming === c.id, says = picking ? "Click a target…" : q ? `→ ${q.name}` : c.kind === "person" ? "Look at…" : "Point at…";
+      const q = byId(c.at), picking = state.aiming === c.id, says = micSet(c) ? (picking ? "Click who gets it…" : `Clip a mic on… (${2 - micsOut(c).length} of 2 free)`) : picking ? "Click a target…" : q ? `→ ${q.name}` : c.kind === "person" ? "Look at…" : "Point at…";
       if ($("t-at").textContent !== says) $("t-at").textContent = says;
-      if ($("t-at").getAttribute("aria-pressed") !== String(picking || !!q)) $("t-at").setAttribute("aria-pressed", String(picking || !!q));
+      { const b = $("t-at"), tip = micSet(c) ? says : (b.dataset.tip ||= b.title); if (b.title !== tip) b.title = tip; }
+      if ($("t-at").getAttribute("aria-pressed") !== String(picking || (!!q && !micSet(c)))) $("t-at").setAttribute("aria-pressed", String(picking || (!!q && !micSet(c))));
     }
     if (c.kind === "person" && $("t-sit").textContent !== sit) $("t-sit").textContent = sit;
+    const sw = $("t-on"), swOff = !switches(c) || several, swSays = c.on ? "On" : "Off";
+    if (sw.hidden !== swOff) sw.hidden = swOff;
+    if (!swOff) { if (sw.textContent !== swSays) sw.textContent = swSays; if (sw.getAttribute("aria-pressed") !== String(!!c.on)) sw.setAttribute("aria-pressed", String(!!c.on)); }
+    const held_ = c.kind !== "led strip" || !c.fixed || stuck;
+    if ($("t-off").hidden !== held_) $("t-off").hidden = held_;
+    const fills = !dressable(c) || several || dressing === c.id || state.view === "cam";
+    if ($("t-dress").hidden !== fills) $("t-dress").hidden = fills;
+    if ($("t-rig").hidden !== (!GEAR[c.kind] || stuck)) $("t-rig").hidden = !GEAR[c.kind] || stuck;
     const slides = c.kind === "camera" && c.mount === "slider" && !several, running = state.runs.has(c.id);
     if ($("t-part").hidden !== (!slides || stuck)) $("t-part").hidden = !slides || stuck;
     if ($("t-run").hidden !== !slides) $("t-run").hidden = !slides;
@@ -1447,9 +1930,20 @@ function labels() {
       if ($("t-part").textContent !== part) $("t-part").textContent = part;
       if ($("t-run").textContent !== go) { $("t-run").textContent = go; $("t-run").setAttribute("aria-pressed", String(running)); }
     }
+    const sees = c.kind !== "light" || several;
+    if ($("t-see").hidden !== sees) $("t-see").hidden = sees;
+    // What is used less sits behind More, and More goes when there is nothing behind it.
+    if (state.rest !== c.id) state.rest = 0;
+    const rest = $("t-rest"), none = ![...rest.children].some((b) => !b.hidden);
+    if ($("t-rest-open").hidden !== none) $("t-rest-open").hidden = none;
+    if ($("t-set").getAttribute("aria-pressed") !== String(state.open === c.id)) $("t-set").setAttribute("aria-pressed", String(state.open === c.id));
+    if (rest.hidden !== (none || !state.rest)) rest.hidden = none || !state.rest;
+    if ($("t-rest-open").getAttribute("aria-pressed") !== String(!rest.hidden)) $("t-rest-open").setAttribute("aria-pressed", String(!rest.hidden));
+    shiftTip(c);
     const called = several ? `${many.length} pieces` : c.name;
     if (!state.naming && $("t-name").textContent !== called) $("t-name").textContent = called;
   }
+  handles(c); driving();
   who(c && state.aiming === c.id ? c : null, tools);
   const boom = c && onBoom(c) && !fixed(c) && state.view !== "front" ? c : null, handle = $("foot");
   if (handle.hidden !== !boom) handle.hidden = !boom;
@@ -1458,6 +1952,26 @@ function labels() {
     handle.style.left = `${(at.x + 1) / 2 * v.clientWidth}px`;
     handle.style.top = `${(1 - at.y) / 2 * v.clientHeight}px`;
   }
+  // A chosen light shows where it shines: a line from the lamp to a spot that can be dragged.
+  // Cameras and lights are aimed the same way (Suhail, 31 Dec: "Maybe use a white circle and a line instead").
+  const lit = c && ((c.kind === "light" && c.on !== false) || c.kind === "camera") && !fixed(c) && state.view !== "cam" && !state.aiming && !dressing ? c : null, spot = $("spot");
+  if (spot.hidden !== !lit) spot.hidden = !lit;
+  if (three.beam) three.beam.visible = !!lit;
+  if (lit) {
+    const now = performance.now();
+    if (!three.land || three.land.id !== lit.id || now - three.land.at > 120 || spot.classList.contains("held")) three.land = { id: lit.id, at: now, to: landsAt(lit) };
+    const from = lensAt(lit), to = three.land.to, what = lit.kind === "camera" ? "Drag to where the camera should point. Drop it on someone to follow them." : "Drag to where the light should shine. Drop it on someone to keep it on them.";
+    if (spot.title !== what) { spot.title = what; spot.setAttribute("aria-label", lit.kind === "camera" ? "Where the camera points" : "Where the light shines"); }
+    if (!three.beam) {
+      three.beam = new THREE.Line(new THREE.BufferGeometry().setFromPoints([from, to]), new THREE.LineBasicMaterial({ color: "#ffffff", depthTest: false, transparent: true, opacity: 0.9 }));
+      three.beam.renderOrder = 5; three.beam.layers.set(1); three.beam.raycast = () => {}; three.beam.frustumCulled = false;
+      three.scene.add(three.beam);
+    }
+    three.beam.geometry.setFromPoints([from, to]);
+    const on = to.clone().project(three.camera);
+    spot.style.left = `${(on.x + 1) / 2 * v.clientWidth}px`;
+    spot.style.top = `${(1 - on.y) / 2 * v.clientHeight}px`;
+  }
   const show = ($("names").checked || !!state.aiming) && state.view !== "cam", at = new THREE.Vector3();
   if (!show) { if (el.firstChild) el.replaceChildren(); return; }
   while (el.children.length > state.pieces.length) el.lastChild.remove();
@@ -1465,7 +1979,8 @@ function labels() {
     const s = el.children[i] || el.appendChild(document.createElement("span"));
     if (s.textContent !== p.name) s.textContent = p.name;
     at.set(p.x, p.z + top(p) + 0.1, p.y).project(three.camera);
-    s.style.display = at.z < 1 && p !== c ? "" : "none";
+    s.style.display = at.z < 1 && p !== c && (!state.aiming || p.id === three.overId) ? "" : "none";
+    s.classList.toggle("pick", !!state.aiming);
     s.style.left = `${(at.x + 1) / 2 * v.clientWidth}px`;
     s.style.top = `${(1 - at.y) / 2 * v.clientHeight}px`;
   });
@@ -1481,19 +1996,23 @@ function who(p, tools) {
   if (grid.hidden !== !f) grid.hidden = !f;
   if (f) {
     framed(grid, f);
-    const top = parseFloat(tools.style.top) || 0, above = top > 200;
-    grid.style.left = through ? `${$("view").clientWidth - 10}px` : tools.style.left;
-    grid.style.top = through ? "40px" : `${above ? top - 46 : top + 6}px`;
+    // Above the piece's buttons where it fits, under them otherwise, and never over the little picture or the cameras' row.
+    const top = parseFloat(tools.style.top) || 0, gh = grid.offsetHeight || 140, gw = grid.offsetWidth || 290, W = $("view").clientWidth, H = $("view").clientHeight;
+    let above = top - 46 - gh > 4, gx = Math.max(gw / 2 + 6, Math.min(W - gw / 2 - 6, parseFloat(tools.style.left) || 0));
+    if (!through && !above) for (const o of [boxOf($("finder")), boxOf($("cams"))]) if (hits({ l: gx - gw / 2, r: gx + gw / 2, t: top + 6, b: top + 6 + gh }, o)) { const l = o.l - gw / 2 - 10, rr = o.r + gw / 2 + 10; gx = l - gw / 2 > 6 ? l : rr + gw / 2 < W - 6 ? rr : gx; }
+    grid.style.left = through ? `${W - 10}px` : `${gx}px`;
+    grid.style.top = through ? "40px" : `${above ? top - 46 : Math.min(top + 6, H - gh - 6)}px`;
     grid.style.transform = through ? "translate(-100%,0)" : above ? "translate(-50%,-100%)" : "translate(-50%,0)";
   }
   if (box.hidden !== !p) box.hidden = !p;
   if (!p) { box.dataset.key = ""; return; }
   // A camera or light is mostly for a person. A person mostly looks at a camera, or at somebody else.
-  const people = state.pieces.filter((q) => q !== p && (q.kind === "person" || (p.kind === "person" && q.kind === "camera"))).sort((a, b) => (a.kind === "camera" ? 0 : 1) - (b.kind === "camera" ? 0 : 1));
+  const people = state.pieces.filter((q) => q !== p && ((q.kind === "person" && (p.kind === "person" || lockable(q) || q.id === p.at)) || (p.kind === "person" && q.kind === "camera"))).sort((a, b) => (a.kind === "camera" ? 0 : 1) - (b.kind === "camera" ? 0 : 1));
   const key = JSON.stringify([p.id, p.at, people.map((q) => [q.id, q.name])]);
   if (box.dataset.key !== key) {
     box.dataset.key = key;
-    const kids = people.map((q) => {
+    // With a mouse there are no names to read: what can be picked lights up under the pointer. A finger can't hover, so it keeps the list.
+    const kids = (matchMedia("(hover: none)").matches ? people : []).map((q) => {
       const b = document.createElement("button");
       b.type = "button"; b.textContent = q.name; b.dataset.id = q.id;
       b.setAttribute("aria-pressed", String(p.at === q.id));
@@ -1501,7 +2020,7 @@ function who(p, tools) {
     });
     if (p.at) { const b = document.createElement("button"); b.type = "button"; b.className = "quiet"; b.dataset.id = 0; b.textContent = "Nobody"; kids.push(b); }
     const more = document.createElement("small");
-    more.textContent = people.length ? "or click anything else in the room, or the floor" : "Click anything in the room, or the floor";
+    more.textContent = p.kind === "person" ? (people.length ? "or click anything else in the room, or the floor" : "Click anything in the room, or the floor") : people.length ? "or click the floor to turn that way" : "Click a person, or the floor to turn that way";
     box.replaceChildren(...kids, more);
   }
   // Above the buttons on the piece where there is room, under them otherwise.
@@ -1538,8 +2057,23 @@ function framed(el, p) {
     if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on);
   }
 }
+function locked_(q) {
+  const says = $("shot-lock");
+  says.textContent = `${state.lamp ? "Aimed at" : "Locked on"} ${q.name}`; says.hidden = false;
+  clearTimeout(locked_.t); locked_.t = setTimeout(() => { says.hidden = true; }, 2200);
+}
+// The controller's Y, looking through a camera: the next person or thing to lock on to, then nobody.
+function lockNext() {
+  const c = onAir();
+  if (!c || fixed(c)) return;
+  const all = state.pieces.filter((q) => q !== c && lockable(q)).sort((a, b) => (a.kind === "person" ? 0 : 1) - (b.kind === "person" ? 0 : 1)), i = all.findIndex((q) => q.id === c.at), q = all[i + 1] || null;
+  if (!all.length) return;
+  pointed(c, q); if (q) locked_(q);
+}
 function pointed(p, q) {
   stopAiming();
+  // On a shoot the real thing is aimed once and stays: it can't follow anyone by itself.
+  if (SHOOT && q) { p.at = q.id; if (p.kind === "camera") aimAt(p); follow(); p.at = 0; mark(); draw(); return; }
   p.at = q ? q.id : 0;
   // A camera that has just been given a target brings up the grid, to say where in the shot it goes.
   state.framing = q && p.kind === "camera" ? p.id : 0;
@@ -1569,15 +2103,23 @@ function drag(canvas) {
     aim(e);
     const can = state.pieces.filter((p) => !fixed(p)).map((p) => three.nodes.get(p.id)).filter((g) => g && g.visible && !g.userData.faded);
     const found = pick.intersectObjects(can, true).find((f) => f.object.isMesh);
-    if (!found) return null;
-    let o = found.object;
-    while (o.parent !== three.group) o = o.parent;
-    return byId(o.userData.id);
+    let o = found?.object, p = null;
+    if (o) { while (o.parent !== three.group) o = o.parent; p = byId(o.userData.id); }
+    // An LED strip is thin, so close to it is near enough, unless something other than its own furniture is in front.
+    const r = canvas.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top, end = new THREE.Vector3();
+    let best = null, least = e.pointerType === "touch" ? 16 : 8;
+    for (const q of state.pieces) {
+      if (q.kind !== "led strip" || fixed(q) || (p && p !== q && p.id !== q.fixed)) continue;
+      const [a, b] = [-1, 1].map((k) => { const [x, y] = roomSpot(q, k * q.w / 2, 0); end.set(x, q.z + q.h / 2, y).project(three.camera); return [(end.x + 1) / 2 * r.width, (1 - end.y) / 2 * r.height]; });
+      const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((mx - a[0]) * dx + (my - a[1]) * dy) / (dx * dx + dy * dy || 1))), far = Math.hypot(mx - a[0] - t * dx, my - a[1] - t * dy);
+      if (far < least) { least = far; best = q; }
+    }
+    return best || p;
   };
   // Anything under the pointer that a camera or light could point at: locked furniture too, but not the rug you click the floor through.
   const target = (e, not) => {
     aim(e);
-    const can = state.pieces.filter((p) => p !== not && !p.kind.endsWith("rug")).map((p) => three.nodes.get(p.id)).filter((g) => g && g.visible && !g.userData.faded);
+    const can = state.pieces.filter((p) => p !== not && (micSet(not) ? takesMic(not, p) : not?.kind === "person" ? !p.kind.endsWith("rug") : lockable(p) || p.id === not?.at)).map((p) => three.nodes.get(p.id)).filter((g) => g && g.visible && !g.userData.faded);
     const found = pick.intersectObjects(can, true).find((f) => f.object.isMesh);
     if (!found) return null;
     let o = found.object;
@@ -1585,12 +2127,33 @@ function drag(canvas) {
     return byId(o.userData.id);
   };
   // The click that answers "Point at…": a piece to keep pointing at, or a spot on the floor to turn towards.
+  // Looking through a camera, a click on a person (or a thing you would film) locks the camera on to them.
+  const lockAt = (e) => {
+    const c = onAir(), r = $("shot").getBoundingClientRect();
+    if (!c || fixed(c) || !r.width || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return null;
+    at.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    pick.setFromCamera(at, three.eye);
+    const all = state.pieces.filter((q) => q !== c && !q.kind.endsWith("rug")).map((q) => three.nodes.get(q.id)).filter((g) => g && g.visible);
+    const found = pick.intersectObjects(all, true).find((f) => f.object.isMesh);
+    if (!found) return null;
+    let o = found.object;
+    while (o.parent !== three.group) o = o.parent;
+    const q = byId(o.userData.id);
+    return q && lockable(q) && q.id !== c.at ? q : null;
+  };
+  const lockOn = (e) => {
+    const c = onAir(), q = lockAt(e);
+    if (!q) return;
+    hover(null);
+    pointed(c, q); locked_(q);
+  };
   const choose = (e) => {
     const p = byId(state.aiming);
     stopAiming();
     canvas.style.cursor = "";
     if (!p) return;
     const q = target(e, p);
+    if (micSet(p)) { if (q) clipMic(p, q); else tell(""); return; }
     if (q) { pointed(p, q); return; }
     if (aim(e)) {
       p.at = 0;
@@ -1602,11 +2165,22 @@ function drag(canvas) {
     mark(); draw();
   };
   const put = (p, x, y, others = []) => {
-    const was = `${p.x},${p.y}`, { w, d } = state.room;
+    const spot = () => `${p.x},${p.y},${p.z},${p.fixed || p.rests || 0}`, was = spot(), strip = p.kind === "led strip", thing = puts(p) && !hung(p);
+    const on = others.length ? null : strip ? pointedOn(p, pick, takesStrip) : thing ? pointedOn(p, pick, (q) => carries(q, p)) : null;
+    const moved = () => { sfx("soft-keyboard-click", 0.3); follow(); pose(); info(); ring(p, !others.length); return true; };
+    if (on) {
+      // On the shelf or the top you point at. From then on it stays right under the pointer.
+      const go = riders([p]);
+      if (strip) { fixStrip(p, on); fixedStrips(); } else if (!seat(p, on)) { tip("tall-thing", `${p.name} is too tall for that shelf.`); return false; }
+      if (held) held.dx = held.dy = 0;
+      go();
+      return was === spot() ? false : moved();
+    }
+    const { w, d } = state.room, ride = riders([p, ...others.map((o) => o.q)]);
     // With others in tow, the one in hand stops where the first of them would meet a wall, so they keep their places.
     const lo = (k) => Math.max(0, ...others.map((o) => -o[k])), hi = (k, most) => Math.min(most, ...others.map((o) => most - o[k]));
     // A tripod or stand stops at the furniture and slides along it. One that is already in some is let out.
-    const kit = !!GEAR[p.kind] && grounded(p) && !others.length, ox = p.x, oy = p.y, inIt = kit ? blocker(p) : null;
+    const kit = !SHOOT && (!!GEAR[p.kind] || p.kind === "support") && grounded(p) && !others.length, ox = p.x, oy = p.y, inIt = kit ? blocker(p) : null;
     const stuck = () => { const b = kit && blocker(p); return !!b && b !== inIt; };
     p.x = round(num(x, Math.min(lo("ox"), hi("ox", w)), Math.max(lo("ox"), hi("ox", w)), p.x)); p.y = round(num(y, Math.min(lo("oy"), hi("oy", d)), Math.max(lo("oy"), hi("oy", d)), p.y));
     snap(p);
@@ -1616,12 +2190,12 @@ function drag(canvas) {
       if (stuck()) { p.x = ox; p.y = ny; if (stuck()) p.y = oy; }
     }
     for (const o of others) { o.q.x = round(num(p.x + o.ox, 0, w, o.q.x)); o.q.y = round(num(p.y + o.oy, 0, d, o.q.y)); }
-    if (was === `${p.x},${p.y}`) return false;
-    shove([p, ...others.map((o) => o.q)], [p, ...others.map((o) => o.q)]);
-    if (!free(p)) sfx("soft-keyboard-click", 0.3);
-    follow(); pose(); info();
-    ring(p);
-    return true;
+    if (thing && !others.length) { ride(); rest(p); clearOf(p); }
+    if (was === spot()) return false;
+    if (!SHOOT) shove([p, ...others.map((o) => o.q)], [p, ...others.map((o) => o.q)]);
+    if (!thing || others.length) { ride(); rest(p); for (const o of others) rest(o.q); }
+    if (free(p)) { follow(); pose(); info(); ring(p, !others.length); return true; }
+    return moved();
   };
   const slide = (dx, dy) => {
     const k = (three.camera.right - three.camera.left) / canvas.getBoundingClientRect().width;
@@ -1639,7 +2213,7 @@ function drag(canvas) {
   };
   // Looking through a camera, the same moves work the camera: drag pans and tilts, zooming changes the lens.
   const work = (dx, dy) => {
-    const c = onAir(), per = deg(2 * Math.atan(18 / c.lens)) / ($("shot").clientWidth || 800);
+    const c = onAir(), per = deg(2 * Math.atan(18 / seesLike(c))) / ($("shot").clientWidth || 800);
     c.at = 0;
     c.turn = ((c.turn - dx * per) % 360 + 360) % 360;
     c.tilt = num(c.tilt + dy * per, -90, 60, c.tilt);
@@ -1649,14 +2223,63 @@ function drag(canvas) {
   let fine = { id: 0, mm: 0, at: 0 };
   const lens = (by) => {
     const c = onAir(), was = c.lens;
+    // A light has no lens: scrolling only brings its view closer, the beam stays as it is.
+    if (c.kind === "light") { state.lampZoom = Math.min(5, Math.max(1, (state.lampZoom || 1) * by)); draw(); return; }
     if (fine.id !== c.id || Math.round(fine.mm) !== c.lens) fine = { id: c.id, mm: c.lens };
-    fine.mm = num(fine.mm * by, 12, 200, c.lens);
-    c.lens = Math.round(fine.mm);
+    fine.mm = num(fine.mm * by, zoomOf(c)[0], zoomOf(c)[1], c.lens);
+    setLens(c, fine.mm);
+    if (c.glass) fine.mm = Math.min(GLASS[c.glass][1] + 0.4, Math.max(GLASS[c.glass][0] - 0.4, fine.mm));
     if (c.lens === was) return;
     draw();
     clearTimeout(wheeled); wheeled = setTimeout(mark, 500);
   };
   const two = () => { const [a, b] = [...fingers.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+  // The spot where a chosen light lands: drag it to where the light should shine.
+  const spot = $("spot");
+  let shining = null;   // { id, moved, on }
+  spot.addEventListener("pointerdown", (e) => {
+    const p = chosen();
+    if (!p || !GEAR[p.kind] || fixed(p)) return;
+    e.preventDefault();
+    spot.setPointerCapture(e.pointerId);
+    spot.classList.add("held");
+    shining = { id: p.id, moved: false, on: 0 };
+  });
+  spot.addEventListener("pointermove", (e) => {
+    const p = shining && byId(shining.id);
+    if (!p) return;
+    aim(e);
+    // The first thing under the pointer, or where the pointer's line leaves the room: a wall or the floor.
+    const { w, d, h } = state.room, o = pick.ray.origin, v = pick.ray.direction;
+    let out = Infinity;
+    for (const [from, by, hi] of [[o.x, v.x, w], [o.y, v.y, h], [o.z, v.z, d]]) { const t = by > 1e-6 ? (hi - from) / by : by < -1e-6 ? -from / by : Infinity; if (t > 0 && t < out) out = t; }
+    const can = [...three.nodes.values()].filter((g) => g.userData.id !== p.id && g.visible && !g.userData.faded);
+    const f = pick.intersectObjects(can, true).find((f) => f.object.isMesh);
+    const to = new THREE.Vector3();
+    shining.on = 0;
+    if (f && f.distance < out) {
+      to.copy(f.point);
+      let n = f.object; while (n.parent !== three.group) n = n.parent;
+      const q = byId(n.userData.id);
+      if (q && lockable(q)) { shining.on = q.id; to.copy(face(q)); }
+    } else if (out < Infinity) pick.ray.at(out, to); else return;
+    shineOn(p, to); hover(byId(shining.on));
+    if (!shining.moved) { shining.moved = true; sfx("soft-tap", 0.6); }
+    follow(); pose(); info(); list();
+  });
+  const spotDown = () => {
+    if (!shining) return;
+    const p = byId(shining.id), q = byId(shining.on), moved = shining.moved;
+    shining = null;
+    spot.classList.remove("held"); hover(null);
+    if (!moved || !p) return;
+    // On a shoot the real camera or light is aimed once: it can't follow anyone by itself, so the model doesn't either.
+    if (q && SHOOT) { p.at = q.id; if (p.kind === "camera") aimAt(p); follow(); p.at = 0; }
+    else if (q) { p.at = q.id; if (p.kind === "camera") aimAt(p); tell(p.kind === "camera" ? `${p.name} keeps pointing at ${q.name}.` : `${p.name} keeps shining on ${q.name}.`); }
+    sfx("book-put-down", 0.7); follow(); mark(); draw();
+  };
+  spot.addEventListener("pointerup", spotDown);
+  spot.addEventListener("pointercancel", spotDown);
   const foot = $("foot");
   let footing = null;   // the stand of a boom being moved: { id, moved }
   foot.addEventListener("pointerdown", (e) => {
@@ -1730,6 +2353,7 @@ function drag(canvas) {
       pinch = now;
       return;
     }
+    if (state.view === "cam" && !grab && !state.aiming && !fingers.size) hover(lockAt(e), true);
     if (state.aiming && !grab) {
       // Choosing what to point at: show what the click would pick.
       if (!fingers.size) { canvas.style.cursor = "crosshair"; hover(target(e, byId(state.aiming))); }
@@ -1762,7 +2386,7 @@ function drag(canvas) {
     if (fingers.size < 2) pinch = null;
     if (grab) {
       // A click on the empty floor, with no drag, lets go of the chosen piece.
-      if (grab.mode === "work") { if (grab.moved) mark(); }
+      if (grab.mode === "work") { if (grab.moved) mark(); else lockOn(e); }
       else if (!grab.moved && state.adding) { state.adding = false; draw(); }
       else if (!grab.moved && state.sel !== -1) { state.sel = -1; state.more.clear(); draw(); }
       grab = null;
@@ -1772,13 +2396,14 @@ function drag(canvas) {
       held = null; state.held = state.hand = 0;
       canvas.style.cursor = "";
       ring(null);
-      if (moved) { for (const o of others) { settle(o.q, true); bump(o.q, true); } settle(p); bump(p); sfx(p.kind === "person" ? (sitting(p) ? "good-thunk" : "low-bubble-pop") : free(p) ? "soft-tap" : "book-put-down", 0.8); mark(); draw(); }
+      if (SHOOT) { hook.letGo?.(p, moved); draw(); return; }
+      if (moved) { for (const o of others) { settle(o.q, true); bump(o.q, true); } settle(p); bump(p); if (!others.length) snapOn(p); sfx(p.kind === "person" ? (sitting(p) ? "good-thunk" : "low-bubble-pop") : free(p) ? "soft-tap" : "book-put-down", 0.8); mark(); draw(); }
       else if (p.kind === "person") { if (p.down) getUp(p); else wave(p); }
     }
   };
   canvas.addEventListener("pointerup", letGo);
   canvas.addEventListener("pointercancel", letGo);
-  canvas.addEventListener("dblclick", (e) => { if (state.view !== "cam" && chosen() && under(e) === chosen()) rename(); });
+  canvas.addEventListener("dblclick", (e) => { if (!SHOOT && state.view !== "cam" && chosen() && under(e) === chosen()) rename(); });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   // How much one wheel event zooms: a notch of a mouse wheel is a full step, and a trackpad, which sends many small
   // events and goes on sending them after the fingers lift, adds up to the same for the same distance.
@@ -1921,7 +2546,7 @@ function loadMusic() {
 }
 // Play one of them: how loud (1 is as recorded), after how many seconds, and how fast (which also lifts its pitch).
 function sfx(name, loud = 1, then = 0, rate = 1) {
-  if (!$("sound").checked || hush) return;
+  if (SHOOT || !$("sound").checked || hush) return;
   try {
     if (!sound) { sound = new AudioContext(); for (const n of Object.keys(files)) decode(n); }
     const a = clips[name];
@@ -1934,7 +2559,7 @@ function sfx(name, loud = 1, then = 0, rate = 1) {
   } catch (e) { /* no sound here */ }
 }
 function blip(pitch, long = 0.07, then = 0) {
-  if (!$("sound").checked || hush) return;
+  if (SHOOT || !$("sound").checked || hush) return;
   try {
     if (!sound) { sound = new AudioContext(); for (const n of Object.keys(files)) decode(n); }
     const o = sound.createOscillator(), g = sound.createGain(), t = sound.currentTime + then;
@@ -1947,13 +2572,24 @@ function blip(pitch, long = 0.07, then = 0) {
 
 let toast = 0;
 // A short note over the room, where you are looking.
+// The first time a piece is chosen with others about, say once how to move several together.
+function shiftTip(c) {
+  if (shiftTip.done || fixed(c) || state.pieces.length < 2) return;
+  shiftTip.done = true;
+  try { if (localStorage.getItem("room-builder/tip-shift")) return; localStorage.setItem("room-builder/tip-shift", "1"); } catch (e) { /* no storage: say it once this visit */ }
+  tell(matchMedia("(pointer: coarse)").matches ? "Tip: to move pieces together, press More, then Move others with it." : "Tip: hold Shift and click another piece to move them together. Shift and a click takes one out again.", 7000);
+}
 function tell(text, ms = 4500) {
+  if (SHOOT) { hook.tell?.(text); return; }
   const t = $("toast");
   t.textContent = text;
   t.hidden = !text;
   clearTimeout(toast);
-  if (text) toast = setTimeout(() => { t.hidden = true; }, ms);
+  if (text) toast = setTimeout(() => { t.hidden = true; stack(); }, ms);
+  stack();
 }
+// A badge that pops while a message is up sits under it, not on it.
+function stack() { const t = $("toast"), b = $("badge"); b.style.top = t.hidden || b.hidden ? "" : `${Math.max(64, t.offsetTop + t.offsetHeight + 10)}px`; }
 // ---------- badges ----------
 
 // Small things to find out you can do. Each is earned once, and kept for next time where the page can keep things.
@@ -1970,13 +2606,15 @@ const BADGES = [
   ["exact", "Dialled in", "Type an exact number for a camera or light."],
   ["slide", "Smooth operator", "Run a slider while you look through its camera."],
   ["saved", "In the can", "Save a set-up."],
+  ["shelfie", "Shelfie", "Put five things on one piece of furniture."],
+  ["collector", "Collector", "Have three different collectibles in the room."],
   ["group", "Roadie", "Group some pieces, to move them as one."],
   ["tumble", "Stunt double", "Knock someone over with a piece of furniture."],
 ];
 const won = new Set(), queue = [];
 let showing = 0;
 function award(id) {
-  if (won.has(id) || !BADGES.some((b) => b[0] === id)) return;
+  if (SHOOT || won.has(id) || !BADGES.some((b) => b[0] === id)) return;
   won.add(id);
   queue.push(id);
   badges();
@@ -2023,6 +2661,7 @@ const levelOf = (n) => { let l = 0; while (l + 1 < LEVELS.length && n >= LEVELS[
 function worth(p) {
   if (p.kind === "camera") return [`camera/${p.mount}/${p.hire}/${p.prompter ? 1 : 0}`, 25 + ({ gimbal: 10, slider: 15, boom: 10, ceiling: 10 }[p.mount] || 0) + (p.prompter ? 15 : 0)];
   if (p.kind === "light") return [`light/${p.type}/${p.stand}/${p.hire}`, 20 + ({ boom: 10, ceiling: 5 }[p.stand] || 0)];
+  if (p.kind === "support") return [`support/${p.base}/${p.slider ? 1 : 0}${p.gimbal ? 1 : 0}`, 10];
   if (p.kind === "person") return ["person", 15];
   if (onWall(p)) return [p.kind, 5];
   if (p.kind === "shelving") return [`shelving/${p.led === "none" ? 0 : 1}`, p.led === "none" ? 15 : 25];
@@ -2068,7 +2707,7 @@ function nextBadge() {
   b.classList.toggle("up", up);
   $("badge-title").textContent = title;
   $("badge-how").textContent = !up && won.size === BADGES.length ? "That's all of them. Nice work." : how;
-  b.hidden = false;
+  b.hidden = false; stack();
   b.classList.remove("pop"); void b.offsetWidth; b.classList.add("pop");
   if (up) { sfx("slide-whistle-up", 0.55); sfx("plucked-strings-jingle", 0.8, 0.3); }
   else if (won.size === BADGES.length) { sfx("plucked-strings-jingle", 0.8); sfx("glockenspiel-chime", 0.6, 0.45, 1.25); }
@@ -2095,6 +2734,10 @@ function badges() {
 function check() {
   const ps = state.pieces;
   if (ps.length) award("first");
+  const on = {};
+  for (const p of ps) { const q = p.rests || p.fixed; if (q) on[q] = (on[q] || 0) + 1; }
+  if (Object.values(on).some((n) => n >= 5)) award("shelfie");
+  if (new Set(ps.filter((p) => COLLECT.includes(p.kind)).map((p) => p.kind)).size >= 3) award("collector");
   if (ps.some((p) => p.kind === "camera") && ps.some((p) => p.kind === "light")) award("crew");
   const people = new Set(ps.filter((p) => p.kind === "person").map((p) => p.id));
   if (ps.some((p) => p.kind === "person" && p.sat)) award("sit");
@@ -2199,7 +2842,8 @@ function spotFor(p, q) {
 function sit(p, q, sp) {
   p.pose = "sit"; p.sat = q.id; p.spot = sp.i; p.down = false;
   p.x = round(sp.x); p.y = round(sp.y); p.turn = round(sp.turn);
-  p.seat = round(num(q.z + sp.h, 0.1, 1.5, 0.45));
+  p.z = round(floorAt(p.x, p.y));
+  p.seat = round(num(q.z + sp.h - p.z, 0.1, 1.5, 0.45));
 }
 // Everybody sitting on a seat stays on it: they go where it goes, and stand up if it is taken away.
 function seated() {
@@ -2236,9 +2880,9 @@ function settle(p, quiet = false) {
   } else if (p.pose === "sit") { p.pose = "stand"; p.sat = 0; p.perch = false; }   // off a seat, they stand up
 }
 // While you carry a person over a seat, a ring shows the place they would sit.
-function ring(p) {
+function ring(p, alone = true) {
   if (!three) return;
-  const q = p && p.kind === "person" && seatUnder(p), sp = q && spotFor(p, q);
+  const on = p && alone && clipTo(p), q = on || (p && p.kind === "person" && seatUnder(p)), sp = on ? { x: on.x, y: on.y, h: on.base === "none" ? 0 : top(on) } : q && spotFor(p, q);
   if (!sp) { if (three.ring) three.ring.visible = false; return; }
   if (!three.ring) {
     three.ring = new THREE.Mesh(new THREE.RingGeometry(0.15, 0.21, 28), new THREE.MeshBasicMaterial({ color: "#d6c9ff", side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.95 }));
@@ -2251,14 +2895,29 @@ function ring(p) {
   three.ring.position.set(sp.x, q.z + sp.h + 0.03, sp.y);
   three.ring.visible = true;
 }
-// The box round whatever a click would point the camera or light at.
-function hover(q) {
+// Whoever a click or a drop would point the camera or light at glows a little (Suhail, 31 Dec: "they should like
+// glow a little"): a see-through white skin over each part of them. `inShot` puts it in a camera's own picture too,
+// for clicking someone while looking through.
+const glowOf = (opacity) => new THREE.MeshBasicMaterial({ color: "#ffffff", transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+const GLOW = glowOf(0.22), GLOW_SHOT = glowOf(0.07);   // people are small in the room view, and big in a camera's picture
+function hover(q, inShot) {
   const id = q ? q.id : 0;
   if (!three || (three.overId || 0) === id) return;
   three.overId = id;
-  if (three.over) { three.scene.remove(three.over); three.over.dispose(); three.over = null; }
+  for (const m of three.over || []) m.removeFromParent();
+  three.over = null;
   const g = q && three.nodes.get(q.id);
-  if (g) { three.over = new THREE.BoxHelper(g.userData.body, "#ffffff"); three.over.layers.set(1); three.scene.add(three.over); }
+  if (!g) return;
+  const parts = [];
+  g.userData.body.traverse((o) => { if (o.isMesh && o.visible && o.material !== GLOW && o.material !== GLOW_SHOT && o.material?.side !== THREE.BackSide && o.geometry?.attributes.position) parts.push(o); });
+  three.over = parts.map((o) => {
+    const mat = inShot ? GLOW_SHOT : GLOW, m = o.isSkinnedMesh ? new THREE.SkinnedMesh(o.geometry, mat) : new THREE.Mesh(o.geometry, mat);
+    if (o.isSkinnedMesh) m.bind(o.skeleton, o.bindMatrix);
+    m.raycast = () => {}; m.renderOrder = 6; m.frustumCulled = false; m.castShadow = m.receiveShadow = false;
+    if (!inShot) m.layers.set(1);
+    o.add(m);
+    return m;
+  });
 }
 function stopAiming() {
   if (!state.aiming) return;
@@ -2266,18 +2925,294 @@ function stopAiming() {
   hover(null);
   if (three) three.renderer.domElement.style.cursor = "";
 }
+// ---------- shelves, tops, and what sits on them ----------
+
+// The small things that sit on furniture. Anything else, a chair say, tucks under a desk rather than hopping on to it.
+const PUTS = { ...Object.fromEntries(COLLECT.map((k) => [k, 1])), "tv": 1, "monitor": 1, "keyboard": 1, "table lamp": 1, "small plant": 1, "books": 1, "speaker": 1, "plant": 1 };
+const puts = (p) => !!PUTS[p.kind] || (p.kind === "block" && !p.file && Math.max(p.w, p.d) <= 0.9 && p.h <= 0.9);
+const BARE_TOPS = { "books": 1, "speaker": 1, "block": 1 };   // of those, the ones another can stand on
+const plainly = (q) => !free(q) && !onWall(q) && q.kind !== "led strip" && !q.kind.endsWith("rug");
+// Whether q can carry p: big enough, and not standing on p itself.
+function carries(q, p) {
+  if (q === p || !plainly(q) || (PUTS[q.kind] && !BARE_TOPS[q.kind]) || q.kind === "floor lamp" || q.w * q.d < p.w * p.d * 0.5) return false;
+  for (let o = q, n = 0; o && o.rests && n < 20; o = byId(o.rests), n++) if (o.rests === p.id) return false;
+  return true;
+}
+// Open shelves, where every board counts. Of anything else only the top does.
+const racks = (q) => q.kind === "shelving" || q.kind === "shelves" || q.kind === "cabinet" || (q.kind === "block" && /shel(f|ves)|rack|bookcase/i.test(q.name));
+// Set up high with nothing under it, a TV on the wall say: it stays at its height when it is moved.
+const hung = (p) => !p.rests && p.z >= 0.9;
+// The shape of a piece on its own, unturned, to measure.
+const measured = new Map(), shaped = (q) => !(q.file || KINDS[q.kind][1]) || curved(q) || kit(q);
+function bodyOf(q) {
+  const k = [q.kind, q.w, q.d, q.h, q.file || "", kit(q), curved(q), q.shelves, q.cols, q.back, q.corner].join("|"), m = measured.get(q.id);
+  if (m?.k === k) return m.g;
+  if (m?.own) m.g.traverse((o) => { if (o.isMesh) o.geometry.dispose(); });
+  const g = shape(q);
+  g.updateMatrixWorld(true);
+  measured.set(q.id, { k, g, own: !kit(q) });
+  return g;
+}
+const upward = new THREE.Vector3(0, 1, 0), leaning = new THREE.Vector3();
+function faces(q, lx, ly, up) {
+  above.set(lx, up ? 30 : -1, ly); probe.set(above, up ? plumb : upward);
+  const out = [];
+  for (const f of probe.intersectObject(bodyOf(q), true)) {
+    if (!f.object.isMesh || f.object.userData.glow) continue;
+    const n = leaning.copy(f.face.normal).transformDirection(f.object.matrixWorld).y;
+    if ((up ? n : -n) > 0.7 && !out.some((h) => Math.abs(h - f.point.y) < 0.015)) out.push(f.point.y);
+  }
+  return out.sort((a, b) => a - b);
+}
+const local = (q, x, y) => { const t = rad(q.turn), dx = x - q.x, dy = y - q.y; return [dx * Math.cos(t) + dy * Math.sin(t), -dx * Math.sin(t) + dy * Math.cos(t)]; };
+const roomSpot = (q, lx, ly) => { const t = rad(q.turn); return [q.x + lx * Math.cos(t) - ly * Math.sin(t), q.y + lx * Math.sin(t) + ly * Math.cos(t)]; };
+// Where p could stand on q at this spot, from the bottom up, as heights in the room. Only where there is room for it.
+function levels(p, q, x, y) {
+  const [lx, ly] = local(q, x, y), tops = faces(q, lx, ly, true), unders = faces(q, lx, ly, false);
+  const all = tops.map((t) => ({ t, gap: (unders.find((u) => u > t + 0.01) ?? Infinity) - t })).filter((l) => l.gap > 0.03);
+  // A face with more of the piece just above it is inside the piece, a bed's frame under its mattress say, not a place to stand.
+  return all.filter((l) => !tops.some((t) => t > l.t + 0.01 && t < l.t + Math.max(p.h, 0.05)) && l.gap >= p.h && q.z + l.t + p.h <= state.room.h + 0.001).map((l) => round(q.z + l.t));
+}
+const nearestTo = (list, v) => list.reduce((b, z, i) => (Math.abs(z - v) < Math.abs(list[b] - v) ? i : b), 0);
+// Puts p on q where the pointer is, kept inside its edges, on the shelf pointed at.
+function seat(p, on) {
+  const { q } = on, a = rad(p.turn - q.turn), c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a)), hw = (p.w * c + p.d * s) / 2, hd = (p.w * s + p.d * c) / 2;
+  const [lx, ly] = local(q, on.x, on.y), mx = Math.max(0, q.w / 2 - hw - 0.03), my = Math.max(0, q.d / 2 - hd - 0.02);
+  const [x, y] = roomSpot(q, Math.max(-mx, Math.min(mx, lx)), Math.max(-my, Math.min(my, ly))), list = levels(p, q, x, y);
+  if (!list.length) return false;
+  const under = list.filter((z) => z <= on.h + 0.03);
+  p.x = round(x); p.y = round(y); p.z = under.length ? under.at(-1) : list[0]; p.rests = q.id;
+  return true;
+}
+// The furniture under the pointer that could carry this, and where on it the pointer is.
+function pointedOn(p, pick, ok) {
+  const can = state.pieces.filter(ok).map((q) => three.nodes.get(q.id)).filter((g) => g && g.visible && !g.userData.faded);
+  const f = pick.intersectObjects(can, true).find((f) => f.object.isMesh);
+  if (!f) return null;
+  let o = f.object;
+  while (o.parent !== three.group) o = o.parent;
+  return { q: byId(o.userData.id), x: f.point.x, y: f.point.z, h: f.point.y };
+}
+// A small thing stands on whatever is under it: the shelf it is on, or the top of what it was moved over. Off the edge, it's on the floor.
+function restThing(p) {
+  if (!three || hung(p)) return;
+  const on = state.pieces.filter((q) => carries(q, p) && over(q, p.x, p.y)).map((q) => ({ q, list: levels(p, q, p.x, p.y) })).filter((o) => o.list.length)
+    .sort((a, b) => (b.q.id === p.rests) - (a.q.id === p.rests) || b.list.at(-1) - a.list.at(-1))[0];
+  if (on) { p.z = p.rests === on.q.id || p.z > 0.05 ? on.list[nearestTo(on.list, p.z)] : on.list.at(-1); p.rests = on.q.id; return; }
+  if (p.rests || (p.kind !== "tv" && p.kind !== "monitor" && p.kind !== "block")) p.z = p.kind === "tv" ? KINDS.tv[5] : 0;
+  delete p.rests;
+}
+// On the floor beside a desk, a plant stands clear of it instead of half in it.
+function clearOf(p) {
+  if (p.rests || p.z > 0.05) return;
+  for (const q of state.pieces) {
+    if (q === p || !solid(q) || q.file || q.kind === "corner sofa") continue;
+    const [lx, ly] = local(q, p.x, p.y), r = (p.w + p.d) / 4, ox = q.w / 2 + r - Math.abs(lx), oy = q.d / 2 + r - Math.abs(ly);
+    if (ox <= 0.01 || oy <= 0.01) continue;
+    const [x, y] = ox < oy ? roomSpot(q, lx + (Math.sign(lx) || 1) * ox, ly) : roomSpot(q, lx, ly + (Math.sign(ly) || 1) * oy);
+    if (inRoom(x, y)) { p.x = round(x); p.y = round(y); }
+  }
+}
+
+// The places an LED strip can go on a piece, from the bottom up: under each board of open shelves, or the edges of anything else.
+const LEGGED = { desk: 1, "corner desk": 1, table: 1, "coffee table": 1, "round table": 1 };
+const takesStrip = (q) => plainly(q) && q.h > 0.15 && !["plant", "small plant", "table lamp", "floor lamp", "keyboard", "books", ...COLLECT].includes(q.kind);
+function rowsOf(q) {
+  if (q.kind === "shelving") return levelsOf(q).slice(1).map((t) => t - boardOf(q));
+  if (racks(q) && three) { const u = faces(q, q.w * 0.23, 0, false).filter((h) => h > 0.15); if (u.length) return u; }
+  return LEGGED[q.kind] ? [q.h - 0.04] : [0.06, q.h / 2, q.h - 0.04];
+}
+const rowSays = (q, i, n) => (racks(q) ? (i === n - 1 ? "Top shelf" : `Shelf ${i + 1}`) : n === 1 ? "The top" : ["Bottom", "Middle", "Top"][i]);
+const rowZ = (p, q, row) => round(Math.max(0, q.z + row - p.h));
+const rowAt = (p, q, rows = rowsOf(q)) => nearestTo(rows.map((h) => rowZ(p, q, h)), p.z);
+const stripsOn = (q) => state.pieces.filter((o) => o.kind === "led strip" && o.fixed === q.id);
+// The highest row of a piece with no strip in it yet, or -1.
+const freeRow = (q, not) => { const rows = rowsOf(q), full = new Set(stripsOn(q).filter((o) => o !== not).map((o) => rowAt(o, q, rows))); for (let i = rows.length - 1; i >= 0; i--) if (!full.has(i)) return i; return -1; };
+function takeOff(p) {
+  const q = byId(p.fixed);
+  if (!q || fixed(p)) return;
+  p.fixed = 0; p.z = 0;
+  // On the floor in front of it, or on whichever side there is floor.
+  for (const [lx, ly] of [[0, q.d / 2 + 0.35], [0, -q.d / 2 - 0.35], [q.w / 2 + 0.35, 0], [-q.w / 2 - 0.35, 0]]) {
+    const [x, y] = roomSpot(q, lx, ly);
+    if (inRoom(x, y)) { p.x = round(x); p.y = round(y); p.turn = round((q.turn + (lx ? 90 : 0)) % 360); break; }
+  }
+  sfx("padlock-opens", 0.7);
+  tell(`Off the ${q.name.toLowerCase()}, and on the floor beside it. Drag it to another shelf, or press Delete to be rid of it.`, 4500);
+  mark(); draw();
+}
+// Which shelf or row a piece is on, and how many there are for it.
+function placeOf(p) {
+  const q = p.kind === "led strip" ? byId(p.fixed) : puts(p) && p.rests ? byId(p.rests) : null;
+  if (!q || !three) return null;
+  const list = p.kind === "led strip" ? rowsOf(q).map((h) => rowZ(p, q, h)) : levels(p, q, p.x, p.y);
+  return list.length > 1 ? { q, list, i: nearestTo(list, p.z), n: list.length } : null;
+}
+function shiftTo(p, i) {
+  const at = placeOf(p), to = at && Math.max(0, Math.min(at.n - 1, i));
+  if (!at || to === at.i) return false;
+  const ride = riders([p]);
+  p.z = at.list[to];
+  ride();
+  return true;
+}
+// When furniture changes its size, height or number of shelves, what is on it keeps to its shelf. Taken away, things drop.
+const sat = new Map();
+function reseat() {
+  for (const p of state.pieces) {
+    const strip = p.kind === "led strip", id = strip ? p.fixed : puts(p) ? p.rests : 0;
+    if (!id) { sat.delete(p.id); continue; }
+    const q = byId(id);
+    if (!q) { if (!strip) { restThing(p); sat.delete(p.id); } continue; }
+    if (!shaped(q) || !three) continue;
+    const k = [q.id, q.kind, q.z, q.h, q.w, q.d, q.shelves, q.cols, q.file, q.corner].join("|"), spot = strip ? "" : local(q, p.x, p.y).map((v) => v.toFixed(2)).join(), me = [k, p.z, p.h, spot].join("|"), was = sat.get(p.id);
+    if (was?.me === me) continue;
+    const list = strip ? rowsOf(q).map((h) => rowZ(p, q, h)) : levels(p, q, p.x, p.y);
+    if (!list.length) { if (was && was.k !== k) restThing(p); continue; }
+    if (was && was.q === q.id && was.k !== k) p.z = list[was.top ? list.length - 1 : Math.min(was.i, list.length - 1)];
+    const i = nearestTo(list, p.z);
+    sat.set(p.id, { q: q.id, k, i, top: i === list.length - 1, me: [k, p.z, p.h, spot].join("|") });
+  }
+}
+
+// ---------- clipping kit together ----------
+
+// The top of the furniture under a spot, if it is low enough to put something on, and whose it is.
+function surface(p, x, y) {
+  if (!three) return null;
+  const can = state.pieces.filter((q) => q !== p && !free(q) && !onWall(q) && q.kind !== "led strip" && !q.kind.endsWith("rug") && over(q, x, y)).map((q) => three.nodes.get(q.id)).filter((g) => g && g.visible);
+  for (const g of can) { const q = byId(g.userData.id); stand(g, q); g.rotation.y = -rad(q.turn); g.updateMatrixWorld(true); }
+  above.set(x, 30, y); probe.set(above, plumb);
+  const f = probe.intersectObjects(can, true).find((f) => f.object.isMesh);
+  if (!f || f.point.y > 1.5) return null;
+  let o = f.object;
+  while (o.parent !== three.group) o = o.parent;
+  return { z: round(f.point.y), id: o.userData.id };
+}
+// Something with no stand rests on what is under it.
+function rest(p) {
+  if (puts(p)) { restThing(p); return; }
+  if (!p.base) return;
+  if (p.base !== "none") { p.z = 0; delete p.rests; return; }
+  const on = surface(p, p.x, p.y);
+  p.z = on ? on.z : 0;
+  if (on) p.rests = on.id; else delete p.rests;
+}
+// What rests on furniture goes with it. Call before the furniture moves, and what comes back once it has.
+function riders(moving) {
+  // Things put on furniture before it could carry them join in, if they do stand on it.
+  for (const q of moving) if (three && plainly(q) && shaped(q)) for (const o of state.pieces) {
+    if (!o.rests && puts(o) && o.z > 0.02 && !moving.includes(o) && carries(q, o) && over(q, o.x, o.y) && levels(o, q, o.x, o.y).some((z) => Math.abs(z - o.z) < 0.05)) o.rests = q.id;
+  }
+  const under = (o) => { for (let q = byId(o.rests), n = 0; q && n < 20; q = byId(q.rests), n++) if (moving.includes(q)) return q; };
+  // A stage takes everything that stands on it along: people, stands, seats and what is held up at their height.
+  const aboard = (o) => !o.sat && !o.fixed && moving.find((q) => stageOf(q) && over(q, standsAt(o).x, standsAt(o).y) && o.z >= q.z + q.h - 0.05 && o.z < q.z + q.h + 1.6);
+  const all = state.pieces.filter((o) => !moving.includes(o)).map((o) => [o, (o.rests && under(o)) || aboard(o)]).filter(([, q]) => q).map(([o, q]) => ({ o, q, dx: o.x - q.x, dy: o.y - q.y, turn: q.turn, z: q.z }));
+  return () => {
+    for (const { o, q, dx, dy, turn, z } of all) {
+      const by = q.turn - turn, a = rad(by), c = Math.cos(a), s = Math.sin(a);
+      o.x = round(num(q.x + dx * c - dy * s, 0, state.room.w, o.x)); o.y = round(num(q.y + dx * s + dy * c, 0, state.room.d, o.y)); o.z = round(Math.max(0, o.z + q.z - z));
+      if (by) for (const k of ["turn", "along", "swing"]) if (Number.isFinite(o[k])) o[k] = ((Math.round(o[k] + by) % 360) + 360) % 360;
+    }
+  };
+}
+// What a piece would clip to where it is now: the nearest that fits, within reach.
+function clipTo(p) {
+  if (!p.base) return null;
+  return state.pieces.filter((q) => q !== p && !fixed(q) && fitsOn(p, q) && Math.hypot(q.x - p.x, q.y - p.y) < 0.35)
+    .sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y))[0] || null;
+}
+const partsSay = (p) => [p.gimbal && "gimbal", p.slider && "slider", { tripod: "tripod", stand: "light stand", boom: "boom stand" }[p.base]].filter(Boolean).join(", ").replace(/, ([^,]*)$/, " and $1");
+// Clips a piece that was just put down to the one it landed on, and says so.
+function snapOn(p) {
+  const q = clipTo(p);
+  if (!q) {
+    if (p.kind === "support" && (p.slider || p.gimbal) && state.pieces.some((o) => (o.kind === "light" || (o.kind === "camera" && (o.base === "boom" || o.base === "ceiling"))) && Math.hypot(o.x - p.x, o.y - p.y) < 0.35)) tell(`A ${partsSay({ ...p, base: "" })} holds a camera on a tripod or a light stand, so it can't clip on there.`, 4500);
+    return false;
+  }
+  // The camera or light is what stays, whichever of the two was moved. Two loose supports become one.
+  const keep = p.kind === "support" ? q : p, gone = keep === p ? q : p, said = partsSay(gone), at = { x: q.x, y: q.y, z: q.z, rests: q.rests };
+  clipOn(keep, gone, keep === p);
+  Object.assign(keep, { x: at.x, y: at.y, z: at.z });
+  if (at.rests) keep.rests = at.rests; else delete keep.rests;
+  keep.h = round(Math.min(keep.h, state.room.h - 0.1));
+  if (keep.kind === "support") supportName(keep);
+  state.pieces = state.pieces.filter((o) => o !== gone);
+  for (const o of state.pieces) if (o.at === gone.id) o.at = 0;
+  rest(keep);
+  state.more.clear(); state.sel = state.pieces.indexOf(keep);
+  if (keep.kind === "camera") state.live = keep.id;
+  sfx("metal-latch", 0.9);
+  tell(keep.kind === "support" ? "Clipped together. Drop a camera on it next." : `${keep.name} is on the ${said} now. Press Rig on it to change a part.`, 4000);
+  return true;
+}
+// A loose support is called after what it is, unless somebody named it.
+function supportName(p) {
+  const keys = supportsOf(p), says = keys.length === 1 && [p.slider, p.gimbal, p.base !== "none"].filter(Boolean).length === 1 ? HIRE[keys[0]][0] : partsSay(p);
+  p.name = ""; p.name = fresh("support", says[0].toUpperCase() + says.slice(1));
+}
+// Takes a camera or light off what it is on. That stays where it is, and the camera goes beside it on a plain stand.
+function unclip(p) {
+  if (!GEAR[p.kind] || p.base === "ceiling" || fixed(p)) return;
+  const left = adopt(piece("support", { ...underneath(p), x: p.x, y: p.y, turn: p.along ?? p.turn }));
+  left.z = p.z; if (p.rests) left.rests = p.rests;
+  supportName(left);
+  state.pieces.push(left);
+  Object.assign(p, { base: p.kind === "light" ? "stand" : "tripod", baseKit: "", slider: "", gimbal: "", z: 0 }); delete p.rests;
+  if (p.h < 0.8) p.h = p.kind === "light" ? 1.8 : 1.4;
+  rigged(p, p);
+  state.runs.delete(p.id);
+  const a = rad(p.turn); p.x = round(num(p.x + Math.cos(a) * 0.7, 0.2, state.room.w - 0.2, p.x)); p.y = round(num(p.y + Math.sin(a) * 0.7, 0.2, state.room.d - 0.2, p.y));
+  if (Math.hypot(p.x - left.x, p.y - left.y) < 0.4) p.x = round(left.x > state.room.w / 2 ? left.x - 0.7 : left.x + 0.7);
+  bump(p, true);
+  sfx("padlock-opens", 0.7);
+  tell(`${p.name} is off the ${partsSay(left)}, on a plain ${p.base === "stand" ? "light stand" : "tripod"} beside it.`, 4000);
+  mark(); draw();
+}
+// The real lens on a camera only goes so far. Asked for more than that, it becomes one that does.
+function setLens(p, mm) {
+  const [lo, hi] = zoomOf(p), want = Math.round(num(mm, 11, 200, p.lens));
+  p.lens = Math.min(hi, Math.max(lo, want));
+  if (want === p.lens) return;
+  const name = p.glass ? HIRE[p.glass][0] : BUILT_IN_SAYS(p) || "This lens";
+  tip(`glass-${p.id}-${p.glass}-${lo}-${hi}`, lo === hi ? `${name} doesn't zoom: it is ${lo} mm. Move the camera, or press Rig on it to change the lens.` : `${name} goes from ${lo} to ${hi} mm. Move the camera ${want > hi ? "closer" : "back"}, or press Rig on it to change the lens.`);
+}
+const BUILT_IN_SAYS = (p) => (OWN_LENS.includes(p.hire) ? `${HIRE[p.hire][0]}'s own lens` : "");
+// Makes one part of a piece the thing of GORILLAGEAR's called `k`.
+function setPart(p, k) {
+  if (GLASS[k]) { p.glass = k; p.lens = Math.min(GLASS[k][1], Math.max(GLASS[k][0], p.lens)); p.stop = Math.max(p.stop, GLASS[k][2]); }
+  else if (SOFTS.includes(k)) p.soft = k;
+  else if (SUPPORTS[k]) { const [part, base] = SUPPORTS[k]; if (part === "base") { if (p.base === base) p.baseKit = k; } else p[part] = k; }
+  else hired(p, k.replace("Kit", ""), p.kind === "camera" ? HIRE_CAMS : HIRE_LIGHTS);
+}
+// Everything about a piece that is still any make becomes GORILLAGEAR's, as far as there is one left.
+function stockParts(p) {
+  const get = (keys) => keys.find((k) => IN_STOCK.has(k) && !usedBy(k, p.id)), base = (b) => Object.keys(SUPPORTS).filter((k) => SUPPORTS[k][1] === b);
+  if (p.kind === "camera" && p.hire && !p.glass && !OWN_LENS.includes(p.hire)) { const k = get([lensFor(p.lens), ...Object.keys(GLASS)].filter((k) => covers(k, p.lens, p.hire))); if (k) setPart(p, k); }
+  if (p.kind === "light" && p.type === "softbox" && /^rc/.test(p.hire) && p.base === "stand" && !p.baseKit && !(SHOP.parts[`${p.hire}Kit`] || []).some((k) => usedBy(k, p.id))) { p.baseKit = "kit"; p.soft = "softbox"; }
+  if (p.kind === "light" && p.hire && p.type === "softbox" && !p.soft) p.soft = get(SOFTS) || "";
+  if (p.slider === "any") p.slider = get(["shark"]) || "any";
+  if (p.gimbal === "any") p.gimbal = get(["rs4"]) || "any";
+  if (p.base && !p.baseKit) p.baseKit = get(base(p.base)) || "";
+}
+// How many parts of a piece are any make, and could be GORILLAGEAR's.
+const plainParts = (p) => (!p.base ? 0 : (GEAR[p.kind] && !p.hire ? 1 : 0) + (p.slider === "any" ? 1 : 0) + (p.gimbal === "any" ? 1 : 0) + (["tripod", "stand", "boom"].includes(p.base) && !p.baseKit ? 1 : 0));
+
 // Putting down what came off the shelf.
 function land(p) {
   state.carry = false; state.held = 0;
   ring(null);
   p.born = performance.now();
   sfx(p.kind === "person" ? "low-bubble-pop" : free(p) ? "soft-tap" : "book-put-down"); sfx("clean-mouth-pop", 0.5, 0.05);
-  settle(p); bump(p);
+  settle(p); rest(p); if (!snapOn(p)) bump(p);
+  if (p.topMic) topMic(p);
+  p = state.pieces.includes(p) ? p : chosen();
   // A slider goes down square to where its camera looks, so the camera slides across the shot.
   if (p.kind === "camera" && p.mount === "slider") { follow(); p.along = Math.round(p.turn) % 360; }
   mark();
   draw();
-  if (newest === p.id) { newest = 0; score(p); }
+  if (newest) { newest = 0; score(p); }
+  if (p.kind === "support") { tip("clip", "Drop a camera on it, or drop it under one that's in the room, and they clip together."); return; }
   const q = GEAR[p.kind] && byId(p.at);
   if (q) tip("follow", `${p.name} keeps pointing at ${q.name}. Press "→ ${q.name}" on it to pick someone or something else.`);
   else if (GEAR[p.kind] && !state.lock && state.pieces.filter((q) => !free(q)).length > 2) tip("lock", "Tip: lock the furniture, above the room, so only cameras, lights and people move.");
@@ -2285,7 +3220,7 @@ function land(p) {
 }
 function take(kind, label, more = {}) {
   if (state.carry) state.pieces.splice(state.sel, 1);
-  const p = adopt(piece(kind, { ...more, name: fresh(kind, more.hire ? HIRE[more.hire][0] : "") }));
+  const p = adopt(piece(kind, { ...more, name: more.name || fresh(kind, oneOf(more) ? HIRE[oneOf(more)][0] : kind === "support" ? label : "") }));
   state.pieces.push(p);
   state.sel = state.pieces.length - 1;
   state.carry = !!three;
@@ -2294,12 +3229,27 @@ function take(kind, label, more = {}) {
   if (GEAR[kind]) p.at = nearest(p)?.id || 0;
   if (kind === "camera") state.live = p.id;
   state.held = kind === "person" && three ? p.id : 0;
+  if (puts(p) && kind !== "tv" && kind !== "block") p.z = 0;
   snap(p);
+  // Only one of each thing to hire: what is on another piece already isn't on this one.
+  if (p.base) spare(p);
   if (state.view === "front" || state.view === "cam") setView("angle");
   sfx("clean-mouth-pop", 0.7);
   draw();
   if (three) tell(`Move over the room and click to put the ${label.toLowerCase()} down.`, 3000); else { mark(); newest = 0; score(p); }
 }
+function spare(p) {
+  const free_ = (k) => !usedBy(k, p.id) && IN_STOCK.has(k);
+  if (p.baseKit === "kit" && things(p).some((k) => k !== p.hire && !free_(k))) p.baseKit = "";
+  if (p.glass && !free_(p.glass)) p.glass = "";
+  if (p.soft && p.baseKit !== "kit" && !free_(p.soft)) p.soft = "";
+  if (SUPPORTS[p.slider] && !free_(p.slider)) p.slider = "any";
+  if (SUPPORTS[p.gimbal] && !free_(p.gimbal)) p.gimbal = "any";
+  if (p.baseKit && p.baseKit !== "kit" && !free_(p.baseKit)) p.baseKit = "";
+  if (GEAR[p.kind]) stockLike(p);
+}
+// A stock camera or light that lost a part to another one gets the next one of GORILLAGEAR's that fits.
+function stockLike(p) { if (p.hire) stockParts(p); }
 function copy() {
   const ps = picked();
   if (!ps.length || state.carry) return;
@@ -2313,8 +3263,16 @@ function copy() {
     q.x = round(num(p.x + far, 0, state.room.w, p.x)); q.y = round(num(p.y + (can.length > 1 ? far : free(p) ? 0 : step), 0, state.room.d, p.y));
     // The copies of a group are a group of their own.
     if (p.group) { if (!groups.has(p.group)) groups.set(p.group, ++next); q.group = groups.get(p.group); }
+    // There is one of each thing to hire, so a copy of it is a plain one.
+    if (q.hire) { const was = HIRE[q.hire][0]; q.hire = ""; if (q.kind === "block") q.name = fresh("block", "Case"); else if (q.name.startsWith(was)) q.name = fresh(q.kind, ""); tell(`GORILLAGEAR has one ${was}, so the copy is a plain one.`, 4000); }
+    if (q.prompter) q.prompter = false;
+    if (q.base) { q.glass &&= ""; q.soft &&= ""; q.baseKit = ""; if (q.slider) q.slider = "any"; if (q.gimbal) q.gimbal = "any"; rigged(q, q); if (q.kind === "support") supportName(q); }
     q.born = performance.now();
     state.pieces.push(q); made.push(q);
+    // A strip's copy goes in the next row that has none. With every row full it lies free beside it.
+    const host = q.kind === "led strip" && byId(q.fixed);
+    if (host) { const i = freeRow(host, q); if (i >= 0) q.z = rowZ(q, host, rowsOf(host)[i]); else { q.fixed = 0; q.z = 0; } }
+    else if (puts(q)) rest(q);
   }
   state.sel = state.pieces.indexOf(made[0]);
   state.more = made.length > 1 ? new Set(made.map((q) => q.id)) : new Set();
@@ -2326,11 +3284,14 @@ function remove() {
   if (!ps.length) return;
   const can = ps.filter((p) => !fixed(p));
   if (!can.length) { tell(lockedSays(ps[0], "remove this one")); return; }
+  // The LED strips fixed to a piece go with it.
+  for (const o of state.pieces) if (o.kind === "led strip" && !can.includes(o) && can.some((q) => q.id === o.fixed)) can.push(o);
   state.pieces = state.pieces.filter((p) => !can.includes(p));
+  for (const o of state.pieces) { if (can.some((q) => q.id === o.mic)) o.mic = 0; if (can.some((q) => q.id === o.rx)) o.rx = 0; }
   for (const p of can) state.runs.delete(p.id);
   state.sel = -1; state.more.clear(); state.carry = false; state.held = 0;
   sfx("quick-air-whoosh", 0.7); sfx("low-bubble-pop", 0.6, 0.12, 0.8);
-  if (can.length > 1) tell(`${can.length} pieces removed. Undo brings them back.`, 3000);
+  if (can.length > 1) tell(`${can.length} pieces removed${ps.length === 1 ? ", its LED strips too" : ""}. Undo brings them back.`, 3000);
   mark(); draw();
 }
 function turnBy(p, by) {
@@ -2340,23 +3301,28 @@ function turnBy(p, by) {
     if (!ps.length) return;
     const a = rad(by), cs = Math.cos(a), sn = Math.sin(a), { w, d } = state.room;
     const cx = (Math.min(...ps.map((q) => q.x)) + Math.max(...ps.map((q) => q.x))) / 2, cy = (Math.min(...ps.map((q) => q.y)) + Math.max(...ps.map((q) => q.y))) / 2;
+    const ride = riders(ps);
     for (const q of ps) {
       const dx = q.x - cx, dy = q.y - cy;
       q.x = round(num(cx + dx * cs - dy * sn, 0, w, q.x)); q.y = round(num(cy + dx * sn + dy * cs, 0, d, q.y));
       q.turn = round(((q.turn + by) % 360 + 360) % 360);
       for (const k of ["along", "swing"]) if (Number.isFinite(q[k])) q[k] = ((Math.round(q[k] + by) % 360) + 360) % 360;
     }
+    ride();
     sfx("soft-keyboard-click", 0.5);
     mark(); draw();
     return;
   }
   if (onWall(p)) { tell(`A ${p.kind} stays flat on its wall. Drag it to another wall to turn it.`, 3500); return; }
+  const ride = riders([p]);
+  if (p.kind === "support" && p.base === "boom") p.swing = ((Math.round(p.swing + by) % 360) + 360) % 360;
   // A slider turns with the camera on it, unless the arrows were switched to the camera alone.
   // A camera that keeps pointing at someone goes on doing so while its rail turns under it.
   const rig = p.kind === "camera" && p.mount === "slider" && state.turns !== "head";
   if (rig) p.along = ((Math.round(p.along + by) % 360) + 360) % 360;
   if (!rig || !p.at) p.turn = round(((p.turn + by) % 360 + 360) % 360);
   if (canPoint(p) && !rig) p.at = 0;
+  ride();
   sfx("soft-keyboard-click", 0.5);
   shove([p], [p]);
   mark(); draw();
@@ -2393,8 +3359,12 @@ function sitOrStand(p) {
 function pointAt(p) {
   if (state.aiming === p.id) { stopAiming(); tell(""); return; }
   state.aiming = p.id;
+  if (micSet(p)) {
+    tell(micSet(p) === "clip" ? `Click a person to clip one of ${p.name}'s two mics on them, or a camera for its receiver. Click again to take it off. Esc to leave it.` : `Click a camera or a boom stand to put one of ${p.name}'s two shotgun mics on it. Click again to take it off. Esc to leave it.`, 15000);
+    sfx("soft-tap"); return;
+  }
   const does = p.kind === "person" ? "look at" : "point at", names = state.pieces.some((q) => q !== p && (q.kind === "person" || (p.kind === "person" && q.kind === "camera")));
-  tell(names ? `Pick who ${p.name} should ${does}, or click anything else in the room. Esc to leave it.` : `Click what ${p.name} should ${does}, or the floor to turn that way. Esc to leave it.`, 15000);
+  tell(names ? matchMedia("(hover: none)").matches ? `Pick who ${p.name} should ${does}, or tap them in the room.` : `Move over who ${p.name} should ${does}. They light up when you can pick them: click to choose. Esc to leave it.` : `Click what ${p.name} should ${does}, or the floor to turn that way. Esc to leave it.`, 15000);
   sfx("soft-tap");
 }
 // Type a new name on the piece itself.
@@ -2415,71 +3385,101 @@ function named(yes) {
 }
 
 // The shelf: every kind of piece as a small picture, made by drawing its model tiny.
+let shelfAt = "Cameras", shelfNow = () => {};
 function shelf() {
   const box = $("shelf");
   let small = null;
-  try { small = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true }); small.setSize(40, 40, false); } catch (e) { /* names only */ }
-  const find = document.createElement("input"), none = document.createElement("span");
-  find.type = "search"; find.id = "shelf-find"; find.className = "find"; find.placeholder = "Find a piece"; find.autocomplete = "off";
-  find.setAttribute("aria-label", "Find a piece to add");
-  none.className = "none"; none.textContent = "Nothing called that."; none.hidden = true;
-  // Typing narrows the shelf to what matches, by its name or its group. Enter takes the first one.
-  find.addEventListener("input", () => {
-    const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
-    let any = false, head = null;
-    for (const el of box.children) {
-      if (el.classList.contains("group")) { head = el; el.hidden = true; continue; }
-      if (el.tagName !== "BUTTON") continue;
-      const on = words.every((w) => el.dataset.find.includes(w));
-      el.hidden = !on;
-      if (on) { any = true; if (head) head.hidden = false; }
+  try { small = new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true }); small.setSize(48, 48, false); } catch (e) { /* names only */ }
+  const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const find = make("input", "find"), none = make("p", "none", "Nothing called that. Try another word."), top = make("div", "shelftop"), heads = make("div", "heads"), rows = make("div", "rows");
+  find.type = "search"; find.id = "shelf-find"; find.placeholder = "Search everything"; find.autocomplete = "off";
+  find.setAttribute("aria-label", "Search everything you can add");
+  heads.setAttribute("role", "group"); heads.setAttribute("aria-label", "Kinds of piece");
+  const parts = [], cards = [];
+  for (const [heading, real, plain] of SHELF) {
+    const stock = HAS.hire === "off" ? [] : real.filter(([, , m]) => IN_STOCK.has(oneOf(m)));
+    if (!stock.length && !plain.length) continue;
+    const b = make("button", "", heading); b.type = "button"; b.dataset.lot = heading;
+    b.addEventListener("click", () => { shelfAt = heading; find.value = ""; rows.scrollTop = 0; show(); });
+    heads.append(b);
+    const part = { heading, b, lots: [] };
+    const kinds = heading === "More kit" ? Object.keys(MORE_ORDER).map((k) => [k, stock.filter((o) => (CASES[k] || []).includes(o))]) : [["In stock at GORILLAGEAR", stock]];
+    for (const [says, items] of [...kinds, [stock.length ? "Any make" : "", plain]]) {
+      if (!items.length) continue;
+      const lot = make("section", items !== plain ? "lot real" : "lot"), grid = make("div", "cards");
+      if (says) lot.append(make("h3", "", says));
+      lot.append(grid);
+      for (const [kind, label = KINDS[kind][0], more] of items) grid.append(card(heading, kind, label, more));
+      part.lots.push(lot); rows.append(lot);
     }
-    none.hidden = any;
-    box.scrollLeft = 0;
-  });
+    parts.push(part);
+  }
+  function card(heading, kind, label, more) {
+    const b = make("button"), text = make("span", "says"), real = hireOf(piece(kind, more)), one = oneOf(more);
+    b.type = "button";
+    if (small && !(kind === "block" && more && !(more.hire && kitBox(more.hire)))) {
+      const scene = new THREE.Scene(), it = kind === "support" ? shape(piece(kind, more)) : outlined(shape(piece(kind, more))), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+      lit(scene); scene.add(it);
+      const size = new THREE.Box3().setFromObject(it), mid = size.getCenter(new THREE.Vector3());
+      let r = size.getSize(new THREE.Vector3()).length() / 2 || 1;
+      // A camera or light is looked at from close by: on the whole of its stand you can't tell one from another.
+      if (GEAR[kind] && more?.type !== "tube") { r = kind === "camera" ? 0.42 : 0.78; if (more?.stand !== "boom") mid.y = size.max.y - r * 0.6; else r = size.getSize(new THREE.Vector3()).length() / 2; }
+      cam.left = cam.bottom = -r; cam.right = cam.top = r;
+      cam.position.set(mid.x + 20, mid.y + 14.1, mid.z + 20); cam.lookAt(mid); cam.updateProjectionMatrix();
+      small.render(scene, cam); sixteen(small);
+      // Copied onto a little canvas of its own, which every page's rules allow (a data: picture is refused in Studio).
+      const pic = make("canvas", "thumb");  
+      pic.width = small.domElement.width; pic.height = small.domElement.height;
+      pic.getContext("2d").drawImage(small.domElement, 0, 0);
+      b.append(pic); b.className = "pic"; if (!more) b.dataset.kind = kind;
+    }
+    const cost = make("small");
+    text.append(make("b", "", label)); if (one) text.append(cost);
+    b.append(text);
+    const find = `${label} ${more?.hire && kind === "block" ? Object.keys(CASES).find((k) => CASES[k].some((o) => o[2] === more)) : kind} ${heading} ${real.map((k) => HIRE[k][0]).join(" ")} ${real.length ? "hire gorillagear stock" : "generic"}`.toLowerCase();
+    // One of each in stock: once it is in the room, its card finds it instead of adding another.
+    const pick = () => {
+      const has = one && holder(one);
+      if (!has) { take(kind, label, more); return; }
+      state.more.clear(); state.sel = state.pieces.indexOf(has); if (has.kind === "camera") state.live = has.id; draw();
+      tell(`${HIRE[one][0]} is in the room already, and there is only one. This is it.`, 4000);
+    };
+    dragOut(b, pick);
+    b.addEventListener("click", pick);
+    cards.push({ b, find, now: () => {
+      if (!one) return;
+      const has = !!holder(one) && !(state.carry && holder(one) === chosen());
+      b.classList.toggle("used", has);
+      const says = has ? "In the room" : `${pounds(HIRE[one][1])} a day`;
+      if (cost.textContent !== says) cost.textContent = says;
+    } });
+    return b;
+  }
+  // One heading at a time. Typing looks through all of them, and Enter takes the first.
+  function show() {
+    const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+    for (const c of cards) c.b.hidden = !words.every((w) => c.find.includes(w));
+    for (const p of parts) {
+      p.b.setAttribute("aria-pressed", String(!words.length && p.heading === shelfAt));
+      for (const lot of p.lots) lot.hidden = words.length ? !lot.querySelector("button:not([hidden])") : p.heading !== shelfAt;
+    }
+    rows.classList.toggle("many", !words.length && ["More kit", "Sound"].includes(shelfAt));
+    rows.classList.toggle("found", !!words.length);
+    none.hidden = !!rows.querySelector(".lot:not([hidden])");
+  }
+  find.addEventListener("input", () => { rows.scrollTop = 0; show(); });
   find.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") { const b = box.querySelector("button:not([hidden])"); if (b) { b.click(); find.blur(); } }
-    else if (e.key === "Escape") { find.value = ""; find.dispatchEvent(new Event("input")); find.blur(); }
+    if (e.key === "Enter") { const b = rows.querySelector(".lot:not([hidden]) button:not([hidden])"); if (b) { b.click(); find.blur(); } }
+    else if (e.key === "Escape") { find.value = ""; show(); find.blur(); }
     else return;
     e.preventDefault(); e.stopPropagation();
   });
-  const out = [find, none];
-  for (const [heading, items] of SHELF) {
-    if (HAS.hire === "off" && heading === "GORILLAGEAR kit") continue;
-    const h = document.createElement("span");
-    h.className = heading.startsWith("GORILLAGEAR") ? "group real" : "group"; h.textContent = heading;
-    out.push(h);
-    for (const [kind, label = KINDS[kind][0], more] of items) {
-      const b = document.createElement("button"), name = document.createElement("span");
-      b.type = "button";
-      name.textContent = label;
-      if (small) {
-        const scene = new THREE.Scene(), one = outlined(shape(piece(kind, more))), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
-        lit(scene); scene.add(one);
-        const size = new THREE.Box3().setFromObject(one), mid = size.getCenter(new THREE.Vector3()), r = size.getSize(new THREE.Vector3()).length() / 2 || 1;
-        cam.left = cam.bottom = -r; cam.right = cam.top = r;
-        cam.position.set(mid.x + 20, mid.y + 14.1, mid.z + 20); cam.lookAt(mid); cam.updateProjectionMatrix();
-        small.render(scene, cam);
-        // Copied onto a little canvas of its own, which every page's rules allow (a data: picture is refused in Studio).
-        const pic = document.createElement("canvas");
-        pic.width = small.domElement.width; pic.height = small.domElement.height; pic.className = "thumb";
-        pic.getContext("2d").drawImage(small.domElement, 0, 0);
-        b.append(pic);
-      }
-      b.append(name);
-      const real = hireOf(piece(kind, more));
-      if (real.length) {
-        const cost = document.createElement("small");
-        cost.textContent = `${pounds(hireSum(real))} a day`;
-        b.append(cost); b.classList.add("real");
-        b.title = `To hire from GORILLAGEAR: ${real.map((k) => HIRE[k][0]).join(", ")}`;
-      }
-      b.dataset.find = `${label} ${kind} ${heading} ${real.length ? "hire gorilla gear real" : ""}`.toLowerCase();
-      b.addEventListener("click", () => take(kind, label, more));
-      out.push(b);
-    }
-  }
-  box.replaceChildren(...out);
+  const build = make("button", "build", "Build a rig"); build.type = "button"; build.title = "Pick a lens, camera and tripod, or a light and its stand, and place it all in one go";
+  build.addEventListener("click", () => builder.open(shelfAt === "Lights" ? "light" : "camera"));
+  top.append(heads, build, find); rows.append(none);
+  box.replaceChildren(top, rows);
+  shelfNow = () => { for (const c of cards) c.now(); };
+  shelfNow(); show();
   if (small) { small.dispose(); small.forceContextLoss(); }
 }
 
@@ -2513,7 +3513,7 @@ function pad(now) {
   let gp = null;
   try { gp = [...(navigator.getGamepads?.() || [])].find((g) => g && g.connected && g.buttons.length >= 16) || null; }
   catch (e) { PAD.off = true; document.documentElement.dataset.pad = "off"; padSays(false); return; }   // the page it is shown in doesn't let it see controllers
-  if (!gp) { if (PAD.seen >= 0) { PAD.seen = -1; PAD.was = []; padSays(false); tell("Controller gone. The mouse and keys still work.", 3000); } return; }
+  if (!gp) { PADMOVE.fill(0); if (PAD.seen >= 0) { PAD.seen = -1; PAD.was = []; padSays(false); tell("Controller gone. The mouse and keys still work.", 3000); } return; }
   if (PAD.seen !== gp.index) { PAD.seen = gp.index; padSays(true, gp.id.replace(/\s*\(.*$/, "")); tell("Controller connected. Left stick moves the chosen piece, right stick turns the room. Open Keys for the rest.", 6000); rumble(0.5, 120); }
   const dt = Math.min(now - (PAD.at || now), 50) / 1000; PAD.at = now;
   const dead = (v) => (Math.abs(v) < 0.22 ? 0 : (v - Math.sign(v) * 0.22) / 0.78), down = gp.buttons.map((b) => b.pressed || b.value > 0.5), hit = (i) => down[i] && !PAD.was[i];
@@ -2530,6 +3530,21 @@ function pad(now) {
     frame();
   }
   // The left stick or the cross moves the chosen piece, a step at a time and faster the harder it is pushed.
+  if (state.view === "cam") {
+    // Looking through a camera, the cross and the left stick move it, and the triggers take it closer and further.
+    const v = [(down[15] ? 1 : 0) - (down[14] ? 1 : 0) || lx, (down[12] ? 1 : 0) - (down[13] ? 1 : 0), Math.abs(zoom) > 0.1 ? zoom : -ly];
+    if (v.some(Boolean)) hands("pad");
+    PADMOVE.splice(0, 3, ...v);
+    if (rx || ry) { const c = onAir(); if (c && !fixed(c)) { c.at = 0; c.turn = ((c.turn + rx * dt * 45) % 360 + 360) % 360; c.tilt = num(c.tilt - ry * dt * 35, -90, 60, c.tilt); PADMOVE.aimed = true; pose(); } }
+    else if (PADMOVE.aimed) { PADMOVE.aimed = false; mark(); draw(); }
+    if (hit(0) || hit(1) || hit(10)) through();
+    if (hit(3)) lockNext();
+    if (hit(4) || hit(5)) { const cs = cameras(); cut((cs.indexOf(onAir()) + (hit(5) ? 1 : -1) + cs.length) % cs.length); }
+    if (hit(8)) travel(-1);
+    PAD.was = down;
+    return;
+  }
+  PADMOVE.fill(0);
   const cross = [(down[15] ? 1 : 0) - (down[14] ? 1 : 0), (down[13] ? 1 : 0) - (down[12] ? 1 : 0)], push = Math.hypot(lx, ly);
   if (p && !state.carry && push && now >= PAD.next) { PAD.next = now + 260 - 200 * Math.min(1, push); padMove(lx, ly); }
   if (!push) PAD.next = Math.min(PAD.next, now);
@@ -2539,15 +3554,17 @@ function pad(now) {
     if (!p) { if (n) { state.sel = 0; draw(); } }
     else if (p.kind === "person") padKey("s");
     else if (p.kind === "camera") { if (state.view !== "cam") cut(cameras().indexOf(p)); through(); }
-    else if (p.kind === "light" || p.kind === "led strip") { p.on = !p.on; sfx("light-switch-click"); mark(); draw(); }
+    else if (switches(p)) flick(p);
     else padKey("r");
   }
   if (hit(1)) padKey("Escape");                                // B: let go, or back out
   if (hit(2) && p) padKey("r", { shiftKey: !GEAR[p.kind] });   // X: turn it a little
-  if (hit(3) && p) copy();                                     // Y: another one the same
+  // Y with a mic set chosen clips one of its mics on the next person, camera or boom that has none: there is no pointer to click with.
+  if (hit(3) && p && micSet(p)) { const q = state.pieces.find((o) => o !== p && takesMic(p, o) && o.mic !== p.id && !(o.kind === "camera" && MIC_SETS[p.hire] === "clip")) || state.pieces.find((o) => o.kind === "camera" && takesMic(p, o) && o.rx !== p.id); if (q) clipMic(p, q); else tell("Nothing left to clip it to."); }
+  else if (hit(3) && p) copy();                                     // Y: another one the same
   if (p && !fixed(p) && (hit(12) || hit(13)) && !push) {       // up and down on the cross: higher and lower
     const by = hit(12) ? 0.05 : -0.05;
-    if (GEAR[p.kind]) p.h = round(num(p.h + by, 0.15, Math.max(0.15, state.room.h - p.z - 0.1), p.h)); else if (p.kind !== "person") p.z = round(num(p.z + by, 0, 6, p.z));
+    if (p.base) raise(p, p.h + by); else if (p.kind !== "person") p.z = round(num(p.z + by, 0, 6, p.z));
     mark(); draw();
   }
   if (hit(8)) travel(-1);                                      // View: undo
@@ -2593,7 +3610,8 @@ function keys(e) {
   const p = chosen(), k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
   // A slider you are on keeps its arrow keys.
   if (f.tagName === "INPUT" && f.type === "range" && k.startsWith("Arrow")) return;
-  if (/^[1-9]$/.test(k)) cut(Number(k) - 1);
+  if (state.view === "cam" && DRIVE[k]) { drive(k, true); hands("keys"); }
+  else if (/^[1-9]$/.test(k)) cut(Number(k) - 1);
   else if (k === "c") through();
   else if (k === "l") { $("lock").checked = !state.lock; locked(); }
   else if (k === "m") $("mute").click();
@@ -2603,6 +3621,7 @@ function keys(e) {
     else if (state.framing) { state.framing = 0; draw(); }
     else if (state.carry) { state.pieces.splice(state.sel, 1); state.sel = -1; state.carry = false; state.held = 0; draw(); }
     else if (state.view === "cam") setView(state.back);
+    else if (dressing) { undress(); draw(); }
     else if (p) { state.sel = -1; draw(); }
     else return;
   } else if (!p || state.carry) return;
@@ -2622,16 +3641,22 @@ function keys(e) {
   else if (k === "r") turnBy(p, GEAR[p.kind] ? (e.shiftKey ? 1 : 5) : e.shiftKey || free(p) ? 15 : 90);
   else if (k === "s" && p.kind === "person") sitOrStand(p);
   else if (k === "p" && canPoint(p)) pointAt(p);
+  else if (k === "o" && switches(p) && !fixed(p)) flick(p);
+  else if (p.kind === "led strip" && p.fixed && k.startsWith("Arrow")) {
+    if (k === "ArrowUp" || k === "ArrowDown") { if (shiftTo(p, (placeOf(p)?.i ?? 0) + (k === "ArrowUp" ? 1 : -1))) { sfx("soft-keyboard-click", 0.3); mark(); draw(); } }
+    else tell("It runs the whole width of what it's on. Up and down change the row.", 3000);
+  }
   else {
-    const sq = free(p) ? (e.shiftKey ? 0.01 : 0.05) : square() || 0.05, move = { ArrowLeft: [-sq, 0], ArrowRight: [sq, 0], ArrowUp: [0, -sq], ArrowDown: [0, sq] }[k];
+    const sq = free(p) || p.rests ? (e.shiftKey ? 0.01 : 0.05) : square() || 0.05, move = { ArrowLeft: [-sq, 0], ArrowRight: [sq, 0], ArrowUp: [0, -sq], ArrowDown: [0, sq] }[k];
     if (!move) return;
     const ox = p.x, oy = p.y, minds = free(p) && grounded(p) && !(p.kind === "person" && p.sat), inIt = minds ? blocker(p) : null;
+    const ride = riders([p]);
     p.x = round(num(p.x + move[0], 0, state.room.w, p.x)); p.y = round(num(p.y + move[1], 0, state.room.d, p.y));
     // The arrows don't walk a tripod or a person into the furniture.
     const hits = minds && blocker(p);
     if (hits && hits !== inIt) { p.x = ox; p.y = oy; blip(160, 0.05); return; }
     sfx("soft-keyboard-click", 0.3);
-    settle(p);
+    settle(p); ride(); rest(p);
     shove([p], [p]);
     mark(); draw();
   }
@@ -2645,10 +3670,13 @@ const whole = () => JSON.stringify({ room: state.room, pieces: state.pieces.map(
 const past = [];
 let step = -1;
 // Call after anything the person did that changed the room: it becomes one step that Undo takes back.
+let note = null;   // the note about hiring the studio, further down
 function mark() {
   if (state.carry) return;
+  if (SHOOT) { hook.changed?.(); return; }   // nothing is kept here: Multicam is told what moved
   const s = whole();
   if (s === past[step]) return;
+  note?.did();
   past.length = step + 1;
   past.push(s);
   if (past.length > 200) past.shift();
@@ -2676,16 +3704,61 @@ function roomOf(o) {
   const r = { w: num(o?.w, 1.5, 20, 10), d: num(o?.d, 1.5, 20, 5), h: num(o?.h, 1.8, 6, 4) };
   const line = o?.outline;
   if (Array.isArray(line) && line.length >= 3 && line.length <= 64 && line.every((c) => Array.isArray(c) && c.length === 2 && c.every(Number.isFinite))) r.outline = line.map(([x, y]) => [x, y]);
+  // Each wall's colour, and the floor's. A wall may be a list of colours instead: even upright stripes, left to right as you face it.
+  const hex = (c) => (typeof c === "string" && /^#[0-9a-f]{6}$/i.test(c) ? c.toLowerCase() : null);
+  const paint = (c) => hex(c) || (Array.isArray(c) && c.length >= 2 && c.length <= 16 && c.every(hex) ? c.map(hex) : null);
+  for (const side of WALLS) { const c = paint(o?.walls?.[side]); if (c) (r.walls ||= {})[side] = c; }
+  if (hex(o?.floor)) r.floor = hex(o.floor);
   return r;
 }
+// The colour boxes under The room show what each wall and the floor are. A striped wall shows its first stripe.
+// Walls and floor are painted from a short row of swatches: pick what to paint, then the colour.
+// One family: every colour is muted to the same strength, so any two sit well together and kit still stands out.
+const PAINTS = ["#3b3650", "#625a78", "#ece3d2", "#cfc4b0", "#9a938c", "#34323d", "#c9a273", "#8c6246", "#b0604a", "#d98a66", "#dcb45c", "#8faa7e", "#5b9a8f", "#5f86ad", "#34466e", "#5a4bc4", "#8f7ad6", "#c98fa8"];
+// Whole rooms in one press: back wall, the two sides, the front, and the floor.
+const SCHEMES = [
+  ["Midnight", "#34466e", "#3b3650", "#3b3650", "#34323d", "#625a78"],
+  ["Warm studio", "#b0604a", "#ece3d2", "#ece3d2", "#cfc4b0", "#c9a273"],
+  ["Sage", "#8faa7e", "#ece3d2", "#cfc4b0", "#ece3d2", "#8c6246"],
+  ["Seaside", "#5b9a8f", "#ece3d2", "#5f86ad", "#ece3d2", "#c9a273"],
+  ["Sunset", "#d98a66", "#dcb45c", "#c98fa8", "#34323d", "#8c6246"],
+  ["Gorilla", "#5a4bc4", "#34323d", "#34323d", "#34323d", "#dcb45c"],
+];
+let painted_ = "back";
+const paintOf = (what) => { const c = what === "floor" ? state.room.floor : state.room.walls?.[what]; return (Array.isArray(c) ? c[0] : c) || (what === "floor" ? FLOOR : WALL); };
+function paints() {
+  if (!$("paint-colours").children.length) return;
+  for (const b of document.querySelectorAll("#paint-what button")) b.setAttribute("aria-pressed", String(b.dataset.what === painted_));
+  const now = paintOf(painted_);
+  for (const b of document.querySelectorAll("#paint-colours button")) b.setAttribute("aria-pressed", String(b.dataset.colour === now));
+}
+function painting() {
+  for (const c of PAINTS) { const b = document.createElement("button"); b.type = "button"; b.dataset.colour = c; b.style.background = c; b.setAttribute("aria-label", c); b.setAttribute("aria-pressed", "false"); $("paint-colours").append(b); }
+  for (const [name, back, left, right, front, floor] of SCHEMES) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = name;
+    for (const c of [back, left, floor]) { const dot = document.createElement("i"); dot.style.background = c; b.prepend(dot); }
+    b.addEventListener("click", () => { state.room.walls = { back, left, right, front }; state.room.floor = floor; sfx("soft-tap", 0.7); paints(); mark(); draw(); });
+    $("paint-schemes").append(b);
+  }
+  $("paint-what").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; painted_ = b.dataset.what; sfx("soft-tap", 0.5); paints(); });
+  $("paint-colours").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (painted_ === "floor") state.room.floor = b.dataset.colour; else (state.room.walls ||= {})[painted_] = b.dataset.colour;
+    sfx("soft-tap", 0.7); paints(); mark(); draw();
+  });
+  $("room-plain").addEventListener("click", () => { delete state.room.walls; delete state.room.floor; paints(); sfx("soft-tap", 0.6); mark(); draw(); });
+  paints();
+}
+const WALLS = ["back", "left", "right", "front"], WALL = "#3b3650", FLOOR = "#625a78";
 // Puts a saved room back. Any model files it names must be loaded already.
 function load(o) {
   state.room = roomOf(o.room);
-  $("room-w").value = state.room.w; $("room-d").value = state.room.d; $("room-h").value = state.room.h;
-  state.pieces = [];
+  $("room-w").value = state.room.w; $("room-d").value = state.room.d; $("room-h").value = state.room.h; paints();
+  state.pieces = []; sat.clear(); measured.clear();
   for (const q of Array.isArray(o.pieces) ? o.pieces.slice(0, 80) : []) if (q && typeof q === "object") state.pieces.push(adopt(piece(q.kind, q)));
   state.live = Number.isInteger(o.live) ? o.live : 0;
-  state.dim = Math.round(num(o.dim, 0, 100, 60));
+  // 45% was what every room got by itself, so a room saved with it opens with its room lights off.
+  state.dim = o.dim === 45 ? 0 : Math.round(num(o.dim, 0, 100, 0));
   state.sel = -1; state.carry = false; state.held = 0;
   lights();
 }
@@ -2722,7 +3795,7 @@ function ownStore() {
   };
 }
 async function storage() {
-  db = window.claude?.use ? await window.claude.use("db").catch(() => null) : ownStore();
+  db = window.claude?.use ? await window.claude.use("db").catch(() => null) : window.ROOM_STORE ? window.ROOM_STORE(ownStore()) : ownStore();
   setups();
   if (!db) { $("keep-says").textContent = "This screen can't keep things for next time, so set-ups last until you close the page."; return; }
   $("keep-says").textContent = "Looking for your room from last time.";
@@ -2733,6 +3806,10 @@ async function storage() {
       const had = await soon(db.doc("sandbox/badges").get());
       if (had.exists) loadGame(had.data().json);
     } catch (e) { /* they start again, and the room still loads */ }
+    try {
+      const had = await soon(db.doc("sandbox/rigs").get()), all = had.exists ? JSON.parse(had.data().json) : [];
+      for (const m of Array.isArray(all) ? all.slice(0, 12) : []) if (typeof m?.name === "string" && GEAR[m.rig?.kind]) mine.push({ name: m.name.slice(0, 40), rig: m.rig });
+    } catch (e) { /* no saved rigs */ }
     let room = await soon(db.doc("sandbox/room").get());
     if (!room.exists && room.metadata?.fromCache) { await new Promise((r) => setTimeout(r, 3000)); room = await soon(db.doc("sandbox/room").get()); }
     const all = await soon(db.collection("setups").get());
@@ -2760,7 +3837,7 @@ async function storage() {
       }
     }
     stored = true;
-    $("keep-says").textContent = "Your room and your set-ups are kept for next time.";
+    $("keep-says").textContent = db.says || "Your room and your set-ups are kept for next time.";
   } catch (e) {
     $("keep-says").textContent = "Your saved room couldn't be reached just now, so this visit isn't being kept.";
   }
@@ -2791,6 +3868,8 @@ async function useSetup(s) {
   }
   // What each one keeps pointing at, and where each person sat: its partner in the set-up, or furniture still in the room.
   for (const [p, q] of added) {
+    if (p.fixed) p.fixed = ids.get(q.fixed) || 0;
+    if (p.rests) { const on = ids.get(q.rests) || (byId(q.rests) && !all ? q.rests : 0); if (on) p.rests = on; else delete p.rests; }
     if (canPoint(p)) p.at = ids.get(q.at) || (!all && byId(q.at) && !free(byId(q.at)) ? q.at : 0);
     if (p.kind === "person" && q.sat && ids.get(q.sat)) { p.sat = ids.get(q.sat); p.spot = q.spot || 0; p.pose = "sit"; }
   }
@@ -2895,10 +3974,413 @@ const QUICK = {
   ]),
 };
 
+// ---------- the rig builder ----------
+
+const mine = [];   // rigs somebody saved: { name, rig }
+const rigStore = () => { if (db && stored) db.doc("sandbox/rigs").set({ json: JSON.stringify(mine), at: Date.now() }).catch(() => {}); };
+let still = null, stage = null;   // the builder's own small renderer and what is on its turntable, for as long as it is open
+// The products there is a drawn picture of, by product id (kit-pictures/).
+const KIT_PICTURES = new Set([3628, 5184, 4802, 4725, 3620, 3621, 3619, 4804, 4806, 3613, 4722, 4654, 3653, 3655, 3651, 4780, 4446, 4727, 5116, 5114, 5115, 5117, 3642, 5148, 3640, 3641, 4747, 4749, 4428, 3632, 5359]);
+const RIG = ["hire", "prompter", "lens", "range", "stop", "glass", "base", "baseKit", "slider", "gimbal", "h", "tilt", "rail", "reach", "type", "spread", "power", "colour", "soft", "topMic"];
+const rigOf = (p) => Object.fromEntries([["kind", p.kind], ...RIG.filter((k) => p[k] !== undefined).map((k) => [k, p[k]])]);
+const builder = rigBuilder({
+  shop: { items: HIRE, stock: IN_STOCK, off: HAS.hire === "off", used: (k, id) => usedBy(k, id), cams: HIRE_CAMS, lights: HIRE_LIGHTS, ownLens: OWN_LENS, light: (t) => LIGHTS[t] || LIGHTS.softbox, pictures: KIT_PICTURES, spread: (t) => Math.min(LIGHTS[t][1], 120), bundle: (k) => HIRE[`${k}Kit`][1] - HIRE[k][1] },
+  room: {
+    start: (kind, more) => piece(kind, more),
+    ceiling: () => state.room.h,
+    keys: hireOf,
+    tick: () => { sfx("metal-latch", 0.55); sfx("clean-mouth-pop", 0.35, 0.06, 1.2); },
+    asset,
+    mine: () => mine,
+    save: (rig, called) => { const base = String(called || (rig.hire ? HIRE[rig.hire][0] : rig.kind === "camera" ? "Camera" : "Light")).slice(0, 28), n = mine.filter((m) => m.name.startsWith(base)).length; mine.push({ name: n ? `${base} ${n + 1}` : base, rig: rigOf(rig) }); if (mine.length > 12) mine.shift(); rigStore(); sfx("glockenspiel-chime", 0.6); },
+    forget: (m) => { mine.splice(mine.indexOf(m), 1); rigStore(); },
+    place: (rig, called) => take(rig.kind, "rig", { ...rigOf(rig), name: fresh(rig.kind, called || (rig.hire ? HIRE[rig.hire][0] : "")) }),
+    change: (id, rig, called) => {
+      const p = byId(id);
+      if (!p) return;
+      const wasBase = p.base, was = p.hire;
+      state.runs.delete(id);
+      Object.assign(p, rigOf(rig));
+      if (rig.slider && p.along === undefined) p.along = Math.round(p.turn) % 360;
+      if (p.base === "boom" && wasBase !== "boom") p.swing = Math.round(p.turn) % 360;
+      if (was !== p.hire) { const v = p.hire, auto = new RegExp(`^(${p.kind}|${(was ? HIRE[was][0] : "-").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})( \\d+)?$`, "i"); if (auto.test(p.name)) { p.name = ""; p.name = fresh(p.kind, v ? HIRE[v][0] : ""); } }
+      if (called) { p.name = ""; p.name = fresh(p.kind, called); }
+      rigged(p, p); rest(p); bump(p, true);
+      if (p.topMic) topMic(p);
+      sfx("metal-latch", 0.8); mark(); draw();
+    },
+    // The rig on a turntable: it turns slowly, and lands with a bounce when a part changes.
+    draw: (canvas, rig, pop) => {
+      try { still ||= new THREE.WebGLRenderer({ antialias: false, alpha: true, preserveDrawingBuffer: true }); } catch (e) { return; }
+      const W = 176, H = 220, scene = new THREE.Scene(), spin = new THREE.Group(), it = outlined(gearShape({ ...rig, turn: 0, on: true }, state.room.h, rig.kind === "light" ? glow({ ...rig, on: true }) : "")), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+      if (rig.kind === "camera" && rig.topMic && it.userData.head) shotgunOn(it.userData.head, true);
+      if (stage) stage.it.traverse((o) => { o.geometry?.dispose(); });
+      lit(scene); spin.add(it); scene.add(spin);
+      const fill = new THREE.DirectionalLight("#ffffff", 1.5); fill.position.set(-3, 2, 8); scene.add(fill);
+      still.setSize(W, H, false);
+      it.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(it);
+      // Hung from the ceiling, only the end of the pole matters.
+      if (rig.base === "ceiling") box.max.y = Math.min(box.max.y, rig.h + 0.5);
+      // Framed for every way it can face, so it doesn't swim about as it turns.
+      // Close on what tells one rig from another: the camera or lamp, what carries it, and the top of its stand.
+      const low = rig.base === "none" || rig.base === "ceiling" ? box.min.y : Math.max(box.min.y, rig.h - lifts(rig) - 0.62), top = rig.base === "ceiling" ? Math.min(box.max.y, rig.h + 0.5) : box.max.y;
+      const head = new THREE.Box3().setFromObject(it.userData.head || it), far = Math.max(0.34, Math.hypot(head.min.x, head.min.z), Math.hypot(head.min.x, head.max.z), Math.hypot(head.max.x, head.min.z), Math.hypot(head.max.x, head.max.z), rig.slider ? (rig.rail || 0.46) / 2 + 0.06 : 0);
+      const tall = top - low, half = Math.max(tall / 2 * 1.5 + 0.06, far * 1.1 * H / W), mid = (top + low) / 2 - half * 0.14;
+      if (rig.base === "none") { const disc = new THREE.Mesh(new THREE.CylinderGeometry(far * 0.95, far * 0.95, 0.03, 40), flat("#4a3d8a")); disc.position.y = -0.016; disc.userData.plain = true; spin.add(disc); }
+      cam.top = half; cam.bottom = -half; cam.left = -half * W / H; cam.right = half * W / H;
+      cam.position.set(0, mid + 7, 22); cam.lookAt(0, mid, 0); cam.updateProjectionMatrix();
+      canvas.width = W; canvas.height = H;
+      const going = !!stage;
+      stage = { canvas, scene, cam, spin, it, at: performance.now(), pop: pop && !CALM.matches, angle: stage?.angle ?? 0.5, seen: performance.now() };
+      const frame = (now) => {
+        if (!stage || !still) return;
+        const t = (now - stage.at) / 1000, dt = Math.min(0.1, (now - stage.seen) / 1000); stage.seen = now;
+        if (!CALM.matches) stage.angle += dt * 0.7;
+        const s = stage.pop && t < 0.7 ? 1 - 0.16 * Math.exp(-6 * t) * Math.cos(17 * t) : 1;
+        // It sways from one side of its front to the other, so the lens is always in sight.
+        stage.spin.rotation.y = 0.15 + 0.85 * Math.sin(stage.angle); stage.spin.scale.set(1 + (1 - s) * 0.5, s, 1 + (1 - s) * 0.5);
+        still.render(stage.scene, stage.cam); sixteen(still);
+        const c = stage.canvas.getContext("2d"); c.clearRect(0, 0, W, H); c.drawImage(still.domElement, 0, 0);
+        stage.raf = CALM.matches ? 0 : requestAnimationFrame(frame);
+      };
+      if (!going || CALM.matches) frame(performance.now());
+    },
+    drop: () => { if (stage) { cancelAnimationFrame(stage.raf); stage.it.traverse((o) => { o.geometry?.dispose(); }); stage = null; } if (still) { still.dispose(); still.forceContextLoss(); still = null; } },
+  },
+});
+function editRig(p) {
+  if (!GEAR[p.kind]) return;
+  if (fixed(p)) { tell(lockedSays(p, "change this one")); return; }
+  builder.open(p.kind, { ...bare(p) }, p.id);
+}
+
+// ---------- handles beside the chosen piece, and moving a camera while you look through it ----------
+
+// How high something may go, and how low: a rig can't go lower than its parts are tall.
+function raise(p, h) {
+  if (p.base === "none") { tip("nostand", "It has no stand to raise. Press Rig to put it on a tripod."); return false; }
+  const was = p.h;
+  p.h = round(num(h, Math.max(0.15, low(p) + (p.base ? 0.12 : 0)), Math.max(0.5, state.room.h - p.z - 0.1), p.h));
+  return p.h !== was;
+}
+// Everything turns to any angle (Suhail, 31 Dec: "I want to rotate a chair at an angle, but I can't"). Furniture
+// catches gently at the straight ones and the half way ones as it is dragged round.
+const turnsBy = () => 1;
+const caught = (p, to) => { if (free(p)) return to; const near = Math.round(to / 45) * 45; return Math.abs(to - near) <= 4 ? near : to; };
+// Turns a piece to face this way, with whatever stands on it. A slider's rail turns with the camera on it.
+function turnTo(p, to) {
+  const by = to - facesAt(p);
+  if (!by) return false;
+  const ride = riders([p]);
+  if (railed(p)) { p.along = to; if (!p.at) p.turn = ((p.turn + by) % 360 + 360) % 360; }
+  else { p.turn = to; if (canPoint(p)) p.at = 0; if (p.kind === "support" && p.base === "boom") p.swing = ((Math.round(p.swing + by) % 360) + 360) % 360; }
+  ride();
+  return true;
+}
+// A sofa is as long as its seats: one, two, three. Each cushion keeps its size.
+const seatsOf = (p) => Math.max(1, Math.round((p.w - 2 * Math.min(0.22, p.w * 0.12)) / 0.75));
+const TVS = [[32, 0.73, 0.47], [43, 0.97, 0.6], [50, 1.12, 0.69], [55, 1.23, 0.75], [65, 1.45, 0.87], [75, 1.67, 1], [85, 1.89, 1.12]];
+const BEDS = [["Single", 0.9, 1.9], ["Double", 1.35, 1.9], ["King", 1.5, 2], ["Super king", 1.8, 2]];
+const SIZED = { "corner sofa": 1, bed: 1, desk: 1, "corner desk": 1, table: 1, "coffee table": 1, "round table": 1, bedside: 1, shelves: 1, shelving: 1, cabinet: 1, "tv unit": 1, rug: 1, "round rug": 1, block: 1 };
+// The few sizes of a piece that can be changed beside it in the room: [what, how it reads now, what a step up or down does].
+function sizers(c) {
+  if (!c || c.file || fixed(c)) return [];
+  const m = (v) => `${v.toFixed(v < 1 ? 2 : 1)} m`, nearest = (list, w) => list.reduce((b, t, i) => (Math.abs(t[1] - w) < Math.abs(list[b][1] - w) ? i : b), 0);
+  const grow = (k, lo, hi, by = 0.1) => (n) => { c[k] = round(num(Math.round((c[k] + n * by) / by) * by, lo, hi, c[k])); };
+  if (c.kind === "sofa") return [["Seats", String(seatsOf(c)), (n) => { c.w = round(0.44 + Math.max(1, Math.min(6, seatsOf(c) + n)) * 0.73); }]];
+  if (c.kind === "tv") { const i = nearest(TVS, c.w); return [["Size", `${TVS[i][0]} in`, (n) => { const t = TVS[Math.max(0, Math.min(TVS.length - 1, i + n))]; c.w = t[1]; c.h = t[2]; }]]; }
+  if (c.kind === "bed") { const i = nearest(BEDS, c.w); return [["Size", BEDS[i][0], (n) => { const t = BEDS[Math.max(0, Math.min(BEDS.length - 1, i + n))]; c.w = t[1]; c.d = t[2]; }]]; }
+  if (!SIZED[c.kind]) return [];
+  const round1 = c.kind === "round table" || c.kind === "round rug", flat = c.kind.endsWith("rug");
+  const out = round1 ? [["Size", m(c.w), (n) => { grow("w", 0.4, 4)(n); c.d = c.w; }]] : [["Length", m(c.w), grow("w", 0.3, 8)], ["Depth", m(c.d), grow("d", 0.2, 8)]];
+  if (!flat) out.push(["Height", m(c.h), grow("h", 0.2, Math.min(3, state.room.h), 0.05)]);
+  if (c.kind === "shelving") out.push(["Shelves", String(c.shelves), (n) => { c.shelves = Math.max(1, Math.min(10, c.shelves + n)); }]);
+  if (c.kind === "corner desk") out.push(["Corner", c.corner === "left" ? "Left" : "Right", () => { c.corner = c.corner === "left" ? "right" : "left"; }]);
+  return out;
+}
+function resize(p, i, by) {
+  const z = p && sizers(p)[i];
+  if (!z) return;
+  const ride = riders([p]);
+  z[2](by);
+  ride(); settle(p, true);
+  sfx("soft-keyboard-click", 0.4); mark(); draw();
+}
+
+// Dragging something out of a menu and into the room: it is picked up once the pointer has moved a little, follows the
+// pointer over the room, and is put down where the button is let go. A plain click still picks it up, to be put down by a click.
+function dragOut(b, start, when = () => true) {
+  let from = null, skip = false;
+  const room = () => three?.renderer.domElement, over = (e) => { const c = room(); return !!c && document.elementFromPoint(e.clientX, e.clientY) === c; };
+  const send = (e) => room()?.dispatchEvent(new PointerEvent("pointermove", { clientX: e.clientX, clientY: e.clientY, pointerId: e.pointerId, pointerType: e.pointerType, bubbles: true }));
+  b.addEventListener("pointerdown", (e) => {
+    const t = when(e);
+    if (e.button || !t || !three) return;
+    from = { x: e.clientX, y: e.clientY, id: e.pointerId, out: false, t };
+    try { b.setPointerCapture(e.pointerId); } catch (err) { /* it still works as a click */ }
+  });
+  b.addEventListener("pointermove", (e) => {
+    if (!from || e.pointerId !== from.id) return;
+    if (!from.out) {
+      if (Math.hypot(e.clientX - from.x, e.clientY - from.y) < 10) return;
+      from.out = true;
+      start(from.t);
+    }
+    if (state.carry) send(e);
+  });
+  const end = (e) => {
+    const f = from; from = null;
+    if (!f || !f.out) return;
+    skip = true; setTimeout(() => { skip = false; }, 0);
+    if (!state.carry) return;
+    if (e.type === "pointerup" && over(e)) { send(e); land(chosen()); }
+    else { state.pieces.splice(state.sel, 1); state.sel = -1; state.carry = false; state.held = 0; draw(); }
+  };
+  b.addEventListener("pointerup", end);
+  b.addEventListener("pointercancel", end);
+  b.addEventListener("click", (e) => { if (skip) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+}
+
+// ---------- filling a set of shelves, close up ----------
+// The view turns to face one piece of furniture and fills the screen with it. A tray along the bottom has what goes on it,
+// and its sizes. Nothing about it is saved: it is only a way of looking.
+const DRESS_WITH = ["led strip", "books", "small plant", "table lamp", "speaker", ...COLLECT];
+const dressable = (q) => !!q && !GEAR[q.kind] && q.kind !== "person" && q.kind !== "support" && !puts(q) && q.kind !== "led strip" && !onWall(q) && q.h >= 0.3 && (racks(q) || rowsOf(q).length > 0);
+function dress(q) {
+  if (!dressable(q) || state.view === "cam") return;
+  if (state.carry) { state.pieces.splice(state.sel, 1); state.carry = false; state.held = 0; }
+  dressing = q.id; state.sel = state.pieces.indexOf(q); state.more.clear();
+  // Shelves are filled from the front. A desk or a table is easier from above.
+  dressTop = !racks(q) && rowsOf(q).length <= 1;
+  if (state.view !== "angle") state.view = "angle";
+  state.zoom = 1; state.pan.x = state.pan.y = 0;
+  EYE.glide = true; EYE.at = 0;
+  document.body.classList.add("dressing");
+  sfx("quick-air-whoosh", 0.35);
+  tray(); draw();
+}
+function undress() {
+  if (!dressing) return;
+  dressing = 0;
+  document.body.classList.remove("dressing");
+  $("dress").hidden = true;
+  if (three) { EYE.glide = true; EYE.at = 0; }
+}
+function tray() {
+  const q = byId(dressing), box = $("dress");
+  if (!q) { box.hidden = true; return; }
+  box.hidden = false;
+  const make = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; };
+  const sizes = sizers(q), key = `${q.id}|${sizes.map((z) => z[0]).join()}|${fixed(q)}|${dressTop}|${racks(q)}`;
+  if (box.dataset.key !== key) {
+    box.dataset.key = key;
+    const head = make("div", "dresshead"), done = make("button", "primary", "Done"), things = make("div", "dressthings"), dials = make("div", "dressdials");
+    done.type = "button"; done.dataset.done = "1";
+    const turn = make("button", "plain", dressTop ? "From the front" : "From above");
+    turn.type = "button"; turn.dataset.turn = "1";
+    head.append(make("b", "dressname"), make("span", "", dressTop ? "Drag something onto it, or click one and then click where it goes." : racks(q) ? "Drag something onto a shelf, or click one and then click the shelf." : "Drag something onto it, or click one and then click where it goes."), turn, done);
+    for (const kind of DRESS_WITH) {
+      const b = make("button"), from = document.querySelector(`#shelf button[data-kind="${kind}"] canvas`);
+      b.type = "button"; b.dataset.take = kind;
+      if (from) { const pic = make("canvas", "thumb"); pic.width = from.width; pic.height = from.height; pic.getContext("2d").drawImage(from, 0, 0); b.append(pic); }
+      b.append(make("span", "", KINDS[kind][0]));
+      things.append(b);
+    }
+    sizes.forEach(([what], i) => {
+      const d = make("div", "dial"), arrow = (by, text, says) => { const a = make("button", "", text); a.type = "button"; a.dataset.dsize = i; a.dataset.by = by; a.setAttribute("aria-label", `${what}: ${says}`); return a; };
+      d.append(make("small", "", what), arrow(-1, "−", "less"), make("b"), arrow(1, "+", "more"));
+      dials.append(d);
+    });
+    box.replaceChildren(head, things, dials);
+  }
+  const name = box.querySelector(".dressname"); if (name.textContent !== q.name) name.textContent = q.name;
+  sizes.forEach(([, says], i) => { const b = box.querySelectorAll(".dial b")[i]; if (b && b.textContent !== says) b.textContent = says; });
+}
+let pulling = null;   // a handle being dragged: { what, id, y, x, from }
+function handles(c) {
+  const box = $("pulls"), knob = $("spin"), many = state.more.size > 1 || (c && picked().length > 1), can = c && !fixed(c) && !many && !state.aiming && !state.naming;
+  const row = can ? placeOf(c) : null, lift = can && ((!!c.base && c.base !== "none") || !!row), tilt = can && !!GEAR[c.kind], turn = can && !onWall(c) && state.view !== "front" && state.view !== "cam" && !(c.kind === "led strip" && c.fixed);
+  const sizes = can ? sizers(c) : [], power = !!c && !many && !state.aiming && !state.naming && switches(c);
+  // They step aside while the framing grid is open: it takes the same space beside the piece.
+  // Out of the way until Settings is pressed on the piece's bar, and while the framing grid is open.
+  const aside = !!c && (state.framing === c.id || state.open !== c.id);
+  if (box.hidden !== !((lift || tilt || power || sizes.length) && !aside)) box.hidden = !((lift || tilt || power || sizes.length) && !aside);
+  if (knob.hidden !== !turn) knob.hidden = !turn;
+  if (three.dial) three.dial.visible = !!turn;
+  if (!can && !power) return;
+  const v = $("view"), W = v.clientWidth, H = v.clientHeight;
+  if (lift || tilt || power || sizes.length) {
+    $("pull-h").hidden = !lift; $("pull-t").hidden = !tilt; $("pull-r").hidden = !turn; $("pull-p").hidden = !power;
+    if (power) {
+      const pr = $("pull-p-range"), lit = c.on !== false;
+      if (pulling?.what !== "p" && Number(pr.value) !== c.power) pr.value = c.power;
+      if ($("pull-p-says").textContent !== `${c.power}%`) $("pull-p-says").textContent = `${c.power}%`;
+      if ($("pull-on").getAttribute("aria-pressed") !== String(lit)) $("pull-on").setAttribute("aria-pressed", String(lit));
+    }
+    // A stepper for each size, made again only when there are other ones to show.
+    const held = $("sizes"), key = `${c.id}|${sizes.map((z) => z[0]).join()}`;
+    if (held.dataset.key !== key) {
+      held.dataset.key = key;
+      held.replaceChildren(...sizes.map(([what], i) => {
+        const d = document.createElement("div"), t = document.createElement("small"), b = document.createElement("b");
+        d.className = "pull size"; t.textContent = what;
+        const arrow = (by, text, says) => { const a = document.createElement("button"); a.type = "button"; a.textContent = text; a.dataset.size = i; a.dataset.by = by; a.setAttribute("aria-label", `${what}: ${says}`); return a; };
+        d.append(t, arrow(1, what === "Corner" ? "⇄" : "+", what === "Corner" ? "the other side" : "more"), b, ...(what === "Corner" ? [] : [arrow(-1, "−", "less")]));
+        return d;
+      }));
+    }
+    sizes.forEach(([, says], i) => { const b = held.children[i].querySelector("b"); if (b.textContent !== says) b.textContent = says; });
+    const what = !row ? "Height" : c.kind === "led strip" && !racks(row.q) ? "Row" : "Shelf", label = $("pull-h").querySelector("small");
+    if (label.textContent !== what) label.textContent = what;
+    const says = row ? `${row.i + 1} of ${row.n}` : `${c.h.toFixed(2)} m`, leans = `${Math.round(c.tilt || 0)}°`, faces = `${Math.round(turn ? facesAt(c) : 0)}°`;
+    const put = (id, text) => { const e = $(id); if (document.activeElement !== e && e.value !== text) e.value = text; };
+    put("pull-h-says", says); put("pull-t-says", leans); put("pull-r-says", faces);
+    // The slider goes as far as the stand does: from as low as it folds to just under the ceiling, or from the bottom shelf to the top.
+    const range = $("pull-h-range"), lo = row ? 1 : Math.max(0.15, low(c) + (c.base ? 0.12 : 0)), hi = row ? row.n : Math.max(0.5, state.room.h - c.z - 0.1);
+    if (lift && pulling?.what !== "h") { range.min = lo; range.max = hi; range.step = row ? 1 : 0.01; range.value = row ? row.i + 1 : c.h; }
+    $("pull-t-dial").style.setProperty("--a", `${-(c.tilt || 0)}deg`); $("pull-r-dial").style.setProperty("--a", `${(turn ? facesAt(c) : 0) - 90}deg`);
+    // To the right of what is on the stand, half way up it.
+    const g = three.nodes.get(c.id), b = new THREE.Box3().setFromObject(g.userData.body), p = new THREE.Vector3(); let right = -1e9;
+    for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) { p.set(x, y, z).project(three.camera); right = Math.max(right, (p.x + 1) / 2 * W); }
+    p.set(c.x, c.z + c.h * 0.75, c.y).project(three.camera);
+    const wide = box.offsetWidth || 130, x = right + 14 + wide > W - 6 ? 2 * (c.x, (new THREE.Vector3(c.x, c.z + c.h, c.y).project(three.camera).x + 1) / 2 * W) - right - 14 - wide : right + 14;
+    if (!pulling) {
+      // Beside the piece, and clear of its buttons, the camera's little picture and the row of cameras: on its other
+      // side if this one is taken, and above whatever is in the way if both are.
+      // In the same one place as the buttons: straight above them.
+      const high = box.offsetHeight || 120, bar = boxOf($("tools")) || { l: W / 2, r: W / 2, t: H - 60 };
+      const best = { l: Math.max(6, Math.min(W - wide - 6, (bar.l + bar.r) / 2 - wide / 2)), t: Math.max(4, bar.t - 10 - high) };
+      box.style.left = `${best.l}px`; box.style.top = `${best.t}px`;
+    }
+  }
+  if (turn) {
+    // A ring on the floor round its foot, with a knob on the side it faces. Drag the knob round.
+    const r = Math.max(0.42, Math.hypot(c.w, c.d) / 2 * (free(c) ? 0.8 : 1) + 0.16), a = rad(facesAt(c)), f = c.base === "boom" ? { x: c.x, y: c.y } : c;
+    if (!three.dial) {
+      three.dial = new THREE.Mesh(new THREE.RingGeometry(0.97, 1, 56), new THREE.MeshBasicMaterial({ color: "#d6c9ff", side: THREE.DoubleSide, depthTest: false, transparent: true, opacity: 0.75 }));
+      three.dial.rotation.x = -Math.PI / 2; three.dial.renderOrder = 4; three.dial.layers.set(1); three.dial.raycast = () => {};
+      three.scene.add(three.dial); three.dial.visible = true;
+    }
+    three.dial.position.set(f.x, (c.z || 0) + 0.03, f.y); three.dial.scale.set(r, r, 1);
+    const at = new THREE.Vector3(f.x - Math.sin(a) * r, (c.z || 0) + 0.03, f.y + Math.cos(a) * r).project(three.camera);
+    knob.style.left = `${(at.x + 1) / 2 * W}px`; knob.style.top = `${(1 - at.y) / 2 * H}px`;
+    const says = `${Math.round(facesAt(c))}°`;
+    if ($("spin-says").textContent !== says) $("spin-says").textContent = says;
+  }
+}
+// What the ring turns: a slider's rail with the camera on it, unless the arrows are set to the camera alone.
+const railed = (p) => p.kind === "camera" && p.mount === "slider" && state.turns !== "head";
+const facesAt = (p) => (railed(p) ? p.along : p.turn);
+function handling() {
+  $("sizes").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-size]");
+    if (b) resize(chosen(), Number(b.dataset.size), Number(b.dataset.by));
+  });
+  // Height is a slider and the angles are dials. All three move the piece as you drag, and a whole drag is one step for Undo.
+  // Each has its number under it, which can be typed over.
+  const live = () => { follow(); sync(); info(); list(); pose(); };
+  const settle = () => { pulling = null; sfx("soft-tap", 0.6); mark(); draw(); };
+  const high = (p, v) => { if (placeOf(p)) shiftTo(p, Math.round(v) - 1); else raise(p, v); };
+  const lean = (p, v) => { p.tilt = Math.round(num(v, -90, 60, p.tilt)); p.at = 0; };
+  // Brightness and the switch, beside a chosen light, lamp or LED strip.
+  const bright = $("pull-p-range");
+  bright.addEventListener("input", () => { const p = chosen(); if (!p || !switches(p)) return; pulling ||= { what: "p", id: p.id }; p.power = Math.round(num(bright.value, 5, 100, p.power)); if (!p.on) p.on = true; live(); });
+  bright.addEventListener("change", settle);
+  bright.addEventListener("keydown", (e) => e.stopPropagation());
+  $("pull-on").addEventListener("click", () => { const p = chosen(); if (p && switches(p)) flick(p); });
+  const range = $("pull-h-range");
+  range.addEventListener("pointerdown", () => { const p = chosen(); if (p && !fixed(p)) pulling = { what: "h", id: p.id }; });
+  range.addEventListener("input", () => { const p = chosen(); if (!p || fixed(p)) return; pulling ||= { what: "h", id: p.id }; high(p, Number(range.value)); live(); });
+  range.addEventListener("change", settle);
+  range.addEventListener("keydown", (e) => e.stopPropagation());
+  const dial = (id, what, read, apply, keys) => {
+    const d = $(id);
+    const at = (e) => { const r = d.getBoundingClientRect(); return read(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2); };
+    d.addEventListener("pointerdown", (e) => { const p = chosen(); if (!p || fixed(p)) return; d.setPointerCapture(e.pointerId); d.classList.add("held"); pulling = { what, id: p.id }; apply(p, at(e)); live(); e.preventDefault(); });
+    d.addEventListener("pointermove", (e) => { const p = pulling?.what === what && byId(pulling.id); if (!p) return; apply(p, at(e)); live(); });
+    const done = () => { if (pulling?.what !== what) return; const p = byId(pulling.id); d.classList.remove("held"); if (p && what === "r") shove([p], [p]); settle(); };
+    d.addEventListener("pointerup", done); d.addEventListener("pointercancel", done);
+    d.addEventListener("keydown", (e) => { const by = keys[e.key], p = chosen(); if (!by || !p || fixed(p)) return; apply(p, null, by); live(); sfx("soft-keyboard-click", 0.3); mark(); draw(); e.preventDefault(); e.stopPropagation(); });
+  };
+  // Tilt: the needle points where the lens or lamp does, seen from its side.
+  dial("pull-t-dial", "t", (x, y) => deg(Math.atan2(-y, Math.max(4, Math.abs(x)))), (p, v, by) => lean(p, by ? p.tilt + by : v), { ArrowUp: 1, ArrowDown: -1, ArrowRight: 1, ArrowLeft: -1 });
+  // Turn: all the way round, seen from above.
+  dial("pull-r-dial", "r", (x, y) => deg(Math.atan2(x, -y)), (p, v, by) => { const to = ((Math.round(by ? facesAt(p) + by * (free(p) ? 5 : 15) : caught(p, v)) % 360) + 360) % 360; turnTo(p, to); }, { ArrowRight: 1, ArrowLeft: -1, ArrowUp: 1, ArrowDown: -1 });
+  // A number typed in.
+  for (const [id, apply] of [["pull-h-says", high], ["pull-t-says", lean], ["pull-r-says", (p, v) => turnTo(p, ((Math.round(v) % 360) + 360) % 360)]]) {
+    const e = $(id);
+    e.addEventListener("focus", () => e.select());
+    e.addEventListener("keydown", (k) => { k.stopPropagation(); if (k.key === "Enter") e.blur(); if (k.key === "Escape") { e.value = ""; e.blur(); } });
+    e.addEventListener("change", () => { const p = chosen(), v = parseFloat(e.value.replace(",", ".")); if (p && !fixed(p) && Number.isFinite(v)) { apply(p, placeOf(p) && id === "pull-h-says" ? v : v); if (id === "pull-r-says") shove([p], [p]); live(); mark(); } e.value = ""; draw(); });
+  }
+  const knob = $("spin"), at = new THREE.Vector2(), hit = new THREE.Vector3(), ray = new THREE.Raycaster();
+  knob.addEventListener("pointerdown", (e) => { const p = chosen(); if (!p || fixed(p)) return; knob.setPointerCapture(e.pointerId); knob.classList.add("held"); pulling = { what: "spin", id: p.id }; e.preventDefault(); });
+  knob.addEventListener("pointermove", (e) => {
+    const p = pulling?.what === "spin" && byId(pulling.id);
+    if (!p) return;
+    const r = three.renderer.domElement.getBoundingClientRect();
+    at.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1); ray.setFromCamera(at, three.camera);
+    if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -(p.z || 0)), hit) || Math.hypot(hit.x - p.x, hit.z - p.y) < 0.05) return;
+    const to = ((Math.round(caught(p, deg(Math.atan2(-(hit.x - p.x), hit.z - p.y)))) % 360) + 360) % 360;
+    if (turnTo(p, to)) { follow(); pose(); info(); list(); }
+  });
+  const done = () => { if (pulling?.what !== "spin") return; const p = byId(pulling.id); pulling = null; knob.classList.remove("held"); if (p) shove([p], [p]); sfx("soft-tap", 0.6); mark(); draw(); };
+  knob.addEventListener("pointerup", done); knob.addEventListener("pointercancel", done);
+  knob.addEventListener("keydown", (e) => { const by = { ArrowLeft: -1, ArrowRight: 1 }[e.key], p = chosen(); if (by && p) { turnBy(p, by * (free(p) ? 5 : 15)); e.preventDefault(); e.stopPropagation(); } });
+  // Moving the camera you are looking through, with a finger or the mouse.
+  for (const b of $("drive").querySelectorAll("button[data-key]")) {
+    const off = () => { drive(b.dataset.key, false); b.classList.remove("on"); };
+    b.addEventListener("pointerdown", (e) => { b.setPointerCapture(e.pointerId); hands(e.pointerType === "touch" ? "touch" : "mouse"); drive(b.dataset.key, true); b.classList.add("on"); e.preventDefault(); });
+    b.addEventListener("pointerup", off); b.addEventListener("pointercancel", off); b.addEventListener("lostpointercapture", off);
+    b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { drive(b.dataset.key, true); setTimeout(off, 120); e.preventDefault(); } });
+  }
+}
+// Which way each key moves the camera: to its right, up, and forwards.
+const DRIVE = { ArrowLeft: [-1, 0, 0], ArrowRight: [1, 0, 0], ArrowUp: [0, 1, 0], ArrowDown: [0, -1, 0], w: [0, 0, 1], s: [0, 0, -1], a: [-1, 0, 0], d: [1, 0, 0] };
+const held_ = new Set(), PADMOVE = [0, 0, 0], driver = { at: 0, going: 0, moved: false };
+function drive(k, on) { if (on && state.view === "cam") held_.add(k); else held_.delete(k); }
+// The hints show what is in your hand: keys, a controller, or a finger.
+let hand = "keys";
+function hands(what) {
+  if (hand === what) return;
+  hand = what;
+  $("drive").dataset.hand = what;
+}
+function driving() {
+  const on = state.view === "cam" && !!onAir(), box = $("drive");
+  if (box.hidden !== !on) { box.hidden = !on; if (!on) held_.clear(); }
+  if (!on) return;
+  const c = onAir(), says = fixed(c) ? "Cameras are locked" : byId(c.at) ? (c.kind === "light" ? `Keeps shining on ${byId(c.at).name}` : `Keeps ${byId(c.at).name} in shot`) : c.kind === "light" ? "Move the light" : "Move the camera";
+  if ($("drive-says").textContent !== says) $("drive-says").textContent = says;
+  const flat = c.base === "none"; for (const b of box.querySelectorAll("[data-key=ArrowUp],[data-key=ArrowDown]")) if (b.disabled !== flat) b.disabled = flat;
+}
+// One step of the camera's move, each time the picture is drawn. It starts gently, so a tap is a small nudge.
+function driven(now) {
+  const dt = Math.min(now - (driver.at || now), 60) / 1000; driver.at = now;
+  let [x, y, z] = PADMOVE;
+  if (state.view === "cam") for (const k of held_) { x += DRIVE[k][0]; y += DRIVE[k][1]; z += DRIVE[k][2]; }
+  const c = state.view === "cam" && onAir();
+  if (!c || !(x || y || z)) { if (driver.moved) { driver.moved = false; if (c) { c.x = round(c.x); c.y = round(c.y); c.h = round(c.h); } mark(); draw(); } driver.going = 0; return; }
+  if (fixed(c)) { tell(lockedSays(c, "move this one")); held_.clear(); return; }
+  driver.going = Math.min(1, driver.going + dt * 2.2);
+  const v = (0.25 + 0.95 * driver.going) * dt, t = rad(c.turn), minds = grounded(c), inIt = minds ? blocker(c) : null, ox = c.x, oy = c.y;
+  // To its right, as the picture shows it, and forwards along the floor.
+  const dx = (-Math.cos(t) * num(x, -1, 1, 0) - Math.sin(t) * num(z, -1, 1, 0)) * v, dy = (-Math.sin(t) * num(x, -1, 1, 0) + Math.cos(t) * num(z, -1, 1, 0)) * v;
+  // Kept finer than a centimetre while it moves, or slow moves would stick.
+  c.x = num(c.x + dx, 0.05, state.room.w - 0.05, c.x); c.y = num(c.y + dy, 0.05, state.room.d - 0.05, c.y);
+  const hits = minds && (dx || dy) && blocker(c);
+  if (hits && hits !== inIt) { c.x = ox; c.y = oy; tip("tripodstop", `Its stand is against the ${hits.name.toLowerCase()}.`); }
+  if (y && c.base !== "none") c.h = num(c.h + num(y, -1, 1, 0) * v * 0.6, Math.max(0.15, low(c) + 0.12), state.room.h - 0.1, c.h);
+  rest(c);
+  driver.moved = true;
+  follow(); if (y) sync(); else pose(); info();
+}
+
 // ---------- the list and the fields ----------
 
 // The fields that move a camera or light: these are what its lock switches off.
-const MOVERS = ["p-turn", "p-turn-n", "p-up", "p-up-n", "p-tilt", "p-tilt-n", "p-x", "p-y", "p-at", "p-mount", "p-along", "p-rail", "p-stand", "p-swing", "p-reach"];
+const MOVERS = ["p-turn", "p-turn-n", "p-up", "p-up-n", "p-tilt", "p-tilt-n", "p-x", "p-y", "p-at", "p-along", "p-rail", "p-swing", "p-reach"];
 
 function locked(key = "lock") {
   for (const k in LOCKS) state[k] = $(LOCKS[k][0]).checked;
@@ -2953,10 +4435,65 @@ function hireList() {
   for (const p of state.pieces) { if (state.carry && p === chosen()) continue; for (const k of hireOf(p)) count.set(k, (count.get(k) || 0) + 1); }
   return [...count].sort((a, b) => Object.keys(HIRE).indexOf(a[0]) - Object.keys(HIRE).indexOf(b[0]));
 }
+const NEEDS = { a7iv: "hire", a7iii: "hire", fx30: "hire", action5: "hire" };
+const hirer = hirePanel({ opener: null, open: $("hire-open"), items: HIRE, shop: SHOP, room: {
+  needs: () => {
+    const all = state.pieces.flatMap((p) => (state.carry && p === chosen() ? [] : hireOf(p).map((key) => ({ id: `${p.id}-${key}`, piece: p.id, key, who: whoFor(p, key), box: p.kind === "block" }))));
+    // A lens or stand put in the room as a case of kit is the one its camera needs, not a second.
+    return all.filter((n) => !n.box || !all.some((o) => !o.box && o.key === n.key));
+  },
+  plain: () => state.pieces.reduce((n, p) => n + (fixed(p) ? 0 : plainParts(p)), 0),
+  studio: () => inStudio(), picture: asset("pictures/studio-001.png"),
+  left: () => state.pieces.some((p) => {
+    if (fixed(p) || !plainParts(p)) return false;
+    const has = (keys) => keys.some((k) => IN_STOCK.has(k) && !usedBy(k, p.id));
+    return (GEAR[p.kind] && !p.hire && has(p.kind === "camera" ? ["a7iv", "a7iii", "fx30"] : ["rc100c", "rc100b", "mtpro"])) || (p.slider === "any" && has(["shark"])) || (p.gimbal === "any" && has(["rs4"])) || (!p.baseKit && has(Object.keys(SUPPORTS).filter((k) => SUPPORTS[k][1] === p.base)));
+  }),
+  real: hireSwap,
+  add: (kind, more) => { const q = nearest({ x: state.room.w / 2, y: state.room.d / 2 }); state.pieces.push(adopt(piece(kind, { ...more, x: (q ? q.x : 5) - 0.9, y: (q ? q.y : 2) - 0.9, name: fresh(kind, HIRE[more.hire][0]) }))); mark(); draw(); },
+  swap: (r, k) => {
+    const p = byId(r.piece); if (!p) return;
+    setPart(p, k);
+    mark(); draw();
+  },
+} });
+// The piece in the room that has this one thing of GORILLAGEAR's already.
+function holder(k) { return state.pieces.find((p) => things(p).includes(k)); }
+function whoFor(p, key) { return p.kind === "block" || p.kind === "support" ? "In your room" : key.startsWith("lens") ? `The lens on ${p.name}` : p.name === HIRE[p.hire]?.[0] && NEEDS[key] ? "In your room" : NEEDS[key] || /^rc|^mt/.test(key) ? p.name : `For ${p.name}`; }
+window.hirer = hirer;
+// ---------- "Show me how" ----------
+// The gorilla's tour opens by itself the first time, unless something is being recorded, and the button opens it again.
+// The last thing it says is about Studio's Room page: data-room="on" on the page shows it as it is, "soon" as a promise.
+const guide = tour({
+  asset, hire: HAS.hire !== "off",
+  real: { on: "One more thing. Build your real room in here and you can use it on Studio's Room page when you shoot for real.", soon: "One more thing. Build your real room in here, because Studio's Room page will use it when you shoot for real. That part is still being made." }[HAS.room] || "",
+  sound: () => { if (sound?.state === "running") blip(150 + Math.random() * 50, 0.03); },
+  cheer: () => sfx("glass-ding", 0.5),
+  seen: () => { db?.doc("sandbox/guide").set({ json: "true" }).catch?.(() => {}); },
+  looking: () => state.view === "cam", carrying: () => state.carry && chosen()?.kind, pulling: () => !!pulling, chosen: () => chosen()?.kind === "camera",
+  pieces: () => state.pieces, cameras: () => state.pieces.filter((p) => p.kind === "camera" && !(state.carry && p === chosen())), people: () => state.pieces.filter((p) => p.kind === "person" && !(state.carry && p === chosen())),
+  building: () => $("rigbox").open, hands: () => (hand === "keys" && matchMedia("(pointer:coarse)").matches ? "touch" : hand),
+  aim: () => {
+    const c = state.pieces.find((p) => p.kind === "camera"), q = state.pieces.find((p) => p.kind === "person");
+    if (!c || !q || c.at) return false;
+    c.at = q.id; mark(); draw(); return true;
+  },
+});
+$("showme").addEventListener("click", () => guide.open());
+// data-place="soon" on <html>: GORILLAGEAR Studio 001 will be for hire. Off with the rest of the hire links.
+const inStudio = () => HAS.place === "soon" && HAS.hire !== "off" && state.pieces.some((p) => p.file?.startsWith("studio/"));
+let noteSeen = false;
+note = studioNote({
+  box: $("view"), here: inStudio, seen: () => noteSeen,
+  busy: () => hush || state.carry || !!pulling || state.view === "cam" || $("rigbox").open || !$("guide").hidden || !$("hirebox").hidden || !$("toast").hidden || !$("badge").hidden,
+  shown: () => { noteSeen = true; db?.doc("sandbox/studio-note").set({ json: "true" }).catch?.(() => {}); },
+});
+// For the checks that walk this page in a browser.
+window.roomBuilder = { levels, rowsOf, placeOf, shiftTo, takeOff, fixStrip, guide, state, piece, adopt, load, whole, draw, mark, land, take, copy, hireOf, hireList, unclip, snapOn, rest, setPart, blurHold, blurLevel, three: () => three };
 function hireBar() {
   const all = hireList(), sum = all.reduce((t, [k, n]) => t + HIRE[k][1] * n, 0), says = all.length ? `Hire this set-up · ${pounds(sum)} a day` : "Hire this set-up";
   if ($("hire-open").textContent !== says) $("hire-open").textContent = says;
-  if ($("hire").open) hireShow();
+  hirer?.show(); shelfNow();
 }
 function hireShow() {
   const all = hireList(), sum = all.reduce((t, [k, n]) => t + HIRE[k][1] * n, 0), plain = state.pieces.filter((p) => GEAR[p.kind] && !p.hire).length;
@@ -2971,8 +4508,12 @@ function hireShow() {
 // The nearest real thing to each camera and light that isn't one yet.
 function hireSwap() {
   for (const p of state.pieces) {
-    if (!GEAR[p.kind] || p.hire || fixed(p)) continue;
-    p.hire = p.kind === "camera" ? "a7iv" : p.type === "tube" ? "mtpro" : "rc100c";
+    if (fixed(p) || !p.base) continue;
+    if (!GEAR[p.kind] || p.hire) { stockParts(p); if (p.kind === "support" && /^(tripod|light stand|boom stand|slider|gimbal|stand)( \d+)?$/i.test(p.name)) supportName(p); continue; }
+    const want = p.kind === "camera" ? ["a7iv", "a7iii", "fx30"] : p.type === "tube" ? ["mtpro", "rc100c", "rc100b"] : ["rc100c", "rc100b", "mtpro"], k = want.find((o) => !holder(o) && IN_STOCK.has(o));
+    if (!k) { stockParts(p); continue; }
+    hired(p, k, p.kind === "camera" ? HIRE_CAMS : HIRE_LIGHTS);
+    stockParts(p);
     if (/^(camera|light) \d+$/i.test(p.name)) p.name = fresh(p.kind, HIRE[p.hire][0]);
   }
   sfx("glockenspiel-chime", 0.7);
@@ -2981,8 +4522,11 @@ function hireSwap() {
 function hired(p, v, list) {
   const was = p.hire ? HIRE[p.hire][0] : "";
   p.hire = list.includes(v) ? v : "";
+  if (p.kind === "camera" && (!p.hire || OWN_LENS.includes(p.hire))) p.glass = "";
   if (p.hire === "mtpro") { p.type = "tube"; p.spread = Math.min(LIGHTS.tube[1], 120); }
   else if (p.kind === "light" && p.hire && p.type === "tube") { p.type = "softbox"; p.spread = Math.min(LIGHTS.softbox[1], 120); }
+  if (p.base) rigged(p, p);
+  if (p.kind === "camera" && p.hire && !p.glass && !OWN_LENS.includes(p.hire)) { const k = [lensFor(p.lens), ...Object.keys(GLASS)].find((k) => covers(k, p.lens, p.hire) && IN_STOCK.has(k) && !usedBy(k, p.id)); if (k) setPart(p, k); }
   // A name nobody chose follows the kit: "Camera 2" becomes "Sony A7 IV", and back.
   const auto = new RegExp(`^(${p.kind}|${was.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") || "-"})( \\d+)?$`, "i");
   if (auto.test(p.name)) { p.name = ""; p.name = fresh(p.kind, p.hire ? HIRE[p.hire][0] : ""); }
@@ -2996,7 +4540,7 @@ function list() {
     b.type = "button";
     name.textContent = p.name;
     // What it is, at the end of its line, when the name doesn't already say.
-    const kind = fixed(p) ? "Locked" : hireOf(p).length ? "To hire" : p.kind === "camera" ? "Camera" : p.kind === "light" ? "Light" : p.kind === "person" ? "Person" : "";
+    const kind = fixed(p) ? "Locked" : hireOf(p).length ? "To hire" : p.kind === "camera" ? "Camera" : p.kind === "light" ? "Light" : p.kind === "person" ? "Person" : p.kind === "support" ? "Stand" : "";
     what.textContent = kind && !p.name.toLowerCase().includes(kind.toLowerCase()) ? kind : "";
     b.append(name, what);
     b.className = fixed(p) ? "stuck" : "";
@@ -3038,7 +4582,7 @@ function list() {
     set("p-reach", p.reach); $("p-reach-says").textContent = `${p.reach.toFixed(2)} m`;
   };
   const gear = !!GEAR[p.kind], cam = p.kind === "camera", light = p.kind === "light", who = p.kind === "person";
-  $("one-title").textContent = cam ? MOUNTS[p.mount] : light ? LIGHTS[p.type][0] : who ? "Person" : p.file ? "From your model" : KINDS[p.kind][0];
+  $("one-title").textContent = cam ? "Camera" : light ? LIGHTS[p.type][0] : who ? "Person" : p.kind === "support" ? "Stand, with nothing on it" : p.file ? "From your model" : KINDS[p.kind][0];
   // Locked furniture can't be changed at all. A locked camera or light only stays where it is.
   const stays = fixed(p);
   $("p-move").disabled = stays && !gear;
@@ -3047,26 +4591,45 @@ function list() {
   show("p-locked", stays);
   if (stays) $("p-locked").textContent = gear ? `The ${lockOf(p)[1]} are locked, so this one stays where it is. Its other settings still work.` : "The furniture is locked. Unlock it above the room to change this.";
   set("p-name", p.name);
-  show("f-kind", !free(p) && !p.file); set("p-kind", p.kind);
-  show("f-size", !gear); set("p-w", p.w); set("p-d", p.d); set("p-h", p.h);
+  show("f-kind", !free(p) && (!p.file || p.kind === "block")); set("p-kind", p.kind);
+  show("f-size", !gear && p.kind !== "support"); set("p-w", p.w); set("p-d", p.d); set("p-h", p.h);
   set("p-z", p.z);
   $("p-turn").step = $("p-turn-n").step = free(p) ? 1 : 15; $("p-turn").max = free(p) ? 359 : 345;
   set("p-turn", Math.round(p.turn)); set("p-turn-n", Math.round(p.turn));
   $("p-x").max = state.room.w; $("p-y").max = state.room.d;
   $("p-x").step = $("p-y").step = free(p) ? 0.01 : square() || 0.05;
   set("p-x", p.x.toFixed(2)); set("p-y", p.y.toFixed(2));
-  show("f-gear", gear); show("f-up", gear); show("f-tilt", gear);
+  show("f-gear", gear); show("f-up", gear || p.kind === "support"); show("f-tilt", gear);
+  if (p.kind === "support") { $("p-up").max = $("p-up-n").max = Math.max(0.5, round(state.room.h - 0.5)); set("p-up", p.h); set("p-up-n", p.h.toFixed(2)); }
+  if (p.base) for (const id of ["p-up", "p-up-n"]) { $(id).disabled = p.base === "none" || (stays && gear); $(id).title = p.base === "none" ? "It has no stand to raise. Give it one below." : ""; }
+  show("f-rig", !!p.base);
+  if (p.base) {
+    const opts = (id, value, list) => {
+      const el = $(id), key = JSON.stringify(list);
+      if (el.dataset.key !== key) { el.dataset.key = key; el.replaceChildren(...list.map(([k, says]) => new Option(says, k))); }
+      set(id, value);
+    };
+    const real = (keys) => (HAS.hire === "off" ? [] : keys.filter((k) => IN_STOCK.has(k) && !usedBy(k, p.id)).map((k) => [k, HIRE[k][0]]));
+    opts("p-base", `${p.base}/${p.baseKit}`, [...(light && /^rc/.test(p.hire) && p.type === "softbox" ? [["stand/kit", "The stand in its bundle"]] : []), ...Object.entries(BASES).filter(([b]) => (b !== "ceiling" || gear) && (b !== "none" || !light || p.type === "tube")).flatMap(([b, says]) => [...real(Object.keys(SUPPORTS).filter((k) => SUPPORTS[k][1] === b)).map(([k, n]) => [`${b}/${k}`, n]), [`${b}/`, ["none", "ceiling"].includes(b) ? says : `${says}, any make`]])]);
+    show("f-parts", !light && p.base !== "boom" && p.base !== "ceiling");
+    opts("p-slider", p.slider, [["", "None"], ...real(["shark"]), ["any", "Any make"]]);
+    opts("p-gimbal", p.gimbal, [["", "None"], ...real(["rs4"]), ["any", "Any make"]]);
+    $("p-base").disabled = $("p-slider").disabled = $("p-gimbal").disabled = stays;
+    show("p-unclip", gear && !stays && p.base !== "ceiling" && !!(p.slider || p.gimbal || p.baseKit)); show("p-build", gear && !stays);
+    boomFields(p, p.base === "boom", $("p-base"));
+  }
   if (gear) {
     $("p-up").max = $("p-up-n").max = Math.max(0.5, round(state.room.h - p.z - 0.1));
     set("p-up", p.h); set("p-up-n", p.h.toFixed(2));
     $("p-tilt").min = $("p-tilt-n").min = -90;
     set("p-tilt", Math.round(p.tilt)); set("p-tilt-n", Math.round(p.tilt));
     $("p-tilt-says").textContent = p.tilt > 0.5 ? "° up" : p.tilt < -0.5 ? "° down" : "° level";
-    const others = state.pieces.filter((q) => q !== p), key = JSON.stringify([p.id, others.map((q) => [q.id, q.name])]);
+    const others = state.pieces.filter((q) => q !== p), key = JSON.stringify([p.id, p.at, others.map((q) => [q.id, q.name, q.w, q.d, q.h])]);
     if (key !== atKey && document.activeElement !== $("p-at")) {
       atKey = key;
-      const people = others.filter((q) => q.kind === "person"), rest = others.filter((q) => q.kind !== "person");
-      $("p-at").replaceChildren(new Option("Nothing. I'll aim it myself", 0), ...people.map((q) => new Option(q.name, q.id)), ...rest.map((q) => new Option(q.name, q.id)));
+      const people = others.filter((q) => q.kind === "person" && (lockable(q) || q.id === p.at)), main = others.filter((q) => q.kind !== "person" && (lockable(q) || q.id === p.at)), rest = others.filter((q) => !people.includes(q) && !main.includes(q));
+      const more = document.createElement("optgroup"); more.label = "Something else"; more.append(...rest.map((q) => new Option(q.name, q.id)));
+      $("p-at").replaceChildren(new Option("Nothing. I'll aim it myself", 0), ...people.map((q) => new Option(q.name, q.id)), ...main.map((q) => new Option(q.name, q.id)), ...(rest.length ? [more] : []));
     }
     set("p-at", p.at || 0);
     show("f-frame", cam && !!byId(p.at));
@@ -3076,11 +4639,15 @@ function list() {
   if (cam) { set("p-hire-cam", p.hire); set("p-prompter", p.prompter); }
   if (p.kind === "light") set("p-hire-light", p.hire);
   if (cam) {
-    set("p-lens", p.lens); $("p-lens-says").textContent = `${p.lens} mm`;
-    for (const b of document.querySelectorAll("#lenses button")) b.setAttribute("aria-pressed", String(Number(b.dataset.mm) === p.lens));
+    const [lo, hi] = zoomOf(p);
+    $("p-lens").min = lo; $("p-lens").max = hi; $("p-lens").disabled = lo === hi;
+    set("p-lens", p.lens); $("p-lens-says").textContent = `${p.lens} mm${CROP[p.hire] ? `, looks like ${Math.round(looksLike(p))} mm` : ""}`;
+    for (const b of document.querySelectorAll("#lenses button")) { const mm = Number(b.dataset.mm); b.setAttribute("aria-pressed", String(mm === p.lens)); b.hidden = mm < lo || mm > hi; }
+    $("lens-hint").textContent = `${p.glass ? HIRE[p.glass][0] : BUILT_IN_SAYS(p) || (lo === hi ? `A ${lo} mm prime` : `A ${lo}-${hi} mm zoom`)}${lo === hi ? " doesn't zoom." : ` goes from ${lo} to ${hi} mm.`} Press Rig on the camera to change the lens.${CROP[p.hire] ? ` The ${HIRE[p.hire][0]} has a smaller sensor, so its picture is tighter.` : ""}`;
     $("p-look").textContent = state.view === "cam" ? "Back to the room" : "Look through it";
-    set("p-mount", p.mount);
-    boomFields(p, p.mount === "boom", $("p-mount"));
+    show("f-stop", softens(p) || !$("depth").checked);
+    for (const o of $("p-stop").options) o.disabled = !!p.glass && Number(o.value) < GLASS[p.glass][2];
+    set("p-stop", p.stop);
     show("f-slider", p.mount === "slider");
     if (p.mount === "slider") {
       set("p-slide", p.slide); $("p-slide-says").textContent = along(p);
@@ -3091,8 +4658,7 @@ function list() {
   }
   show("f-light", light);
   if (light) {
-    set("p-type", p.type); set("p-on", p.on); set("p-stand", p.stand);
-    boomFields(p, p.stand === "boom", $("p-stand"));
+    set("p-type", p.type); set("p-on", p.on);
     set("p-power", p.power); $("p-power-says").textContent = `${p.power}%`;
     show("f-spread", !ROUND[p.type]);
     set("p-spread", p.spread); $("p-spread-says").textContent = `${p.spread}°`;
@@ -3103,21 +4669,37 @@ function list() {
     for (const b of document.querySelectorAll("#poses button")) b.setAttribute("aria-pressed", String(b.dataset.pose === p.pose));
     show("f-seat", sitting(p)); set("p-seat", p.seat);
   }
-  const shelves = p.kind === "shelving", led = p.kind === "led strip";
+  const shelves = p.kind === "shelving", lampy = isLamp(p) && !p.file, led = p.kind === "led strip" || lampy;
   show("f-built", shelves);
-  if (shelves) { set("p-shelves", p.shelves); set("p-cols", p.cols); set("p-back", p.back); set("p-led", p.led); }
+  if (shelves) { set("p-shelves", p.shelves); set("p-cols", p.cols); set("p-back", p.back); }
   show("f-led", led || (shelves && p.led !== "none"));
   if (led || shelves) {
-    show("f-led-on", led); show("f-glow", shelves); show("f-side", led && !!byId(p.fixed));
-    if (led) { set("p-led-on", p.on); set("p-side", p.side); }
+    show("f-led-on", led); show("f-glow", shelves || lampy); show("f-side", led && !lampy && !!byId(p.fixed));
+    if (led) { set("p-led-on", p.on); if (!lampy) set("p-side", p.side); }
     set("p-led-power", p.power); $("p-led-power-says").textContent = `${p.power}%`;
+    $("p-led-power-what").textContent = lampy ? "Brightness" : "LED brightness"; $("f-glow-what").textContent = lampy ? "Light colour" : "LED colour";
     for (const b of document.querySelectorAll("#glows button")) b.setAttribute("aria-pressed", String(b.dataset.colour === p.glow));
     const host = led && byId(p.fixed);
-    $("led-hint").textContent = shelves ? "The LED strips are part of these shelves and go where they go."
-      : host ? `Fixed to the ${host.name.toLowerCase()}, and as long as it is wide. "Stands this far off the floor" below moves it up or down, to another shelf. Drag it off to free it.`
+    $("led-hint").textContent = lampy ? "Press O, or On in the bar above it, to switch it. Only the first four lamps that are on light the room. The rest still glow." : shelves ? "The LED strips are part of these shelves and go where they go."
+      : host ? `Fixed to the ${host.name.toLowerCase()}, and as long as it is wide. The arrows beside it in the room change the row. Take it off, or drag it away, to free it.`
       : "Drop it on shelves, a desk, a TV or a cabinet and it fixes along the edge. Near a wall it lies flat on the wall. Its width is its length.";
   }
+  const strips = takesStrip(p) && !!three;
+  show("f-strips", strips);
+  if (strips) {
+    const rows = rowsOf(p), on = new Set(stripsOn(p).map((o) => rowAt(o, p, rows))), key = [p.id, rows.length, [...on].join(), p.name].join("|");
+    if ($("strip-rows").dataset.key !== key) {
+      $("strip-rows").dataset.key = key;
+      $("strip-rows").replaceChildren(...rows.map((_, i) => {
+        const l = document.createElement("label"), b = document.createElement("input");
+        l.className = "tick"; b.type = "checkbox"; b.dataset.row = i; b.checked = on.has(i);
+        l.append(b, ` ${rowSays(p, i, rows.length)}`);
+        return l;
+      }).reverse());
+    }
+  }
   show("f-colour", tinted(p)); set("p-colour", p.colour);
+  show("f-main", !gear && !p.kind.endsWith("rug") && p.kind !== "door" && p.kind !== "window" && p.kind !== "led strip"); set("p-main", p.main === true);
   let boxed = false;
   for (const b of document.querySelectorAll("#boxes button")) { const on = b.dataset.colour === p.colour; boxed = boxed || on; b.setAttribute("aria-pressed", String(on)); }
   const other = document.querySelector("#f-colour .other");
@@ -3133,17 +4715,20 @@ function fields() {
   change("p-kind", (p, v) => {
     const was = KINDS[p.kind], k = KINDS[v];
     if (!k || free({ kind: v })) return;
-    if (p.name === was[0]) p.name = k[0];
-    Object.assign(p, { kind: v, w: k[2], d: k[3], h: k[4], z: k[5], colour: k[6] });
-    delete p.file;
+    // A block out of somebody's own 3D model keeps its place and size, and becomes that thing.
+    const mine = !!p.file;
+    if (p.name === was[0] || mine) { p.name = ""; p.name = fresh(v, k[0]); }
+    Object.assign(p, mine ? { kind: v, colour: k[6] } : { kind: v, w: k[2], d: k[3], h: k[4], z: k[5], colour: k[6] });
+    delete p.file; delete p.rests;
+    if (v === "corner desk") p.corner = "right";
     if (v === "shelving") built(p, p); else if (v === "led strip") stripped(p, p);
   });
   $("p-hire-cam").replaceChildren(new Option("Any camera", ""), ...HIRE_CAMS.map((k) => new Option(`${HIRE[k][0]}, to hire`, k)));
+  for (const id of ["p-hire-cam", "p-hire-light"]) $(id).addEventListener("pointerdown", () => { for (const o of $(id).options) o.disabled = !!o.value && (!IN_STOCK.has(o.value) || (holder(o.value) || chosen()) !== chosen()); });
   $("p-hire-light").replaceChildren(new Option("Any light", ""), ...HIRE_LIGHTS.map((k) => new Option(`${HIRE[k][0]}, to hire`, k)));
   change("p-hire-cam", (p, v) => { hired(p, v, HIRE_CAMS); mark(); });
   change("p-hire-light", (p, v) => { hired(p, v, HIRE_LIGHTS); mark(); });
   change("p-prompter", (p, v) => { p.prompter = v; mark(); });
-  $("hire-open").addEventListener("click", () => { hireShow(); $("hire").showModal(); });
   $("hire-close").addEventListener("click", () => $("hire").close());
   $("hire").addEventListener("click", (e) => { if (e.target === $("hire")) $("hire").close(); });
   $("hire-swap").addEventListener("click", hireSwap);
@@ -3156,8 +4741,7 @@ function fields() {
   change("p-shelves", (p, v) => { p.shelves = Math.round(num(v, 1, 10, p.shelves)); });
   change("p-cols", (p, v) => { p.cols = Math.round(num(v, 1, 6, p.cols)); });
   change("p-back", (p, v) => { p.back = v; mark(); });
-  $("p-led").replaceChildren(...Object.entries(LEDS).map(([k, name]) => new Option(name, k)));
-  change("p-led", (p, v) => { if (LEDS[v]) { p.led = v; sfx("light-switch-click"); mark(); } });
+  change("p-main", (p, v) => { if (v) p.main = true; else delete p.main; mark(); });
   change("p-led-on", (p, v) => { p.on = v; sfx("light-switch-click"); mark(); });
   change("p-led-power", (p, v) => { p.power = Math.round(num(v, 5, 100, p.power)); });
   change("p-side", (p, v) => { p.side = v === "back" ? "back" : "front"; mark(); });
@@ -3169,10 +4753,10 @@ function fields() {
   change("p-w", (p, v) => { p.w = num(v, 0.02, 20, p.w); });
   change("p-d", (p, v) => { p.d = num(v, 0.02, 20, p.d); });
   change("p-h", (p, v) => { p.h = num(v, 0.01, 6, p.h); });
-  change("p-z", (p, v) => { p.z = num(v, 0, 6, p.z); });
+  change("p-z", (p, v) => { p.z = num(v, 0, 6, p.z); if (puts(p)) delete p.rests; });
   // Each of turn, height and tilt has a slider for the rough setting and a number for the exact one.
   const turned = (p, v) => { p.turn = ((Math.round(num(v, -3600, 3600, p.turn)) % 360) + 360) % 360; if (canPoint(p)) p.at = 0; };
-  const raised = (p, v) => { p.h = round(num(v, 0.15, Math.max(0.5, state.room.h - p.z - 0.1), p.h)); };
+  const raised = (p, v) => { raise(p, num(v, 0, 9, p.h)); };
   const tilted = (p, v) => { p.tilt = Math.round(num(v, -90, 60, p.tilt)); p.at = 0; };
   for (const [id, fn] of [["p-turn", turned], ["p-up", raised], ["p-tilt", tilted]]) { change(id, fn); change(`${id}-n`, (p, v) => { fn(p, v); if (GEAR[p.kind]) award("exact"); }); }
   // The small steps: one degree or one centimetre, five with Shift. Furniture turns in the steps its squares allow.
@@ -3186,22 +4770,40 @@ function fields() {
     mark(); draw();
   });
   // Typed in, a place is taken as it is: no squares to snap to.
-  const placed = (p) => { if (p.kind === "person") { p.sat = 0; settle(p, true); } };
+  const placed = (p) => { if (p.kind === "person") { p.sat = 0; settle(p, true); } else if (puts(p)) rest(p); };
   change("p-x", (p, v) => { p.x = round(num(v, 0, state.room.w, p.x)); placed(p); if (GEAR[p.kind]) award("exact"); });
   change("p-y", (p, v) => { p.y = round(num(v, 0, state.room.d, p.y)); placed(p); if (GEAR[p.kind]) award("exact"); });
   change("p-at", (p, v) => { p.at = Number(v) || 0; });
-  change("p-lens", (p, v) => { p.lens = Math.round(num(v, 12, 200, p.lens)); });
-  change("p-mount", (p, v) => {
-    if (!MOUNTS[v] || p.kind !== "camera") return;
-    p.mount = v;
+  change("p-lens", (p, v) => { setLens(p, v); });
+  change("p-stop", (p, v) => { p.stop = Number(v); blurAgain(); mark(); });
+  $("p-stop").replaceChildren(...STOPS.map((f) => new Option(`f/${f}`, f)));
+  // A new base, slider or gimbal under what is on it. What is on top keeps its height, unless it had none.
+  const based = (p, base, baseKit) => {
+    const was = p.base;
+    if (!BASES[base]) return;
+    Object.assign(p, { base, baseKit });
     state.runs.delete(p.id);
-    // A new slider starts square to where its camera points, with the camera in the middle.
-    if (v === "slider") { p.along = Math.round(p.turn) % 360; p.slide = 50; }
-    // On a boom the camera stays where it is and the stand goes behind it, out of its shot.
-    if (v === "boom") { p.swing = Math.round(p.turn) % 360; if (p.h < 1) p.h = 1.8; }
-    // Hung from the ceiling it goes up near it, and looks down unless it is pointed at something.
-    if (v === "ceiling") { p.h = round(Math.max(p.h, state.room.h - p.z - 0.5)); if (!p.at) p.tilt = Math.min(p.tilt, -30); }
+    if (base === "boom" && was !== "boom") { p.swing = Math.round(p.turn) % 360; if (p.h < 1) p.h = 1.8; }
+    if (base === "ceiling" && was !== "ceiling") { p.h = round(Math.max(p.h, state.room.h - (p.kind === "light" ? 0.6 : 0.5))); if (!p.at) p.tilt = Math.min(p.tilt, p.kind === "light" ? -45 : -30); }
+    if (was === "none" && base !== "none" && p.h < 1) p.h = p.kind === "light" ? 1.8 : p.kind === "support" ? 1.3 : 1.4;
+    rigged(p, p); rest(p); bump(p, true);
+    if (p.kind === "support") supportName(p);
+  };
+  change("p-base", (p, v) => { const [b, k] = v.split("/"); based(p, b, k); mark(); });
+  for (const part of ["slider", "gimbal"]) change(`p-${part}`, (p, v) => {
+    const had = p[part], t = p.h - (p.slider ? 0.13 : 0) - (p.gimbal ? 0.33 : 0);
+    if (p.kind === "support" && !v && p.base === "none" && !(part === "slider" ? p.gimbal : p.slider)) return;
+    p[part] = v; state.runs.delete(p.id);
+    if (part === "slider" && v && !had) { p.along = Math.round(p.turn) % 360; p.slide = 50; }
+    if (p.base !== "none") p.h = round(Math.min(state.room.h - 0.2, t + lifts(p)));
+    rigged(p, p);
+    if (p.kind === "support") supportName(p);
+    mark();
   });
+  $("p-unclip").addEventListener("click", () => { const p = chosen(); if (p) unclip(p); });
+  $("p-build").addEventListener("click", () => { const p = chosen(); if (p) editRig(p); });
+  $("t-rig").addEventListener("click", () => { const p = chosen(); if (p) editRig(p); });
+  $("depth").addEventListener("change", () => { blurAgain(); draw(); });
   change("p-slide", (p, v) => { state.runs.delete(p.id); p.slide = Math.round(num(v, 0, 100, p.slide)); });
   change("p-along", (p, v) => { p.along = ((Math.round(num(v, -3600, 3600, p.along)) % 360) + 360) % 360; });
   change("p-rail", (p, v) => { p.rail = round(num(v, 0.3, 2, p.rail)); });
@@ -3210,16 +4812,10 @@ function fields() {
     if (!LIGHTS[v]) return;
     p.type = v;
     p.spread = Math.min(LIGHTS[v][1], 120);
-    if (v === "tube" && p.stand === "floor") p.h = Math.min(p.h, 0.17); else if (p.h < 0.5) p.h = 1.8;
+    if (v === "tube" && p.base === "stand") { p.base = "none"; p.baseKit = ""; } else if (v !== "tube" && p.base === "none") { p.base = "stand"; p.h = 1.8; }
+    rigged(p, p); rest(p);
   });
   change("p-on", (p, v) => { p.on = v; sfx("light-switch-click"); });
-  change("p-stand", (p, v) => {
-    if (!STANDS.includes(v)) return;
-    p.stand = v; p.hang = v === "ceiling";
-    if (p.hang) { p.h = round(Math.max(p.h, state.room.h - p.z - 0.6)); if (!p.at) p.tilt = Math.min(p.tilt, -45); }
-    // On a boom the lamp stays where it is, and the stand goes behind it, out of its light.
-    if (v === "boom") { p.swing = Math.round(p.turn) % 360; if (p.h < 1) p.h = 1.8; }
-  });
   // Swinging the arm or sliding it out moves the lamp. The stand stays where it stands.
   const boomed = (p, swing, reach) => {
     const was = rad(p.swing), fx = p.x - Math.cos(was) * p.reach, fy = p.y - Math.sin(was) * p.reach, a = rad(swing);
@@ -3236,7 +4832,7 @@ function fields() {
   $("one").addEventListener("change", mark);
   $("one").addEventListener("submit", (e) => e.preventDefault());
   const press = (sel, fn) => { for (const b of document.querySelectorAll(sel)) b.addEventListener("click", () => { const p = chosen(); if (p) { fn(p, b); mark(); draw(); } }); };
-  press("#lenses button", (p, b) => { p.lens = Number(b.dataset.mm); sfx("soft-tap", 0.7); });
+  press("#lenses button", (p, b) => { setLens(p, Number(b.dataset.mm)); sfx("soft-tap", 0.7); });
   press("#swatches button", (p, b) => { p.colour = b.dataset.colour; sfx("soft-tap", 0.7); });
   $("boxes").replaceChildren(...COLOURS.map(([colour, name]) => {
     const b = document.createElement("button");
@@ -3276,7 +4872,6 @@ function fields() {
   for (const k in LOCKS) $(LOCKS[k][0]).addEventListener("change", () => locked(k));
   $("dim").addEventListener("input", () => { state.dim = Math.round(num($("dim").value, 0, 100, 60)); lights(); });
   $("dim").addEventListener("change", () => { mark(); check(); });
-  $("pixels").addEventListener("change", () => three && size());
   for (const id of ["aims", "person", "shadows", "grid"]) $(id).addEventListener("change", draw);
   $("shadows").addEventListener("change", lights);
   $("thirds").addEventListener("change", () => $("view").classList.toggle("thirds", $("thirds").checked));
@@ -3287,11 +4882,55 @@ function fields() {
   addEventListener("pointerdown", (e) => { for (const m of document.querySelectorAll("details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
   // The buttons that sit on the chosen piece.
   for (const [id, way] of [["t-left", -1], ["t-right", 1]]) {
-    $(id).addEventListener("click", (e) => { const p = chosen(); if (p && !fixed(p)) turnBy(p, way * (GEAR[p.kind] ? (e.shiftKey ? 1 : 5) : free(p) || e.shiftKey ? 15 : 90)); });
+    $(id).addEventListener("click", (e) => { const p = chosen(); if (p && !fixed(p)) turnBy(p, way * (GEAR[p.kind] ? (e.shiftKey ? 1 : 5) : e.shiftKey ? 1 : 15)); });
   }
+  $("checks").addEventListener("click", (e) => { const b = e.target.closest("button"); if (!b) return; if (b.id === "check-solo") { state.solo = !state.solo; if (state.solo && !soloing()) tell("Choose a light, and only that one will count."); } else { const to = Number(b.dataset.check); state.check = state.check === to ? 0 : to; } sfx("soft-tap", 0.6); checks(); shade = true; draw(); });
   $("t-at").addEventListener("click", () => { const p = chosen(); if (p && canPoint(p)) pointAt(p); });
+  $("t-off").addEventListener("click", () => { const p = chosen(); if (p) takeOff(p); });
+  $("t-on").addEventListener("click", () => { const p = chosen(); if (p && switches(p)) flick(p); });
+  $("t-dress").addEventListener("click", () => dress(chosen()));
+  dragOut($("dress"), (kind) => take(kind, KINDS[kind][0]), (e) => e.target.closest("button[data-take]")?.dataset.take);
+  $("dress").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    if (b.dataset.done) { undress(); draw(); }
+    else if (b.dataset.turn) { dressTop = !dressTop; EYE.glide = true; EYE.at = 0; sfx("quick-air-whoosh", 0.35); draw(); }
+    else if (b.dataset.take) take(b.dataset.take, KINDS[b.dataset.take][0]);
+    else if (b.dataset.dsize) resize(byId(dressing), Number(b.dataset.dsize), Number(b.dataset.by));
+  });
+  for (const type of ["pointerdown", "wheel", "dblclick"]) $("dress").addEventListener(type, (e) => e.stopPropagation());
   $("t-group").addEventListener("click", group);
+  $("strip-rows").addEventListener("change", (e) => {
+    const q = chosen(), i = Number(e.target.dataset.row);
+    if (!q || fixed(q) || !takesStrip(q)) return;
+    const rows = rowsOf(q), here = stripsOn(q);
+    if (e.target.checked) {
+      const like = here[0], p = adopt(piece("led strip", { name: fresh("led strip"), x: q.x, y: q.y, fixed: q.id, side: like?.side || (BACKED[q.kind] ? "back" : "front"), colour: like?.colour, power: like?.power }));
+      p.z = rowZ(p, q, rows[i]); p.born = performance.now();
+      state.pieces.push(p); sfx("light-switch-click");
+    } else { state.pieces = state.pieces.filter((o) => !here.includes(o) || rowAt(o, q, rows) !== i); state.sel = state.pieces.indexOf(q); sfx("padlock-opens", 0.7); }
+    mark(); draw();
+  });
+  $("t-rest-open").addEventListener("click", () => { const p = chosen(); state.rest = p && state.rest !== p.id ? p.id : 0; draw(); });
+  // The side panel and the shelf can each be put away, to give the room the space. H does both.
+  const panels = (side, shelf) => {
+    document.body.classList.toggle("no-side", !side); document.body.classList.toggle("no-shelf", !shelf);
+    $("show-side").setAttribute("aria-pressed", String(side)); $("show-shelf").setAttribute("aria-pressed", String(shelf));
+    try { localStorage.setItem("room-builder/panels", JSON.stringify([side, shelf])); } catch (e) { /* private window */ }
+  };
+  const shown = () => [!document.body.classList.contains("no-side"), !document.body.classList.contains("no-shelf")];
+  $("show-side").addEventListener("click", () => { const [a, b] = shown(); panels(!a, b); });
+  $("show-shelf").addEventListener("click", () => { const [a, b] = shown(); panels(a, !b); });
+  addEventListener("keydown", (e) => {
+    if (e.key.toLowerCase() !== "h" || e.ctrlKey || e.metaKey || e.altKey || e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") || document.querySelector("dialog[open]")) return;
+    window.roomPanels.flip();
+  });
+  window.roomPanels = { set: panels, shown, flip: () => { const [a, b] = shown(); panels(!(a || b), !(a || b)); } };
+  try { const was = JSON.parse(localStorage.getItem("room-builder/panels")); if (Array.isArray(was)) panels(was[0] !== false, was[1] !== false); } catch (e) { /* private window */ }
+  $("t-set").addEventListener("click", () => { const p = chosen(); state.open = p && state.open !== p.id ? p.id : 0; if (state.open) state.framing = 0; sfx("soft-tap", 0.6); draw(); });
+  $("t-see").addEventListener("click", through);
   $("t-more").addEventListener("click", () => {
+    state.rest = 0;
     state.adding = !state.adding;
     if (state.adding) tell("Click the other pieces that should move with it. Then drag any of them, and they all go.", 6000);
     draw();
@@ -3300,9 +4939,16 @@ function fields() {
   framer($("framing")); framer($("p-grid"));
   $("who").addEventListener("click", (e) => {
     const b = e.target.closest("button"), p = byId(state.aiming);
-    if (b && p) pointed(p, byId(Number(b.dataset.id)) || null);
+    const q = b && byId(Number(b.dataset.id));
+    if (b && p && micSet(p)) { if (q) clipMic(p, q); }
+    else if (b && p) pointed(p, q || null);
   });
   $("t-sit").addEventListener("click", () => { const p = chosen(); if (p && p.kind === "person") sitOrStand(p); });
+  // The mannequin maker: dress the chosen person, and the look is saved on them. Things you win go by the room's own badges and level.
+  const wear = () => { const p = chosen(); if (!p || p.kind !== "person") return;
+    openDresser({ look: p.look, colour: p.colour, name: p.name, height: p.h / 1.7, won: [...won], level: levelOf(points), onSave: (o) => { const q = byId(p.id); if (!q) return;
+      const l = cleanLook(o.look); if (l) q.look = l; else delete q.look; if (/^#[0-9a-f]{6}$/i.test(o.colour)) q.colour = o.colour; q.name = String(o.name || q.name).slice(0, 40); if (o.height) q.h = round(num(o.height * 1.7, 0.01, 6, q.h)); mark(); draw(); } }); };
+  $("t-wear").addEventListener("click", wear); $("p-dress").addEventListener("click", wear);
   $("t-part").addEventListener("click", () => {
     state.turns = state.turns === "head" ? "rig" : "head";
     sfx("soft-keyboard-click", 0.5);
@@ -3322,9 +4968,19 @@ function fields() {
   $("set-name").addEventListener("keydown", (e) => { if (e.key === "Enter") { saveSetup(); e.preventDefault(); } });
   $("quick-three").addEventListener("click", QUICK.three);
   $("quick-two").addEventListener("click", QUICK.two);
-  addEventListener("keydown", fullKey, true);
-  addEventListener("keydown", keys);
-  $("example").addEventListener("click", example);
+  if (!SHOOT) { addEventListener("keydown", fullKey, true); addEventListener("keydown", keys); }
+  addEventListener("keyup", (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (DRIVE[k]) drive(k, false); });
+  addEventListener("blur", () => { held_.clear(); });
+  handling(); painting();
+  $("examples").replaceChildren(...EXAMPLES.map((e) => {
+    const b = document.createElement("button"), pic = document.createElement("img"), name = document.createElement("b"), says = document.createElement("span");
+    b.type = "button";
+    pic.src = asset(`pictures/example-${e.id}.png`); pic.alt = ""; pic.loading = "lazy"; pic.width = 248; pic.height = 200;
+    name.textContent = e.name; says.textContent = e.says;
+    b.append(pic, name, says);
+    b.addEventListener("click", () => openExample(e));
+    return b;
+  }));
   $("studio").addEventListener("click", studio);
   $("studio").hidden = !("studio" in HAS);
   if (HAS.back) { $("back").href = HAS.back; $("back").hidden = false; }
@@ -3351,30 +5007,25 @@ function fill(room, pieces, exact = false) {
   mark();
 }
 
-function example() {
+// One of the example studios: a whole room, with its kit and its people. Undo brings back the room that was there before.
+function openExample(e) {
+  if (state.carry) { state.pieces.splice(state.sel, 1); state.sel = -1; state.carry = false; state.held = 0; }
   $("unsure").replaceChildren();
-  state.dim = 35; for (const k in LOCKS) { state[k] = false; $(LOCKS[k][0]).checked = false; }
-  lights();
-  fill({ w: 4.2, d: 3.6, h: 2.4 }, [
-    { kind: "rug", x: 2.1, y: 2.0, w: 2.4, d: 1.6 },
-    { kind: "desk", x: 2.1, y: 0.75, w: 1.6, d: 0.75, turn: 0 },
-    { kind: "monitor", x: 2.1, y: 0.6 },
-    { kind: "keyboard", x: 2.1, y: 0.9 },
-    { kind: "table lamp", name: "Desk lamp", x: 1.5, y: 0.6 },
-    { kind: "shelves", name: "Shelves, left", x: 0.5, y: 0.2 },
-    { kind: "plant", x: 3.85, y: 0.35 },
-    { kind: "sofa", x: 3.75, y: 2.3, turn: 90 },
-    { kind: "floor lamp", x: 3.85, y: 3.3 },
-    { kind: "window", x: 0.03, y: 1.8, turn: 270 },
-    { kind: "door", x: 3.2, y: 3.57 },
-    { kind: "person", name: "You", x: 2.1, y: 1.75, turn: 0 },
-    { kind: "camera", name: "Camera 1", x: 2.1, y: 3.3, lens: 24, aim: "person" },
-    { kind: "camera", name: "Camera 2", x: 0.6, y: 3.1, lens: 50, h: 1.5, aim: "person" },
-    { kind: "light", name: "Key light", type: "softbox", x: 3.1, y: 3.2, h: 1.9, power: 80, aim: "person" },
-    { kind: "light", name: "Shelf glow", type: "tube", x: 1.3, y: 0.3, z: 0, h: 0.17, power: 90, colour: "#a05bff" },
-  ]);
-  say("An example room. Nothing was sent to Claude.");
-  tell("An example room. Click the picture in the corner to look through Camera 1, and press 2 to cut to the other one.", 8000);
+  mark();   // whatever isn't a step yet becomes one, so Undo finds it
+  for (const k in LOCKS) { state[k] = false; $(LOCKS[k][0]).checked = false; }
+  state.runs.clear();
+  state.angle = Math.PI / 4; state.side = 0; state.zoom = 1;
+  load(e);
+  state.dim = 0; lights();   // an example shows its own lights, with the room's off
+  walls();
+  // The set is there at once. The kit and the people drop in.
+  const now = performance.now();
+  state.pieces.filter(free).forEach((p, i) => { p.born = now + 250 + i * 110; sfx("clean-mouth-pop", 0.6, 0.25 + i * 0.11, 0.9 + (i % 8) * 0.06); });
+  setView("angle");
+  mark(); draw();
+  say(`${e.name}: ${state.pieces.length} pieces.`);
+  const n = cameras().length;
+  tell(`${e.name}. ${e.says} Press ${n > 2 ? "1, 2 and 3" : "1 and 2"} to cut between the cameras. Move anything you like: Undo brings it back.`, 9000);
 }
 
 // A room from the person's own 3D model. A script split the model into pieces beforehand; this only loads them.
@@ -3390,6 +5041,7 @@ async function studio() {
     state.angle = Math.PI * 5 / 4;  // the corner this room shows best from
     // The furniture is where the model has it, so it starts locked.
     state.lock = true; $("lock").checked = true;
+    state.dim = 0; lights();
     fill(got.room, got.pieces, true);
     say(`${name}, from its own 3D model: ${state.pieces.length} pieces, each where the model has it.`);
     tell(`${name}. The furniture is locked where the model has it. Now add cameras, lights and people from the shelf.`, 8000);
@@ -3430,6 +5082,7 @@ function rearrange(words) {
     const o = { id: p.id, kind: p.kind, name: p.name, x: p.x, y: p.y, turn: Math.round(p.turn), fixed: fixed(p) || undefined };
     if (!free(p)) Object.assign(o, { w: p.w, d: p.d, h: p.h, z: p.z });
     if (GEAR[p.kind]) Object.assign(o, { height: p.h, pointsAt: p.at || 0 });
+    if (p.kind === "support") o.isA = partsSay(p);
     if (p.kind === "person" && p.at) o.pointsAt = p.at;
     if (p.kind === "camera") Object.assign(o, { lens: p.lens, stands: p.mount === "boom" ? "boom arm" : p.mount });
     if (p.kind === "light") Object.assign(o, { type: p.type, on: p.on, stands: p.stand === "boom" ? "boom arm" : p.stand });
@@ -3526,6 +5179,7 @@ function reshape(moves = [], add = [], remove = []) {
     p.at = t && t !== p ? t.id : 0;
   }
   for (const [p] of fresh_) if (p.kind === "person") settle(p, true);
+  const lots = moves.slice(0, 80).map((m) => (Number.isInteger(m?.id) ? byId(m.id) : null)).filter((p) => p && !free(p) && !fixed(p)), ride = riders(lots);
   for (const m of moves.slice(0, 80)) {
     const p = m && typeof m === "object" && Number.isInteger(m.id) ? byId(m.id) : null;
     if (!p || fixed(p)) continue;
@@ -3544,6 +5198,8 @@ function reshape(moves = [], add = [], remove = []) {
     pop(p);
     did.moved++;
   }
+  ride();
+  for (const p of [...lots, ...fresh_.map(([p]) => p)]) if (puts(p)) rest(p);
   did.all = did.moved + did.added + did.removed;
   if (!did.all) return did;
   // People who were moved sit down again if they landed on a seat; the rest follow their seats.
@@ -3697,5 +5353,13 @@ start3d();
 setView("angle");
 shelf();
 mark();
-claude();
-storage();
+if (SHOOT) import("./shoot.js");
+else claude();
+if (!SHOOT) storage().then(async () => {
+  try { noteSeen = noteSeen || !!(await db?.doc("sandbox/studio-note").get())?.exists; } catch (e) { /* it may show once more */ }
+  if (!db || !stored || hush || new URLSearchParams(location.search).get("guide") === "0") return;
+  try { if ((await db.doc("sandbox/guide").get()).exists) return; } catch (e) { return; }
+  guide.open();
+});
+
+export { THREE, hook, state, three, piece, adopt, byId, free, roomOf, need, lights, setView, settle, draw, top, asset, look, solidly };

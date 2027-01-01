@@ -1,0 +1,47 @@
+/* The page as only the room, inside Studio's Room page (shoot.js). The builder around it is there, unseen: the room needs its settings. */
+[data-use=shoot] :is(.top, aside, .bar, #view-says, #shelf, #framing, #foot, #cams, #toast, #badge, #labels, #t-edit, #t-type, #t-frame, #t-sit, #t-part, #t-run, #t-group, #t-more) { display:none !important; }
+[data-use=shoot] .cols { padding:0; }
+[data-use=shoot] body { height:100%; }
+[data-use=shoot] #view { border-radius:0; min-height:0; }
+[data-use=shoot] main { height:100%; }
+.shoot { position:absolute; inset:0; z-index:5; pointer-events:none; }
+.shoot > * { pointer-events:auto; }
+.shoot button, .shoot a.button { min-height:44px; }
+.shoot .where { position:absolute; left:12px; top:12px; max-width:calc(100% - 150px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.shoot .chip { position:absolute; transform:translate(-50%,-100%); min-height:32px; display:flex; align-items:center; gap:7px; padding:3px 11px; border:0; border-radius:16px; background:var(--veil); color:var(--text); font:600 13px/1.2 Inter,"Segoe UI",system-ui,sans-serif; white-space:nowrap; cursor:pointer; touch-action:none; }
+.shoot .chip i { width:11px; height:11px; border-radius:50%; background:var(--raised-2); box-shadow:inset 0 0 0 1px var(--line); }
+.shoot .chip[aria-pressed=true] { z-index:1; background:var(--accent); color:var(--on-accent); }
+.shoot .chip.unplaced { outline:2px dashed var(--line); }
+.shoot .chip.faint { background:none; color:var(--muted); outline:1px dashed var(--line); }
+.shoot .chip:focus-visible { outline:3px solid var(--focus); }
+.shoot .says { position:absolute; left:12px; top:46px; bottom:auto; margin:0; padding:7px 12px; border-radius:12px; background:var(--veil); max-width:calc(100% - 170px); pointer-events:none; }
+.shoot .choose { position:absolute; inset:0; overflow:auto; background:var(--bg-2); padding:24px clamp(16px,4vw,40px); }
+.shoot .choose > div { max-width:860px; margin:0 auto; display:flex; flex-direction:column; gap:16px; }
+.shoot .choose h2 { font-size:28px; }
+.shoot .choose p { color:var(--muted); max-width:60ch; }
+.shoot .choose ol { list-style:none; margin:0; padding:0; display:grid; gap:14px; }
+.shoot .choose li { display:grid; grid-template-columns:34px 1fr; gap:12px; }
+.shoot .choose li > b { width:34px; height:34px; display:grid; place-items:center; border-radius:50%; background:var(--raised); color:var(--accent-text); }
+.shoot .choose h3 { margin:0; font-size:16px; }
+.shoot #why:empty { display:none; }
+.shoot .rooms { display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:12px; }
+.shoot .rooms button { display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:12px; text-align:left; border-radius:14px; background:var(--panel); height:auto; }
+.shoot .rooms button[aria-pressed=true] { box-shadow:inset 0 0 0 2px var(--accent-text); }
+.shoot .rooms svg { width:100%; aspect-ratio:16/9; }
+.shoot .rooms small { color:var(--muted); font-weight:400; }
+.shoot .buttons { display:flex; flex-wrap:wrap; gap:10px; }
+[data-use=shoot] #tools { z-index:6; flex-wrap:wrap; justify-content:center; max-width:calc(100% - 16px); }
+[data-use=shoot] #t-name { padding:0 6px; font-weight:600; cursor:grab; touch-action:none; }
+[data-use=shoot] #who { z-index:6; }
+.shoot .looking { position:absolute; left:10px; bottom:10px; display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; width:max-content; max-width:min(calc(100% - 20px), max(66%, 330px)); padding:8px 12px; border-radius:14px; background:var(--veil); }
+.shoot .looking[hidden] { display:none; }
+.shoot .looking .pad { display:flex; gap:4px; }
+.shoot .looking .pad button { min-width:44px; padding:0 10px; touch-action:none; }
+.shoot .looking .mix { display:flex; align-items:center; gap:8px; font-size:13px; }
+.shoot .looking .mix[hidden] { display:none; }
+.shoot .looking small { flex-basis:100%; color:var(--muted); order:9; }
+.shoot .tips { position:absolute; inset:0; pointer-events:none; }
+.shoot .tip { position:absolute; transform:translate(-50%,-100%); pointer-events:auto; display:grid; gap:4px; width:max-content; max-width:250px; padding:8px 10px; border-radius:12px; background:var(--raised-2); box-shadow:0 8px 24px rgba(0,0,0,.5); font-size:13px; }
+.shoot .tip small { color:var(--muted); }
+.shoot .tip span { display:flex; gap:6px; }
+.shoot .tip button { min-height:36px; padding:0 12px; }

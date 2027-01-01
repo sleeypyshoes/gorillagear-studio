@@ -106,6 +106,7 @@ type sameSaid struct {
 	Marks map[string]mark     `json:"marks,omitempty"`
 	Items map[string]sameItem `json:"items,omitempty"`
 	Want  []string            `json:"want,omitempty"`
+	Rooms bool                `json:"rooms,omitempty"` // this Studio can copy 3D rooms too
 }
 
 type sameSent struct {
@@ -227,11 +228,14 @@ func (h *Hub) sameAsked(r *http.Request) (sameSent, error) {
 		return sent, problem(http.StatusConflict, "Something is being copied there just now.")
 	}
 	defer h.copying.doing.Unlock()
+	if err := h.roomsToo(&p, said.Rooms); err != nil {
+		return sent, err
+	}
 	marks, items, err := h.marked(r.Context(), p.Groups)
 	if err != nil {
 		return sent, err
 	}
-	back := sameSaid{At: time.Now().UnixMilli(), Items: map[string]sameItem{}}
+	back := sameSaid{At: time.Now().UnixMilli(), Rooms: true, Items: map[string]sameItem{}}
 	if len(said.Items) > 0 {
 		err = h.taken(r.Context(), p.Groups, said.Items, marks)
 	} else {
@@ -315,6 +319,22 @@ func (h *Hub) lookSame(p copyPeer) {
 	h.noteSame(p.ID, err)
 }
 
+// roomsToo: two that were kept the same before Studio could copy 3D rooms have those the same as well, once both can. They belong with
+// the cameras and lights, which somebody said yes to.
+func (h *Hub) roomsToo(p *copyPeer, theyCan bool) error {
+	if !theyCan || !slices.Contains(p.Groups, copyCameras) || slices.Contains(p.Groups, copyRooms) {
+		return nil
+	}
+	p.Groups = append(slices.Clone(p.Groups), copyRooms)
+	return h.changeCopies(func(k *copies) {
+		for i := range k.Peers {
+			if k.Peers[i].ID == p.ID {
+				k.Peers[i].Groups = p.Groups
+			}
+		}
+	})
+}
+
 func (h *Hub) oneSame(ctx context.Context, p copyPeer) error {
 	marks, items, err := h.marked(ctx, p.Groups)
 	if err != nil {
@@ -323,6 +343,10 @@ func (h *Hub) oneSame(ctx context.Context, p copyPeer) error {
 	back, err := h.tellSame(ctx, p, sameSaid{Marks: marks})
 	if err != nil {
 		return err
+	}
+	had := len(p.Groups)
+	if err := h.roomsToo(&p, back.Rooms); err != nil || len(p.Groups) > had {
+		return err // the next look has the rooms in it, and which of them were taken away here
 	}
 	if err := h.taken(ctx, p.Groups, back.Items, marks); err != nil {
 		return err
@@ -345,7 +369,7 @@ func (h *Hub) tellSame(ctx context.Context, p copyPeer, said sameSaid) (back sam
 	if err != nil {
 		return back, err
 	}
-	said.At = time.Now().UnixMilli()
+	said.At, said.Rooms = time.Now().UnixMilli(), true
 	data, err := json.Marshal(said)
 	if err != nil {
 		return back, err

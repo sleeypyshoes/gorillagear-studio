@@ -1,6 +1,7 @@
 package hub
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -138,7 +139,7 @@ func finished(t *testing.T, h *Hub) *getting {
 	return copyNow(t, h).Get
 }
 
-const everyGroup = `["cameras","after","accounts","plugins"]`
+const everyGroup = `["cameras","after","accounts","plugins","rooms"]`
 
 func TestASetUpIsCopied(t *testing.T) {
 	c := copyingPair(t)
@@ -539,5 +540,83 @@ func TestConnectingWithThePINCopiesToo(t *testing.T) {
 	}
 	if q := askFrom(t, c.pc, c.pi, everyGroup, true); q.Joins || c.pcPrompt.account("drive") != "" {
 		t.Errorf("%+v", q)
+	}
+}
+
+func TestRoomsGoAlong(t *testing.T) {
+	c := copyingPair(t)
+	room := func(h *Hub, id, name, piece string) {
+		t.Helper()
+		askRooms(t, h, here, "POST", "/setups/"+id, fmt.Sprintf(`{"name":%q,"room":{"pieces":[%q]}}`, name, piece), 200)
+	}
+	is := func(h *Hub, want string) {
+		t.Helper()
+		var got []string
+		for _, k := range h.listedSetups().good {
+			var room bytes.Buffer
+			json.Compact(&room, k.Room)
+			got = append(got, k.Name+" "+room.String())
+		}
+		if all := strings.Join(got, ", "); all != want {
+			t.Errorf("%s has %s, not %s", h.Machine, all, want)
+		}
+	}
+	room(c.pi, "s1", "Podcast", "sofa")
+	room(c.pc, "s2", "Desk", "desk")
+	askRooms(t, c.pi, here, "POST", "/now", `{"page":"a","room":{"pieces":["open"]}}`, 200)
+	p := kept(t, c)
+	if g := copyNow(t, c.pc).Get; !slices.Contains(g.Got.Did, "1 3D room from the room builder") {
+		t.Error(g.Got.Did)
+	}
+	look := func() {
+		t.Helper()
+		c.pc.lookSame(c.pc.copiesNow().Peers[0])
+		if e := c.pc.copiesNow().Peers[0].Error; e != "" {
+			t.Fatal(e)
+		}
+	}
+	look()
+	both := `Desk {"pieces":["desk"]}, Podcast {"pieces":["sofa"]}`
+	is(c.pc, both)
+	is(c.pi, both)
+	if now, _ := c.pc.readRoom("now"); now != nil {
+		t.Error("the open room came along")
+	}
+	// The later change counts, whichever machine it was made on, and nothing goes to and fro
+	room(c.pc, "s1", "Podcast", "armchair")
+	look()
+	marks := fmt.Sprint(c.pc.copiesNow().Marks)
+	look()
+	both = `Desk {"pieces":["desk"]}, Podcast {"pieces":["armchair"]}`
+	is(c.pc, both)
+	is(c.pi, both)
+	if again := fmt.Sprint(c.pc.copiesNow().Marks); again != marks {
+		t.Error("something goes to and fro")
+	}
+	// Deleted here, it stays there
+	askRooms(t, c.pc, here, "POST", "/setups/s2/remove", `{}`, 200)
+	look()
+	look()
+	is(c.pc, `Podcast {"pieces":["armchair"]}`)
+	is(c.pi, both)
+
+	// Two that were kept the same by an older Studio have their rooms the same too, once both are up to date
+	for _, h := range []*Hub{c.pc, c.pi} {
+		h.changeCopies(func(k *copies) { k.Peers[0].Groups = []string{copyCameras, copyAfter} })
+	}
+	room(c.pi, "s3", "New", "bed")
+	look()
+	look()
+	if got := c.pi.copiesNow().Peers[0].Groups; !slices.Contains(got, copyRooms) || !slices.Contains(c.pc.copiesNow().Peers[0].Groups, copyRooms) {
+		t.Error(got)
+	}
+	is(c.pc, `New {"pieces":["bed"]}, Podcast {"pieces":["armchair"]}`)
+
+	// Put back, what came goes, and what was here is as it was
+	p = c.pc.copiesNow().Peers[0]
+	say(t, c.pc, "/api/copy/back", `{}`, 200)
+	is(c.pc, `New {"pieces":["bed"]}`)
+	if c.pc.lookSame(p); len(c.pc.copiesNow().Peers) != 0 {
+		t.Error("still kept the same")
 	}
 }
