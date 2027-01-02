@@ -37,7 +37,7 @@ function kitOf(g) {
     return m;
   };
   return {
-    put,
+    put, add: (o) => g.add(o),
     // x and z are the middle, y is the underside.
     box: (w, h, d, colour, x, y, z, r = 0.02, turn) => put(new RoundedBoxGeometry(w, h, d, r > 0.03 ? 3 : 2, Math.min(r, w / 2.02, h / 2.02, d / 2.02)), colour, x, y + h / 2, z, turn),
     rod: (r, h, colour, x, y, z, foot = r, turn) => put(new THREE.CylinderGeometry(r, foot, h, 14), colour, x, y + h / 2, z, turn),
@@ -48,6 +48,23 @@ function kitOf(g) {
 }
 const corners = (w, d, inset, each) => { for (const x of [-1, 1]) for (const z of [-1, 1]) each(x * (w / 2 - inset), z * (d / 2 - inset)); };
 
+// A tube from one point to another, in the piece's x and y (and z, which may differ at each end).
+function bar(k, r, colour, x1, y1, x2, y2, z1 = 0, z2 = z1) {
+  const v = new THREE.Vector3(x2 - x1, y2 - y1, z2 - z1), m = k.put(new THREE.CylinderGeometry(r, r, v.length(), 8), colour, (x1 + x2) / 2, (y1 + y2) / 2, (z1 + z2) / 2);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), v.normalize());
+  return m;
+}
+// A wheel that rolls along x: a tyre with spokes for a thin one, a solid drum with a hub for a fat one (wide > 0).
+function wheel(k, x, y, z, R, tyre, rubber, hub, wide = 0) {
+  if (tyre > 0) {
+    k.put(new THREE.TorusGeometry(R - tyre, tyre, 8, 20), rubber, x, y, z);
+    if (wide > tyre * 1.5) k.put(new THREE.CylinderGeometry(R - tyre * 1.6, R - tyre * 1.6, wide * 0.6, 14), hub, x, y, z, [Math.PI / 2, 0, 0]);
+    else { for (let i = 0; i < 4; i++) k.put(new THREE.CylinderGeometry(0.004, 0.004, (R - tyre) * 2, 4), hub, x, y, z, [0, 0, i * Math.PI / 4]); k.put(new THREE.CylinderGeometry(0.03, 0.03, 0.05, 10), hub, x, y, z, [Math.PI / 2, 0, 0]); }
+  } else {
+    k.put(new THREE.CylinderGeometry(R, R, wide, 18), rubber, x, y, z, [Math.PI / 2, 0, 0]);
+    k.put(new THREE.CylinderGeometry(R * 0.55, R * 0.55, wide * 1.04, 14), hub, x, y, z, [Math.PI / 2, 0, 0]);
+  }
+}
 const MAKE = {
   "sofa"({ box, rod }, w, d, h) {
     const arm = Math.min(0.22, w * 0.12), seat = h * 0.5, back = d * 0.22, n = Math.max(1, Math.round((w - 2 * arm) / 0.75)), one = (w - 2 * arm) / n;
@@ -205,6 +222,43 @@ const MAKE = {
     k.turned([[0, h * 0.42], [r * 0.5, h * 0.46], [r * 0.86, h * 0.7], [r * 0.95, h], [r * 0.82, h], [r * 0.74, h * 0.74], [0, h * 0.56]], SUN, 0, 0);
     for (const sx of [-1, 1]) k.put(new THREE.TorusGeometry(r * 0.34, r * 0.08, 8, 14), SUN, sx * r * 0.95, h * 0.78, 0);
   },
+  // GORILLAGEAR's kit locker, from the measurements of its real design (gorillabox v3, 1 Dec 2026), outside only: the
+  // panels, the door in its frame with the handle, the two speakers and the sign along the top of the front, the aerial,
+  // and the keypad and screen on its right side. Sizes below are the design's own millimetres, with the door facing +X
+  // there; nothing inside the box is drawn. The lights are the real box's too: a strip down each side of the door, and a glow
+  // round the sign. Each light has a material of its own: the room colours them.
+  "gorilla box"(k, w, d, h) {
+    const SIDE = "#2a1c96", PURPLE = "#4834e1", GLASS = "#5b47ea", SHINE = "#8f7ff5";
+    const sx = w / 616.4, sy = h / 1146, sz = d / 598.8;
+    const B = (x0, y0, z0, x1, y1, z1, colour, r = 0.003) => k.box((y1 - y0) * sx, (z1 - z0) * sy, (x1 - x0) * sz, colour, ((y0 + y1) / 2 - 290.2) * sx, (z0 + 18) * sy, ((x0 + x1) / 2 - 281.4) * sz, r);
+    B(-18, -18, 0, 540, 0, 1000, SIDE); B(-18, 540, 0, 540, 558, 1000, SIDE); B(-18, 0, 0, 0, 540, 1000, SIDE);      // left, right and back panels
+    B(-18, -18, -18, 540, 558, 0, SIDE); B(-18, -18, 1000, 540, 558, 1018, SIDE);                                    // floor and roof
+    B(520, 0, 0, 540, 540, 1000, INKY, 0.002);                                                                       // the opening the door shuts on
+    B(520, 495, 80, 541, 515, 920, INKY, 0.002); B(520, 25, 80, 541, 45, 920, INKY, 0.002); B(520, 25, 40, 541, 515, 80, INKY, 0.002); B(520, 25, 920, 541, 515, 960, INKY, 0.002);   // the door's frame
+    B(540, 25, 40, 558, 515, 960, GLASS, 0.004);                                                                     // the door
+    for (const [y, z, len] of [[120, 800, 150], [165, 760, 90], [400, 170, 120]]) { const m = k.box(0.01, len * sy, 0.003, SHINE, (y - 290.2) * sx, (z + 18) * sy, (559 - 281.4) * sz, 0.001); m.rotation.z = -0.6; }
+    B(539, 499, 460, 581, 511, 591, INKY, 0.004);                                                                    // the handle
+    for (const [y0, y1, z0] of [[3, 130, 971], [408, 535, 968]]) {                                                   // a pair of speakers at each end of the top
+      B(541, y0, z0, 569.5, y1, z0 + 56, PURPLE, 0.006);
+      for (const c of [0.33, 0.67]) k.put(new THREE.CylinderGeometry(18 * sx, 18 * sx, 0.004, 14), INKY, (y0 + (y1 - y0) * c - 290.2) * sx, (z0 + 28 + 18) * sy, (570 - 281.4) * sz, [Math.PI / 2, 0, 0]);
+    }
+    B(542, 151, 964.5, 577, 387, 1029.5, PURPLE, 0.008);                                                             // the sign between them
+    { const c = document.createElement("canvas"); c.width = 256; c.height = 64; const x = c.getContext("2d");
+      x.fillStyle = "#6a58ee"; x.fillRect(0, 0, 256, 64); x.fillStyle = "#15131f"; x.font = "italic 900 34px Arial, Helvetica, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("GORILLAGEAR", 128, 34, 236);
+      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(216 * sx, 50 * sy), new THREE.MeshBasicMaterial({ map: t })); m.position.set((269 - 290.2) * sx, (997 + 18) * sy, (577.6 - 281.4) * sz); m.userData.plain = true; k.add(m); }
+    k.rod(9 * sx, 110 * sy, INKY, (490 - 290.2) * sx, 1036 * sy, (72 - 281.4) * sz); k.ball(12 * sx, INKY, (490 - 290.2) * sx, 1146 * sy, (72 - 281.4) * sz);   // the aerial
+    B(352.5, 558, 820, 444, 595, 960.5, INKY, 0.006); B(376.5, 595, 915, 420, 596.5, 950.5, MINT, 0.001);             // the keypad and its screen, on the right side
+    for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) B(378 + c * 15, 595, 892 - r * 15, 388 + c * 15, 597, 902 - r * 15, CREAM, 0.001);
+    const led = (geometry, x, y, z, info) => { const m = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: "#aa3cff" })); m.position.set(x, y, z); m.userData.plain = m.userData.glow = true; m.userData.led = info; k.add(m); };
+    // One unbroken strip down each side of the door and none under it, as on the real box (Suhail, 2 Jan). Each is many
+    // short lengths that touch, so a colour can still run along it.
+    const N = 40, total = N * 2, front = (541.5 - 281.4) * sz, low = 44 * sy, high = 992 * sy, seg = (high - low) / N, xl = (12 - 290.2) * sx, xr = (528 - 290.2) * sx;
+    for (let i = 0; i < N; i++) led(new THREE.BoxGeometry(10 * sx, seg * 1.02, 0.006), xl, high - seg * (i + 0.5), front, { at: i / total, up: 1 - (i + 0.5) / N });
+    for (let i = 0; i < N; i++) led(new THREE.BoxGeometry(10 * sx, seg * 1.02, 0.006), xr, low + seg * (i + 0.5), front, { at: (N + i) / total, up: (i + 0.5) / N });
+    const R = 36;                                                                                                    // the glow round the sign, unbroken too
+    for (let i = 0; i < R; i++) { const u = i / R * 4, side = Math.floor(u), f = u - side + 0.5 / (R / 4), a = side === 0 ? f : side === 1 ? 1 : side === 2 ? 1 - f : 0, b = side === 0 ? 1 : side === 1 ? 1 - f : side === 2 ? 0 : f, flat = side % 2 === 0; led(new THREE.BoxGeometry((flat ? 228 / (R / 4) * 1.04 : 5) * sx, (flat ? 5 : 58 / (R / 4) * 1.04) * sy, 0.004), (155 + a * 228 - 290.2) * sx, (968 + b * 58 + 18) * sy, (577.8 - 281.4) * sz, { at: i / R, up: 1, ring: true }); }
+  },
   "rubber duck"(k, w, d, h) {
     k.ball(h * 0.36, SUN, 0, h * 0.34, -d * 0.06, w / (h * 0.9), 0.92, d / (h * 0.78));
     k.ball(h * 0.26, SUN, 0, h * 0.74, d * 0.14);
@@ -246,6 +300,98 @@ const MAKE = {
     k.ball(r * 0.86, BLUE, 0, h - r * 0.9, 0);
     for (const [a, b, sz] of [[0.5, 0.3, 0.34], [2.3, -0.2, 0.3], [4.1, 0.4, 0.26], [3.2, 0.7, 0.2]]) k.ball(r * sz, LEAF, Math.cos(a) * Math.cos(b) * r * 0.66, h - r * 0.9 + Math.sin(b) * r * 0.66, Math.sin(a) * Math.cos(b) * r * 0.66);
     k.put(new THREE.TorusGeometry(r * 0.93, r * 0.035, 6, 20, Math.PI), SUN, 0, h - r * 0.9, 0, [0, 0, -Math.PI / 2 + 0.3]);
+  },
+  // ---------- things to film (Suhail, 1 Jan: "bikes, cars, different things you review"). Long ones run along x. ----------
+  "bicycle"(k, w, d, h) {
+    const R = h * 0.33, ax = w / 2 - R, bb = [-w * 0.04, R * 0.85], seat = [-w * 0.13, h * 0.8], head = [ax - R * 0.55, h * 0.78];
+    for (const sx of [-1, 1]) { wheel(k, sx * ax, R, 0, R, 0.022, INKY, STEEL, 0.03); }
+    for (const [p, q] of [[bb, seat], [bb, head], [seat, [head[0] - 0.03, head[1] - 0.02]], [bb, [-ax, R]], [seat, [-ax, R]], [head, [ax, R]]]) bar(k, 0.016, CORAL, p[0], p[1], q[0], q[1]);
+    bar(k, 0.012, STEEL, seat[0], seat[1], seat[0] - 0.02, seat[1] + h * 0.09); k.box(0.24, 0.04, 0.12, INKY, seat[0] - 0.03, seat[1] + h * 0.08, 0, 0.018);
+    bar(k, 0.012, STEEL, head[0], head[1], head[0] - 0.03, h - 0.02); k.rod(0.012, d * 0.9, INKY, head[0] - 0.03, h - 0.02 - d * 0.45, 0, 0.012, [Math.PI / 2, 0, 0]).position.y = h - 0.02;
+    k.put(new THREE.CylinderGeometry(0.07, 0.07, 0.012, 14), SUN, bb[0], bb[1], 0.03, [Math.PI / 2, 0, 0]);
+    for (const s of [-1, 1]) k.box(0.09, 0.02, 0.05, INKY, bb[0] + s * 0.12, bb[1] - s * 0.1, s * 0.09, 0.008);
+  },
+  "motorbike"(k, w, d, h) {
+    const R = h * 0.28, ax = w / 2 - R;
+    for (const sx of [-1, 1]) wheel(k, sx * ax, R, 0, R, 0.075, INKY, STEEL, 0.1);
+    k.box(w * 0.3, h * 0.3, d * 0.42, STEEL, -w * 0.02, R * 0.7, 0, 0.04);
+    k.ball(h * 0.2, CORAL, w * 0.08, h * 0.68, 0, 1.55, 0.8, (d * 0.42) / (h * 0.4));
+    k.box(w * 0.32, h * 0.1, d * 0.36, INKY, -w * 0.2, h * 0.62, 0, 0.04);
+    k.box(w * 0.2, h * 0.1, d * 0.3, CORAL, -w * 0.36, h * 0.6, 0, 0.04, [0, 0, 0.25]);
+    for (const s of [-1, 1]) bar(k, 0.025, STEEL, ax, R, w * 0.23, h * 0.88, s * d * 0.12);
+    bar(k, 0.03, STEEL, -ax, R, -w * 0.1, R * 1.2);
+    k.put(new THREE.CylinderGeometry(0.018, 0.018, d, 10), INKY, w * 0.22, h * 0.93, 0, [Math.PI / 2, 0, 0]);
+    k.ball(h * 0.09, SUN, w * 0.3, h * 0.76, 0, 0.7, 1, 1);
+    k.put(new THREE.CylinderGeometry(0.045, 0.035, w * 0.36, 12), CREAM, -w * 0.24, R * 0.75, d * 0.24, [0, 0, Math.PI / 2 - 0.12]);
+    k.box(w * 0.16, 0.02, 0.1, CORAL, ax, R * 2.02, 0, 0.01); k.box(w * 0.14, 0.02, 0.12, CORAL, -ax, R * 2.02, 0, 0.01);
+  },
+  "car"(k, w, d, h) {
+    const R = h * 0.22, ax = w * 0.31, low = R * 0.75, body = h * 0.42, paint = CORAL;
+    k.box(w, body, d, paint, 0, low, 0, 0.14);
+    k.box(w * 0.52, h - low - body + 0.12, d * 0.9, paint, -w * 0.05, low + body - 0.12, 0, 0.16);
+    // Glass: the sides as one dark band, and the screens front and back.
+    k.box(w * 0.44, (h - low - body) * 0.55, d * 0.905, INKY, -w * 0.05, low + body + 0.03, 0, 0.03);
+    k.box(0.03, (h - low - body) * 0.55, d * 0.74, INKY, -w * 0.05 + w * 0.262, low + body + 0.03, 0, 0.012); k.box(0.03, (h - low - body) * 0.55, d * 0.74, INKY, -w * 0.05 - w * 0.262, low + body + 0.03, 0, 0.012);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) wheel(k, sx * ax, R, sz * (d / 2 - 0.1), R, 0, INKY, CREAM, 0.2);
+    for (const sz of [-1, 1]) { k.box(0.04, 0.11, 0.3, SUN, w / 2, low + body * 0.55, sz * d * 0.32, 0.015); k.box(0.04, 0.09, 0.32, "#c8453a", -w / 2, low + body * 0.6, sz * d * 0.3, 0.015); }
+    k.box(0.05, 0.1, d * 0.96, STEEL, w / 2 - 0.01, low + 0.02, 0, 0.02); k.box(0.05, 0.1, d * 0.96, STEEL, -w / 2 + 0.01, low + 0.02, 0, 0.02);
+    k.box(0.03, 0.12, d * 0.3, INKY, w / 2 + 0.005, low + body * 0.3, 0, 0.01);
+    for (const sz of [-1, 1]) k.box(0.1, 0.07, 0.06, paint, w * 0.19, low + body + 0.02, sz * (d / 2 + 0.03), 0.02);
+  },
+  "scooter"(k, w, d, h) {
+    const R = 0.1, ax = w / 2 - R;
+    for (const sx of [-1, 1]) wheel(k, sx * ax, R, 0, R, 0.03, INKY, STEEL, 0.04);
+    k.box(w * 0.58, 0.04, d * 0.32, INKY, -w * 0.06, R * 0.9, 0, 0.015);
+    k.box(w * 0.5, 0.008, d * 0.26, MINT, -w * 0.06, R * 0.9 + 0.04, 0, 0.003);
+    bar(k, 0.022, STEEL, ax, R, ax - 0.16, h - 0.03); k.box(0.1, 0.05, 0.1, MINT, -ax, R * 1.9, 0, 0.02);
+    k.put(new THREE.CylinderGeometry(0.016, 0.016, d, 10), INKY, ax - 0.16, h - 0.03, 0, [Math.PI / 2, 0, 0]);
+    k.box(0.05, 0.07, 0.025, INKY, ax - 0.15, h - 0.07, 0, 0.008); k.ball(0.03, SUN, ax - 0.09, h * 0.62, 0);
+  },
+  "skateboard"(k, w, d, h) {
+    const R = h * 0.3;
+    k.box(w * 0.8, 0.014, d, OAK, 0, h - 0.014, 0, 0.006);
+    for (const sx of [-1, 1]) {
+      k.put(new THREE.CylinderGeometry(d / 2, d / 2, 0.014, 14, 1, false, 0, Math.PI), OAK, sx * w * 0.4, h - 0.007 + 0.008, 0, [0, sx > 0 ? 0 : Math.PI, sx * 0.25]);
+      k.box(0.05, h - 2 * R - 0.014, d * 0.5, STEEL, sx * w * 0.28, 2 * R * 0.8, 0, 0.006);
+      for (const sz of [-1, 1]) k.put(new THREE.CylinderGeometry(R, R, 0.035, 12), CORAL, sx * w * 0.28, R, sz * (d / 2 - 0.02), [Math.PI / 2, 0, 0]);
+    }
+    k.box(w * 0.5, 0.004, d * 0.5, INKY, 0, h, 0, 0.001);
+  },
+  "guitar"(k, w, d, h) {
+    const lean = -0.16, g = new THREE.Group(), kk = kitOf(g);
+    for (const a of [0.5, 2.6, 4.4]) bar(k, 0.01, INKY, 0, h * 0.24, Math.cos(a) * w * 0.45, 0.005, -d * 0.12, -d * 0.12 + Math.sin(a) * d * 0.32);
+    k.rod(0.012, h * 0.5, INKY, 0, h * 0.2, -d * 0.12);
+    for (const sx of [-1, 1]) k.box(0.02, 0.02, d * 0.42, INKY, sx * w * 0.16, h * 0.2, d * 0.06, 0.006);
+    kk.ball(w * 0.5, SUN, 0, h * 0.2, 0, 1, 0.92, 0.16); kk.ball(w * 0.38, SUN, 0, h * 0.4, 0, 1, 0.9, 0.2);
+    kk.put(new THREE.CylinderGeometry(w * 0.13, w * 0.13, 0.012, 14), INKY, 0, h * 0.3, w * 0.085, [Math.PI / 2, 0, 0]);
+    kk.box(w * 0.14, h * 0.48, 0.03, "#8a5a3c", 0, h * 0.42, 0.03, 0.01); kk.box(w * 0.2, h * 0.12, 0.03, INKY, 0, h * 0.88, 0.02, 0.012);
+    kk.box(w * 0.24, 0.03, 0.02, INKY, 0, h * 0.13, w * 0.08, 0.006);
+    g.rotation.x = lean; g.position.set(0, h * 0.04, d * 0.1); k.add(g);
+  },
+  "console"(k, w, d, h) {
+    k.box(w * 0.62, h, d, CREAM, -w * 0.19, 0, 0, 0.02); k.box(w * 0.62, h * 0.16, d * 1.01, INKY, -w * 0.19, h * 0.42, 0, 0.004);
+    k.ball(0.008, MINT, -w * 0.44, h * 0.5, d * 0.5);
+    k.box(w * 0.3, h * 0.35, d * 0.34, INKY, w * 0.33, 0, d * 0.2, 0.014);
+    for (const sx of [-1, 1]) { k.ball(h * 0.22, INKY, w * 0.33 + sx * w * 0.13, h * 0.2, d * 0.32, 0.8, 0.8, 1.3); k.ball(h * 0.1, sx > 0 ? CORAL : BLUE2, w * 0.33 + sx * w * 0.07, h * 0.36, d * 0.2); }
+  },
+  "laptop"(k, w, d, h) {
+    k.box(w, 0.016, d, STEEL, 0, 0, 0, 0.006); k.box(w * 0.84, 0.003, d * 0.5, INKY, 0, 0.016, -d * 0.12, 0.001); k.box(w * 0.3, 0.003, d * 0.2, "#6a6880", 0, 0.016, d * 0.32, 0.001);
+    const lid = k.box(w, h * 1.02, 0.012, STEEL, 0, 0.012, -d / 2 - h * 0.1, 0.005, [-0.22, 0, 0]);
+    const glass = new THREE.Mesh(new RoundedBoxGeometry(w * 0.92, h * 0.9, 0.004, 2, 0.002), mat(BLUE2)); glass.position.z = 0.007; glass.userData.plain = true; lid.add(glass);
+  },
+  "trainers"(k, w, d, h) {
+    for (const sx of [-1, 1]) {
+      const x = sx * w * 0.24, t = [0, sx * 0.18, 0];
+      k.box(w * 0.36, h * 0.24, d * 0.96, CREAM, x, 0, 0, 0.02, t);
+      k.ball(w * 0.17, CORAL, x + sx * 0.008, h * 0.42, d * 0.16, 1, (h * 0.5) / (w * 0.34), (d * 0.6) / (w * 0.34)).rotation.y = sx * 0.18;
+      k.box(w * 0.3, h * 0.66, d * 0.42, CORAL, x - sx * 0.02, h * 0.22, -d * 0.24, 0.03, t);
+      k.box(w * 0.2, h * 0.1, d * 0.3, CREAM, x, h * 0.62, d * 0.06, 0.008, [0.5, sx * 0.18, 0]);
+    }
+  },
+  "phone"(k, w, d, h) {
+    k.box(w * 0.9, 0.012, d, STEEL, 0, 0, 0, 0.005); k.box(w * 0.5, h * 0.4, 0.012, STEEL, 0, 0.004, -d * 0.3, 0.004, [-0.25, 0, 0]);
+    const body = k.box(w * 0.86, h * 0.96, 0.012, INKY, 0, h * 0.04, -d * 0.08, 0.008, [-0.25, 0, 0]);
+    const glass = new THREE.Mesh(new RoundedBoxGeometry(w * 0.78, h * 0.88, 0.003, 2, 0.001), mat(BLUE2)); glass.position.z = 0.007; glass.userData.plain = true; body.add(glass);
   },
   "speaker"({ box, put }, w, d, h) {
     box(w, h, d - 0.015, INKY, 0, 0, -0.0075, 0.03);

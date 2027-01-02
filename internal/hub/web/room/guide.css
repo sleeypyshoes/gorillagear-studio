@@ -25,3 +25,13 @@
 @media (prefers-reduced-motion:reduce) { .lookhere { animation:none; box-shadow:0 0 0 4px var(--text); } }
 /* The 16-bit gorilla: small pictures, shown with hard pixels. */
 .guide .gorilla, .rigsays img, #rigbox img[src*="gorilla/"] { image-rendering:pixelated; }
+
+/* The one thing to press: everything else goes dim, and an arrow bounces at it. */
+.guidespot { position:fixed; z-index:58; pointer-events:none; border:3px solid #fff; outline:2px solid #07060f; box-shadow:0 0 0 9999px rgba(7,6,15,.5); }
+.guidearrow { position:fixed; z-index:59; pointer-events:none; width:32px; height:32px; animation:guidearrow .7s steps(2) infinite; }
+.guidearrow::before { content:""; position:absolute; inset:0; background:#fff; clip-path:polygon(34% 0,66% 0,66% 50%,100% 50%,50% 100%,0 50%,34% 50%); filter:drop-shadow(0 0 0 #07060f); }
+.guidearrow::after { content:""; position:absolute; inset:-3px; z-index:-1; background:#07060f; clip-path:polygon(30% 0,70% 0,70% 46%,100% 46%,50% 100%,0 46%,30% 46%); }
+.guidearrow.under { transform:rotate(180deg); }
+.guidespot[hidden], .guidearrow[hidden] { display:none; }
+@keyframes guidearrow { 0% { margin-top:0; } 50% { margin-top:-8px; } }
+@media (prefers-reduced-motion:reduce) { .guidearrow { animation:none; } }

@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en-GB" data-tune="../sounds/radio/city-sunshine.mp3">
+<head>
+<meta charset="utf-8">
+<title>Gorilla Box Pinball: Top Down</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="talk" hidden><canvas id="face" width="26" height="26" aria-hidden="true"></canvas><p id="says" aria-live="polite"></p></div>
+<aside class="side left">
+  <h1>Gorilla Box<br>Pinball</h1>
+  <p class="by">A GORILLAGEAR game</p>
+  <div class="map" aria-hidden="true"><i id="dot"></i><span>The Gorilla Box</span><span>Jungle Parade</span><span>Loading Bay</span></div>
+  <p class="tip" id="tip">Three tables, one on top of the other. Only the bottom one loses the ball.</p>
+  <h2>Kit to pick up</h2>
+  <ul class="kit">
+    <li><i class="k0"></i><b>Gimbal</b> slow, steady ball</li>
+    <li><i class="k2"></i><b>Studio light</b> double scores</li>
+    <li><i class="k3"></i><b>Zoom lens</b> long flippers</li>
+    <li><i class="k5"></i><b>Party speaker</b> stronger flippers</li>
+    <li><i class="k7"></i><b>Kit bag</b> an extra ball</li>
+    <li class="dare"><i class="k4"></i><b>Wide lens</b> dare: tiny flippers, x3</li>
+    <li class="dare"><i class="k6"></i><b>Card error</b> dare: swapped flippers, x3</li>
+  </ul>
+  <p class="tip">Green ring helps you. Red ring is a dare.</p>
+</aside>
+<main><canvas id="table" tabindex="0" aria-label="Gorilla Box Pinball table"></canvas></main>
+<aside class="side right">
+  <h2>Controls</h2>
+  <dl>
+    <dt>Flippers</dt><dd><kbd>Z</kbd> <kbd>/</kbd>, <kbd>←</kbd> <kbd>→</kbd>, or left and right click</dd>
+    <dt>Launch</dt><dd>Hold <kbd>Space</kbd> or a click, then let go</dd>
+    <dt>Nudge</dt><dd><kbd>↑</kbd></dd>
+    <dt>Pause, sound</dt><dd><kbd>P</kbd>, <kbd>M</kbd></dd>
+  </dl>
+  <h2>Prizes for your 3D room</h2>
+  <ul id="prizes"></ul>
+</aside>
+<p id="wait">Loading…</p>
+<div class="bar"><button id="leave" hidden>Back to the room</button><button id="nudge">Nudge</button><button id="pause">Pause</button><button id="mute" aria-pressed="false">Sound on</button><button id="full">Full screen</button></div>
+<script type="module" src="main.js"></script>
+</body>
+</html>

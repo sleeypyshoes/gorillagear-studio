@@ -154,7 +154,10 @@ try {
   assert.equal(await multi.locator('[data-key=card-plan]').inputValue(), '', 'not in the plan yet');
   await multi.waitForSelector('[data-key=card-flash]');
   // Through a camera: its real picture lies over the room's, it is moved from where it looks, and locked in
-  await room.locator('.shoot .chip:has-text("Camera 1")').click();
+  { // in a window this small another name can lie over part of it, so press a part that shows
+    const chip = room.locator('.shoot .chip:has-text("Camera 1")'), position = await chip.evaluate((c) => { const r = c.getBoundingClientRect(); for (let x = 3; x < r.width; x += 4) for (const y of [r.height / 2, 4, r.height - 4]) if (document.elementFromPoint(r.left + x, r.top + y) === c) return { x, y }; return null; });
+    assert.ok(position, "some of Camera 1's name shows"); await chip.click({ position });
+  }
   await room.click('#t-through');
   await room.waitForSelector('.shoot .looking:visible');
   await multi.waitForSelector('.room3d-real');
