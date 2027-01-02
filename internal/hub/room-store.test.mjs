@@ -27,8 +27,10 @@ try {
     await until(() => page.locator('#keep-says').textContent().then((t) => /kept in Studio/.test(t)), 'it never said that rooms are kept');
     return page;
   };
-  // The side panel's sections start shut. An example studio is one click in one of them.
-  const example = async (page) => { await page.evaluate(() => { for (const d of document.querySelectorAll('details.grp')) d.open = true; }); await page.click('#examples button'); };
+  // The example studios have a window of their own, from the top row. The first is GORILLAGEAR's own studio: the second is taken here.
+  const example = async (page) => { await page.click('#show-examples'); await page.locator('#examples button').nth(1).click(); };
+  // The Room menu starts away, with its sections shut.
+  const side = async (page) => { if (!await page.locator('#set-name').isVisible()) { if (!await page.locator('aside').first().isVisible()) await page.click('#show-side'); await page.evaluate(() => { for (const d of document.querySelectorAll('details.grp')) d.open = true; }); } };
   const setups = (page) => page.locator('#sets li button:first-child').allTextContents();
   const pieces = (page) => page.locator('#pieces li').count();
 
@@ -58,12 +60,13 @@ try {
   assert.match(await ipad.locator('#keep-says').textContent(), /changed on another device too/);
 
   // Saved and deleted by hand, and none of it comes back after a reload
+  await side(laptop);
   await laptop.fill('#set-name', 'Two cameras');
   await laptop.press('#set-name', 'Enter');
   await until(async () => (await kept()).setups.some((s) => s.name === 'Two cameras'), 'a new set-up arrives');
   await laptop.click('button[aria-label="Delete the set-up Podcast"]');
   await until(async () => !(await kept()).setups.some((s) => s.name === 'Podcast'), 'and a deleted one goes');
-  await laptop.reload();
+  await laptop.reload({ waitUntil: 'domcontentloaded' });   // not every model: two pages draw at once here
   await until(async () => (await setups(laptop)).includes('Two cameras'), 'they are there after a reload');
   assert.ok(!(await setups(laptop)).includes('Podcast'), 'what was deleted stays deleted, though the browser still has its old copy');
 

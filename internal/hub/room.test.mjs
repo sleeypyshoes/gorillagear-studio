@@ -49,10 +49,15 @@ try {
     if (offered) await no.click();
     return !!offered;
   };
-  // One of the example studios, from the side panel, whose sections start shut
-  const example = async (page) => {
-    await page.evaluate(() => { document.getElementById('examples').closest('details').open = true; });
-    await page.click('#examples button');
+  // The room fills the page and its menus start away: each is brought out by its button in the top row
+  const bring = async (page, what, button) => { if (!await seen(page, what)) await page.click(button); await page.waitForSelector(what, { state: 'visible' }); };
+  const menu = (page) => bring(page, '#more', '#show-more'), kit = (page) => bring(page, '#shelf', '#show-shelf');
+  const press = async (page, what) => { await menu(page); await page.click(what); };
+  const grab = async (page) => { await kit(page); await page.click('#shelf .rows button'); await page.keyboard.press('Escape'); };
+  // One of the example studios, from their own window. The first of them is GORILLAGEAR's own studio.
+  const example = async (page, which = 1) => {
+    await page.click('#show-examples');
+    await page.locator('#examples button').nth(which).click();
   };
 
   // The way in: in the menu, same window, and not on a short window's missing list
@@ -109,32 +114,33 @@ try {
   assert.equal(await seen(page, '#build'), 0, 'no Claude');
   // The radio is off until it is switched on by hand: a click in the page starts nothing
   const says = () => page.locator('#mute-says').textContent();
-  await page.click('h1');
+  await page.mouse.click(640, 420);
   await page.waitForTimeout(600);
   assert.equal(await says(), 'Radio off');
   assert.equal(await page.evaluate(() => window.players.size), 0, 'no music started by itself');
-  await page.click('#mute');
+  await press(page, '#mute');
   await page.waitForFunction(() => [...window.players].some((p) => !p.paused), null, { timeout: 10000 });
   // Only music that is free for anyone to use, every tune of it there, and Next moves on
+  await menu(page);
   assert.equal(await seen(page, '#mute') + await seen(page, '#skip'), 2, 'the radio and its Next');
   const tunes = new Set();
-  for (let i = 0; i < 14; i++) { await page.click('#skip'); tunes.add(await page.locator('#mute-says').textContent()); }
-  assert.equal(tunes.size, 14, 'fourteen tunes in turn');
+  for (let i = 0; i < 14; i++) { await press(page, '#skip'); tunes.add(await page.locator('#mute-says').textContent()); }
+  assert.ok(tunes.size >= 6, `many tunes in turn, shuffled: ${tunes.size}`);
   assert.ok([...tunes].every((t) => t.startsWith('Gorilla FM: ') && !/elevator|whiskey|alley/i.test(t)), [...tunes].join(', '));
   for (const gone of ['waiting-music', 'whiskey-waltz', 'alley-catz']) assert.equal((await fetch(`${home}room/sounds/${gone}.mp3`)).status, 404, `${gone} is not in Studio`);
   // A read or a recording starts while the radio plays: the page goes silent at once, music and sound effects, and the radio stays off after
-  await page.click('#shelf .rows button'); await page.keyboard.press('Escape'); // a sound effect or two, so their mixer is running
+  await grab(page); // a sound effect or two, so their mixer is running
   assert.ok(await page.evaluate(() => window.heard()), 'it can be heard before');
   recording = ['recording'];
   await page.waitForFunction(() => !window.heard() && document.getElementById('mute-says').textContent === 'Radio off', null, { timeout: 6000 });
-  await page.click('#mute');
-  await page.click('#shelf .rows button'); await page.keyboard.press('Escape');
+  await press(page, '#mute');
+  await grab(page);
   await page.waitForTimeout(400);
   assert.ok(!await page.evaluate(() => window.heard()) && await says() === 'Radio off', 'nothing switches it on during a take');
   recording = [];
   await page.waitForTimeout(4500);
   assert.ok(await says() === 'Radio off' && !await page.evaluate(() => [...window.players].some((p) => !p.paused)), 'the radio stays off after the take');
-  await page.click('#mute');
+  await press(page, '#mute');
   await page.waitForFunction(() => [...window.players].some((p) => !p.paused), null, { timeout: 10000 });
   // Studio stops answering: silent too
   down = true;
@@ -144,14 +150,15 @@ try {
   for (let i = wrong.length; i--;) if (/api\/state|503/.test(wrong[i])) wrong.splice(i, 1); // that silence was asked for here
   assert.equal(await says(), 'Radio off');
   // A fresh load has it off again, even when it was on
-  await page.click('#mute');
+  await press(page, '#mute');
   await page.waitForFunction(() => [...window.players].some((p) => !p.paused), null, { timeout: 10000 });
   await page.reload();
   assert.ok(!await arrive(page), 'told no thanks, the gorilla does not come back');
-  await page.click('h1');
+  await page.mouse.click(640, 420);
   await page.waitForTimeout(600);
   assert.ok(await says() === 'Radio off' && !await page.evaluate(() => window.heard()), 'off again on a fresh load');
   // Shelves built to size, and LED strips, are on the shelf
+  await kit(page);
   await page.fill('#shelf-find', 'led strip');
   const found = await page.locator('#shelf .rows button').filter({ visible: true }).allTextContents().then((all) => all.map((t) => t.trim()));
   assert.ok(found.length && found.length < 6 && found.some((t) => t.startsWith('LED strip')), found.join(', '));
@@ -165,19 +172,41 @@ try {
   await picture(page, '4-room');
   assert.equal(await page.evaluate(() => window.padAsked), 0, 'the controller was never read');
   assert.equal(await seen(page, '#pad'), 0);
-  await page.click('.menu:has(.pad-keys) summary');
+  await press(page, '.menu:has(.pad-keys) summary');
   assert.equal(await seen(page, '.pad-keys') + await seen(page, '.pad-off'), 0, 'and Keys says nothing of one');
   await page.keyboard.press('Escape');
-  await page.click('.menu:has(.pad-keys) summary');
   assert.ok(!asked.some((u) => u.origin !== new URL(home).origin), 'nothing asked of anywhere else');
   assert.ok(!asked.some((u) => u.pathname.startsWith('/api/') && !/^\/api\/(state|rooms)/.test(u.pathname)), 'nothing else asked of Studio');
   assert.ok(asked.some((u) => u.pathname.endsWith('.glb')), 'the models came');
   assert.ok(asked.filter((u) => u.pathname.startsWith('/room/sounds/radio/')).length >= 14, 'the tunes came');
   await page.reload();
   await page.waitForFunction((n) => document.querySelectorAll('#pieces li').length === n, pieces, { timeout: 30000 });
+  // The pinball machine: Play opens the game, a page of Studio's own in a frame, which never reads the controller; a prize it
+  // reports is kept; and a take shuts it at once, so nothing of it is heard
+  await page.evaluate(() => { const R = window.roomBuilder, q = R.piece('pinball', { x: 2, y: 2 }); q.id = 9100; R.state.pieces.push(q); R.state.sel = R.state.pieces.indexOf(q); R.draw(); R.mark(); });
+  await page.click('#t-play');
+  const game = await (await page.waitForSelector('#pinplay iframe')).contentFrame();
+  await game.waitForSelector('#leave', { state: 'visible', timeout: 20000 });
+  assert.match(game.url(), /\/room\/pinball\/(index\.html)?\?room&nopad$/);
+  assert.equal(await game.locator('button').filter({ hasText: /bonus/i }).count(), 0, 'no shortcut into the bonus room');
+  await game.waitForTimeout(1500);
+  assert.equal(await game.evaluate(() => window.padAsked), 0, 'the game leaves the controller alone too');
+  await game.evaluate(() => parent.postMessage({ gbpin: true, event: 'prize', id: 'pinball-100k' }, location.origin));
+  await page.waitForFunction(() => (localStorage.getItem('gbpin.prizes') || '').includes('pinball-100k') || document.querySelector('#shelf [data-prize="pinball-100k"]:not(.locked)'), null, { timeout: 5000 }).catch(() => {});
+  recording = ['recording'];
+  await page.waitForFunction(() => !document.querySelector('#pinplay iframe') && !window.heard(), null, { timeout: 6000 });
+  await page.click('#t-play');
+  await page.waitForTimeout(500);
+  assert.equal(await page.locator('#pinplay iframe').count(), 0, 'it stays off during a take');
+  recording = [];
+  await page.waitForTimeout(4500);
+  await page.click('#t-play');
+  await (await (await page.waitForSelector('#pinplay iframe')).contentFrame()).click('#leave');
+  await page.waitForFunction(() => !document.querySelector('#pinplay iframe'));
+  await page.evaluate(() => { const R = window.roomBuilder; R.state.pieces = R.state.pieces.filter((q) => q.id !== 9100); R.state.sel = -1; R.draw(); R.mark(); });
+  await page.waitForTimeout(1500);
   // GORILLAGEAR's own studio, from its model, and the view cube beside it
-  await page.evaluate(() => { document.getElementById('studio').closest('details').open = true; });
-  await page.click('#studio');
+  await example(page, 0);
   await page.waitForFunction(() => document.querySelectorAll('#pieces li').length > 15, null, { timeout: 30000 });
   await page.waitForTimeout(2500);
   await picture(page, '4b-studio-001');

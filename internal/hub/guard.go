@@ -65,6 +65,9 @@ func withApps(r *http.Request) string {
 	if r.URL.Path == "/interview.html" { // the call screen finds a guest from anywhere by VDO.Ninja (far.go)
 		return strings.Replace(csp, "connect-src 'self'", "connect-src 'self' wss://wss.vdo.ninja https://turnservers.vdo.ninja", 1)
 	}
+	if strings.HasPrefix(r.URL.Path, "/room/pinball/") { // the room's pinball game is a page of its own, which only the room shows, in a frame
+		return strings.Replace(csp, "frame-ancestors 'none'", "frame-ancestors 'self'", 1)
+	}
 	host := hostOnly(r)
 	if !frameHost.MatchString(host) {
 		return csp

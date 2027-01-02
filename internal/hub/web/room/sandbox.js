@@ -2,6 +2,7 @@ import { hirePanel, SHOP } from "./hire.js";
 import { STOCK } from "./stock.js";
 import { rigged, rigBuilder, supportsOf, reach as zoomOf, looksLike, CROP, clips as fitsOn, clip as clipOn, under as underneath, lifts, LIFT as RIG_LIFT, low, covers, lensFor, SUPPORTS, BASES, GLASS, SOFTS, STOPS } from "./rig.js";
 import { tour } from "./guide.js";
+import { plain as usualKey, padded, binder, keyOf, buttonOf } from "./binds.js";
 import { shootWith, sharp, blurAgain, blurLevel, blurHold } from "./lens.js";
 // Room builder sandbox: build a room like a game, then set up cameras and lights in it
 // and see each shot. A test before any of it goes into Studio.
@@ -76,10 +77,31 @@ const KINDS = {
   "clapperboard": ["Clapperboard", "", 0.28, 0.07, 0.24, 0.75, "#2b2937"],
   "globe": ["Globe", "", 0.2, 0.2, 0.28, 0.75, "#6f9bc4"],
   "speaker": ["Speaker", "speaker", 0.25, 0.25, 1.0, 0, "#2c2c34"],
+  // Things to film: what a review or a product video is about. Drawn in furniture.js.
+  "bicycle": ["Bicycle", "", 1.75, 0.55, 1.05, 0, "#ee8267"],
+  "motorbike": ["Motorbike", "", 2.1, 0.8, 1.15, 0, "#ee8267"],
+  "gorilla box": ["Gorilla Box", "", 0.62, 0.6, 1.15, 0, "#4834e1"],   // its real size, from the design
+  "pinball": ["Pinball machine", "", 0.61, 1.11, 1.66, 0, "#4834e1"],
+  // Prizes from the pinball machine: each is one of the game's own models, fetched only once it is won or in the room.
+  "golden banana": ["Golden banana", "prize-banana", 0.17, 0.08, 0.24, 0.75, "#ffd93d"],
+  "prize snail": ["Snail", "prize-snail", 0.09, 0.2, 0.12, 0.75, "#8bd36b"],
+  "prize drone": ["Drone", "prize-drone", 0.3, 0.24, 0.13, 0.75, "#9aa0b5"],
+  "prize raccoon": ["Raccoon", "prize-racc", 0.25, 0.25, 0.25, 0.75, "#8a8a99"],
+  "jungle palm": ["Jungle palm", "prize-palm", 1.45, 1.4, 1.6, 0, "#3fae5a"],
+  "car": ["Car", "", 4.2, 1.8, 1.45, 0, "#ee8267"],
+  "scooter": ["Electric scooter", "", 1.1, 0.45, 1.15, 0, "#5fb98a"],
+  "skateboard": ["Skateboard", "", 0.8, 0.22, 0.12, 0, "#d9a66c"],
+  "guitar": ["Guitar on a stand", "", 0.4, 0.36, 1.05, 0, "#f4c553"],
+  "console": ["Games console", "", 0.34, 0.26, 0.09, 0.75, "#f4ead9"],
+  "laptop": ["Laptop", "", 0.34, 0.24, 0.22, 0.75, "#55536a"],
+  "trainers": ["Trainers", "", 0.26, 0.3, 0.11, 0.75, "#ee8267"],
+  "phone": ["Phone on a stand", "", 0.08, 0.09, 0.16, 0.75, "#2b2937"],
   "floor lamp": ["Floor lamp", "lampRoundFloor", 0.35, 0.35, 1.6, 0, "#d9cfae"],
   "led strip": ["LED strip", "", 1.0, 0.03, 0.03, 0, "#a05bff"],
   "plant": ["Plant", "pottedPlant", 0.5, 0.5, 1.1, 0, "#4f8a55"],
   "rug": ["Rug", "rugRectangle", 2.0, 1.4, 0.02, 0, "#7a5f8f"],
+  // A named, coloured patch of floor: "Filming area", "Backstage" (Suhail, 1 Jan). Seen in the room, never in a camera's picture.
+  "area": ["Area", "", 2.5, 2.0, 0.01, 0, "#5fb98a"],
   "round rug": ["Round rug", "rugRound", 1.5, 1.5, 0.02, 0, "#7a5f8f"],
   "door": ["Door", "", 0.85, 0.06, 2.0, 0, "#b08d68"],
   "window": ["Window", "", 1.2, 0.06, 1.1, 0.9, "#9fd0e8"],
@@ -150,8 +172,10 @@ const hireSum = (keys) => keys.reduce((sum, k) => sum + HIRE[k][1], 0);
 // What the shop no longer has can't be picked.
 const KNOWN = new Map(Object.entries(HIRE).map(([k, h]) => [h[3], k])), IN_STOCK = new Set();
 const MORE = { 24: "Sound", 22: "Lenses", 152: "Stands and tripods", 168: "Gimbals and sliders", 23: "Flashes and more", 205: "Softboxes", 44: "Batteries and cards", 206: "Monitors", 150: "Action camera extras", 18: "Other cameras", 151: "Drones", 25: "Bags" };
-const MORE_ORDER = { "Lenses": 1, "Gimbals and sliders": 1, "Stands and tripods": 1, "Softboxes": 1, "Flashes and more": 1, "Monitors": 1, "Batteries and cards": 1, "Other cameras": 1, "Drones": 1, "Bags": 1, "Action camera extras": 1 };
+const MORE_ORDER = { "Lenses": 1, "Gimbals and sliders": 1, "Stands and tripods": 1, "Softboxes": 1, "Other cameras": 1, "Drones": 1, "Fog machines": 1 };
 const CASES = {};
+const NOT_PLACED = new Set(["Batteries and cards", "Monitors", "Bags", 5111, 5110, 4815, 4832, 3630, 4637, 4642, 3631, 4864, 5118, 3605, 4556]), ACTION_CAMS = new Set([4722, 4654]);
+const MORE_KEYS = Object.keys(MORE_ORDER).filter((k) => k !== "Lenses");   // lenses have a heading of their own (Suhail, 1 Jan)
 // The shop's names say everything. Here: what it is, in at most 40 letters, cut between words.
 function short(name) { const s = name.replace(/ \((?![AB]\))[^)]*\)/g, ""); return s.length <= 40 ? s : s.slice(0, 41).replace(/ [^ ]*$/, "").replace(/ (with|and|for|from)$/, ""); }
 for (const [id, name, rate, page, cats] of STOCK) {
@@ -159,7 +183,11 @@ for (const [id, name, rate, page, cats] of STOCK) {
   if (KNOWN.has(id)) HIRE[k][1] = rate; else HIRE[k] = [short(name), rate, page, id];
   IN_STOCK.add(k);
   if (SUPPORTS[k] || cats.includes(163) || HIRE_CAMS.includes(k) || HIRE_LIGHTS.includes(k)) continue;
-  const at = MORE[cats.find((c) => MORE[c])] || "Flashes and more";
+  let at = MORE[cats.find((c) => MORE[c])] || "Flashes and more";
+  // Only what you'd stand in the room (Suhail, 2 Jan: no batteries, action camera accessories, "the iPad, etc."; flashes wait for a flash section of their own).
+  if (NOT_PLACED.has(at) || NOT_PLACED.has(id)) continue;
+  if (at === "Action camera extras") { if (!ACTION_CAMS.has(id)) continue; at = "Other cameras"; }
+  if (at === "Flashes and more") at = "Fog machines";
   (CASES[at] ||= []).push(["block", short(name), { hire: k, w: 0.4, d: 0.28, h: 0.24, colour: "#4b4b57" }]);
 }
 // One of GORILLAGEAR's supports with nothing on it.
@@ -169,16 +197,19 @@ const stockCam = (k, label, more) => ["camera", label, { hire: k, ...more }], st
 const SHELF = [
   ["Cameras", [stockCam("a7iv", "Sony A7 IV"), stockCam("a7iii", "Sony A7 III"), stockCam("fx30", "Sony FX30"), stockCam("action5", "Osmo Action 5 Pro", { lens: 16, h: 1.2 }), stockCam("osmo360", "DJI Osmo 360", { lens: 12, h: 1.2 }), stockCam("x5", "Insta360 X5", { lens: 12, h: 1.2 }), ["camera", "Teleprompter", { prompter: true, lens: 50 }]],
     [["camera", "Camera"]]],
+  ["Lenses", CASES.Lenses || [], []],
   ["Lights", [stockLamp("rc100c", "RC 100C, any colour", { type: "softbox" }), stockLamp("rc100b", "RC 100B, white", { type: "softbox" }), stockLamp("mtpro", "MT Pro tube", { type: "tube", h: 0.17, power: 60 })],
     [["light", "Softbox", { type: "softbox" }], ["light", "Spotlight", { type: "cob" }], ["light", "Lantern", { type: "lantern" }], ["light", "LED panel", { type: "panel" }], ["light", "Tube light", { type: "tube", h: 0.17, power: 60 }], ["led strip"], ["floor lamp"], ["table lamp"]]],
   ["Stands and sliders", Object.keys(SUPPORTS).map((k) => ["support", { tribex: "TRIBEX II tripod", treeroot: "TreeRoot travel tripod", shark: "Shark Slider Nano II", rs4: "DJI RS 4 gimbal", boom: "Pixapro boom stand", ls285: "Soonpho boom stand", stand: "Soonpho 2 m stand", standA: "K&F 2 m stand, A", standB: "K&F 2 m stand, B", standC: "Soonpho carbon stand", stand220: "Neewer 2.2 m stand", stand300: "Ambitful 3 m stand" }[k], loose(k)]),
     [["support", "Tripod", { base: "tripod" }], ["support", "Light stand", { base: "stand", h: 1.7 }], ["support", "Boom stand", { base: "boom", h: 2 }], ["support", "Slider", { base: "none", slider: "any" }], ["support", "Gimbal", { base: "none", gimbal: "any" }]]],
   ["Sound", CASES.Sound || [], [["speaker"]]],
-  ["People", [], [["person", "Person"]]],
+  // A plain person to dress yourself, and ready-made ones (Suhail, 2 Jan): each is an outfit of the maker's, so "Change look" carries on from it.
+  ["People", [], [["person", "Person"], ["person", "Presenter", { look: "host", colour: "#f0d0b5", name: "Presenter" }], ["person", "Podcaster", { look: "podcast", colour: "#c68a63", name: "Podcaster" }], ["person", "Streamer", { look: "gamer", colour: "#e0a878", name: "Streamer" }], ["person", "Director", { look: "director", colour: "#8a5a3c", name: "Director" }], ["person", "Camera operator", { look: "camera", colour: "#f0d0b5", name: "Camera operator" }], ["person", "Sound recordist", { look: "sound", colour: "#4d3224", name: "Sound recordist" }], ["person", "Chef", { look: "chef", colour: "#e0a878", name: "Chef" }], ["person", "Yoga teacher", { look: "yoga", colour: "#c68a63", name: "Yoga teacher" }], ["person", "Gym-goer", { look: "gym", colour: "#8a5a3c", name: "Gym-goer" }], ["person", "Singer", { look: "singer", colour: "#f0d0b5", name: "Singer" }], ["person", "DJ", { look: "dj", colour: "#4d3224", name: "DJ" }], ["person", "Fashion model", { look: "model", colour: "#e0a878", name: "Fashion model" }], ["person", "Maker", { look: "maker", colour: "#c68a63", name: "Maker" }], ["person", "Superhero", { look: "hero", colour: "#8b6cf0", name: "Superhero" }], ["person", "Astronaut", { look: "space", colour: "#d9d6e6", name: "Astronaut" }]]],
   ["Furniture", [], [["sofa"], ["corner sofa"], ["armchair"], ["chair"], ["desk chair"], ["bed"], ["desk"], ["corner desk"], ["table"], ["coffee table"], ["round table"], ["bedside"], ["shelving"], ["shelves"], ["cabinet"], ["tv unit"]]],
-  ["Decor", [], [["tv"], ["monitor"], ["keyboard"], ["small plant"], ["plant"], ["books"], ["rug"], ["round rug"], ["block", "Stage", { w: 3, d: 2, h: 0.4 }], ["block"]]],
-  ["Collectibles", [], [["trophy"], ["rubber duck"], ["toy robot"], ["cactus"], ["bananas"], ["clapperboard"], ["globe"]]],
-  ["More kit", Object.keys(MORE_ORDER).flatMap((k) => CASES[k] || []), []],
+  ["Decor", [], [["gorilla box"], ["pinball"], ["tv"], ["monitor"], ["keyboard"], ["small plant"], ["plant"], ["books"], ["rug"], ["round rug"], ["area"], ["block", "Stage", { w: 3, d: 2, h: 0.4 }], ["block"]]],
+  ["Props", [], [["car"], ["motorbike"], ["bicycle"], ["scooter"], ["skateboard"], ["guitar"], ["console"], ["laptop"], ["trainers"], ["phone"]]],
+  ["Collectibles", [], [["trophy"], ["rubber duck"], ["toy robot"], ["cactus"], ["bananas"], ["clapperboard"], ["globe"], ["golden banana"], ["prize snail"], ["prize drone"], ["prize raccoon"], ["jungle palm"]]],
+  ["More kit", MORE_KEYS.flatMap((k) => CASES[k] || []), []],
 ];
 const GEAR = { camera: true, light: true };
 const COLLECT = ["trophy", "rubber duck", "toy robot", "cactus", "bananas", "clapperboard", "globe"];
@@ -344,6 +375,8 @@ function piece(kind, more = {}) {
     p.reach = round(num(more.reach, 0.3, 2.5, 1.2));
     rigged(p, more);
   }
+  // A Gorilla Box kept before its real measurements were known (0.8 x 0.6 x 1.9 m, a guess) takes its true size.
+  if (kind === "gorilla box" && p.w === 0.8 && p.h === 1.9) { p.w = 0.62; p.d = 0.6; p.h = 1.15; }
   if (kind === "person") {
     { const l = cleanLook(more.look); if (l) p.look = l; }   // what they wear: a ready-made outfit by id, a look from the maker, or nothing
     if (ACTS.includes(more.act) || more.act === "none") p.act = more.act;   // what they are doing, when it isn't left to what they stand at
@@ -351,7 +384,8 @@ function piece(kind, more = {}) {
     // Sitting needs a seat. Without one a person stands, unless somebody sat them there on purpose (`perch`).
     p.perch = more.perch === true && !p.sat;
     // Knocked over, and which way they fell (degrees round the room, from the furniture that did it).
-    p.down = more.down === true && !p.sat;
+    p.lying = more.lying === true && p.sat > 0;   // in bed: down on purpose, on the mattress
+    p.down = more.down === true && (!p.sat || p.lying);
     p.fall = num(more.fall, 0, 360, 0);
     p.pose = more.pose === "sit" && (p.sat || p.perch) && !p.down ? "sit" : "stand";
     // Who or what they keep looking at, if anything.
@@ -436,15 +470,17 @@ const footOf = (p) => { const a = rad(p.swing); return { x: p.x - Math.cos(a) * 
 // stands on top of it, and so do the seats.
 const STAGE = /\b(stage|riser|platform)\b/i;
 const stageOf = (q) => q.kind === "block" && STAGE.test(q.name) && q.z < 0.1 && q.h <= 1.3;
+// Flat on the floor and walked over: rugs, and the named areas marked on it.
+const floored = (p) => p.kind.endsWith("rug") || p.kind === "area";
 const floorAt = (x, y) => Math.max(0, ...state.pieces.filter((q) => stageOf(q) && over(q, x, y)).map((q) => q.z + q.h));
 function onStage() {
   const any = state.pieces.some(stageOf);
   for (const p of state.pieces) {
-    if (free(p) ? !grounded(p) : !any || !isSeat(p) || p.file) continue;
+    if (p.lying || (free(p) ? !grounded(p) : !any || !isSeat(p) || p.file)) continue;
     const f = standsAt(p); p.z = round(floorAt(f.x, f.y));
   }
 }
-const solid = (q) => !stageOf(q) && !free(q) && !onWall(q) && !q.kind.endsWith("rug") && !q.rests && q.z < 0.4 && q.h > 0.15;
+const solid = (q) => !stageOf(q) && !free(q) && !onWall(q) && !floored(q) && !q.rests && q.z < 0.4 && q.h > 0.15;
 // Whether a camera, light or person stands on the floor at all, where its foot is, and how much floor it needs.
 const grounded = (p) => p.kind === "person" || ((!!GEAR[p.kind] || p.kind === "support") && p.base !== "ceiling" && p.base !== "none");
 const standsAt = (p) => (onBoom(p) ? footOf(p) : { x: p.x, y: p.y });
@@ -487,7 +523,7 @@ function knock(p, a) {
   let way = a;
   for (const turn of [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5, 6]) { if (clear(a + turn * Math.PI / 6)) { way = a + turn * Math.PI / 6; break; } }
   p.down = true; p.fall = ((Math.round(deg(way)) % 360) + 360) % 360;
-  p.pose = "stand"; p.sat = 0; p.perch = false;
+  p.pose = "stand"; p.sat = 0; p.perch = false; p.lying = false;
   sfx("good-thunk", 0.9); sfx("low-bubble-pop", 0.6, 0.12, 0.7);
   award("tumble");
   tip("down", `${p.name} has gone over. Click them, or pick them up, and they stand again.`);
@@ -495,6 +531,18 @@ function knock(p, a) {
 function getUp(p) {
   if (!p.down) return;
   p.down = false;
+  if (p.lying) {
+    // Out of bed: on their feet beside it, on the side they were nearer.
+    const q = byId(p.sat), on = q && spotsOn(q, p);
+    p.lying = false; p.sat = 0;
+    if (on?.bed) {
+      const t = rad(q.turn), c = Math.cos(t), s = Math.sin(t), me = on.spots.find((o) => o.i === (p.spot || 0)) || on.spots[0];
+      const b = me.b >= (on.b0 + on.b1) / 2 ? on.b1 + 0.4 : on.b0 - 0.4, a = on.feet - 0.5, lx = on.f[0] * a + on.side[0] * b, ly = on.f[1] * a + on.side[1] * b;
+      p.x = round(num(q.x + lx * c - ly * s, 0.2, state.room.w - 0.2, p.x)); p.y = round(num(q.y + lx * s + ly * c, 0.2, state.room.d - 0.2, p.y));
+    }
+    p.z = round(floorAt(p.x, p.y));
+    bump(p, true);
+  }
   sfx("slide-whistle-up", 0.4, 0, 1.3);
   mark(); draw();
 }
@@ -677,6 +725,7 @@ function start3d() {
     if (SHOOT) { if (now - lastDrawn < 45) return; lastDrawn = now; }   // it shares the machine with the real cameras' pictures
     cast(now); crowdFrame();
     glide(now);
+    boxShow(now); pinFrame(now);
     if (keepUp(now)) size();
     pad(now);
     for (const p of state.pieces) {
@@ -693,7 +742,7 @@ function start3d() {
     for (const b of three.boxes || []) b.update();
     
     const back = state.check ? whitened() : null;
-    paint(); if (!(SHOOT && state.view === "cam")) sixteen(three.renderer, state.check || 0);
+    if (!pinOn) { paint(); if (!(SHOOT && state.view === "cam")) sixteen(three.renderer, state.check || 0); }
     back?.();
     labels();
     if (SHOOT) hook.after?.();
@@ -825,7 +874,8 @@ function seeFrom() {
   c.position.set(mid.x + sa * ce * FAR_OFF, mid.y + se * FAR_OFF, mid.z + ca * ce * FAR_OFF);
   // The view slides only as far as zooming in has cut off, so the room never leaves the screen.
   let half = EYE.half;
-  const pan = state.pan, most = half * Math.max(0, 1 - 1 / state.zoom);
+  // Zoomed out it slides too (Suhail, 1 Jan: "When you're zoomed out, you can't really move the room around"), but never right off the screen.
+  const pan = state.pan, most = half * Math.max(0.85, 1 - 1 / state.zoom);
   pan.x = num(pan.x, -most * aspect, most * aspect, 0); pan.y = num(pan.y, -most, most, 0);
   half /= state.zoom;
   c.left = -half * aspect + pan.x; c.right = half * aspect + pan.x; c.top = half + pan.y; c.bottom = -half + pan.y;
@@ -982,12 +1032,19 @@ function cut(n) {
 }
 
 function loadModels() {
-  const files = [...new Set(Object.values(KINDS).map((k) => k[1]).filter(Boolean))];
-  const loader = new GLTFLoader();
+  const files = [...new Set(Object.values(KINDS).map((k) => k[1]).filter(Boolean))].filter((f) => !f.startsWith("prize-"));
   let left = files.length;
-  const done = () => { if (--left === 0) { draw(); shelf(); } };
-  for (const f of files) {
-    loader.load(`models/${f}.glb`, (g) => {
+  const done = () => { if (--left === 0) { draw(); shelf(); prizeModels(); } };
+  for (const f of files) loadModel(f, done);
+}
+const asked = new Set();
+function loadModel(f, done) {
+  if (asked.has(f)) return; asked.add(f);
+  const loader = new GLTFLoader();
+  {
+    // A prize is a model with a picture on it, kept as a file of its own beside it: a picture inside the model would have
+    // to be read through a blob: address, which Studio's rules refuse.
+    loader.load(f.startsWith("prize-") ? `models/${f}.gltf` : `models/${f}.glb`, (g) => {
       // The kit's models are flat-coloured and unlit: give them a surface that takes light.
       g.scene.traverse((o) => {
         if (!o.isMesh) return;
@@ -1323,6 +1380,19 @@ function micOn(p, g) {
   if (p.kind === "camera" && micSet(byId(p.rx)) && g.userData.head) { const m = new THREE.Group(); m.position.set(-0.07, 0.15, -0.04); box(0.06, 0.075, 0.035, MIC_DARK, 0, 0, 0, m); box(0.03, 0.02, 0.004, MIC_RED, 0, 0.012, 0.02, m); g.userData.head.add(m); }
   return g;
 }
+// An area: a see-through patch in its colour with a line round it, for the room view only (layer 1), and an unseen
+// sheet that takes the clicks. Its name is written over it by sizes().
+function areaShape(p) {
+  const g = new THREE.Group(), c = new THREE.Color(p.colour), flatly = (m) => { m.rotation.x = -Math.PI / 2; m.position.y = 0.03; m.userData.plain = m.userData.glow = m.userData.area = true; g.add(m); return m; };
+  flatly(new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d), new THREE.MeshBasicMaterial({ visible: false })));
+  const tint = flatly(new THREE.Mesh(new THREE.PlaneGeometry(p.w, p.d), new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: 0.34, depthWrite: false })));
+  tint.layers.set(1); tint.raycast = () => {}; tint.renderOrder = 1;
+  for (const inset of [0, 0.04]) {
+    const w = p.w / 2 - inset, d = p.d / 2 - inset, line = flatly(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-w, -d], [w, -d], [w, d], [-w, d]].map(([x, y]) => new THREE.Vector3(x, y, 0))), new THREE.LineBasicMaterial({ color: c })));
+    line.layers.set(1); line.raycast = () => {}; line.renderOrder = 2;
+  }
+  return g;
+}
 function shape(p) { return p.mic || p.rx ? micOn(p, shapeBare(p)) : shapeBare(p); }
 function shapeBare(p) {
   if (p.kind === "person") return person(p);
@@ -1337,6 +1407,8 @@ function shapeBare(p) {
   }
   if (GEAR[p.kind] || p.kind === "support") return gearShape(p, state.room.h - p.z, p.kind === "light" ? glow(p) : "");
   if (p.kind === "shelving") return shelving(p);
+  if (p.kind === "area") return areaShape(p);
+  if (p.kind === "pinball") return pinShape(p);
   if (p.kind === "led strip") return glowing(new THREE.Mesh(new THREE.BoxGeometry(p.w, p.h, p.d), new THREE.MeshBasicMaterial({ color: p.on ? shine(p.colour, p.power) : "#3a3848" })), 0, p.h / 2, 0);
   const file = p.file || KINDS[p.kind][1], round = curved(p);
   if (round || (file && models[file])) {
@@ -1403,7 +1475,7 @@ function lampGlow(p, g, body) {
 }
 const kit = (p) => !free(p) && !curved(p) && !!(p.file ? models[p.file] : models[KINDS[p.kind][1]]);
 // Whether a piece's colour shows: a model from the kit keeps its own colours.
-const tinted = (p) => p.kind === "light" || p.kind.endsWith("rug") || (p.kind === "person" && $("person").value !== "wooden") || (!free(p) && !kit(p) && !curved(p));
+const tinted = (p) => p.kind === "light" || floored(p) || (p.kind === "person" && $("person").value !== "wooden") || (!free(p) && !kit(p) && !curved(p));
 
 // Each piece gets materials of its own, so one piece can fade without the others.
 function own(g) {
@@ -1435,7 +1507,7 @@ function build(p) {
   const g = new THREE.Group(), body = outlined(shape(p));
   g.add(body);
   g.userData.body = body;
-  if (p.kind !== "window" && p.kind !== "door" && p.kind !== "led strip" && !p.kind.endsWith("rug")) { const wide = p.kind === "person" ? 0.42 : p.kind === "camera" || p.kind === "light" || p.kind === "support" ? 0.7 : 0; g.add(g.userData.mark = blot(wide || p.w, wide || p.d)); }
+  if (p.kind !== "window" && p.kind !== "door" && p.kind !== "led strip" && !floored(p)) { const wide = p.kind === "person" ? 0.42 : p.kind === "camera" || p.kind === "light" || p.kind === "support" ? 0.7 : 0; g.add(g.userData.mark = blot(wide || p.w, wide || p.d)); }
   g.userData.mine = !kit(p) && !body.userData.actor && !body.userData.kit;   // its shapes were made for it alone, so they go when it goes
   body.traverse((o) => { if (o.isMesh) { o.castShadow = p.kind !== "window" && !o.userData.glow; o.receiveShadow = !o.userData.glow; } });
   if (GEAR[p.kind]) {
@@ -1450,6 +1522,7 @@ function build(p) {
     if ($("aims").checked && (p.kind === "camera" || p.on)) g.add(g.userData.reach = reach(p));
   } else if (p.kind === "person") { g.userData.rig = body.userData.rig; g.userData.actor = body.userData.actor; }
   else { if (isLamp(p)) lampGlow(p, g, body); own(g); g.userData.boom = body.userData.boom; if (ledShines(p)) ledLight(p, g); }
+  if (p.kind === "pinball") pinInto(g, p);   // after own(): the machine keeps its own materials, which it repaints as it goes
   return g;
 }
 function drop(g) {
@@ -1620,6 +1693,29 @@ function snap(p) {
   p.y = round(to(p.y, fd / 2, state.room.d));
 }
 
+// Furniture that lives against a wall (Suhail, 2 Jan): moved close to one, it turns to face into the room and sits flat
+// against it. Turned by hand, it is left as the person put it.
+const WALLY = new Set(["shelves", "shelving", "cabinet", "tv unit", "gorilla box", "pinball"]), byHand = new WeakSet();
+function hugWall(p) {
+  if (!WALLY.has(p.kind) || byHand.has(p) || p.rests || p.fixed || p.z > 0.02) return false;
+  const { w, d } = state.room, o = state.room.outline || [[0, 0], [w, 0], [w, d], [0, d]];
+  let best = null;
+  o.forEach(([ax, ay], i) => {
+    const [bx, by] = o[(i + 1) % o.length], len = Math.hypot(bx - ax, by - ay);
+    if (len < Math.min(p.w, 0.6)) return;
+    const ux = (bx - ax) / len, uy = (by - ay) / len, half = Math.min(p.w / 2, len / 2);
+    const t = Math.min(Math.max((p.x - ax) * ux + (p.y - ay) * uy, half), len - half), x = ax + ux * t, y = ay + uy * t, far = Math.hypot(p.x - x, p.y - y);
+    if (!best || far < best.far) best = { far, x, y, ux, uy };
+  });
+  if (!best || best.far > p.d / 2 + 0.35) return false;
+  // Which way is into the room: the side of the wall that has floor.
+  let nx = -best.uy, ny = best.ux;
+  if (!inRoom(best.x + nx * 0.05, best.y + ny * 0.05)) { nx = -nx; ny = -ny; }
+  const gap = p.d / 2 + 0.03;
+  p.turn = ((Math.round(Math.atan2(-nx, ny) * 180 / Math.PI) % 360) + 360) % 360;
+  p.x = round(best.x + nx * gap); p.y = round(best.y + ny * gap);
+  return true;
+}
 function walls() {
   // Things go down in 10 cm steps by default (Suhail, 31 Dec), but squares that small would swim on the floor, so the
   // drawn ones stay half a metre: every fifth step.
@@ -1653,8 +1749,18 @@ function walls() {
   const mine = state.room.walls || {};
   let box, floor, ceiling;
   if (plan) {
-    box = new THREE.Mesh(new THREE.ExtrudeGeometry(plan, { depth: h, bevelEnabled: false }), [none, typeof mine.back === "string" ? painted(mine.back) : wall]);
-    box.rotation.x = Math.PI / 2; box.position.y = h;
+    // One upright panel for each wall, facing out like a box's sides, in the colour of the side it faces: back, left, right or front.
+    const pos = [], nor = [], uv = [], geo = new THREE.BufferGeometry(), sides = ["back", "left", "right", "front"], mats = sides.map((k) => painted(mine[k]));
+    let area = 0; outline.forEach(([x, y], i) => { const [nx, ny] = outline[(i + 1) % outline.length]; area += x * ny - nx * y; });
+    outline.forEach((p, i) => {
+      const q = outline[(i + 1) % outline.length], [a, b2] = area > 0 ? [q, p] : [p, q], ex = b2[0] - a[0], ey = b2[1] - a[1], len = Math.hypot(ex, ey) || 1, nx = -ey / len, nz = ex / len;
+      pos.push(a[0], 0, a[1], b2[0], 0, b2[1], b2[0], h, b2[1], a[0], 0, a[1], b2[0], h, b2[1], a[0], h, a[1]);
+      for (let k = 0; k < 6; k++) nor.push(nx, 0, nz);
+      uv.push(0, 0, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1);
+      geo.addGroup(i * 6, 6, Math.abs(nz) >= Math.abs(nx) ? (nz < 0 ? 0 : 3) : nx < 0 ? 1 : 2);
+    });
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    box = new THREE.Mesh(geo, mats);
     floor = new THREE.Mesh(new THREE.ShapeGeometry(plan), ground);
     floor.rotation.x = Math.PI / 2;
     // The ceiling faces down, so only a camera inside the room ever sees it.
@@ -1738,12 +1844,15 @@ function draw() {
 
 // ---------- drawing a frame ----------
 
+// The kit menu lies over the bottom of the room when it is open (Suhail, 1 Jan: menus are overlays you bring out). What sits
+// along the bottom of the room, the row of cameras, the chosen piece's bar and the little picture, moves up clear of it.
+function lift() { const s = $("shelf"); return document.body.classList.contains("no-shelf") || document.body.classList.contains("dressing") || !s ? 0 : s.offsetHeight + 8; }
 // The small picture in the corner, and the camera's shot when you look through it, in the canvas's own pixels.
 function rects() {
   const c = three.renderer.domElement, W = c.width, H = c.height, v = $("view"), sx = (v.clientWidth || W) / W, sy = (v.clientHeight || H) / H;
   const iw = Math.round(num(v.clientWidth * 0.3, 150, 380, 240) / sx), ih = Math.round(iw * 9 / 16), m = Math.round(10 / sx);
   const sw = Math.min(W, Math.round(H * 16 / 9)), sh = Math.min(H, Math.round(sw * 9 / 16));
-  return { W, H, sx, sy, inset: { x: W - m - iw, y: m, w: iw, h: ih }, shot: { x: (W - sw) >> 1, y: (H - sh) >> 1, w: sw, h: sh } };
+  return { W, H, sx, sy, inset: { x: W - m - iw, y: m + Math.round(lift() / sy), w: iw, h: ih }, shot: { x: (W - sw) >> 1, y: (H - sh) >> 1, w: sw, h: sh } };
 }
 // Where something drawn over the room is, in the view's own pixels, and whether two of them touch.
 const boxOf = (el) => { if (!el || el.hidden) return null; const a = el.getBoundingClientRect(), v = $("view").getBoundingClientRect(); return a.width ? { l: a.left - v.left, t: a.top - v.top, r: a.right - v.left, b: a.bottom - v.top } : null; };
@@ -1875,7 +1984,61 @@ function sharpSays(p, far) {
   return b === Infinity ? `In focus from ${a.toFixed(1)} m on.` : `In focus from ${a.toFixed(2)} to ${b.toFixed(2)} m.`;
 }
 
+// The room's width and depth, written on the two floor edges nearest you. Double-click one to type a new size.
+const _edge = new THREE.Vector3();
+function sizes() {
+  cornersShow();
+  for (const b of document.querySelectorAll("#locks-top [data-lock]")) { const on = $(b.dataset.lock).checked; if ((b.getAttribute("aria-pressed") === "true") !== on) b.setAttribute("aria-pressed", String(on)); }
+  $("chips").classList.toggle("away", state.view === "cam" || !!dressing);
+  const v = $("view"), hide = SHOOT || !three || state.view === "cam" || dressing || state.outline || state.shaping || !!state.carry, shaped = !!state.room.outline;
+  // Each area's name, over its middle.
+  const zones = $("zones"), areas = hide && !state.room.outline && !state.outline || SHOOT || state.view === "cam" || dressing ? [] : state.pieces.filter((p) => p.kind === "area");
+  while (zones.children.length > areas.length) zones.lastChild.remove();
+  while (zones.children.length < areas.length) zones.append(document.createElement("span"));
+  areas.forEach((p, i) => {
+    const e = zones.children[i]; _edge.set(p.x, 0.03, p.y).project(three.camera);
+    if (e.textContent !== p.name) e.textContent = p.name;
+    if (e.dataset.c !== p.colour) { e.dataset.c = p.colour; e.style.borderColor = p.colour; }
+    e.style.transform = `translate(${Math.round((_edge.x + 1) / 2 * v.clientWidth)}px, ${Math.round((1 - _edge.y) / 2 * v.clientHeight)}px) translate(-50%, -50%)`;
+  });
+  // The room's sizes sit by the corner nearest you, one on each edge that meets there, and the height on the far corner's
+  // upright. Each has a − and a +, and the side it changes lights up while the pointer is over it (Suhail, 1 Jan).
+  const { w, d, h } = state.room, px = (x, y, z) => { _edge.set(x, y, z).project(three.camera); return [(_edge.x + 1) / 2 * v.clientWidth, (1 - _edge.y) / 2 * v.clientHeight]; };
+  let near = null, far = null;
+  if (!hide) for (const c of state.room.outline || [[0, 0], [w, 0], [w, d], [0, d]]) { const at = px(c[0], 0, c[1]); if (!near || at[1] > near.at[1]) near = { c, at }; if (!far || at[1] < far.at[1]) far = { c, at }; }
+  const mid = hide ? null : px(w / 2, 0, d / 2);
+  // A room with a shape of its own has too many walls for two numbers: one button there opens the shaper instead.
+  const shaper = $("dim-s");
+  if (hide || !shaped) shaper.hidden = true;
+  else { const ox = near.at[0] - mid[0], oy = near.at[1] - mid[1], off = Math.hypot(ox, oy) || 1, x = near.at[0] + ox / off * 34, y = near.at[1] + oy / off * 34; shaper.hidden = x < 60 || y < 70 || x > v.clientWidth - 60 || y > v.clientHeight - 16; shaper.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`; }
+  for (const [id, key] of [["dim-w", "w"], ["dim-d", "d"], ["dim-h", "h"]]) {
+    const b = $(id); if (!b) continue;
+    if (hide || (shaped && key !== "h")) { b.hidden = true; continue; }
+    let x, y, ends;
+    if (key === "h") { ends = [[far.c[0], 0, far.c[1]], [far.c[0], h, far.c[1]]]; [x, y] = px(far.c[0], h * 0.5, far.c[1]); b.hidden = state.view === "top" || x < 60 || y < 70 || x > v.clientWidth - 60 || y > v.clientHeight - 20; }
+    else {
+      const [cx, cy] = near.c, along = 0.24;
+      ends = key === "w" ? [[0, 0.02, cy], [w, 0.02, cy]] : [[cx, 0.02, 0], [cx, 0.02, d]];
+      const at = key === "w" ? px(cx + (cx ? -1 : 1) * w * along, 0, cy) : px(cx, 0, cy + (cy ? -1 : 1) * d * along);
+      // Pushed a little away from the middle of the floor, so it sits just outside the edge.
+      const ox = at[0] - mid[0], oy = at[1] - mid[1], off = Math.hypot(ox, oy) || 1;
+      x = at[0] + ox / off * 30; y = at[1] + oy / off * 30;
+      b.hidden = Math.hypot(near.at[0] - far.at[0], near.at[1] - far.at[1]) < 8 || x < 60 || y < 70 || x > v.clientWidth - 60 || y > v.clientHeight - 16;
+    }
+    // Never on top of the chosen piece's bar, its settings, the row of cameras or the little picture: those come first.
+    if (!b.hidden) { const vr = v.getBoundingClientRect(); for (const id of ["tools", "pulls", "cams", "shot"]) { const o = $(id); if (!o || o.hidden || !o.offsetParent) continue; const r = o.getBoundingClientRect(); if (x + vr.left > r.left - 70 && x + vr.left < r.right + 70 && y + vr.top > r.top - 22 && y + vr.top < r.bottom + 22) { b.hidden = true; break; } } }
+    b.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`;
+    const val = b.querySelector(".val");
+    if (!b.classList.contains("typing")) { const t = `${state.room[key]} m`; if (val.textContent !== t) val.textContent = t; }
+    if (state.dimOver === key && !b.hidden) {
+      if (!three.dimLine) { const l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: "#ffd93d", depthTest: false })); l.layers.set(1); l.renderOrder = 6; l.raycast = () => {}; l.frustumCulled = false; three.scene.add(l); three.dimLine = l; }
+      const pos = three.dimLine.geometry.attributes.position; pos.setXYZ(0, ...ends[0]); pos.setXYZ(1, ...ends[1]); pos.needsUpdate = true;
+    }
+  }
+  if (three?.dimLine) three.dimLine.visible = !hide && !!state.dimOver && !$(`dim-${state.dimOver}`)?.hidden;
+}
 function labels() {
+  sizes();
   // Looking through a camera or a light, that one is the chosen piece, so its bar is in the same place there too.
   if (state.view === "cam" && !state.carry) { const air = onAir(); if (air && chosen() !== air) { state.sel = state.pieces.indexOf(air); state.more.clear(); info(); list(); } }
   const el = $("labels"), c = state.carry || (SHOOT && state.view === "cam") ? null : chosen(), tools = $("tools"), v = $("view");   // on a shoot, shoot.js has its own buttons for looking through
@@ -1888,7 +2051,7 @@ function labels() {
     let tx = v.clientWidth / 2;
     if (shot && tx + tw / 2 > shot.l - 10) tx = shot.l - 10 - tw / 2;
     tx = Math.max(tw / 2 + 6, tx);
-    const ty = v.clientHeight - 12 - (row && row.r > tx - tw / 2 - 6 ? row.b - row.t + 8 : 0);
+    const ty = v.clientHeight - 12 - lift() - (row && row.r > tx - tw / 2 - 6 ? row.b - row.t + 8 : 0);
     tools.style.left = `${tx}px`;
     tools.style.top = `${ty}px`;
     const many = picked(), several = many.length > 1;
@@ -1921,6 +2084,8 @@ function labels() {
     if ($("t-off").hidden !== held_) $("t-off").hidden = held_;
     const fills = !dressable(c) || several || dressing === c.id || state.view === "cam";
     if ($("t-dress").hidden !== fills) $("t-dress").hidden = fills;
+    const plays = c.kind !== "pinball" || several || SHOOT || state.view === "cam";
+    if ($("t-play").hidden !== plays) $("t-play").hidden = plays;
     if ($("t-rig").hidden !== (!GEAR[c.kind] || stuck)) $("t-rig").hidden = !GEAR[c.kind] || stuck;
     const slides = c.kind === "camera" && c.mount === "slider" && !several, running = state.runs.has(c.id);
     if ($("t-part").hidden !== (!slides || stuck)) $("t-part").hidden = !slides || stuck;
@@ -2088,6 +2253,7 @@ function pointed(p, q) {
 function drag(canvas) {
   const at = new THREE.Vector2(), hit = new THREE.Vector3(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pick = new THREE.Raycaster();
   let held = null;   // a piece being moved: { p, dx, dy, moved }
+  let zone = null;   // an area being dragged out on the floor: { p, x, y }
   let grab = null;   // the room being spun or slid, or a camera being worked: { x, y, moved, mode }
   let pinch = null;  // two fingers: { d, x, y }
   let wheeled = 0;
@@ -2119,7 +2285,7 @@ function drag(canvas) {
   // Anything under the pointer that a camera or light could point at: locked furniture too, but not the rug you click the floor through.
   const target = (e, not) => {
     aim(e);
-    const can = state.pieces.filter((p) => p !== not && (micSet(not) ? takesMic(not, p) : not?.kind === "person" ? !p.kind.endsWith("rug") : lockable(p) || p.id === not?.at)).map((p) => three.nodes.get(p.id)).filter((g) => g && g.visible && !g.userData.faded);
+    const can = state.pieces.filter((p) => p !== not && (micSet(not) ? takesMic(not, p) : not?.kind === "person" ? !floored(p) : lockable(p) || p.id === not?.at)).map((p) => three.nodes.get(p.id)).filter((g) => g && g.visible && !g.userData.faded);
     const found = pick.intersectObjects(can, true).find((f) => f.object.isMesh);
     if (!found) return null;
     let o = found.object;
@@ -2133,7 +2299,7 @@ function drag(canvas) {
     if (!c || fixed(c) || !r.width || e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return null;
     at.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
     pick.setFromCamera(at, three.eye);
-    const all = state.pieces.filter((q) => q !== c && !q.kind.endsWith("rug")).map((q) => three.nodes.get(q.id)).filter((g) => g && g.visible);
+    const all = state.pieces.filter((q) => q !== c && !floored(q)).map((q) => three.nodes.get(q.id)).filter((g) => g && g.visible);
     const found = pick.intersectObjects(all, true).find((f) => f.object.isMesh);
     if (!found) return null;
     let o = found.object;
@@ -2184,6 +2350,17 @@ function drag(canvas) {
     const stuck = () => { const b = kit && blocker(p); return !!b && b !== inIt; };
     p.x = round(num(x, Math.min(lo("ox"), hi("ox", w)), Math.max(lo("ox"), hi("ox", w)), p.x)); p.y = round(num(y, Math.min(lo("oy"), hi("oy", d)), Math.max(lo("oy"), hi("oy", d)), p.y));
     snap(p);
+    if (!others.length) hugWall(p);
+    // A room that isn't a plain box: its walls stop things too, and a thing slides along them.
+    if (state.room.outline && !onWall(p) && !p.rests && !p.fixed) {
+      // Its middle and its four corners all have to be over the floor. Kit on thin legs and people go by their middle.
+      const thin = free(p), t = rad(p.turn || 0), cs = Math.cos(t), sn = Math.sin(t), hw = Math.max(0, p.w / 2 - 0.03), hd = Math.max(0, p.d / 2 - 0.03);
+      const fits = (x, y) => inRoom(x, y) && (thin || [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].every(([a, b]) => inRoom(x + a * cs - b * sn, y + a * sn + b * cs)));
+      if (!fits(p.x, p.y) && fits(ox, oy)) {
+        const nx = p.x, ny = p.y;
+        if (fits(nx, oy)) p.y = oy; else if (fits(ox, ny)) p.x = ox; else { p.x = ox; p.y = oy; }
+      }
+    }
     if (stuck()) {
       const ny = p.y;
       p.y = oy;
@@ -2315,12 +2492,20 @@ function drag(canvas) {
   foot.addEventListener("pointerup", footDown);
   foot.addEventListener("pointercancel", footDown);
   canvas.addEventListener("pointerdown", (e) => {
+    // A finger or pen whose lifting was never heard must not turn the mouse's next press into a pinch, which moves nothing.
+    if (e.pointerType === "mouse") fingers.clear();
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     canvas.setPointerCapture(e.pointerId);
     if (fingers.size === 2) { if (held) { held = null; state.held = state.hand = 0; ring(null); } grab = null; pinch = two(); return; }
     if (state.view === "cam") { grab = { x: e.clientX, y: e.clientY, moved: false, mode: "work" }; return; }
     if (e.button === 1 || e.button === 2) { grab = { x: e.clientX, y: e.clientY, moved: true, mode: "slide" }; return; }
     if (state.aiming) { choose(e); return; }
+    if (state.marking) {
+      const h = aim(e); if (!h) return;
+      const p = adopt(piece("area", { x: round(h.x), y: round(h.z), w: 0.1, d: 0.1, name: fresh("area") }));
+      state.pieces.push(p); state.sel = state.pieces.length - 1; state.more.clear();
+      zone = { p, x: h.x, y: h.z }; draw(); return;
+    }
     if (state.carry) { land(chosen()); return; }
     const p = under(e);
     if (!p) { grab = { x: e.clientX, y: e.clientY, moved: false, mode: state.view === "angle" ? "spin" : "slide" }; return; }
@@ -2343,6 +2528,12 @@ function drag(canvas) {
   canvas.addEventListener("pointermove", (e) => {
     const f = fingers.get(e.pointerId);
     if (f) { f.x = e.clientX; f.y = e.clientY; }
+    if (zone) {
+      const h = aim(e); if (!h) return;
+      const { w, d } = state.room, x = num(h.x, 0, w, zone.x), y = num(h.z, 0, d, zone.y), p = zone.p;
+      p.turn = 0; p.w = round(Math.max(0.1, Math.abs(x - zone.x))); p.d = round(Math.max(0.1, Math.abs(y - zone.y))); p.x = round((x + zone.x) / 2); p.y = round((y + zone.y) / 2);
+      draw(); return;
+    }
     if (pinch && fingers.size === 2) {
       const now = two();
       if (state.view === "cam") { if (pinch.d > 0 && Math.abs(now.d / pinch.d - 1) > 0.02) lens(now.d / pinch.d); else return; }
@@ -2384,6 +2575,15 @@ function drag(canvas) {
   const letGo = (e) => {
     fingers.delete(e.pointerId);
     if (fingers.size < 2) pinch = null;
+    if (zone) {
+      const p = zone.p; zone = null; marking(false);
+      // A click with no drag gives an area of the usual size, there.
+      if (p.w < 0.3 || p.d < 0.3) { p.w = 2.5; p.d = 2; }
+      sfx("book-put-down"); mark(); draw();
+      tell(`${p.name} is marked. Type a name for it, and pick its colour under Room.`, 5000);
+      setTimeout(rename, 60);
+      return;
+    }
     if (grab) {
       // A click on the empty floor, with no drag, lets go of the chosen piece.
       if (grab.mode === "work") { if (grab.moved) mark(); else lockOn(e); }
@@ -2403,6 +2603,9 @@ function drag(canvas) {
   };
   canvas.addEventListener("pointerup", letGo);
   canvas.addEventListener("pointercancel", letGo);
+  canvas.addEventListener("lostpointercapture", (e) => { if (fingers.has(e.pointerId)) letGo(e); });
+  // The middle button slides the view: it must not start the browser's own scrolling instead.
+  canvas.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
   canvas.addEventListener("dblclick", (e) => { if (!SHOOT && state.view !== "cam" && chosen() && under(e) === chosen()) rename(); });
   canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   // How much one wheel event zooms: a notch of a mouse wheel is a full step, and a trackpad, which sends many small
@@ -2446,6 +2649,7 @@ function quiet(now) {
   if (now === hush) return;
   hush = now;
   try { if (sound) { if (now) sound.suspend(); else sound.resume(); } } catch (e) { /* no sound here */ }
+  if (now && pinOn) pinLeave();   // nothing is heard in a take, the machine included
   if (now && $("music").checked) { $("music").checked = false; tell("Studio is reading or recording, so the radio is off and the room is silent.", 5000); }
   music();
 }
@@ -2464,11 +2668,14 @@ async function listen() {
 const RADIO = "Gorilla FM";
 const FREE = [["a-place-i-call-home", "A Place I Call Home"], ["casual-afternoon", "Casual Afternoon"], ["city-sunshine", "City Sunshine", "Kevin MacLeod"], ["first-light-particles", "First Light Particles"],
   ["hot-spring-town", "Hot Spring Town"], ["magic-town", "Magic Town"], ["peaceful-days", "Peaceful Days"], ["prairie-nights", "Prairie Nights"], ["sand-castles", "Sand Castles"],
-  ["screen-saver", "Screen Saver", "Kevin MacLeod"], ["study-and-relax", "Study and Relax", "Kevin MacLeod"], ["summer-memories", "Summer Memories"], ["where-time-stands-still", "Where Time Stands Still"], ["where-was-i", "Where Was I"]];
+  ["screen-saver", "Screen Saver", "Kevin MacLeod"], ["study-and-relax", "Study and Relax", "Kevin MacLeod"], ["summer-memories", "Summer Memories"], ["where-time-stands-still", "Where Time Stands Still"], ["where-was-i", "Where Was I"],
+  ["ambient-arp-pad", "Ambient Arp Pad"], ["at-home", "At Home"], ["cinematic-synth-pad", "Cinematic Synth Pad"], ["cyberpunk-moonlight-sonata", "Cyberpunk Moonlight Sonata"], ["emotional-piano", "Emotional Piano"], ["the-field-of-dreams", "The Field of Dreams"], ["flowerbed-fields", "Flowerbed Fields"], ["happy-adventure", "Happy Adventure"], ["insistent", "Insistent"], ["now-that-s-automation", "Now That's Automation"], ["observing-the-star", "Observing the Star"], ["ending-scene-orchestral", "Ending Scene (Orchestral)"], ["the-power-of-the-beat", "The Power Of The Beat"], ["techno-3", "Techno 3"], ["funshine", "Funshine", "Kevin MacLeod"], ["happy-whistling-ukulele", "Happy Whistling Ukulele"], ["funky-energy-loop", "Funky Energy Loop", "Kevin MacLeod"], ["busybody", "Busybody", "Bryan Teoh"], ["asking-questions", "Asking Questions", "Rafael Krux"], ["hidden-truth", "Hidden Truth", "Rafael Krux"], ["lovely-piano-song", "Lovely Piano Song"]];
 const TUNES = ((has) => [...[["waiting-music", "Elevator music"], ["whiskey-waltz", "Whiskey Waltz"], ["alley-catz", "Alley Catz"]].filter(([file]) => has.includes(file)),
   ...(has.includes("radio") ? FREE.map(([file, title, by]) => [`radio/${file}`, title, by]) : [])])((HAS.tunes || "").split(","));
 // The first tune stays first. The rest come in a different order every time.
-for (let i = TUNES.length - 1; i > 1; i--) { const j = 1 + Math.floor(Math.random() * i); [TUNES[i], TUNES[j]] = [TUNES[j], TUNES[i]]; }
+// They stay in one order for the list. Shuffle, on to start with, picks what comes next.
+const radio = { shuffle: true, repeat: false, past: [], fav: [], only: false };
+try { const had = JSON.parse(localStorage.getItem("room-builder/radio") || "{}"); radio.shuffle = had.shuffle !== false; radio.repeat = had.repeat === true; radio.fav = Array.isArray(had.fav) ? had.fav.filter((f) => typeof f === "string").slice(0, 200) : []; radio.only = had.only === true; } catch (e) { /* as it starts */ }
 const playing = () => `${TUNES[tuneAt][1]}${TUNES[tuneAt][2] ? `, by ${TUNES[tuneAt][2]}` : ""}`;
 const tune = new Audio();
 tune.preload = "auto";
@@ -2485,6 +2692,7 @@ function music() {
   $("mute").title = wanted ? `${RADIO} is playing ${playing()}. Click to switch it off (M).` : `Switch ${RADIO} on (M)`;
   $("skip").hidden = !wanted;
   $("skip").title = `Now: ${playing()}. Play the next tune.`;
+  radioShow(wanted);
   if (tuneWeb) {
     try {
       if (!sound) { sound = new AudioContext(); for (const n of Object.keys(files)) decode(n); }
@@ -2513,27 +2721,98 @@ let tuneGap = 0;
 function tuneEnded() {
   if ($("music").checked && !document.hidden) sfx("plucked-strings-jingle", 0.45);
   clearTimeout(tuneGap);
-  tuneGap = setTimeout(nextTune, 1600);
+  tuneGap = setTimeout(() => nextTune(true), 1600);
 }
 // On to the next tune, and back to the first after the last.
-function nextTune() {
+function setTune(i, back) {
   clearTimeout(tuneGap);
-  tuneAt = (tuneAt + 1) % TUNES.length;
+  const n = TUNES.length; i = ((i % n) + n) % n;
+  if (!back && i !== tuneAt) { radio.past.push(tuneAt); if (radio.past.length > 30) radio.past.shift(); }
+  tuneAt = i;
   if (tuneWeb) { const was = tuneWeb.from; tuneWeb.from = null; if (was) { try { was.stop(); } catch (e) { /* it had ended */ } } }
   else tune.src = tuneFile();
   music();
+}
+// The same tune from its start.
+function replay() {
+  clearTimeout(tuneGap);
+  if (tuneWeb) { const was = tuneWeb.from; tuneWeb.from = null; if (was) { try { was.stop(); } catch (e) { /* it had ended */ } } }
+  else { try { tune.currentTime = 0; } catch (e) { tune.src = tuneFile(); } }
+  music();
+}
+// `ended` is true when a tune played to its end by itself, which is when Repeat counts.
+function nextTune(ended) {
+  if (ended === true && radio.repeat) { replay(); return; }
+  let i = tuneAt + 1;
+  // Favourites only: the next one you starred, in order or at random.
+  const favs = radio.only ? TUNES.map((t, k) => k).filter((k) => radio.fav.includes(TUNES[k][0])) : [];
+  if (favs.length) {
+    const rest = favs.filter((k) => k !== tuneAt);
+    i = !rest.length ? favs[0] : radio.shuffle ? rest[Math.floor(Math.random() * rest.length)] : (favs.find((k) => k > tuneAt) ?? favs[0]);
+    if (i === tuneAt) { replay(); return; }
+  }
+  else if (radio.shuffle && TUNES.length > 2) do { i = Math.floor(Math.random() * TUNES.length); } while (i === tuneAt);
+  setTune(i);
+}
+// Back: the start of this tune if it is well under way, else the one before.
+function lastTune() {
+  if (!tuneWeb && tune.currentTime > 3) { replay(); return; }
+  setTune(radio.past.length ? radio.past.pop() : tuneAt - 1, true);
+}
+function radioShow(wanted) {
+  const now = $("now"); if (!now) return;
+  const says = wanted ? TUNES[tuneAt][1] : "Radio off";
+  if ($("now-says").textContent !== says) $("now-says").textContent = says;
+  now.classList.toggle("off", !wanted);
+  now.title = wanted ? `Now playing on ${RADIO}: ${playing()}. Click for the radio.` : `${RADIO} is off. Click for the radio.`;
+  $("radio-now").textContent = wanted ? `Now playing: ${playing()}` : "The radio is off.";
+  $("radio-on").setAttribute("aria-pressed", String(wanted)); $("radio-on").textContent = wanted ? "On" : "Off";
+  $("radio-repeat").setAttribute("aria-pressed", String(radio.repeat)); $("radio-shuffle").setAttribute("aria-pressed", String(radio.shuffle));
+  if ($("radio-vol").value !== $("music-vol").value) $("radio-vol").value = $("music-vol").value;
+  $("radio-favs").setAttribute("aria-pressed", String(radio.only)); $("radio-favs").disabled = !radio.fav.length && !radio.only;
+  [...$("radio-list").children].forEach((row, i) => { const on = i === tuneAt, b = row.firstChild, star = row.lastChild, fav = radio.fav.includes(TUNES[i][0]);
+    if ((star.getAttribute("aria-pressed") === "true") !== fav) { star.setAttribute("aria-pressed", String(fav)); star.textContent = fav ? "★" : "☆"; } if ((b.getAttribute("aria-current") === "true") !== on) { if (on) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current"); } });
+}
+function radioSet() {
+  const open = (on) => { $("radio").hidden = !on; $("now").setAttribute("aria-expanded", String(on)); if (on) $("radio-list").querySelector("[aria-current]")?.scrollIntoView({ block: "nearest" }); };
+  const keep = () => { try { localStorage.setItem("room-builder/radio", JSON.stringify({ shuffle: radio.shuffle, repeat: radio.repeat, fav: radio.fav, only: radio.only })); } catch (e) { /* this visit only */ } music(); };
+  const play = () => { if (!$("music").checked && !hush) { $("music").checked = true; } };
+  $("now").hidden = false;
+  $("now").addEventListener("click", () => open($("radio").hidden));
+  $("radio-open").addEventListener("click", () => { window.roomPanels?.more(false); open(true); });
+  $("radio-x").addEventListener("click", () => open(false));
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("radio").hidden) open(false); });
+  $("radio-on").addEventListener("click", () => $("mute").click());
+  $("radio-back").addEventListener("click", () => { play(); lastTune(); });
+  $("radio-next").addEventListener("click", () => { play(); nextTune(); });
+  $("radio-repeat").addEventListener("click", () => { radio.repeat = !radio.repeat; keep(); });
+  $("radio-shuffle").addEventListener("click", () => { radio.shuffle = !radio.shuffle; keep(); });
+  $("radio-favs").addEventListener("click", () => { radio.only = !radio.only && radio.fav.length > 0; keep(); });
+  $("radio-vol").addEventListener("input", () => { $("music-vol").value = $("radio-vol").value; music(); });
+  TUNES.forEach(([, title, by], i) => {
+    const b = document.createElement("button"); b.type = "button";
+    const t = document.createElement("span"); t.textContent = title; b.append(t);
+    if (by) { const s = document.createElement("small"); s.textContent = by; b.append(s); }
+    b.addEventListener("click", () => { play(); if (i === tuneAt) replay(); else setTune(i); });
+    const row = document.createElement("div"), star = document.createElement("button");
+    star.type = "button"; star.className = "fav"; star.textContent = "☆"; star.setAttribute("aria-pressed", "false"); star.setAttribute("aria-label", `Favourite: ${title}`); star.title = "Favourite";
+    star.addEventListener("click", () => { const f = TUNES[i][0], at = radio.fav.indexOf(f); if (at < 0) radio.fav.push(f); else radio.fav.splice(at, 1); if (!radio.fav.length) radio.only = false; sfx("soft-tap", 0.5); keep(); });
+    row.append(b, star);
+    $("radio-list").append(row);
+  });
 }
 function loadMusic() {
   if (HAS.quiet) { $("music").checked = false; listen(); setInterval(listen, 2000); }
   if (!TUNES.length) {
     // This copy has no music in it, so nothing offers any.
-    for (const id of ["mute", "skip"]) $(id).hidden = true;
+    for (const id of ["mute", "skip", "radio-open"]) $(id).hidden = true;
     for (const id of ["music", "music-vol"]) $(id).closest("label").hidden = true;
     return;
   }
   tune.addEventListener("error", () => { if (!tuneWeb) { tuneWeb = {}; if (sound || navigator.userActivation?.hasBeenActive) music(); } });
   tune.addEventListener("ended", tuneEnded);
   tune.src = tuneFile();
+  radioSet();
   music();
   for (const e of ["pointerdown", "keydown"]) addEventListener(e, music, { once: true });
   $("music").addEventListener("change", music);
@@ -2754,6 +3033,7 @@ function tip(name, text) { if (!tips[name]) { tips[name] = true; tell(text, 7000
 
 // ---------- sitting ----------
 
+const BEDS_ARE = /\bbed\b/i;
 const isSeat = (q) => !free(q) && (SEATS.test(q.kind) || SEATS.test(q.name));
 // A person held a little above the floor looks nearer a seat than their feet are, so a seat counts from a step away.
 const REACH = 0.25;
@@ -2779,7 +3059,7 @@ function seatOf(q) {
     if (h > 0.05) { cells.push([lx, ly, h]); high = Math.max(high, h); }
   }
   g.scale.setScalar(was); g.updateMatrixWorld(true);
-  const seat = u.seat = { key: u.key, on: [], f: null, backed: false, level: 0, cell: Math.max(q.w / nx, q.d / ny) };
+  const seat = u.seat = { key: u.key, on: [], tall: [], f: null, backed: false, level: 0, cell: Math.max(q.w / nx, q.d / ny), sx: q.w / nx, sy: q.d / ny };
   if (!cells.length) return seat;
   // The cushion is the biggest level patch at a height you could sit on.
   const lows = cells.filter((k) => k[2] >= 0.15 && k[2] <= Math.min(0.75, high) + 0.001);
@@ -2793,6 +3073,7 @@ function seatOf(q) {
   const tall = cells.filter((k) => k[2] >= seat.level + 0.15);
   if (tall.length >= cells.length * 0.04) {
     const dx = mid(seat.on, 0) - mid(tall, 0), dy = mid(seat.on, 1) - mid(tall, 1);
+    seat.tall = tall; seat.lean = [dx, dy];
     seat.f = Math.abs(dx) > Math.abs(dy) ? [Math.sign(dx), 0] : [0, Math.sign(dy) || 1];
     seat.backed = true;
   } else if (!q.file) seat.f = [0, 1];
@@ -2809,19 +3090,61 @@ function spotsOn(q, p) {
     const tx = state.room.w / 2 - q.x, ty = state.room.d / 2 - q.y, lx = tx * c + ty * s, ly = -tx * s + ty * c;
     f = q.w > q.d * 1.4 || (q.d <= q.w * 1.4 && Math.abs(ly) >= Math.abs(lx)) ? [0, Math.sign(ly) || 1] : [Math.sign(lx) || 1, 0];
   }
+  const k0 = p.h / 1.7, facing = (v) => ((q.turn + deg(Math.atan2(-v[0], v[1]))) % 360 + 360) % 360;
+  // A corner sofa has a back along two sides: a row of places against each, every one facing out from its own back.
+  if (q.kind === "corner sofa" && seat.backed && seat.tall.length && Math.abs(seat.lean[0]) > 0.05 && Math.abs(seat.lean[1]) > 0.05) {
+    const key = (x, y) => `${Math.round(2 * x / seat.sx)},${Math.round(2 * y / seat.sy)}`, on = new Set(seat.on.map((o) => key(o[0], o[1]))), tall = new Set(seat.tall.map((o) => key(o[0], o[1])));
+    const spots = [];
+    [[Math.sign(seat.lean[0]), 0], [0, Math.sign(seat.lean[1])]].forEach((v, way) => {
+      const step = v[0] ? seat.sx : seat.sy, sd = [v[1], -v[0]], strip = [];
+      // The cushion within reach of this back: walk from each bit of cushion towards the back, and count how far it is.
+      for (const o of seat.on) {
+        let far = -1;
+        for (let n = 1, gap = 0; n * step <= 0.75 && gap < 3; n++) {
+          const x = o[0] - v[0] * step * n, y = o[1] - v[1] * step * n;
+          if (tall.has(key(x, y))) { far = (n - 1) * step; break; }
+          if (!on.has(key(x, y))) gap++;
+        }
+        if (far >= 0) strip.push({ o, far, b: o[0] * sd[0] + o[1] * sd[1] });
+      }
+      if (!strip.length) return;
+      const lo = Math.min(...strip.map((c) => c.b)) - step / 2, hi = Math.max(...strip.map((c) => c.b)) + step / 2, n = Math.max(1, Math.round((hi - lo) / 0.62));
+      for (let i = 0; i < n; i++) {
+        const b = lo + (i + 0.5) * (hi - lo) / n, row = strip.filter((c) => Math.abs(c.b - b) <= 0.15);
+        if (!row.length) continue;
+        const deep = Math.max(...row.map((c) => c.far)) + step, out = Math.max(0.14 * k0, Math.min(deep - 0.33 * k0, 0.3));
+        const back = row.reduce((m, c) => (c.far < m.far ? c : m)), a = back.o[0] * v[0] + back.o[1] * v[1] - back.far - step / 2 + out;
+        const lx = v[0] * a + sd[0] * b, ly = v[1] * a + sd[1] * b;
+        // The corner itself belongs to the first row that reaches it.
+        if (spots.some((sp) => Math.hypot(sp.lx - lx, sp.ly - ly) < 0.5)) continue;
+        spots.push({ i: way * 50 + i, lx, ly, x: q.x + lx * c - ly * s, y: q.y + lx * s + ly * c, h: row.reduce((sum, c) => sum + c.o[2], 0) / row.length, turn: facing(v) });
+      }
+    });
+    if (spots.length) return { spots, turn: facing(f), edge: 0.4 };
+  }
   const side = [f[1], -f[0]], half = seat.cell / 2;
   const along = seat.on.map((k) => k[0] * f[0] + k[1] * f[1]), across = seat.on.map((k) => k[0] * side[0] + k[1] * side[1]);
   const a0 = Math.min(...along) - half, a1 = Math.max(...along) + half, b0 = Math.min(...across) - half, b1 = Math.max(...across) + half;
   // The little dummy is a good deal wider than a person, so fewer of them fit on a sofa.
-  const k = p.h / 1.7, n = Math.max(1, model() && p.kind === "person" ? Math.floor((b1 - b0) / (DUMMY.wide * k)) : Math.round((b1 - b0) / 0.62));
+  // A sofa has a place on each cushion, no more: four squeezed on to three left nobody sitting in a seat (Suhail, 1 Jan).
+  const k = p.h / 1.7, n = Math.max(1, q.kind === "sofa" ? seatsOf(q) : model() && p.kind === "person" ? Math.floor((b1 - b0) / (DUMMY.wide * k)) : Math.round((b1 - b0) / 0.62));
   // How far forward of the back to sit: the dummy's big head needs room, the others sit with their knees at the edge.
   const a = !seat.backed ? (a0 + a1) / 2 : model() ? Math.max(a0 + 0.1, Math.min(a0 + DUMMY.deep * p.h, a1 - 0.05)) : Math.max(a0 + 0.14 * k, a1 - 0.33 * k);
+  // In a bed they lie down, head to the headboard, as many side by side as there is room for.
+  if (BEDS_ARE.test(q.kind) || (q.kind === "block" && BEDS_ARE.test(q.name))) {
+    const lies = [], m = Math.max(1, Math.floor((b1 - b0) / 0.7)), feet = Math.min(a1 - 0.06, a0 + 0.25 + 0.9 * p.h), wx = -f[0] * c + f[1] * s, wy = -f[0] * s - f[1] * c;
+    for (let i = 0; i < m; i++) {
+      const b = b0 + (i + 0.5) * (b1 - b0) / m, lx = f[0] * feet + side[0] * b, ly = f[1] * feet + side[1] * b;
+      lies.push({ i, x: q.x + lx * c - ly * s, y: q.y + lx * s + ly * c, h: seat.level, lie: true, fall: ((Math.round(deg(Math.atan2(wy, wx))) % 360) + 360) % 360, b });
+    }
+    return { spots: lies, turn: facing(f), edge: 0.3, bed: true, side, b0, b1, feet, f };
+  }
   const spots = [];
   for (let i = 0; i < n; i++) {
     const b = b0 + (i + 0.5) * (b1 - b0) / n, lx = f[0] * a + side[0] * b, ly = f[1] * a + side[1] * b;
     const under = seat.on.filter((o) => Math.hypot(o[0] - lx, o[1] - ly) <= 0.15);
-    if (!under.length) continue;   // no cushion here: the corner of a corner sofa, say
-    spots.push({ i, x: q.x + lx * c - ly * s, y: q.y + lx * s + ly * c, h: under.reduce((sum, o) => sum + o[2], 0) / under.length });
+    if (!under.length && q.kind !== "sofa") continue;   // no cushion here: the corner of a corner sofa, say
+    spots.push({ i, x: q.x + lx * c - ly * s, y: q.y + lx * s + ly * c, h: under.length ? under.reduce((sum, o) => sum + o[2], 0) / under.length : seat.level });
   }
   if (!spots.length) {
     const lx = seat.on.reduce((sum, o) => sum + o[0], 0) / seat.on.length, ly = seat.on.reduce((sum, o) => sum + o[1], 0) / seat.on.length;
@@ -2837,22 +3160,32 @@ function spotFor(p, q) {
   const open = on.spots.filter((sp) => !taken.has(sp.i));
   if (!open.length) return null;   // every place on it is taken
   const far = (sp) => Math.hypot(sp.x - p.x, sp.y - p.y);
-  return { ...open.reduce((best, sp) => (far(sp) < far(best) ? sp : best)), turn: on.turn };
+  const best = open.reduce((b, sp) => (far(sp) < far(b) ? sp : b));
+  return { ...best, turn: best.turn ?? on.turn };
 }
 function sit(p, q, sp) {
-  p.pose = "sit"; p.sat = q.id; p.spot = sp.i; p.down = false;
   p.x = round(sp.x); p.y = round(sp.y); p.turn = round(sp.turn);
+  // On a bed they lie on it: drawn as someone down, but on the mattress and on purpose.
+  if (sp.lie) { p.pose = "stand"; p.sat = q.id; p.spot = sp.i; p.perch = false; p.lying = true; p.down = true; p.fall = sp.fall; p.z = round(q.z + sp.h); return; }
+  p.pose = "sit"; p.sat = q.id; p.spot = sp.i; p.down = false; p.lying = false;
   p.z = round(floorAt(p.x, p.y));
   p.seat = round(num(q.z + sp.h - p.z, 0.1, 1.5, 0.45));
 }
 // Everybody sitting on a seat stays on it: they go where it goes, and stand up if it is taken away.
 function seated() {
   for (const p of state.pieces) {
-    if (p.kind !== "person" || !p.sat || p.id === state.hand || p.id === state.held) continue;
-    const q = byId(p.sat);
+    if (p.kind !== "person" || p.id === state.hand || p.id === state.held) continue;
+    const q = p.sat && byId(p.sat);
+    // Lying goes with the bed: without it they are on their feet again, on the floor.
+    if (p.lying && !q) { p.lying = false; p.down = false; p.sat = 0; p.z = round(floorAt(p.x, p.y)); }
+    if (!p.sat) continue;
     if (!q) { p.pose = "stand"; p.sat = 0; p.perch = false; continue; }
     const on = spotsOn(q, p);
-    if (on) sit(p, q, { ...(on.spots.find((sp) => sp.i === (p.spot || 0)) || on.spots[0]), turn: on.turn });
+    if (on) {
+      // A place kept from before the seat's places were worked out this way: the nearest one to where they are.
+      const sp = on.spots.find((o) => o.i === (p.spot || 0)) || on.spots.reduce((b, o) => (Math.hypot(o.x - p.x, o.y - p.y) < Math.hypot(b.x - p.x, b.y - p.y) ? o : b));
+      sit(p, q, { ...sp, turn: sp.turn ?? on.turn });
+    }
   }
 }
 // A person put down on a seat sits on it, in a proper place and facing the right way. Moved off it again, they stand up.
@@ -2862,12 +3195,12 @@ function settle(p, quiet = false) {
   if (sp) {
     const news = p.sat !== q.id;
     sit(p, q, sp);
-    if (news && !quiet) tell(`Sitting on the ${q.name.toLowerCase()}.`, 2500);
+    if (news && !quiet) tell(`${p.lying ? "Lying" : "Sitting"} on the ${q.name.toLowerCase()}.`, 2500);
   } else if (q && spotsOn(q, p)) {
     // Somebody has every place on it: stand in front of it instead of inside it.
     const on = spotsOn(q, p), t = rad(on.turn), step = on.edge + 0.25;
     const sp = on.spots.reduce((best, o) => (Math.hypot(o.x - p.x, o.y - p.y) < Math.hypot(best.x - p.x, best.y - p.y) ? o : best));
-    p.pose = "stand"; p.sat = 0;
+    p.pose = "stand"; p.sat = 0; if (p.lying) { p.lying = false; p.down = false; }
     p.x = round(num(sp.x - Math.sin(t) * step, 0, state.room.w, p.x)); p.y = round(num(sp.y + Math.cos(t) * step, 0, state.room.d, p.y));
     if (!quiet) tell(`No room left on the ${q.name.toLowerCase()}.`, 2500);
   } else if (q) {
@@ -2876,8 +3209,9 @@ function settle(p, quiet = false) {
     p.pose = "sit"; p.sat = q.id; p.spot = 0;
     p.seat = round(num(q.z + (q.file ? Math.min(q.h, 0.45) : q.h * 0.5), 0.2, 1.2, 0.45));
     if (!q.file) p.turn = q.turn;
-    if (news && !quiet) tell(`Sitting on the ${q.name.toLowerCase()}.`, 2500);
-  } else if (p.pose === "sit") { p.pose = "stand"; p.sat = 0; p.perch = false; }   // off a seat, they stand up
+    if (news && !quiet) tell(`${p.lying ? "Lying" : "Sitting"} on the ${q.name.toLowerCase()}.`, 2500);
+  } else if (p.lying) { p.lying = false; p.down = false; p.sat = 0; p.z = round(floorAt(p.x, p.y)); }   // off the bed, they are up
+  else if (p.pose === "sit") { p.pose = "stand"; p.sat = 0; p.perch = false; }   // off a seat, they stand up
 }
 // While you carry a person over a seat, a ring shows the place they would sit.
 function ring(p, alone = true) {
@@ -2928,10 +3262,10 @@ function stopAiming() {
 // ---------- shelves, tops, and what sits on them ----------
 
 // The small things that sit on furniture. Anything else, a chair say, tucks under a desk rather than hopping on to it.
-const PUTS = { ...Object.fromEntries(COLLECT.map((k) => [k, 1])), "tv": 1, "monitor": 1, "keyboard": 1, "table lamp": 1, "small plant": 1, "books": 1, "speaker": 1, "plant": 1 };
+const PUTS = { ...Object.fromEntries(COLLECT.map((k) => [k, 1])), "console": 1, "laptop": 1, "trainers": 1, "phone": 1, "skateboard": 1, "tv": 1, "monitor": 1, "keyboard": 1, "table lamp": 1, "small plant": 1, "books": 1, "speaker": 1, "plant": 1 };
 const puts = (p) => !!PUTS[p.kind] || (p.kind === "block" && !p.file && Math.max(p.w, p.d) <= 0.9 && p.h <= 0.9);
 const BARE_TOPS = { "books": 1, "speaker": 1, "block": 1 };   // of those, the ones another can stand on
-const plainly = (q) => !free(q) && !onWall(q) && q.kind !== "led strip" && !q.kind.endsWith("rug");
+const plainly = (q) => !free(q) && !onWall(q) && q.kind !== "led strip" && !floored(q);
 // Whether q can carry p: big enough, and not standing on p itself.
 function carries(q, p) {
   if (q === p || !plainly(q) || (PUTS[q.kind] && !BARE_TOPS[q.kind]) || q.kind === "floor lamp" || q.w * q.d < p.w * p.d * 0.5) return false;
@@ -3080,7 +3414,7 @@ function reseat() {
 // The top of the furniture under a spot, if it is low enough to put something on, and whose it is.
 function surface(p, x, y) {
   if (!three) return null;
-  const can = state.pieces.filter((q) => q !== p && !free(q) && !onWall(q) && q.kind !== "led strip" && !q.kind.endsWith("rug") && over(q, x, y)).map((q) => three.nodes.get(q.id)).filter((g) => g && g.visible);
+  const can = state.pieces.filter((q) => q !== p && !free(q) && !onWall(q) && q.kind !== "led strip" && !floored(q) && over(q, x, y)).map((q) => three.nodes.get(q.id)).filter((g) => g && g.visible);
   for (const g of can) { const q = byId(g.userData.id); stand(g, q); g.rotation.y = -rad(q.turn); g.updateMatrixWorld(true); }
   above.set(x, 30, y); probe.set(above, plumb);
   const f = probe.intersectObjects(can, true).find((f) => f.object.isMesh);
@@ -3295,6 +3629,7 @@ function remove() {
   mark(); draw();
 }
 function turnBy(p, by) {
+  byHand.add(p);
   const ps = picked().filter((q) => !fixed(q) && !onWall(q));
   if (picked().length > 1 && picked().includes(p)) {
     // Several at once turn about their middle, as if they stood on one board.
@@ -3343,7 +3678,7 @@ function sitOrStand(p) {
     const reach = (q) => Math.max(q.w, q.d) / 2 + 1;
     const best = state.pieces.filter((q) => isSeat(q) && Math.hypot(q.x - p.x, q.y - p.y) <= reach(q)).map((q) => ({ q, sp: spotFor(p, q) }))
       .filter((o) => o.sp).sort((a, b) => Math.hypot(a.sp.x - p.x, a.sp.y - p.y) - Math.hypot(b.sp.x - p.x, b.sp.y - p.y))[0];
-    if (best) { sit(p, best.q, best.sp); tell(`Sitting on the ${best.q.name.toLowerCase()}.`, 2500); }
+    if (best) { sit(p, best.q, best.sp); tell(`${p.lying ? "Lying" : "Sitting"} on the ${best.q.name.toLowerCase()}.`, 2500); }
     else if (model()) { p.pose = "sit"; p.sat = 0; p.perch = true; tip("floor", "No seat within reach, so they sit on the floor. Drop them on a sofa or chair to sit there."); }
     else tell("No seat within reach. Drop them on a sofa or chair and they sit down.", 3500);
   }
@@ -3368,6 +3703,216 @@ function pointAt(p) {
   sfx("soft-tap");
 }
 // Type a new name on the piece itself.
+// Marking an area: the view goes to the plan from above, and the next drag on the floor draws it.
+function marking(on) {
+  state.marking = on;
+  $("mark-area").setAttribute("aria-pressed", String(on));
+  $("view").classList.toggle("marking", on);
+  if (!on) return;
+  if (state.carry) { state.pieces.splice(state.sel, 1); state.carry = false; state.sel = -1; }
+  state.sel = -1; state.more.clear();
+  if (state.view !== "top") setView("top");
+  window.roomPanels?.set(false, false);
+  tell("Drag on the floor to mark an area. Esc stops.", 6000); draw();
+}
+// ---------- the room's shape ----------
+// A room need not be a rectangle (Suhail, 1 Jan). From above, every corner is a handle to drag, every wall has a + that
+// adds a corner, and a double click takes a corner away. The shape is room.outline, which the walls and floor already follow.
+const CORNERS_MOST = 24;
+const outlineNow = () => state.room.outline || [[0, 0], [state.room.w, 0], [state.room.w, state.room.d], [0, state.room.d]];
+function crossing(o) {
+  const n = o.length, side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  for (let i = 0; i < n; i++) {
+    const a = o[i], b = o[(i + 1) % n];
+    if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.29) return true;
+    for (let j = i + 1; j < n; j++) {
+      if (j === i + 1 || (i === 0 && j === n - 1)) continue;
+      const c = o[j], d = o[(j + 1) % n];
+      const s1 = side(a, b, c), s2 = side(a, b, d), s3 = side(c, d, a), s4 = side(c, d, b), on = (p, q, t) => Math.min(p[0], q[0]) - 1e-9 <= t[0] && t[0] <= Math.max(p[0], q[0]) + 1e-9 && Math.min(p[1], q[1]) - 1e-9 <= t[1] && t[1] <= Math.max(p[1], q[1]) + 1e-9;
+      if (s1 * s2 < 0 && s3 * s4 < 0) return true;
+      // Touching, or lying along each other, counts too. Two walls in one line that don't meet are fine.
+      if ((Math.abs(s1) < 1e-9 && on(a, b, c)) || (Math.abs(s2) < 1e-9 && on(a, b, d)) || (Math.abs(s3) < 1e-9 && on(c, d, a)) || (Math.abs(s4) < 1e-9 && on(c, d, b))) return true;
+    }
+    // A corner folded flat on to its neighbour's wall.
+    const p = o[(i + 2) % n];
+    if (n > 3 && Math.abs(side(a, b, p)) < 0.02 && (p[0] - b[0]) * (a[0] - b[0]) + (p[1] - b[1]) * (a[1] - b[1]) > 0) return true;
+  }
+  return false;
+}
+function reform(o) {
+  if (o.length < 3 || o.length > CORNERS_MOST || crossing(o)) return false;
+  const w = Math.max(...o.map((c) => c[0])), d = Math.max(...o.map((c) => c[1]));
+  if (w < 1.5 || d < 1.5) return false;
+  state.room.outline = o; state.room.w = round(w); state.room.d = round(d);
+  return true;
+}
+function shapeTo(kind) {
+  const { w, d } = state.room, x = round(w / 2), y = round(d / 2);
+  const o = kind === "l" ? [[0, 0], [w, 0], [w, y], [x, y], [x, d], [0, d]] : kind === "cut" ? [[0, 0], [w, 0], [w, round(d - Math.min(1.5, d / 3))], [round(w - Math.min(1.5, w / 3)), d], [0, d]] : [[0, 0], [w, 0], [w, d], [0, d]];
+  if (reform(o)) { sfx("soft-keyboard-click", 0.5); draw(); }
+}
+// Common rooms to start from, then set each wall to match your own. Sizes: UK room guidance (a guest bedroom about
+// 3.4 by 3 m, a main bedroom 4 by 4 m), a single garage about 6 by 3 m, and 6 by 6 m (20 by 20 ft) as a small studio.
+const ROOMS = [
+  ["Box room, 3 × 2 m", 3, 2, 2.4], ["Spare bedroom, 3.4 × 3 m", 3.4, 3, 2.4], ["Main bedroom, 4 × 4 m", 4, 4, 2.4], ["Living room, 5 × 4 m", 5, 4, 2.4],
+  ["Room with a chimney breast, 4 × 3.6 m", 4, 3.6, 2.4, "breast"], ["L-shaped living room, 6 × 5 m", 6, 5, 2.4, "l"], ["Loft room, 5 × 3.5 m", 5, 3.5, 2.2],
+  ["Single garage, 6 × 3 m", 6, 3, 2.4], ["Double garage, 6 × 6 m", 6, 6, 2.4], ["Garden office, 4 × 3 m", 4, 3, 2.3],
+  ["Podcast room, 4 × 3 m", 4, 3, 2.6], ["Small studio, 6 × 6 m", 6, 6, 3], ["Studio, 8 × 6 m", 8, 6, 3.5], ["Large studio, 12 × 8 m", 12, 8, 4.5],
+];
+function roomTo(i) {
+  const [name, w, d, h, kind] = ROOMS[i] || []; if (!name) return;
+  const o = kind === "breast" ? [[0, 0], [w / 2 - 0.7, 0], [w / 2 - 0.7, 0.4], [w / 2 + 0.7, 0.4], [w / 2 + 0.7, 0], [w, 0], [w, d], [0, d]]
+    : kind === "l" ? [[0, 0], [w, 0], [w, round(d * 0.6)], [round(w * 0.55), round(d * 0.6)], [round(w * 0.55), d], [0, d]] : [[0, 0], [w, 0], [w, d], [0, d]];
+  if (!reform(o.map(([x, y]) => [round(x), round(y)]))) return;
+  state.room.h = h; $("room-h").value = h;
+  sfx("soft-keyboard-click", 0.5); mark(); draw();
+  tell(`${name.split(",")[0]}: ${w} m wide, ${d} m deep, ${h} m high. Now set each wall to match yours.`, 4000);
+}
+function shaping(on) {
+  if (!!state.shaping === on) return;
+  state.shaping = on;
+  $("shape-room").setAttribute("aria-pressed", String(on)); $("shape-bar").hidden = !on; $("corners").hidden = !on;
+  if (on) {
+    if (state.marking) marking(false);
+    if (state.carry) { state.pieces.splice(state.sel, 1); state.carry = false; }
+    state.sel = -1; state.more.clear();
+    if (state.view !== "top") setView("top");
+    window.roomPanels?.set(false, false);
+    state.room.outline = outlineNow().map(([x, y]) => [x, y]);
+    state.zoom = Math.min(state.zoom, 0.68);   // a margin, so the corners at the edges can be reached and pulled outwards
+    draw(); return;
+  }
+  // Done: the shape starts at the back left again, and a plain rectangle is just a rectangle.
+  shapeHome();
+  const o = state.room.outline || [];
+  const { w, d } = state.room, same = (c, x, y) => Math.abs(c[0] - x) < 0.01 && Math.abs(c[1] - y) < 0.01;
+  if (o.length === 4 && [[0, 0], [w, 0], [w, d], [0, d]].every(([x, y]) => o.some((c) => same(c, x, y)))) delete state.room.outline;
+  for (const p of state.pieces) if (onWall(p)) toWall(p);
+  $("room-w").value = state.room.w; $("room-d").value = state.room.d;
+  const out = state.pieces.filter((p) => !onWall(p) && !inRoom(p.x, p.y)).length;
+  mark(); draw();
+  tell(out ? `The room has its new shape. ${out} ${out === 1 ? "thing is" : "things are"} outside it now: drag ${out === 1 ? "it" : "them"} back in.` : "The room has its new shape.", out ? 6000 : 2500);
+}
+// Back to starting at the back left: the shape and everything in it slide together.
+function shapeHome() {
+  const o = state.room.outline || []; if (!o.length) return;
+  const lx = Math.min(...o.map((c) => c[0])), ly = Math.min(...o.map((c) => c[1]));
+  if (Math.abs(lx) < 0.001 && Math.abs(ly) < 0.001) return;
+  for (const c of o) { c[0] = round(c[0] - lx); c[1] = round(c[1] - ly); }
+  for (const p of state.pieces) { p.x = round(p.x - lx); p.y = round(p.y - ly); }
+  state.room.w = round(Math.max(...o.map((c) => c[0]))); state.room.d = round(Math.max(...o.map((c) => c[1])));
+}
+// A wall set to a length, as you would set a dimension in a drawing: it keeps its direction, its far end moves, and the
+// wall after it slides along with that end, so only the wall beyond that one gets longer or shorter.
+function wallTo(i, len) {
+  const o = outlineNow().map((c) => [...c]), n = o.length, a = o[i], b = o[(i + 1) % n], c = o[(i + 2) % n];
+  const was = Math.hypot(b[0] - a[0], b[1] - a[1]); if (!(was > 0) || !(len >= 0.3) || len > 20) return false;
+  const dx = (b[0] - a[0]) / was * (len - was), dy = (b[1] - a[1]) / was * (len - was);
+  b[0] = round(b[0] + dx); b[1] = round(b[1] + dy);
+  if (n > 3) { c[0] = round(c[0] + dx); c[1] = round(c[1] + dy); }
+  if (!reform(o)) return false;
+  shapeHome();
+  return true;
+}
+// The handles and the lengths follow the room as the view moves. Called with the other labels, every picture.
+function cornersShow() {
+  const box = $("corners"); if (!box || !state.shaping || !three) return;
+  const o = outlineNow(), v = $("view"), n = o.length;
+  if (box.children.length !== n * 2) {
+    box.replaceChildren();
+    for (let i = 0; i < n; i++) { const c = document.createElement("button"); c.type = "button"; c.className = "corner"; c.dataset.i = i; c.setAttribute("aria-label", `Corner ${i + 1}: drag to move, click twice to remove`); box.append(c); }
+    for (let i = 0; i < n; i++) {
+      const w = document.createElement("div"), len = document.createElement("button"), add = document.createElement("button");
+      w.className = "wall"; w.dataset.i = i;
+      len.type = "button"; len.className = "len"; len.dataset.i = i; len.title = "This wall's length. Click to type it.";
+      add.type = "button"; add.className = "add"; add.dataset.i = i; add.textContent = "+"; add.title = "Add a corner in the middle of this wall";
+      w.append(len, add); box.append(w);
+    }
+  }
+  const at = (x, y) => { _edge.set(x, 0, y).project(three.camera); return [(_edge.x + 1) / 2 * v.clientWidth, (1 - _edge.y) / 2 * v.clientHeight]; };
+  const put = (e, [x, y]) => { e.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px) translate(-50%, -50%)`; };
+  o.forEach(([x, y], i) => {
+    const [nx, ny] = o[(i + 1) % n], wall = box.children[n + i], long = Math.hypot(nx - x, ny - y), a = at(x, y), b = at(nx, ny);
+    put(box.children[i], a); put(wall, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]);
+    wall.hidden = Math.hypot(b[0] - a[0], b[1] - a[1]) < 46;
+    wall.lastChild.hidden = n >= CORNERS_MOST || long < 0.7;
+    if (!wall.classList.contains("typing")) { const t = `${Math.round(long * 100) / 100} m`; if (wall.firstChild.textContent !== t) wall.firstChild.textContent = t; }
+  });
+}
+function cornersSet() {
+  const box = $("corners"), at = new THREE.Vector2(), hit = new THREE.Vector3(), floor = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), pick = new THREE.Raycaster();
+  let held = null;
+  const where = (e) => {
+    const r = three.renderer.domElement.getBoundingClientRect();
+    at.set((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1);
+    pick.setFromCamera(at, three.camera);
+    return pick.ray.intersectPlane(floor, hit) ? [num(Math.round(hit.x * 10) / 10, 0, 20, 0), num(Math.round(hit.z * 10) / 10, 0, 20, 0)] : null;
+  };
+  // A wall's length, typed.
+  const type = (wall) => {
+    if (wall.classList.contains("typing")) return;
+    const i = Number(wall.dataset.i), len = wall.firstChild, f = document.createElement("input");
+    f.type = "number"; f.min = "0.3"; f.max = "20"; f.step = "0.1"; f.value = parseFloat(len.textContent); f.setAttribute("aria-label", "This wall's length, in metres");
+    wall.classList.add("typing"); len.replaceChildren(f); f.focus(); f.select();
+    let done = false;
+    const end = (keep) => {
+      if (done) return; done = true; wall.classList.remove("typing"); len.textContent = "";
+      if (keep && f.value !== "") {
+        if (wallTo(i, Number(f.value))) { sfx("soft-keyboard-click", 0.5); mark(); draw(); }
+        else tell("That length doesn't work here: the walls would cross, or the room would be too small or too big.", 3500);
+      }
+      cornersShow();
+    };
+    f.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") end(true); else if (e.key === "Escape") end(false); });
+    f.addEventListener("blur", () => end(true));
+    f.addEventListener("pointerdown", (e) => e.stopPropagation());
+  };
+  box.addEventListener("click", (e) => { const len = e.target.closest(".len"); if (len && e.target === len) type(len.parentNode); });
+  box.addEventListener("pointerdown", (e) => {
+    const b = e.target.closest("button.corner, button.add"); if (!b || e.button) return;
+    e.preventDefault();
+    let i = Number(b.dataset.i);
+    if (b.classList.contains("add")) {
+      const o = outlineNow().map((c) => [...c]), a = o[i], n = o[(i + 1) % o.length];
+      o.splice(i + 1, 0, [Math.round((a[0] + n[0]) * 5) / 10, Math.round((a[1] + n[1]) * 5) / 10]);
+      if (o.length > CORNERS_MOST) return;
+      state.room.outline = o; i += 1; sfx("soft-tap", 0.5); draw(); cornersShow();
+      held = { i, moved: false, added: true }; box.setPointerCapture(e.pointerId); return;
+    }
+    held = { i, moved: false }; box.setPointerCapture(e.pointerId);
+  });
+  box.addEventListener("pointermove", (e) => {
+    if (!held) return;
+    const to = where(e); if (!to) return;
+    const o = outlineNow().map((c) => [...c]);
+    if (o[held.i][0] === to[0] && o[held.i][1] === to[1]) return;
+    o[held.i] = to;
+    if (reform(o)) { held.moved = true; draw(); }
+  });
+  // Two presses on one corner without moving it take it away. (The handles hold the pointer, so a plain dblclick never names one.)
+  let last = { i: -1, at: 0 };
+  const away = (i) => {
+    const o = outlineNow().map((c) => [...c]);
+    if (o.length <= 3) { tell("A room needs at least three corners."); return; }
+    o.splice(i, 1);
+    if (reform(o)) { sfx("soft-tap", 0.5); mark(); draw(); } else tell("That corner can't go: the walls would cross.");
+  };
+  const drop = (e) => {
+    if (!held) return;
+    const { i, moved, added } = held; held = null;
+    if (moved || added) { sfx("soft-keyboard-click", 0.4); mark(); last = { i: -1, at: 0 }; return; }
+    if (e.type === "pointerup" && last.i === i && e.timeStamp - last.at < 450) { last = { i: -1, at: 0 }; away(i); }
+    else last = { i, at: e.timeStamp };
+  };
+  box.addEventListener("pointerup", drop); box.addEventListener("pointercancel", drop);
+  $("shape-room").addEventListener("click", () => shaping(!state.shaping));
+  $("shape-done").addEventListener("click", () => shaping(false));
+  for (const k of ["l", "cut", "box"]) $(`shape-${k}`).addEventListener("click", () => { shapeTo(k); mark(); });
+  ROOMS.forEach(([name], i) => { const o = document.createElement("option"); o.value = i; o.textContent = name; $("shape-rooms").append(o); });
+  $("shape-rooms").addEventListener("change", () => { if ($("shape-rooms").value !== "") roomTo(Number($("shape-rooms").value)); $("shape-rooms").value = ""; });
+  $("dim-s").addEventListener("click", () => shaping(true));
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && state.shaping) shaping(false); });
+}
 function rename() {
   const p = chosen(), box = $("t-type");
   if (!p || state.carry || state.view === "cam") return;
@@ -3403,7 +3948,7 @@ function shelf() {
     b.addEventListener("click", () => { shelfAt = heading; find.value = ""; rows.scrollTop = 0; show(); });
     heads.append(b);
     const part = { heading, b, lots: [] };
-    const kinds = heading === "More kit" ? Object.keys(MORE_ORDER).map((k) => [k, stock.filter((o) => (CASES[k] || []).includes(o))]) : [["In stock at GORILLAGEAR", stock]];
+    const kinds = heading === "More kit" ? MORE_KEYS.map((k) => [k, stock.filter((o) => (CASES[k] || []).includes(o))]) : [["In stock at GORILLAGEAR", stock]];
     for (const [says, items] of [...kinds, [stock.length ? "Any make" : "", plain]]) {
       if (!items.length) continue;
       const lot = make("section", items !== plain ? "lot real" : "lot"), grid = make("div", "cards");
@@ -3438,7 +3983,10 @@ function shelf() {
     b.append(text);
     const find = `${label} ${more?.hire && kind === "block" ? Object.keys(CASES).find((k) => CASES[k].some((o) => o[2] === more)) : kind} ${heading} ${real.map((k) => HIRE[k][0]).join(" ")} ${real.length ? "hire gorillagear stock" : "generic"}`.toLowerCase();
     // One of each in stock: once it is in the room, its card finds it instead of adding another.
+    const prize = PRIZE_OF[kind];
+    if (prize) { b.dataset.prize = prize[0]; const open = prizes.has(prize[0]); b.classList.toggle("locked", !open); b.title = open ? `You won this at pinball: ${prize[1]}.` : `A pinball prize. To win it: ${prize[1]}.`; }
     const pick = () => {
+      if (prize && !prizes.has(prize[0])) { sfx("soft-tap", 0.5); tell(`${label} is a pinball prize. To win it: ${prize[1]}. Put a Pinball machine in the room, from Decor, and press Play.`, 6000); return; }
       const has = one && holder(one);
       if (!has) { take(kind, label, more); return; }
       state.more.clear(); state.sel = state.pieces.indexOf(has); if (has.kind === "camera") state.live = has.id; draw();
@@ -3463,7 +4011,7 @@ function shelf() {
       p.b.setAttribute("aria-pressed", String(!words.length && p.heading === shelfAt));
       for (const lot of p.lots) lot.hidden = words.length ? !lot.querySelector("button:not([hidden])") : p.heading !== shelfAt;
     }
-    rows.classList.toggle("many", !words.length && ["More kit", "Sound"].includes(shelfAt));
+    rows.classList.toggle("many", !words.length && ["More kit", "Sound", "Lenses"].includes(shelfAt));
     rows.classList.toggle("found", !!words.length);
     none.hidden = !!rows.querySelector(".lot:not([hidden])");
   }
@@ -3488,7 +4036,7 @@ function shelf() {
 // each picture drawn, and only while this window is the one in use.
 // data-pad="none" on the page leaves a controller alone: where the page lives beside a prompter, the controller is the presenter's.
 const PAD = { was: [], next: 0, at: 0, seen: -1, off: HAS.pad === "none" };
-const padKey = (key, more = {}) => keys({ key, target: document.body, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {}, ...more });
+const padKey = (key, more = {}) => keys({ key, target: document.body, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, preventDefault() {}, asIs: true, ...more });
 function rumble(strong = 0.3, ms = 60) {
   try { navigator.getGamepads?.()[PAD.seen]?.vibrationActuator?.playEffect?.("dual-rumble", { duration: ms, weakMagnitude: strong, strongMagnitude: strong / 2 }); } catch (e) { /* no rumble here */ }
 }
@@ -3516,7 +4064,7 @@ function pad(now) {
   if (!gp) { PADMOVE.fill(0); if (PAD.seen >= 0) { PAD.seen = -1; PAD.was = []; padSays(false); tell("Controller gone. The mouse and keys still work.", 3000); } return; }
   if (PAD.seen !== gp.index) { PAD.seen = gp.index; padSays(true, gp.id.replace(/\s*\(.*$/, "")); tell("Controller connected. Left stick moves the chosen piece, right stick turns the room. Open Keys for the rest.", 6000); rumble(0.5, 120); }
   const dt = Math.min(now - (PAD.at || now), 50) / 1000; PAD.at = now;
-  const dead = (v) => (Math.abs(v) < 0.22 ? 0 : (v - Math.sign(v) * 0.22) / 0.78), down = gp.buttons.map((b) => b.pressed || b.value > 0.5), hit = (i) => down[i] && !PAD.was[i];
+  const dead = (v) => (Math.abs(v) < 0.22 ? 0 : (v - Math.sign(v) * 0.22) / 0.78), down = padded(gp.buttons.map((b) => b.pressed || b.value > 0.5)), hit = (i) => down[i] && !PAD.was[i];
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") && document.activeElement.type !== "range";
   if (typing || document.querySelector("dialog[open]")) { PAD.was = down; return; }
   const p = chosen(), rx = dead(gp.axes[2] || 0), ry = dead(gp.axes[3] || 0), lx = dead(gp.axes[0] || 0), ly = dead(gp.axes[1] || 0), zoom = (gp.buttons[7]?.value || 0) - (gp.buttons[6]?.value || 0);
@@ -3607,15 +4155,17 @@ function keys(e) {
     return;
   }
   if (typing || e.altKey) return;
-  const p = chosen(), k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+  // Keys the person set for themselves are turned back into the usual ones here (binds.js), so the rest reads as it always did.
+  const p = chosen(), raw = e.key.length === 1 ? e.key.toLowerCase() : e.key, kd = e.asIs ? raw : usualKey(raw, "drive"), k = e.asIs ? raw : usualKey(raw);
   // A slider you are on keeps its arrow keys.
-  if (f.tagName === "INPUT" && f.type === "range" && k.startsWith("Arrow")) return;
-  if (state.view === "cam" && DRIVE[k]) { drive(k, true); hands("keys"); }
+  if (f.tagName === "INPUT" && f.type === "range" && raw.startsWith("Arrow")) return;
+  if (state.view === "cam" && DRIVE[kd]) { drive(kd, true); hands("keys"); }
+  else if (!k) return;
   else if (/^[1-9]$/.test(k)) cut(Number(k) - 1);
   else if (k === "c") through();
   else if (k === "l") { $("lock").checked = !state.lock; locked(); }
   else if (k === "m") $("mute").click();
-  else if (k === "/") { $("shelf-find")?.focus(); e.preventDefault(); }
+  else if (k === "/") { window.roomPanels?.set(window.roomPanels.shown()[0], true); $("shelf-find")?.focus(); e.preventDefault(); }
   else if (k === "Escape") {
     if (state.aiming) { stopAiming(); tell(""); }
     else if (state.framing) { state.framing = 0; draw(); }
@@ -3671,9 +4221,166 @@ const past = [];
 let step = -1;
 // Call after anything the person did that changed the room: it becomes one step that Undo takes back.
 let note = null;   // the note about hiring the studio, further down
+// Little jokes for the curious (Suhail, 1 Jan: "a few lil inside jokes ... rewards the adventurous / curious user"). Each once a visit.
+// ---------- The pinball machine, and what it wins you ----------
+// The machine in the room is a plain cabinet drawn here. Scores never earn G Coins: the prizes are things to put in the
+// room, and nothing else.
+const PRIZE_OF = {
+  "golden banana": ["pinball-100k", "score 1,000,000"], "prize snail": ["pinball-300k", "score 3,000,000"], "prize drone": ["pinball-750k", "score 8,000,000"],
+  "prize raccoon": ["pinball-raccoon", "catch three raccoons in one game"], "jungle palm": ["pinball-king", "win the showdown with the gorilla"],
+};
+const prizes = new Set((() => { try { const v = JSON.parse(localStorage.getItem("gbpin.prizes") || "[]"); return Array.isArray(v) ? v : []; } catch (e) { return []; } })());
+function prizeModels() {
+  for (const [kind, [id]] of Object.entries(PRIZE_OF)) {
+    const f = KINDS[kind][1];
+    if (!models[f] && (prizes.has(id) || state.pieces.some((p) => p.kind === kind))) loadModel(f, () => { draw(); shelf(); });
+  }
+}
+function prizeWon(q) {
+  prizes.add(q.id);
+  const kind = Object.keys(PRIZE_OF).find((k) => PRIZE_OF[k][0] === q.id);
+  prizeModels(); shelf();
+  if (kind) { pinWon.push(KINDS[kind][0]); if (!pinOn) pinTell(); }
+}
+const pinWon = [];
+// Said back in the room, after the radio's own line, so it isn't lost behind the game.
+function pinTell() { if (!pinWon.length) return; const what = pinWon.splice(0); setTimeout(() => tell(`Prize${what.length > 1 ? "s" : ""} won: ${what.join(", ")}. Yours to put in the room, under Collectibles in the Kit.`, 8000), 600); }
+let pinOn = 0, pinMusic = false, pin = null, pinAsked = false, pinLast = 0;
+// The cabinet you see is the glowing 3D machine, running its own show with no sound (Suhail, 2 Jan: "was better before, when
+// it was glowing"). Only one is built, for the first machine in the room; any other stays the plain cabinet. Play opens the top-down game.
+function pinInto(g, p) {
+  const first = state.pieces.find((q) => q.kind === "pinball") || p;
+  if (first.id !== p.id && !(state.carry && chosen() === p && state.pieces.filter((q) => q.kind === "pinball").length === 1)) return;
+  if (!pin) {
+    if (pinAsked) return; pinAsked = true;
+    import("./pinball3d/show.js").then(({ loadMachine }) => loadMachine({ calm: CALM.matches }))
+      .then((m) => { pin = m; pin.at = null; pin.root.traverse((o) => { o.userData.plain = true; }); for (const q of state.pieces) if (q.kind === "pinball") { const n = three.nodes.get(q.id); if (n) n.userData.key = ""; } draw(); })
+      .catch((e) => { pinAsked = false; console.warn("The pinball machine didn't load", e); });
+    return;
+  }
+  if (pin.at && pin.at !== g) pin.root.removeFromParent();
+  g.userData.body.visible = false; g.add(pin.root); pin.at = g;
+}
+function pinFrame(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - pinLast) / 1000)); pinLast = now;
+  if (!pin || !pin.at || pinOn || SHOOT || CALM.matches) return;
+  pin.update(dt);
+}
+function pinShape(p) {
+  const g = new THREE.Group(), legs = 0.62, deep = p.d * 0.86, tip = 0.11;
+  const box = (w, h, d, c, x, y, z, rx = 0) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), flat(c)); m.position.set(x, y, z); m.rotation.x = rx; g.add(m); return m; };
+  box(p.w, 0.32, deep, "#2a1c96", 0, legs + 0.2, p.d * 0.07, tip);                                   // the cabinet
+  box(p.w - 0.06, 0.02, deep - 0.08, "#1f7a4d", 0, legs + 0.37, p.d * 0.07, tip);                     // the jungle table under the glass
+  for (const [x, z, c] of [[-0.12, -0.2, "#ffd93d"], [0.1, -0.05, "#ee8267"], [-0.05, 0.12, "#ffd93d"]]) { const b = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.03, 10), flat(c)); b.position.set(x, legs + 0.385 - z * tip, p.d * 0.07 + z); g.add(b); }
+  box(p.w, p.h - 0.98, 0.18, "#4834e1", 0, 0.98 + (p.h - 0.98) / 2, -p.d / 2 + 0.09);                 // the back box
+  box(p.w - 0.1, p.h - 1.12, 0.02, "#ffd93d", 0, 0.98 + (p.h - 0.98) / 2, -p.d / 2 + 0.19);           // its lit glass
+  box(p.w - 0.22, 0.12, 0.022, "#15131f", 0, p.h - 0.2, -p.d / 2 + 0.192);                            // the score strip
+  for (const x of [-1, 1]) box(0.03, 0.05, 0.05, "#ee8267", x * (p.w / 2 + 0.01), legs + 0.16, p.d / 2 - 0.1);   // flipper buttons
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) box(0.05, legs + 0.1, 0.05, "#15131f", x * (p.w / 2 - 0.04), (legs + 0.1) / 2, z * (p.d / 2 - 0.06));
+  g.userData.stand = true;
+  return g;
+}
+// Playing opens the game's own page in a frame over the room (the game is a page of its own, and says when a prize is won,
+// when the player leaves, and takes "mute"). It is only fetched when Play is pressed.
+function pinPlay(p) {
+  if (!p || p.kind !== "pinball" || SHOOT) return;
+  if (hush) { tell("Studio is reading or recording, so the machine stays off for now.", 4000); return; }
+  pinOn = p.id;
+  pinMusic = $("mute").getAttribute("aria-pressed") === "true"; if (pinMusic) $("mute").click();
+  const f = document.createElement("iframe");
+  f.id = "pin-frame"; f.title = "Gorilla Box Pinball"; // Inside Studio a controller is the presenter's, for the prompter, so the game leaves it alone there.
+  f.src = `${asset("pinball/index.html")}?room${$("sound").checked ? "" : "&quiet"}${HAS.pad === "none" ? "&nopad" : ""}`; f.allow = "fullscreen; gamepad";
+  $("pinplay").replaceChildren(f); $("pinplay").hidden = false; document.body.classList.add("pinning");
+  f.addEventListener("load", () => f.focus());
+}
+function pinLeave() {
+  if (!pinOn) return;
+  pinOn = 0;
+  $("pinplay").replaceChildren(); $("pinplay").hidden = true; document.body.classList.remove("pinning");
+  if (pinMusic && !hush && $("mute").getAttribute("aria-pressed") !== "true") $("mute").click();
+  shade = true; size(); draw(); pinTell();
+}
+function pinSetUp() {
+  window.addEventListener("message", (e) => {
+    if (e.origin !== location.origin || !e.data || e.data.gbpin !== true || e.source !== $("pin-frame")?.contentWindow) return;
+    if (e.data.event === "leave") pinLeave();
+    else if (e.data.event === "prize" && Object.values(PRIZE_OF).some(([id]) => id === e.data.id)) prizeWon({ id: e.data.id });
+  });
+  // Esc in the room's own page (the frame has its own button) also comes back.
+  window.addEventListener("keydown", (e) => { if (pinOn && e.code === "Escape") { e.stopImmediatePropagation(); pinLeave(); } }, true);
+}
+
+const eggs = new Set();
+// The Gorilla Box's lights: its two side strips, the row under the door and the ring round its badge run through a few
+// shows in turn, as the real box does. Colours only, so it costs next to nothing.
+const BOX_PURPLE = [170, 60, 255], BOX_BANANA = [255, 217, 61], BOX_GREEN = [0, 255, 70], BOX_RED = [255, 40, 40];
+function boxShow(now) {
+  if (!three || CALM.matches) return;
+  for (const p of state.pieces) {
+    if (p.kind !== "gorilla box") continue;
+    const g = three.nodes.get(p.id); if (!g) continue;
+    let leds = g.userData.leds;
+    if (!leds || leds.of !== g.children[0]) { leds = []; g.traverse((o) => { if (o.userData.led) leds.push(o); }); leds.of = g.children[0]; g.userData.leds = leds; }
+    const t = now / 1000 + p.id * 1.7, show = Math.floor(t / 8) % 5, u = (t % 8) / 8;
+    for (const o of leds) {
+      const { at, up, ring } = o.userData.led;
+      let c = BOX_PURPLE, k = 1;
+      if (show === 0) k = 0.5 + 0.5 * Math.sin(t * 2.2 + (ring ? 1 : 0));
+      else if (show === 1) { const fill = Math.min(1, u * 1.6); c = up <= fill ? BOX_BANANA : BOX_PURPLE; k = up <= fill ? 1 : 0.25; if (ring) { c = BOX_BANANA; k = at <= fill ? 1 : 0.2; } }
+      else if (show === 2) { o.material.color.setHSL((at + t * 0.25) % 1, 1, 0.5); continue; }
+      else if (show === 3) { const far = ((at - t * 0.45) % 1 + 1) % 1; k = 0.22; if (far > 0.82) { c = far > 0.96 ? [255, 255, 255] : BOX_BANANA; k = (far - 0.82) / 0.18; } }
+      else { const left = 1 - u; c = left > 0.6 ? BOX_GREEN : left > 0.25 ? BOX_BANANA : BOX_RED; k = (ring ? at : up) <= left ? 1 : 0.08; }
+      o.material.color.setRGB(c[0] / 255 * k, c[1] / 255 * k, c[2] / 255 * k, THREE.SRGBColorSpace);
+    }
+  }
+}
+// Nothing is made bigger than the room it stands in (Suhail, 1 Jan).
+function tooBig(p) {
+  if (p.kind === "door" || p.kind === "window") return false;
+  const t = rad(p.turn || 0), c = Math.abs(Math.cos(t)), s = Math.abs(Math.sin(t)), r = state.room;
+  return p.w * c + p.d * s > r.w + 0.001 || p.w * s + p.d * c > r.d + 0.001 || p.h > r.h + 0.001;
+}
+// A piece that grows stays inside the room: a side that was against a wall stays there, and the rest comes back in,
+// so it grows into the room and never out through the wall. `was` is its footprint before: spanOf(p).
+function spanOf(p) {
+  const t = rad(p.turn || 0), c = Math.abs(Math.cos(t)), s = Math.abs(Math.sin(t)), hw = (p.w * c + p.d * s) / 2, hd = (p.w * s + p.d * c) / 2;
+  return [p.x - hw, p.y - hd, p.x + hw, p.y + hd];
+}
+function inward(p, was) {
+  if (p.kind === "door" || p.kind === "window" || p.fixed || p.rests) return;
+  const { w, d } = state.room, now = spanOf(p), near = 0.06;
+  let dx = 0, dy = 0;
+  if (was[0] < near) dx = was[0] - now[0]; else if (was[2] > w - near) dx = was[2] - now[2];
+  if (was[1] < near) dy = was[1] - now[1]; else if (was[3] > d - near) dy = was[3] - now[3];
+  if (now[0] + dx < 0) dx = -now[0]; else if (now[2] + dx > w) dx = w - now[2];
+  if (now[1] + dy < 0) dy = -now[1]; else if (now[3] + dy > d) dy = d - now[3];
+  if (dx || dy) { p.x = round(p.x + dx); p.y = round(p.y + dy); }
+}
+function egg(id, text, how) {
+  if (SHOOT || eggs.has(id)) return;
+  eggs.add(id);
+  setTimeout(() => { if (guide.quip(text, how)) sfx("low-bubble-pop", 0.3); else eggs.delete(id); }, 350);
+}
+function eggsNow() {
+  const r = state.room, n = (f) => state.pieces.filter(f).length;
+  if (r.w >= 20 && r.d >= 20) egg("hangar", "Twenty metres each way! That's not a studio, that's an aircraft hangar. Mind the echo.", "think");
+  else if (r.w <= 1.5 && r.d <= 1.5) egg("crate", "Cosy. I've been shipped in bigger crates than this.", "think");
+  if (n((p) => p.kind === "camera") >= 10) egg("cams", "Ten cameras? Somebody's got a very long edit coming. Not me.", "camera");
+  const boxes = n((p) => p.kind === "gorilla box");
+  if (boxes >= 2) egg("boxes", "Two Gorilla Boxes? Twice the kit. Twice the harmonica.", "thumb");
+  const pins = n((p) => p.kind === "pinball");
+  if (pins > 1) egg("pins", "Two machines? Only the first one's plugged in. I'm a janitor, not an electrician.", "think");
+  else if (pins) egg("pinball", "A pinball machine! Choose it and press Play. Mind the raccoon, he's been after my kit for years.", "thumb");
+  if (boxes === 1) egg("box", "That's my box! Kit goes in, a PIN gets it out. Three wrong PINs and I end up behind bars with a harmonica. Long story.", "thumb");
+  if (n((p) => p.kind === "rubber duck") >= 5) egg("ducks", "Five ducks. At this point it's a pond.", "think");
+  if (n((p) => p.kind === "bananas") >= 3) egg("bananas", "Now that's set dressing. Don't count them later.", "thumb");
+  if (n((p) => p.kind === "car") && r.w < 6 && r.d < 6) egg("car", "Lovely car. How did you get it through the door?", "think");
+  if (n((p) => p.kind === "person" && p.lying) >= 3) egg("nap", "Nobody's filming, then? Lovely. Wake me at wrap.", "thumb");
+}
 function mark() {
   if (state.carry) return;
-  if (SHOOT) { hook.changed?.(); return; }   // nothing is kept here: Multicam is told what moved
+  if (SHOOT) { hook.changed?.(); return; }
+  eggsNow();   // nothing is kept here: Multicam is told what moved
   const s = whole();
   if (s === past[step]) return;
   note?.did();
@@ -4072,6 +4779,7 @@ const caught = (p, to) => { if (free(p)) return to; const near = Math.round(to /
 function turnTo(p, to) {
   const by = to - facesAt(p);
   if (!by) return false;
+  byHand.add(p);
   const ride = riders([p]);
   if (railed(p)) { p.along = to; if (!p.at) p.turn = ((p.turn + by) % 360 + 360) % 360; }
   else { p.turn = to; if (canPoint(p)) p.at = 0; if (p.kind === "support" && p.base === "boom") p.swing = ((Math.round(p.swing + by) % 360) + 360) % 360; }
@@ -4079,31 +4787,50 @@ function turnTo(p, to) {
   return true;
 }
 // A sofa is as long as its seats: one, two, three. Each cushion keeps its size.
+const SOFA_MOST = 26;   // 19.4 m, the widest a piece can be
 const seatsOf = (p) => Math.max(1, Math.round((p.w - 2 * Math.min(0.22, p.w * 0.12)) / 0.75));
 const TVS = [[32, 0.73, 0.47], [43, 0.97, 0.6], [50, 1.12, 0.69], [55, 1.23, 0.75], [65, 1.45, 0.87], [75, 1.67, 1], [85, 1.89, 1.12]];
 const BEDS = [["Single", 0.9, 1.9], ["Double", 1.35, 1.9], ["King", 1.5, 2], ["Super king", 1.8, 2]];
-const SIZED = { "corner sofa": 1, bed: 1, desk: 1, "corner desk": 1, table: 1, "coffee table": 1, "round table": 1, bedside: 1, shelves: 1, shelving: 1, cabinet: 1, "tv unit": 1, rug: 1, "round rug": 1, block: 1 };
+const SIZED = { "corner sofa": 1, bed: 1, desk: 1, "corner desk": 1, table: 1, "coffee table": 1, "round table": 1, bedside: 1, shelves: 1, shelving: 1, cabinet: 1, "tv unit": 1, rug: 1, "round rug": 1, area: 1, block: 1 };
 // The few sizes of a piece that can be changed beside it in the room: [what, how it reads now, what a step up or down does].
 function sizers(c) {
   if (!c || c.file || fixed(c)) return [];
   const m = (v) => `${v.toFixed(v < 1 ? 2 : 1)} m`, nearest = (list, w) => list.reduce((b, t, i) => (Math.abs(t[1] - w) < Math.abs(list[b][1] - w) ? i : b), 0);
   const grow = (k, lo, hi, by = 0.1) => (n) => { c[k] = round(num(Math.round((c[k] + n * by) / by) * by, lo, hi, c[k])); };
-  if (c.kind === "sofa") return [["Seats", String(seatsOf(c)), (n) => { c.w = round(0.44 + Math.max(1, Math.min(6, seatsOf(c) + n)) * 0.73); }]];
+  if (c.kind === "sofa") return [["Seats", String(seatsOf(c)), (n) => { c.w = round(0.44 + Math.max(1, Math.min(SOFA_MOST, seatsOf(c) + n)) * 0.73); }]];
   if (c.kind === "tv") { const i = nearest(TVS, c.w); return [["Size", `${TVS[i][0]} in`, (n) => { const t = TVS[Math.max(0, Math.min(TVS.length - 1, i + n))]; c.w = t[1]; c.h = t[2]; }]]; }
   if (c.kind === "bed") { const i = nearest(BEDS, c.w); return [["Size", BEDS[i][0], (n) => { const t = BEDS[Math.max(0, Math.min(BEDS.length - 1, i + n))]; c.w = t[1]; c.d = t[2]; }]]; }
   if (!SIZED[c.kind]) return [];
-  const round1 = c.kind === "round table" || c.kind === "round rug", flat = c.kind.endsWith("rug");
+  const round1 = c.kind === "round table" || c.kind === "round rug", flat = floored(c);
   const out = round1 ? [["Size", m(c.w), (n) => { grow("w", 0.4, 4)(n); c.d = c.w; }]] : [["Length", m(c.w), grow("w", 0.3, 8)], ["Depth", m(c.d), grow("d", 0.2, 8)]];
   if (!flat) out.push(["Height", m(c.h), grow("h", 0.2, Math.min(3, state.room.h), 0.05)]);
   if (c.kind === "shelving") out.push(["Shelves", String(c.shelves), (n) => { c.shelves = Math.max(1, Math.min(10, c.shelves + n)); }]);
   if (c.kind === "corner desk") out.push(["Corner", c.corner === "left" ? "Left" : "Right", () => { c.corner = c.corner === "left" ? "right" : "left"; }]);
   return out;
 }
+// Line the chosen piece up in the room: the middle, the middle of a wall, or a corner (Suhail, 1 Jan: "an align button,
+// like in Photoshop"). ax and ay are 0, 1 or 2: left, middle, right and back, middle, front. Its turn stays as it is.
+function lineUp(p, ax, ay) {
+  if (!p || fixed(p)) return;
+  const t = rad(p.turn), c = Math.abs(Math.cos(t)), s = Math.abs(Math.sin(t)), hx = (p.w * c + p.d * s) / 2, hy = (p.w * s + p.d * c) / 2, { w, d } = state.room;
+  const ride = riders([p]);
+  p.x = round([Math.min(hx, w / 2), w / 2, Math.max(w - hx, w / 2)][ax]); p.y = round([Math.min(hy, d / 2), d / 2, Math.max(d - hy, d / 2)][ay]);
+  ride(); settle(p, true);
+  sfx("soft-keyboard-click", 0.4); mark(); draw();
+}
 function resize(p, i, by) {
   const z = p && sizers(p)[i];
   if (!z) return;
-  const ride = riders([p]);
+  const ride = riders([p]), was = JSON.stringify(p), grew = by > 0, span = spanOf(p);
   z[2](by);
+  if (grew && tooBig(p)) {
+    Object.assign(p, JSON.parse(was));
+    tell("That's as big as this room allows.", 1800);
+    egg("big", "Any bigger and it won't fit in the room. I've tried that with a sofa once. Never again.", "think");
+    return;
+  }
+  if (p.kind === "sofa") { const n = seatsOf(p); if (n >= SOFA_MOST) egg("sofa-most", "That's as long as they come. Any longer and it needs planning permission.", "think"); else if (n > 6) egg("sofa", `${n} seats? Who's coming round, the whole troop? I'm not carrying that up the stairs.`, "cheer"); }
+  inward(p, span);
   ride(); settle(p, true);
   sfx("soft-keyboard-click", 0.4); mark(); draw();
 }
@@ -4167,6 +4894,12 @@ function undress() {
   $("dress").hidden = true;
   if (three) { EYE.glide = true; EYE.at = 0; }
 }
+// A short row of colours to press, the same ones as in the Room menu (Suhail, 2 Jan: "i should be able to change the LED strip colours here").
+const PAINT_ROW = () => [...document.querySelectorAll("#swatches button")].map((b) => [b.dataset.colour, b.title]);
+function colourRow(box, now) {
+  if (!box.childElementCount) box.append(...PAINT_ROW().map(([c, says]) => { const b = document.createElement("button"); b.type = "button"; b.dataset.scol = c; b.title = says; b.setAttribute("aria-label", says); b.style.background = c; return b; }));
+  for (const b of box.children) { const on = String(b.dataset.scol === now); if (b.getAttribute("aria-pressed") !== on) b.setAttribute("aria-pressed", on); }
+}
 function tray() {
   const q = byId(dressing), box = $("dress");
   if (!q) { box.hidden = true; return; }
@@ -4192,8 +4925,12 @@ function tray() {
       d.append(make("small", "", what), arrow(-1, "−", "less"), make("b"), arrow(1, "+", "more"));
       dials.append(d);
     });
-    box.replaceChildren(head, things, dials);
+    const cols = make("div", "dresscols"); cols.append(make("small", "", "LED strips"), make("div", "swatches"));
+    box.replaceChildren(head, things, cols, dials);
   }
+  const lit = stripsOn(q), cols = box.querySelector(".dresscols");
+  if (cols.hidden !== !lit.length) cols.hidden = !lit.length;
+  if (lit.length) colourRow(cols.querySelector(".swatches"), lit.every((p) => p.colour === lit[0].colour) ? lit[0].colour : "");
   const name = box.querySelector(".dressname"); if (name.textContent !== q.name) name.textContent = q.name;
   sizes.forEach(([, says], i) => { const b = box.querySelectorAll(".dial b")[i]; if (b && b.textContent !== says) b.textContent = says; });
 }
@@ -4201,17 +4938,22 @@ let pulling = null;   // a handle being dragged: { what, id, y, x, from }
 function handles(c) {
   const box = $("pulls"), knob = $("spin"), many = state.more.size > 1 || (c && picked().length > 1), can = c && !fixed(c) && !many && !state.aiming && !state.naming;
   const row = can ? placeOf(c) : null, lift = can && ((!!c.base && c.base !== "none") || !!row), tilt = can && !!GEAR[c.kind], turn = can && !onWall(c) && state.view !== "front" && state.view !== "cam" && !(c.kind === "led strip" && c.fixed);
+  const align = can && !row && !onWall(c) && !c.sat && !(c.kind === "led strip" && c.fixed) && state.view !== "cam";
   const sizes = can ? sizers(c) : [], power = !!c && !many && !state.aiming && !state.naming && switches(c);
   // They step aside while the framing grid is open: it takes the same space beside the piece.
   // Out of the way until Settings is pressed on the piece's bar, and while the framing grid is open.
   const aside = !!c && (state.framing === c.id || state.open !== c.id);
-  if (box.hidden !== !((lift || tilt || power || sizes.length) && !aside)) box.hidden = !((lift || tilt || power || sizes.length) && !aside);
-  if (knob.hidden !== !turn) knob.hidden = !turn;
+  if (box.hidden !== !((lift || tilt || power || align || sizes.length) && !aside)) box.hidden = !((lift || tilt || power || align || sizes.length) && !aside);
+  if ($("pull-a").hidden !== !align) $("pull-a").hidden = !align;
+  if (knob.hidden !== !turn) knob.hidden = $("spin-l").hidden = $("spin-r").hidden = !turn;
   if (three.dial) three.dial.visible = !!turn;
   if (!can && !power) return;
   const v = $("view"), W = v.clientWidth, H = v.clientHeight;
-  if (lift || tilt || power || sizes.length) {
+  if (lift || tilt || power || align || sizes.length) {
     $("pull-h").hidden = !lift; $("pull-t").hidden = !tilt; $("pull-r").hidden = !turn; $("pull-p").hidden = !power;
+    const glows = power && (c.kind === "led strip" || c.kind === "light");
+    if ($("pull-c").hidden !== !glows) $("pull-c").hidden = !glows;
+    if (glows) colourRow($("pull-c").querySelector(".swatches"), c.colour);
     if (power) {
       const pr = $("pull-p-range"), lit = c.on !== false;
       if (pulling?.what !== "p" && Number(pr.value) !== c.power) pr.value = c.power;
@@ -4265,6 +5007,8 @@ function handles(c) {
     three.dial.position.set(f.x, (c.z || 0) + 0.03, f.y); three.dial.scale.set(r, r, 1);
     const at = new THREE.Vector3(f.x - Math.sin(a) * r, (c.z || 0) + 0.03, f.y + Math.cos(a) * r).project(three.camera);
     knob.style.left = `${(at.x + 1) / 2 * W}px`; knob.style.top = `${(1 - at.y) / 2 * H}px`;
+    // The turn buttons sit either side of it, by the piece (Suhail, 2 Jan: turning is used a lot).
+    const off = knob.offsetWidth / 2 + 20; for (const [id, dx] of [["spin-l", -off], ["spin-r", off]]) { $(id).style.left = `${(at.x + 1) / 2 * W + dx}px`; $(id).style.top = knob.style.top; }
     const says = `${Math.round(facesAt(c))}°`;
     if ($("spin-says").textContent !== says) $("spin-says").textContent = says;
   }
@@ -4467,19 +5211,31 @@ window.hirer = hirer;
 const guide = tour({
   asset, hire: HAS.hire !== "off",
   real: { on: "One more thing. Build your real room in here and you can use it on Studio's Room page when you shoot for real.", soon: "One more thing. Build your real room in here, because Studio's Room page will use it when you shoot for real. That part is still being made." }[HAS.room] || "",
-  sound: () => { if (sound?.state === "running") blip(150 + Math.random() * 50, 0.03); },
+  // One soft recorded pop as each new line comes up, in place of a beep for every letter.
+  keyOf, buttonOf, pad: HAS.pad !== "none" && HAS.pad !== "off",
+  speak: () => { if (sound?.state === "running") sfx("low-bubble-pop", 0.3); },
+  racks: () => state.pieces.filter(racks), strips: () => state.pieces.filter((p) => p.kind === "led strip" && p.fixed && !(state.carry && p === chosen())), filling: () => !!dressing,
   cheer: () => sfx("glass-ding", 0.5),
-  seen: () => { db?.doc("sandbox/guide").set({ json: "true" }).catch?.(() => {}); },
+  // Opened once, it doesn't open by itself again. Its button stays on the main screen until the tour has been done to the end.
+  seen: (done) => { try { localStorage.setItem("room-builder/guide", done ? "done" : localStorage.getItem("room-builder/guide") || "seen"); } catch (e) { /* this visit only */ } db?.doc("sandbox/guide").set({ json: done ? "done" : "true" }).catch?.(() => {}); if (done) $("showme-top").hidden = true; },
   looking: () => state.view === "cam", carrying: () => state.carry && chosen()?.kind, pulling: () => !!pulling, chosen: () => chosen()?.kind === "camera",
   pieces: () => state.pieces, cameras: () => state.pieces.filter((p) => p.kind === "camera" && !(state.carry && p === chosen())), people: () => state.pieces.filter((p) => p.kind === "person" && !(state.carry && p === chosen())),
+  piece: () => chosen(), saved: () => $("sets").children.length,
+  // The tour builds a shoot from an empty floor. A room that is there already is kept first, as a set-up, and Undo brings it back too.
+  fresh: async () => { if (!state.pieces.length) return; try { await store("Before the tour"); } catch (e) { /* Undo still has it */ } state.pieces = []; state.sel = -1; state.carry = false; state.held = 0; if (state.view === "cam") setView("angle"); mark(); draw(); tell("Your room is kept as the set-up Before the tour. Undo brings it back too.", 5000); },
   building: () => $("rigbox").open, hands: () => (hand === "keys" && matchMedia("(pointer:coarse)").matches ? "touch" : hand),
+  // For the tour: a camera turned away from who it was following, so aiming it can be learnt.
+  unaim: (c) => { if (!c || !c.at) return; c.at = 0; c.turn = (Math.round(c.turn) + 55) % 360; mark(); draw(); },
   aim: () => {
     const c = state.pieces.find((p) => p.kind === "camera"), q = state.pieces.find((p) => p.kind === "person");
     if (!c || !q || c.at) return false;
     c.at = q.id; mark(); draw(); return true;
   },
 });
-$("showme").addEventListener("click", () => guide.open());
+$("showme").addEventListener("click", () => { window.roomPanels?.more(false); guide.open(); });
+$("showme-top").addEventListener("click", () => guide.open());
+const toured = () => { try { return localStorage.getItem("room-builder/guide"); } catch (e) { return null; } };
+$("showme-top").hidden = SHOOT || toured() === "done";
 // data-place="soon" on <html>: GORILLAGEAR Studio 001 will be for hire. Off with the rest of the hire links.
 const inStudio = () => HAS.place === "soon" && HAS.hire !== "off" && state.pieces.some((p) => p.file?.startsWith("studio/"));
 let noteSeen = false;
@@ -4489,7 +5245,7 @@ note = studioNote({
   shown: () => { noteSeen = true; db?.doc("sandbox/studio-note").set({ json: "true" }).catch?.(() => {}); },
 });
 // For the checks that walk this page in a browser.
-window.roomBuilder = { levels, rowsOf, placeOf, shiftTo, takeOff, fixStrip, guide, state, piece, adopt, load, whole, draw, mark, land, take, copy, hireOf, hireList, unclip, snapOn, rest, setPart, blurHold, blurLevel, three: () => three };
+window.roomBuilder = { resize, get pinOn() { return pinOn; }, prizeWon, settle, spotsOn, levels, rowsOf, placeOf, shiftTo, takeOff, fixStrip, guide, state, piece, adopt, load, whole, draw, mark, land, take, copy, hireOf, hireList, unclip, snapOn, rest, setPart, blurHold, blurLevel, three: () => three };
 function hireBar() {
   const all = hireList(), sum = all.reduce((t, [k, n]) => t + HIRE[k][1] * n, 0), says = all.length ? `Hire this set-up · ${pounds(sum)} a day` : "Hire this set-up";
   if ($("hire-open").textContent !== says) $("hire-open").textContent = says;
@@ -4699,7 +5455,7 @@ function list() {
     }
   }
   show("f-colour", tinted(p)); set("p-colour", p.colour);
-  show("f-main", !gear && !p.kind.endsWith("rug") && p.kind !== "door" && p.kind !== "window" && p.kind !== "led strip"); set("p-main", p.main === true);
+  show("f-main", !gear && !floored(p) && p.kind !== "door" && p.kind !== "window" && p.kind !== "led strip"); set("p-main", p.main === true);
   let boxed = false;
   for (const b of document.querySelectorAll("#boxes button")) { const on = b.dataset.colour === p.colour; boxed = boxed || on; b.setAttribute("aria-pressed", String(on)); }
   const other = document.querySelector("#f-colour .other");
@@ -4750,8 +5506,8 @@ function fields() {
     b.type = "button"; b.dataset.colour = colour; b.title = name; b.setAttribute("aria-label", name); b.style.background = colour;
     return b;
   }));
-  change("p-w", (p, v) => { p.w = num(v, 0.02, 20, p.w); });
-  change("p-d", (p, v) => { p.d = num(v, 0.02, 20, p.d); });
+  change("p-w", (p, v) => { const was = p.w, span = spanOf(p); p.w = num(v, 0.02, 20, p.w); if (p.w > was && tooBig(p)) { p.w = was; tell("That's as big as this room allows.", 1800); } inward(p, span); });
+  change("p-d", (p, v) => { const was = p.d, span = spanOf(p); p.d = num(v, 0.02, 20, p.d); if (p.d > was && tooBig(p)) { p.d = was; tell("That's as big as this room allows.", 1800); } inward(p, span); });
   change("p-h", (p, v) => { p.h = num(v, 0.01, 6, p.h); });
   change("p-z", (p, v) => { p.z = num(v, 0, 6, p.z); if (puts(p)) delete p.rests; });
   // Each of turn, height and tilt has a slider for the rough setting and a number for the exact one.
@@ -4856,11 +5612,44 @@ function fields() {
   for (const [id, key, lo, hi] of [["room-w", "w", 1.5, 20], ["room-d", "d", 1.5, 20], ["room-h", "h", 1.8, 6]]) {
     $(id).addEventListener("change", () => {
       state.room[key] = num($(id).value, lo, hi, state.room[key]);
-      if (key !== "h") delete state.room.outline;
+      if (key !== "h") { if (state.shaping) shaping(false); delete state.room.outline; }
       $(id).value = state.room[key];
       for (const p of state.pieces) { p.x = Math.min(p.x, state.room.w); p.y = Math.min(p.y, state.room.d); if (onWall(p)) toWall(p); }
       mark(); draw();
     });
+  }
+  $("pull-a").addEventListener("click", (e) => { const b = e.target.closest("[data-to]"); if (!b) return; const [x, y] = b.dataset.to.split(",").map(Number); lineUp(chosen(), x, y); });
+  $("mark-area").addEventListener("click", () => { if (state.shaping) shaping(false); marking(!state.marking); });
+  cornersSet();
+  for (const b of document.querySelectorAll("#locks-top [data-lock]")) b.addEventListener("click", () => { $(b.dataset.lock).click(); sfx("soft-tap", 0.5); tell(`${b.dataset.what} ${$(b.dataset.lock).checked ? "locked: it stays put and clicks go past it" : "unlocked"}.`, 2200); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && state.marking) marking(false); });
+  for (const [id, box, what, key] of [["dim-w", "room-w", "wide", "w"], ["dim-d", "room-d", "deep", "d"], ["dim-h", "room-h", "high", "h"]]) {
+    const b = $(id); if (!b) continue;
+    const val = b.querySelector(".val"), said = () => tell(`The room is ${state.room.w} m wide, ${state.room.d} m deep and ${state.room.h} m high now.`, 2500);
+    val.title = `How ${what} the room is. Double-click to type it.`;
+    const edit = () => {
+      if (b.classList.contains("typing")) return;
+      const f = document.createElement("input"); f.type = "number"; f.min = $(box).min; f.max = $(box).max; f.step = "0.1"; f.value = $(box).value; f.setAttribute("aria-label", `How ${what} the room is, in metres`);
+      b.classList.add("typing"); val.replaceChildren(f); f.focus(); f.select();
+      let done = false;
+      const end = (keep) => { if (done) return; done = true; b.classList.remove("typing"); if (keep && f.value !== "" && Number(f.value) !== state.room[key]) { $(box).value = f.value; $(box).dispatchEvent(new Event("change")); sfx("soft-keyboard-click", 0.5); said(); } val.textContent = ""; sizes(); };
+      f.addEventListener("keydown", (e) => { e.stopPropagation(); if (e.key === "Enter") end(true); else if (e.key === "Escape") end(false); });
+      f.addEventListener("blur", () => end(true));
+      f.addEventListener("dblclick", (e) => e.stopPropagation());
+      f.addEventListener("click", (e) => e.stopPropagation());
+    };
+    val.addEventListener("dblclick", edit);
+    val.addEventListener("keydown", (e) => { if (e.key === "Enter" && !b.classList.contains("typing")) { e.preventDefault(); edit(); } });
+    // − and +: half a metre, or 10 cm with Shift.
+    for (const [cls, way] of [["less", -1], ["more", 1]]) b.querySelector(`.${cls}`).addEventListener("click", (e) => {
+      const was = state.room[key];
+      $(box).value = Math.round((was + way * (e.shiftKey ? 0.1 : 0.5)) * 10) / 10; $(box).dispatchEvent(new Event("change"));
+      if (state.room[key] !== was) { sfx("soft-keyboard-click", 0.4); said(); } else tell(way > 0 ? "That's as big as a room goes." : "That's as small as a room goes.", 1800);
+    });
+    b.addEventListener("pointerenter", () => { state.dimOver = key; });
+    b.addEventListener("pointerleave", () => { if (state.dimOver === key) state.dimOver = ""; });
+    b.addEventListener("focusin", () => { state.dimOver = key; });
+    b.addEventListener("focusout", () => { if (state.dimOver === key) state.dimOver = ""; });
   }
   for (const b of document.querySelectorAll("[data-view]")) b.addEventListener("click", () => setView(b.dataset.view));
   $("turn").addEventListener("click", () => { setView("turn"); sfx("quick-air-whoosh", 0.4); });
@@ -4879,8 +5668,14 @@ function fields() {
   $("tall").addEventListener("change", () => $("view").classList.toggle("tall", $("tall").checked));
   // A menu's choice shouldn't swallow the keys afterwards.
   for (const s of document.querySelectorAll("select")) s.addEventListener("change", () => s.blur());
-  addEventListener("pointerdown", (e) => { for (const m of document.querySelectorAll("details.menu[open]")) if (!m.contains(e.target)) m.open = false; });
+  addEventListener("pointerdown", (e) => { for (const m of document.querySelectorAll("details.menu[open]")) if (!m.contains(e.target) && !m.closest("#more")) m.open = false; });
   // The buttons that sit on the chosen piece.
+  // By the piece, the turn buttons act as they are pressed: the room's own handling of a press would take the click away.
+  for (const [id, way] of [["spin-l", -1], ["spin-r", 1]]) {
+    const go = (e) => { const p = chosen(); if (p && !fixed(p)) turnBy(p, way * (GEAR[p.kind] ? (e.shiftKey ? 1 : 5) : e.shiftKey ? 1 : 15)); };
+    $(id).addEventListener("pointerdown", (e) => { if (e.button) return; e.preventDefault(); e.stopPropagation(); go(e); });
+    $(id).addEventListener("click", (e) => { if (e.detail === 0) go(e); });
+  }
   for (const [id, way] of [["t-left", -1], ["t-right", 1]]) {
     $(id).addEventListener("click", (e) => { const p = chosen(); if (p && !fixed(p)) turnBy(p, way * (GEAR[p.kind] ? (e.shiftKey ? 1 : 5) : e.shiftKey ? 1 : 15)); });
   }
@@ -4889,6 +5684,8 @@ function fields() {
   $("t-off").addEventListener("click", () => { const p = chosen(); if (p) takeOff(p); });
   $("t-on").addEventListener("click", () => { const p = chosen(); if (p && switches(p)) flick(p); });
   $("t-dress").addEventListener("click", () => dress(chosen()));
+  $("t-play").addEventListener("click", () => pinPlay(chosen()));
+  pinSetUp();
   dragOut($("dress"), (kind) => take(kind, KINDS[kind][0]), (e) => e.target.closest("button[data-take]")?.dataset.take);
   $("dress").addEventListener("click", (e) => {
     const b = e.target.closest("button");
@@ -4897,7 +5694,9 @@ function fields() {
     else if (b.dataset.turn) { dressTop = !dressTop; EYE.glide = true; EYE.at = 0; sfx("quick-air-whoosh", 0.35); draw(); }
     else if (b.dataset.take) take(b.dataset.take, KINDS[b.dataset.take][0]);
     else if (b.dataset.dsize) resize(byId(dressing), Number(b.dataset.dsize), Number(b.dataset.by));
+    else if (b.dataset.scol) { for (const p of stripsOn(byId(dressing))) { p.colour = b.dataset.scol; p.on = true; } sfx("soft-tap", 0.7); mark(); draw(); }
   });
+  $("pull-c").addEventListener("click", (e) => { const b = e.target.closest("button[data-scol]"), p = chosen(); if (!b || !p || fixed(p)) return; p.colour = b.dataset.scol; sfx("soft-tap", 0.7); mark(); draw(); });
   for (const type of ["pointerdown", "wheel", "dblclick"]) $("dress").addEventListener(type, (e) => e.stopPropagation());
   $("t-group").addEventListener("click", group);
   $("strip-rows").addEventListener("change", (e) => {
@@ -4912,21 +5711,38 @@ function fields() {
     mark(); draw();
   });
   $("t-rest-open").addEventListener("click", () => { const p = chosen(); state.rest = p && state.rest !== p.id ? p.id : 0; draw(); });
-  // The side panel and the shelf can each be put away, to give the room the space. H does both.
+  // The menus start put away, so the room has the whole screen, and each comes out over the room when asked for (Suhail, 1 Jan:
+  // "You got to bring out the menu when you want to do stuff ... it's more like an overlay"). K is the kit, I the room's panel,
+  // H puts every one away or brings the two back, and Esc shuts the Menu.
   const panels = (side, shelf) => {
     document.body.classList.toggle("no-side", !side); document.body.classList.toggle("no-shelf", !shelf);
     $("show-side").setAttribute("aria-pressed", String(side)); $("show-shelf").setAttribute("aria-pressed", String(shelf));
-    try { localStorage.setItem("room-builder/panels", JSON.stringify([side, shelf])); } catch (e) { /* private window */ }
+    document.documentElement.style.setProperty("--lift", `${lift()}px`);
+    try { localStorage.setItem("room-builder/panels-2", JSON.stringify([side, shelf])); } catch (e) { /* private window */ }
+    if (three) draw();
   };
+  const more = (on) => { $("more").hidden = !on; $("show-more").setAttribute("aria-pressed", String(on)); };
   const shown = () => [!document.body.classList.contains("no-side"), !document.body.classList.contains("no-shelf")];
-  $("show-side").addEventListener("click", () => { const [a, b] = shown(); panels(!a, b); });
-  $("show-shelf").addEventListener("click", () => { const [a, b] = shown(); panels(a, !b); });
+  $("show-side").addEventListener("click", () => { const [a, b] = shown(); panels(!a, b); sfx("soft-tap", 0.6); });
+  $("show-shelf").addEventListener("click", () => { const [a, b] = shown(); panels(a, !b); sfx("soft-tap", 0.6); });
+  $("show-more").addEventListener("click", () => { more($("more").hidden); sfx("soft-tap", 0.6); });
+  $("more-x").addEventListener("click", () => more(false));
+  $("side-x").addEventListener("click", () => panels(false, shown()[1]));
   addEventListener("keydown", (e) => {
-    if (e.key.toLowerCase() !== "h" || e.ctrlKey || e.metaKey || e.altKey || e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") || document.querySelector("dialog[open]")) return;
-    window.roomPanels.flip();
+    const k = e.key === "Escape" ? "escape" : usualKey(e.key);
+    if (k === "escape" && !$("more").hidden && !document.querySelector("dialog[open]")) { more(false); return; }
+    if (!["h", "k", "i"].includes(k) || e.ctrlKey || e.metaKey || e.altKey || e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "") || document.querySelector("dialog[open]")) return;
+    const [a, b] = shown();
+    if (k === "h") { if (a || b || !$("more").hidden) { panels(false, false); more(false); } else panels(true, true); }
+    else if (k === "k") panels(a, !b); else panels(!a, b);
   });
-  window.roomPanels = { set: panels, shown, flip: () => { const [a, b] = shown(); panels(!(a || b), !(a || b)); } };
-  try { const was = JSON.parse(localStorage.getItem("room-builder/panels")); if (Array.isArray(was)) panels(was[0] !== false, was[1] !== false); } catch (e) { /* private window */ }
+  new ResizeObserver(() => { document.documentElement.style.setProperty("--lift", `${lift()}px`); }).observe($("shelf"));
+  window.roomKeys = binder($("binds"), { says: (t) => tell(t, 4000), pad: HAS.pad !== "none" && HAS.pad !== "off" });
+  window.roomPanels = { set: panels, shown, more, flip: () => { const [a, b] = shown(); panels(!(a || b), !(a || b)); } };
+  panels(false, false);
+  if (new URLSearchParams(location.search).get("panels")) panels(true, true);   // for the checks, which click in both
+  else
+  try { const was = JSON.parse(localStorage.getItem("room-builder/panels-2")); if (Array.isArray(was)) panels(was[0] === true, was[1] === true); } catch (e) { /* private window */ }
   $("t-set").addEventListener("click", () => { const p = chosen(); state.open = p && state.open !== p.id ? p.id : 0; if (state.open) state.framing = 0; sfx("soft-tap", 0.6); draw(); });
   $("t-see").addEventListener("click", through);
   $("t-more").addEventListener("click", () => {
@@ -4969,7 +5785,7 @@ function fields() {
   $("quick-three").addEventListener("click", QUICK.three);
   $("quick-two").addEventListener("click", QUICK.two);
   if (!SHOOT) { addEventListener("keydown", fullKey, true); addEventListener("keydown", keys); }
-  addEventListener("keyup", (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; if (DRIVE[k]) drive(k, false); });
+  addEventListener("keyup", (e) => { const k = usualKey(e.key, "drive"); if (DRIVE[k]) drive(k, false); });
   addEventListener("blur", () => { held_.clear(); });
   handling(); painting();
   $("examples").replaceChildren(...EXAMPLES.map((e) => {
@@ -4981,6 +5797,24 @@ function fields() {
     b.addEventListener("click", () => openExample(e));
     return b;
   }));
+  // GORILLAGEAR's own studio is one of the studios to open, and the first (Suhail, 1 Jan: "should be in the example studios").
+  if ("studio" in HAS) {
+    const b = document.createElement("button"), pic = document.createElement("img"), name = document.createElement("b"), says = document.createElement("span");
+    b.type = "button"; b.id = "example-studio";
+    pic.src = asset("pictures/studio-001.png"); pic.alt = ""; pic.loading = "lazy"; pic.width = 248; pic.height = 200;
+    name.textContent = HAS.studio || "GORILLAGEAR Studio 001"; says.textContent = "GORILLAGEAR's own studio, from its 3D model, with the furniture where the model has it. Bring your own cameras, lights and people.";
+    b.append(pic, name, says);
+    b.addEventListener("click", studio);
+    $("examples").prepend(b);
+  }
+  // The example studios open from the top row, in a window over the room (Suhail, 1 Jan: "Needs to be more obvious").
+  const gallery = (on) => { $("gallery").hidden = !on; $("show-examples").setAttribute("aria-pressed", String(on)); if (on) { more(false); sfx("soft-tap", 0.5); } };
+  window.roomGallery = gallery;
+  $("show-examples").addEventListener("click", () => gallery($("gallery").hidden));
+  $("gallery-x").addEventListener("click", () => gallery(false));
+  $("examples").addEventListener("click", (e) => { if (e.target.closest("button")) gallery(false); });
+  addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("gallery").hidden) gallery(false); });
+  $("show-examples").hidden = SHOOT;
   $("studio").addEventListener("click", studio);
   $("studio").hidden = !("studio" in HAS);
   if (HAS.back) { $("back").href = HAS.back; $("back").hidden = false; }
@@ -5357,8 +6191,12 @@ if (SHOOT) import("./shoot.js");
 else claude();
 if (!SHOOT) storage().then(async () => {
   try { noteSeen = noteSeen || !!(await db?.doc("sandbox/studio-note").get())?.exists; } catch (e) { /* it may show once more */ }
-  if (!db || !stored || hush || new URLSearchParams(location.search).get("guide") === "0") return;
-  try { if ((await db.doc("sandbox/guide").get()).exists) return; } catch (e) { return; }
+  if (hush || new URLSearchParams(location.search).get("guide") === "0") return;
+  // The first time, the tour opens by itself, on a screen that can't keep things too (Suhail, 1 Jan).
+  let had = toured();
+  if (db && stored) try { const doc = await db.doc("sandbox/guide").get(); if (doc.exists) had = doc.data()?.json === "done" ? "done" : had || "seen"; } catch (e) { return; }
+  if (had === "done") $("showme-top").hidden = true;
+  if (had) return;
   guide.open();
 });
 

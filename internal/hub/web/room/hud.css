@@ -1,0 +1,254 @@
+/* The main screen as a game's (Suhail, 1 Jan): the room has the whole screen, the menus start put away and come out over
+   the room when asked for, and only the key controls stay in view. Everything drawn over the room is in the room's own
+   16-bit look: the pixel font, square corners, hard edges and hard shadows, nothing soft. Colours keep their names. */
+[data-gg-theme] { --ink:#05040a; --win:#1b1733; --edge:#8f84ff; --hard:4px 4px 0 rgba(5,4,10,.7);
+  --bevel:inset 2px 2px 0 rgba(255,255,255,.16), inset -2px -2px 0 rgba(0,0,0,.42);
+  --sunk:inset 2px 2px 0 rgba(0,0,0,.5), inset -2px -2px 0 rgba(255,255,255,.1); }
+
+/* ---- the 16-bit look, for every control ---- */
+body, button, input, select, textarea, summary, h1, h2, h3, .gh, .menu summary, .tag, kbd, #badge b, .hint, label, small, b {
+  font-family:"VT323","Courier New",monospace !important; font-style:normal !important; letter-spacing:.02em; }
+body { font-size-adjust:.5; -webkit-font-smoothing:none; font-smooth:never; text-rendering:optimizeSpeed; }
+*, *::before, *::after { border-radius:0 !important; transition:none !important; }
+button, .menu summary, a.button, input[type=file]::file-selector-button { border:2px solid var(--ink); box-shadow:var(--bevel); font-weight:400 !important; }
+button:active:not(:disabled), button[aria-pressed=true], button.main, .menu[open] > summary { box-shadow:var(--sunk); }
+button:active:not(:disabled) { translate:0 1px; /* not transform: a button placed by a transform of its own would jump when pressed */ }
+input[type=number], input[type=text], select, textarea { border:2px solid var(--ink); box-shadow:var(--sunk); background:#0a0912; }
+kbd { border:2px solid var(--ink); background:var(--raised-2); box-shadow:var(--bevel); padding:0 5px; }
+:focus-visible { outline:2px solid var(--focus); outline-offset:1px; }
+/* a switch: a slot with a square block that sits left for off and right for on */
+.tick input { width:34px; height:18px; border:2px solid var(--ink); background:#0a0912 !important; box-shadow:var(--sunk); }
+.tick input::after { left:0; top:0; width:14px; height:14px; background:var(--muted); box-shadow:var(--bevel); }
+.tick input:checked { background:#0a0912 !important; }
+.tick input:checked::after { transform:translateX(16px); background:var(--ok); }
+/* a slider: a groove and a square handle */
+input[type=range] { -webkit-appearance:none; appearance:none; background:none; }
+input[type=range]::-webkit-slider-runnable-track { height:8px; background:#0a0912; border:2px solid var(--ink); box-shadow:var(--sunk); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:12px; height:20px; margin-top:-8px; background:var(--edge); border:2px solid var(--ink); box-shadow:var(--bevel); }
+input[type=range]::-moz-range-track { height:8px; background:#0a0912; border:2px solid var(--ink); }
+input[type=range]::-moz-range-thumb { width:12px; height:20px; background:var(--edge); border:2px solid var(--ink); border-radius:0; }
+.pull .slide { width:24px; }
+.pull .slide::-webkit-slider-runnable-track { width:8px; height:auto; }
+.pull .slide::-webkit-slider-thumb { width:20px; height:12px; margin:0 0 0 -8px; }
+/* a dial: eight flat sides, a block for the pointer */
+.pull .dial { clip-path:polygon(30% 0,70% 0,100% 30%,100% 70%,70% 100%,30% 100%,0 70%,0 30%); background:var(--edge); box-shadow:none; border:0; }
+.pull .dial::before { content:""; position:absolute; inset:4px; clip-path:inherit; background:#0a0912; }
+.pull .dial:hover::before, .pull .dial.held::before { background:var(--panel); }
+.pull .dial.half { background:color-mix(in srgb, var(--edge) 60%, var(--ink)); box-shadow:none; }
+.pull .dial i { height:4px; width:22px; background:var(--text); }
+.pull .dial i::after { right:-2px; top:-3px; width:10px; height:10px; background:var(--focus); box-shadow:0 0 0 2px var(--ink); }
+/* a window: what every panel, bar and card over the room is drawn as */
+#tools, .pull, #cams, #cube-box, #toast, #badge, #drive, #check-key, #who, .framer, #dress, #tools #t-rest, .menu > div, dialog, #shot-lock,
+aside, #shelf, #more, #hirebox, .bar, header.top .tops, header.top .brand-box {
+  background:var(--win) !important; border:2px solid var(--edge); outline:2px solid var(--ink); box-shadow:var(--hard) !important; }
+#tools button, #cams button, .pull button, #drive button { border:2px solid var(--ink); }
+#cams button { background:var(--raised); color:var(--text); }
+#finder { border:2px solid var(--edge); outline:2px solid var(--ink); }
+#shot { outline:2px solid var(--edge); }
+#finder span, #shot span { background:var(--win); border:2px solid var(--ink); }
+#badge b { font-size:24px !important; }
+/* the view cube: flat faces with a hard edge */
+#cube .face { border:2px solid var(--ink); background:var(--raised-2); color:var(--text); font-size:14px; }
+#cube .corner { width:12px; height:12px; border:2px solid var(--ink); background:var(--muted); }
+#cube .c-fr { right:-6px; bottom:-6px; } #cube .c-br { right:-6px; top:-6px; } #cube .c-bl { left:-6px; top:-6px; } #cube .c-fl { left:-6px; bottom:-6px; }
+#cube .edge { background:var(--ink); }
+#cube-home { border:0; box-shadow:none; }
+
+/* ---- the room has the whole screen ---- */
+html, body { overflow:hidden; }
+.cols { position:fixed; inset:0; padding:0; display:block; }
+main { position:absolute; inset:0; display:block; }
+#view { position:absolute; inset:0; min-height:0; background:var(--bg); }
+#view-says { display:none; }
+/* the top row: the name on the left, the keys you always want in the middle, hire, level and Menu on the right */
+header.top { position:fixed; left:0; right:0; top:0; z-index:30; padding:10px 12px; gap:10px; flex-wrap:nowrap; align-items:flex-start; pointer-events:none; background:none; }
+header.top > * { pointer-events:auto; }
+header.top > p { display:none; }
+header.top .brand { font-size:17px; align-items:center; min-height:44px; padding:0 12px; background:var(--win); border:2px solid var(--edge); outline:2px solid var(--ink); box-shadow:var(--hard); }
+header.top .pt { min-height:44px; padding:0 12px; border-left:0; background:var(--win); border:2px solid var(--edge); outline:2px solid var(--ink); box-shadow:var(--hard); }
+header.top .pt h1 { font-size:20px; } header.top .tag { background:none; padding:0; }
+header.top .tops { flex-wrap:nowrap; gap:6px; padding:4px; align-items:center; }
+header.top .tops > button.top, .menu summary { min-height:32px; padding:0 12px; font-size:17px; }
+.bar { flex:none; flex-wrap:nowrap; gap:6px; padding:4px; margin:0 auto; }
+.bar > button, .pair button, .seg button { min-height:32px; padding:0 12px; font-size:17px; white-space:nowrap; }
+.bar .ic { display:none; }
+.seg { background:none; padding:0; }
+header.top .tops { margin-left:0; }
+@media (max-width:1500px) { header.top .pt { display:none; } }
+@media (max-width:1100px) { header.top .brand { display:none; } }
+@media (max-width:900px) { header.top { flex-wrap:wrap; } #cube-box, aside, #more, #hirebox { top:124px; } }
+#cube-box { top:70px; right:12px; }
+#toast { top:66px; }
+#badge { top:118px; }
+#view.looking #toast { top:66px; }
+#view.looking #check-key { top:66px; }
+#cams { bottom:calc(12px + var(--lift, 0px)); }
+#drive { bottom:calc(64px + var(--lift, 0px)); }
+
+/* ---- the menus: out of sight until asked for, then over the room ---- */
+aside { position:fixed; left:12px; top:70px; bottom:12px; width:352px; z-index:26; padding:0 8px 8px; gap:6px; }
+body.no-side aside { display:none; }
+.side-top, #more > header { display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:2; min-height:40px; margin:0 -8px; padding:0 4px 0 12px; background:var(--edge); color:var(--ink); }
+.side-top h2, #more > header h2 { font-size:21px; }
+.side-top .x, #more .x, #hirebox .x { background:none; border:0; box-shadow:none; color:inherit; font-size:26px; width:36px; min-height:36px; padding:0; }
+.grp, .one { background:var(--panel); border:2px solid var(--ink); }
+#shelf { position:fixed; left:12px; right:12px; bottom:12px; z-index:25; }
+body:not(.no-side) #shelf { left:378px; }
+body.no-shelf #shelf { display:none; }
+body:has(#more:not([hidden])) #shelf, body:has(#hirebox:not([hidden])) #shelf { right:364px; }
+.shelf .rows { height:172px; }
+#more { position:fixed; right:12px; top:70px; bottom:12px; width:340px; z-index:27; overflow:auto; padding:0 8px 8px; scrollbar-width:thin; }
+#more .body { display:flex; flex-direction:column; gap:8px; padding-top:8px; }
+#more .mrow { display:flex; flex-wrap:wrap; gap:6px; }
+#more .locks { display:flex; flex-wrap:wrap; align-items:center; gap:4px 14px; padding:6px 10px; background:var(--panel); border:2px solid var(--ink); }
+#more .menu > summary { width:100%; justify-content:space-between; }
+#more .menu > div { position:static; min-width:0; margin-top:4px; outline:0; box-shadow:none !important; border-color:var(--ink); animation:none; }
+#hirebox { position:fixed; right:12px; top:70px; bottom:12px; z-index:28; }
+.guide { z-index:60; }
+body:not(.no-side) #cams, body:not(.no-side) #drive { left:378px; }
+.guide { bottom:calc(14px + var(--lift, 0px)); }
+.guide.wide { bottom:14px; }
+body:has(#guide:not([hidden]):not(.wide):not(.inside)) #cams, body:has(#guide:not([hidden]):not(.wide):not(.inside)) #drive { left:388px; }
+.guide .talk, .guide .who { border-radius:0; }
+#view.looking #shot span { top:62px; }
+#view.looking #shot-lock { top:66px; }
+/* Setting your own keys and buttons (binds.js) */
+#binds { display:grid; gap:6px; margin:0 0 10px; }
+#binds .bind { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+#binds .bind span { color:var(--text); }
+#binds .bind-key { min-width:84px; }
+#binds .bind-key[aria-pressed="true"] { background:var(--accent); color:#fff; }
+#binds .bind-h { margin:8px 0 0; font-size:inherit; color:var(--muted); text-transform:uppercase; letter-spacing:.06em; }
+#binds p { white-space:normal !important; min-height:0 !important; margin:0; }
+#more .keys { min-width:0; }
+/* Only the gorilla's speech box takes the mouse: the empty space round the picture lets a drag through to the room. */
+.guide { pointer-events:none; }
+.guide .talk, .guide .who, .guide button { pointer-events:auto; }
+/* Example studios: a window over the room, opened from the top row */
+#gallery { position:fixed; left:50%; top:70px; transform:translateX(-50%); width:min(900px,calc(100vw - 24px)); max-height:calc(100vh - 90px); overflow:auto; z-index:29; padding:0 12px 12px; background:var(--win); border:2px solid var(--edge); outline:2px solid var(--ink); box-shadow:var(--hard); scrollbar-width:thin; }
+#gallery[hidden] { display:none; }
+#gallery > header { display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:2; min-height:40px; margin:0 -12px 8px; padding:0 8px 0 12px; }
+#gallery #examples { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:10px; }
+#more .credit { margin:0; font-size:inherit; display:grid; gap:8px; }
+#more .credit p { margin:0; white-space:normal; color:var(--muted); }
+#more .credit b { display:block; color:var(--text); }
+/* The room's size, written on its edges */
+.dim { position:absolute; left:0; top:0; z-index:2; display:flex; align-items:stretch; font-size:16px; line-height:1.2; color:var(--text); background:var(--win); border:2px solid var(--ink); white-space:nowrap; }
+.dim:hover, .dim:focus-within { border-color:#ffd93d; }
+.dim[hidden] { display:none; }
+.dim button { min-height:0; padding:1px 6px; font:inherit; color:inherit; background:none; border:0; box-shadow:none; }
+.dim .val { cursor:text; padding:1px 5px; }
+.dim .less, .dim .more { background:var(--raised); font-size:18px; line-height:1; padding:0 7px; }
+.dim .less:hover, .dim .more:hover { background:var(--accent); color:var(--on-accent); }
+.dim input { width:64px; min-height:0; padding:0 2px; font:inherit; color:inherit; background:var(--ink); border:0; }
+#chips { position:fixed; left:12px; top:66px; z-index:20; display:flex; flex-direction:column; align-items:flex-start; gap:6px; pointer-events:none; }
+#chips.away { display:none; }
+#chips > button { pointer-events:auto; min-height:30px; padding:0 10px; font-size:17px; max-width:300px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:var(--win); color:var(--text); border:2px solid var(--edge); outline:2px solid var(--ink); box-shadow:var(--hard); }
+#chips > button[hidden] { display:none; }
+#showme-top { background:var(--accent) !important; color:var(--on-accent) !important; }
+#now.off { color:var(--muted); }
+#radio { position:fixed; left:12px; top:140px; width:min(330px,calc(100vw - 24px)); max-height:calc(100vh - 160px); overflow:auto; z-index:29; padding:0 10px 10px; background:var(--win); border:2px solid var(--edge); outline:2px solid var(--ink); box-shadow:var(--hard); scrollbar-width:thin; }
+#radio[hidden] { display:none; }
+#radio > header { display:flex; align-items:center; justify-content:space-between; position:sticky; top:0; z-index:2; min-height:38px; margin:0 -10px 6px; padding:0 6px 0 10px; background:var(--win); }
+#radio h2 { margin:0; font-size:22px; }
+#radio-now { margin:0 0 8px; font-size:17px; }
+#radio .mrow { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+#radio .mrow button { min-height:30px; padding:0 9px; font-size:16px; }
+#radio .mrow button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+#radio .vol { display:flex; align-items:center; gap:8px; margin-bottom:8px; font-size:16px; }
+#radio .vol input { flex:1; min-width:0; }
+#radio-list { display:flex; flex-direction:column; gap:3px; }
+#radio-list button { display:flex; justify-content:space-between; gap:8px; min-height:28px; padding:0 8px; font-size:16px; text-align:left; background:var(--raised); color:var(--text); border:2px solid var(--ink); box-shadow:none; }
+#radio-list button small { color:var(--muted); }
+#radio-list button[aria-current=true] { border-color:var(--edge); background:var(--accent); color:var(--on-accent); }
+#radio-list button[aria-current=true] small { color:inherit; }
+
+/* Line up: nine places in the room */
+#pull-a .grid9 { display:grid; grid-template-columns:repeat(3,20px); gap:3px; padding:4px; background:#0a0912; border:2px solid var(--edge); }
+#pull-a .grid9 button { width:20px; height:20px; min-height:0; padding:0; background:var(--raised); border:2px solid var(--ink); box-shadow:none; }
+#pull-a .grid9 button:hover, #pull-a .grid9 button:focus-visible { background:var(--accent); }
+#pull-a[hidden] { display:none; }
+
+/* Areas marked on the floor: their names */
+#zones { position:absolute; inset:0; pointer-events:none; overflow:hidden; z-index:1; }
+#zones span { position:absolute; left:0; top:0; padding:0 6px; font-size:16px; line-height:1.25; white-space:nowrap; color:var(--text); background:var(--win); border:2px solid var(--edge); }
+#view.marking canvas { cursor:crosshair; }
+#mark-area { margin:6px 0; }
+#mark-area[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+
+/* The gorilla always speaks from the same place: top middle, under the top row, the same size for every line
+   (Suhail, 1 Jan: "always come up in the same place"). Inside the rig builder it keeps its own strip. */
+@media (min-width:821px) {
+  .guide:not(.inside), .guide.wide:not(.inside) { left:50%; right:auto; top:62px; bottom:auto; transform:translateX(-50%); width:min(640px,calc(100vw - 28px)); display:flex; align-items:flex-end; }
+  .guide:not(.inside) .gorilla, .guide.wide:not(.inside) .gorilla { height:104px; margin:0 -4px 0 0; flex:none; }
+  .guide:not(.inside) .talk { flex:1; min-width:0; outline-width:2px; padding:16px 14px 10px; box-shadow:var(--hard); }
+  .guide:not(.inside) .line, .guide.wide:not(.inside) .line { font-size:21px; min-height:4.48em; }
+  .guide:not(.inside) .row { margin-top:4px; }
+  body.touring #toast, body.touring #badge { top:250px; }
+  body.touring #gallery { top:246px; max-height:calc(100vh - 262px); }
+}
+
+/* Radio: a star beside each tune. */
+#radio-list > div { display:flex; gap:3px; }
+#radio-list > div > button:first-child { flex:1; min-width:0; }
+#radio-list button.fav { flex:none; width:32px; justify-content:center; padding:0; font-size:18px; }
+#radio-list button.fav[aria-pressed=true] { color:var(--accent-text, #ffd93d); }
+
+/* The room's shape: a handle on every corner, a + on every wall, and a bar that says what to do. */
+#corners { position:absolute; inset:0; overflow:hidden; z-index:4; pointer-events:none; touch-action:none; }
+#corners[hidden], #shape-bar[hidden] { display:none; }
+#corners button { position:absolute; left:0; top:0; pointer-events:auto; min-height:0; padding:0; box-shadow:none; touch-action:none; }
+#corners .corner { width:20px; height:20px; background:#fff; border:3px solid var(--ink, #1a1530); outline:2px solid var(--accent); cursor:grab; }
+#corners .corner:active { cursor:grabbing; background:var(--accent); }
+#corners .wall { position:absolute; left:0; top:0; display:flex; align-items:stretch; pointer-events:auto; background:var(--win); border:2px solid var(--ink, #1a1530); }
+#corners .wall[hidden], #corners .add[hidden] { display:none; }
+#corners .wall button { position:static; }
+#corners .wall:hover, #corners .wall.typing { border-color:#ffd93d; }
+#corners .len { padding:0 6px; font:400 17px/20px "VT323",monospace; color:var(--text); background:none; border:0; cursor:text; white-space:nowrap; }
+#corners .len input { width:62px; min-height:0; padding:0 2px; font:inherit; color:inherit; background:var(--ink); border:0; }
+#corners .wall .add { border:0; border-left:2px solid var(--ink, #1a1530); }
+#corners .add { width:20px; height:20px; font:400 20px/14px "VT323",monospace; background:var(--accent); color:var(--on-accent); border:2px solid var(--ink, #1a1530); cursor:copy; }
+#shape-bar { position:absolute; left:50%; bottom:18px; transform:translateX(-50%); z-index:5; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:8px; max-width:calc(100% - 24px); padding:8px 10px; background:var(--win); border:2px solid var(--edge); box-shadow:var(--hard); font-size:18px; }
+#shape-room { margin:6px 0 0; }
+#shape-room[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+
+/* The three locks, always on the main screen: small icons with a padlock that lights when locked. */
+#locks-top { display:flex; gap:4px; pointer-events:auto; }
+#locks-top button { position:relative; width:38px; height:30px; min-height:0; padding:0 0 0 2px; display:flex; align-items:center; justify-content:flex-start; background:var(--win); color:var(--muted); border:2px solid var(--edge); outline:2px solid var(--ink); box-shadow:var(--hard); }
+#locks-top svg { fill:currentColor; flex:none; }
+#locks-top .pad { position:absolute; right:2px; bottom:2px; opacity:.3; }
+#locks-top button[aria-pressed=true] { background:var(--accent); color:var(--on-accent); }
+#locks-top button[aria-pressed=true] .pad { opacity:1; fill:#ffd93d; }
+
+.dims { position:absolute; left:0; top:0; z-index:2; min-height:0; padding:1px 8px; font-size:16px; line-height:1.2; color:var(--text); background:var(--win); border:2px solid var(--ink); box-shadow:none; white-space:nowrap; }
+.dims:hover { border-color:#ffd93d; }
+.dims[hidden] { display:none; }
+#shape-rooms { min-height:28px; font-size:16px; width:290px; max-width:100%; }
+
+/* Playing the pinball machine: its own sheet over the whole page. */
+#pinplay { position:fixed; inset:0; z-index:12000; background:#0b0720; }
+#pinplay[hidden] { display:none; }
+#pinplay iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+/* A pinball prize not won yet: its card is there, dimmed, with a padlock. */
+.shelf .cards button.locked { opacity:.55; }
+.shelf .cards button.locked .says b::before { content:"🔒 "; }
+body.pinning > :not(#pinplay) { visibility:hidden !important; }
+body.pinning #pinplay, body.pinning #pinplay * { visibility:visible !important; }
+
+/* Turn left and turn right, either side of the turn number by the chosen piece. */
+.spin-turn { position:absolute; transform:translate(-50%,-50%); width:30px; height:30px; min-height:0; padding:0; display:flex; align-items:center; justify-content:center; font-size:18px; line-height:1; background:var(--panel); color:var(--text); border:2px solid var(--accent); border-radius:0; box-shadow:2px 2px 0 #0008; cursor:pointer; z-index:3; }
+.spin-turn[hidden] { display:none; } .spin-turn:hover { background:var(--accent); color:var(--on-accent); }
+body.dressing .spin-turn { display:none; }
+
+/* Colours to press for a light or an LED strip, in Settings and on the close-up of shelves. */
+#pull-c .swatches, .dresscols .swatches { display:grid; grid-template-columns:repeat(4, 22px); gap:4px; }
+#pull-c .swatches button, .dresscols .swatches button { width:22px; height:22px; min-height:0; padding:0; border:2px solid var(--ink); border-radius:0; box-shadow:none; }
+#pull-c .swatches button[aria-pressed=true], .dresscols .swatches button[aria-pressed=true] { outline:2px solid var(--focus); }
+.dresscols { display:flex; align-items:center; gap:10px; }
+.dresscols[hidden] { display:none; }
+.dresscols .swatches { grid-template-columns:repeat(12, 22px); }
+/* The mannequin maker is a word on the bar, not an icon, so nobody has to look for it under More. */
+#tools > #t-wear::before { content:none; display:none; }
+#tools > #t-wear { background:var(--accent); color:var(--on-accent); }
+/* On a real shoot (Studio's Room page) only the room and the chosen piece's bar are there: nothing that builds, plays or dresses. */
+[data-use=shoot] :is(#chips, .dim, .dims, #zones, #corners, #shape-bar, #gallery, #radio, #pinplay, #t-play, #t-wear, #t-dress, #pull-a, #pull-c) { display:none !important; }
