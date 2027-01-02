@@ -9,11 +9,10 @@ The pictures are GORILLAGEAR's and are NOT under the code licence. Copyright GOR
 - `art/jungle.png`, `mid.png`, `low.png`, `room.png`, `mush.png`, `case.png`, `critters.png`, `sloth.png`, `gimbal.png`: drawn for this game with Meshy (text to image). Image created with Meshy.
 - `art/wordmark.svg`: the GORILLAGEAR wordmark.
 
-Sounds and music, all CC0 1.0:
+Sounds, all CC0 1.0:
 
 - `sounds/bah-dum-tss.mp3`, `sad-horn-wah-wah.mp3`, `slide-whistle-down.mp3`, `success-fanfare.mp3`, `metal-latch.mp3`: from Studio's own free sound effects (`internal/library/stock`, each with its maker in `list.json`).
-- `sounds/city-sunshine.mp3`: "City Sunshine" by Kevin MacLeod, from FreePD. The same file as the room's Gorilla FM.
-- Every other sound, and the spare tune, is made in code in `sound.js`.
+- Every other sound, and the music (an 8-bit tune written for GORILLAGEAR's games), is made in code in `sound.js`.
 
 Fonts: Press Start 2P and VT323, SIL Open Font Licence 1.1, licences beside them in `fonts/`.
 
