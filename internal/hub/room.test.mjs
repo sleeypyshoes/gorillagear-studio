@@ -166,6 +166,14 @@ try {
   assert.equal(await seen(page, '#hire-open'), 1);
   assert.ok(await page.locator('#shelf').getByText('In stock at GORILLAGEAR').count());
   await example(page);
+  // With a day price on the hire key the top row is at its longest: every key of it stays in the window, Menu last of all.
+  await page.waitForFunction(() => document.querySelector('#hire-open').textContent.includes('£'));
+  const size = page.viewportSize();
+  for (const width of [1024, 1280, 1366, 1536]) {
+    await page.setViewportSize({ width, height: 800 });
+    assert.ok(await page.evaluate(() => document.querySelector('#show-more').getBoundingClientRect().right <= innerWidth), `Menu is in the window at ${width} wide`);
+  }
+  await page.setViewportSize(size);
   await page.waitForFunction(() => document.querySelectorAll('#pieces li').length > 5, null, { timeout: 30000 });
   await page.waitForTimeout(2500); // the models come in, and the room is kept a moment after the last change
   const pieces = await inRoom(page);

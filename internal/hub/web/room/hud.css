@@ -74,8 +74,12 @@ header.top .tops > button.top, .menu summary { min-height:32px; padding:0 12px; 
 .bar .ic { display:none; }
 .seg { background:none; padding:0; }
 header.top .tops { margin-left:0; }
-@media (max-width:1500px) { header.top .pt { display:none; } }
-@media (max-width:1100px) { header.top .brand { display:none; } }
+@media (max-width:1640px) { header.top .pt { display:none; } }
+/* with a price on it the hire key is long: it is the one that gives way, so Menu never runs off the side */
+header.top .tops { flex:0 1 auto; min-width:0; }
+header.top .tops > * { flex:none; }
+header.top .tops > #hire-open { flex:0 1 auto; min-width:60px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+@media (max-width:1360px) { header.top .brand { display:none; } }
 @media (max-width:900px) { header.top { flex-wrap:wrap; } #cube-box, aside, #more, #hirebox { top:124px; } }
 #cube-box { top:70px; right:12px; }
 #toast { top:66px; }

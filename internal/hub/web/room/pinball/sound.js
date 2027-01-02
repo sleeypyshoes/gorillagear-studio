@@ -17,10 +17,10 @@ const BASS = [
 const DRUM = 'k.h.s.hkk.h.s.hh';
 const SCALE = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 
-export function makeSound(base = '', tune = 'sounds/city-sunshine.mp3') { // tune: a music file under base, or null for the tune written in code
+export function makeSound(base = '', tune = null) { // tune: a music file under base, or null for the tune written in code
   let ctx, out, tunes, noise, timer = 0, step = 0, next = 0, bpm = 112, playing = false, muted = false;
   const files = {}, last = {};
-  // The tune: City Sunshine by Kevin MacLeod, CC0, from FreePD.
+  // A music file can be named by the page; with none, the 8-bit tune written below plays.
   // If the file is missing or won't play, the tune written in code below plays instead.
   let track = null;
   if (tune && globalThis.Audio) { try { track = new Audio(base + tune); track.loop = true; track.volume = .45; track.preload = 'auto'; track.addEventListener('error', () => { track = null; if (playing) { playing = false; music(true); } }); } catch { track = null; } }
