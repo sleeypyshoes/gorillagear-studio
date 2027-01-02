@@ -1,12 +1,25 @@
-## What's new in 0.46.0
+## What's new in 0.47.0
 
-**Claude can open any footage AnySync has synced in Premiere**, even if it isn't a Studio project and Premiere is closed. If AnySync's Premiere project is empty, the synced timelines are brought in. Work that's already in it is never changed or saved over. It needs **Editing in Premiere** switched on in Settings, Accounts and AI.
+**The 3D room has been redesigned.** It fills the whole window now. **Kit**, **Room**, **Example studios** and **Menu** open over it when you want them.
 
-Tried with automatic tests and a stand-in for Premiere, not yet with the real Premiere or in a real chat with Claude.
+- **A new tutorial** builds a whole shoot from an empty floor: a person, a camera, the framing, then a light.
+- **Rooms can be any shape.** Pick a common one or type each wall's length, and name the areas on the floor.
+- **Fifteen example studios and fifteen ready-made people.** Choose a person and press **Change look** to dress them your way.
+- **The Gorilla Box** is there to put in, at its real size and with its lights.
+- **Gorilla FM** has 35 free tracks, with favourites, shuffle and repeat.
+- **Set your own keys** in Menu, Keys.
 
-It has PiPrompter 0.53.0, Multicam 0.55.0 and AnySync 0.29.0 inside, the same as 0.45.0.
+**Play Gorilla Box Pinball.** Put the pinball machine in your room, choose it and press **Play**. Prizes you win are kept in your room. It closes by itself when a take starts.
 
-**New in 0.45.0:** **The Room page opens on the 3D room.** A **Map** left open from before no longer comes back by itself. Press **Map** and it's still there, with its turned view now called **At an angle**, so only the 3D room is called 3D.
+**Rooms you've saved still open**, with everything where it was.
+
+Tried with automatic tests, not yet with a real graphics card, a touch screen or a controller.
+
+It has PiPrompter 0.53.0, Multicam 0.55.0 and AnySync 0.29.0 inside, the same as 0.46.0.
+
+**New in 0.46.0:** **Claude can open any footage AnySync has synced in Premiere**, even if it isn't a Studio project and Premiere is closed. If AnySync's Premiere project is empty, the synced timelines are brought in. Work that's already in it is never changed or saved over. It needs **Editing in Premiere** switched on in Settings, Accounts and AI.
+
+**New since 0.44.0:** **The Room page opens on the 3D room.** A **Map** left open from before no longer comes back by itself. Press **Map** and it's still there, with its turned view now called **At an angle**, so only the 3D room is called 3D.
 
 **Claude can sync any folder of footage**, not only what Studio filmed. Give it the folder's place on the machine, or several for a few days of filming. It can also make the **review video** with a timecode, for directors and producers, say how long is left, and stop if you ask. It won't take a whole drive or your whole home folder.
 
@@ -19,7 +32,7 @@ It has PiPrompter 0.53.0, Multicam 0.55.0 and AnySync 0.29.0 inside, the same as
 - **Build a rig:** choose the camera, lens, gimbal or slider, stand and microphone, one row each. Microphones clip to people, cameras and a boom.
 - **Fill it** faces a shelf up close, to put things on it and light it row by row.
 - **Light check** shows where the light lands, in black and white or false colour, from all the lights or just one.
-- **Fourteen example studios** to start from, with wall and floor colours, and furniture that turns to any angle.
+- **Example studios** to start from, with wall and floor colours, and furniture that turns to any angle.
 - **People** can be dressed and given a new look, and they move in their own time.
 - **Hire this set-up** opens gorillagear.uk in your browser with your kit in the basket. Nothing is ordered until you do it there. It's hidden when hire links are off.
 - A gorilla shows a newcomer round, once.
@@ -130,11 +143,11 @@ The separate downloads are still there for anyone who only wants a prompter, or 
 
 You can also connect Claude, ChatGPT, Gemini or an AI on your own computer, if you want to: Settings, Accounts and AI. It is off until you turn it on, and the suite never needs it.
 
-**Windows:** download **GORILLAGEAR-Studio-Setup-0.46.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
+**Windows:** download **GORILLAGEAR-Studio-Setup-0.47.0.exe** and run it. No admin rights needed. Windows may say *"Windows protected your PC"*, because it isn't code-signed: click **More info**, then **Run anyway**.
 
-**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.46.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.46.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
+**Mac** (macOS 11 or newer): open **GORILLAGEAR-Studio-0.47.0-mac-apple.pkg** (M1 and newer) or **GORILLAGEAR-Studio-0.47.0-mac-intel.pkg**. It isn't signed by Apple: the first time, press **Done**, then **Open Anyway** in System Settings > Privacy & Security. It asks for your Mac's password. AnySync is for Apple chips only, so the Intel one is without it.
 
-**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.46.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.46.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.46.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
+**Raspberry Pi** (64-bit Raspberry Pi OS Bookworm or newer): download **GORILLAGEAR-Studio-0.47.0-pi.tar.gz**. In a terminal on the Pi, `tar xf GORILLAGEAR-Studio-0.47.0-pi.tar.gz`, then `GORILLAGEAR-Studio-0.47.0-pi/install.sh`. It asks for your password once, takes some minutes, needs the internet and 2.5 GB free, and then says which address to open. It doesn't change what the Pi's own screen shows.
 
 Studio opens in a Google Chrome or Microsoft Edge window, so you need one of them. To add a part later, run the installer again. On Windows, removing Studio removes its parts too. What you made in them always stays.
 
