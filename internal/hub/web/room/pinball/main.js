@@ -5,7 +5,7 @@ import art from './art/sheet.js';
 
 const $ = id => document.getElementById(id), view = $('table');
 let store = null; try { store = localStorage; } catch {}
-const TUNE = document.documentElement.dataset.tune || 'sounds/city-sunshine.mp3';
+const TUNE = document.documentElement.dataset.tune || null;   // no file named on <html data-tune>: the 8-bit tune written in code plays
 const host = window.parent !== window ? window.parent : null, tell = m => { try { host?.postMessage({ gbpin: true, ...m }, location.origin); } catch {} };
 const sound = makeSound('', TUNE), sheet = new Image(); sheet.src = 'art/sheet.webp';
 const jungle = new Image(); jungle.src = 'art/jungle.png';
