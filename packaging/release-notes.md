@@ -6,7 +6,7 @@
 - **Rooms can be any shape.** Pick a common one or type each wall's length, and name the areas on the floor.
 - **Fifteen example studios and fifteen ready-made people.** Choose a person and press **Change look** to dress them your way.
 - **The Gorilla Box** is there to put in, at its real size and with its lights.
-- **Gorilla FM** has 35 free tracks, with favourites, shuffle and repeat.
+- **Gorilla FM** has 31 free tracks, with favourites, shuffle and repeat.
 - **Set your own keys** in Menu, Keys.
 
 **Play Gorilla Box Pinball.** Put the pinball machine in your room, choose it and press **Play**. Prizes you win are kept in your room. It closes by itself when a take starts.
