@@ -4371,7 +4371,6 @@ function eggsNow() {
   const pins = n((p) => p.kind === "pinball");
   if (pins > 1) egg("pins", "Two machines? Only the first one's plugged in. I'm a janitor, not an electrician.", "think");
   else if (pins) egg("pinball", "A pinball machine! Choose it and press Play. Mind the raccoon, he's been after my kit for years.", "thumb");
-  if (boxes === 1) egg("box", "That's my box! Kit goes in, a PIN gets it out. Three wrong PINs and I end up behind bars with a harmonica. Long story.", "thumb");
   if (n((p) => p.kind === "rubber duck") >= 5) egg("ducks", "Five ducks. At this point it's a pond.", "think");
   if (n((p) => p.kind === "bananas") >= 3) egg("bananas", "Now that's set dressing. Don't count them later.", "thumb");
   if (n((p) => p.kind === "car") && r.w < 6 && r.d < 6) egg("car", "Lovely car. How did you get it through the door?", "think");
